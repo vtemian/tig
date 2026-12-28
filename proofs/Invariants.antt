@@ -4,8 +4,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
 from Rattle.kernel.crate.given use candidates-given
 from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-hex-given
-from Prim.Native.Nat use ◌<◌
+from Prim.Native.Nat use ◌<◌, ◌≤◌
+from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
+from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given
+from Rattle.core.specs.Traits.Iterator.Counted use IsExact
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
     merge-select-given, merge-plan-given
 from std.List use [], ◌∷◌
@@ -30,6 +33,19 @@ hash-compress = record {
   loop-offset = λ n. n.w ≡ model.schedule n.block.now n.offset;
   loop-step = λ n. (n.w ≡ model.schedule n.block.now 48)
     × (n.s ≡ model.rounds n.initial n.w n.step);
+}
+
+abbrev pub codec-read_pairs {𝓁} : codec-read_pairs-given {𝓁, _}
+codec-read_pairs = record {
+  loop-budget = λ n. (length n.input.rest.now ≤ length n.budget-iterator) ×
+      (model.scan n.root n.last n.map n.input.rest.now n.budget-iterator ≡
+       model.decode-pairs n.root n.bytes.now);
+}
+
+abbrev pub codec-pairs {𝓁} : codec-pairs-given {𝓁, _}
+codec-pairs = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+      (model.emit n.out.old n.pair-iterator.left ≡ model.emit n.args.out.old n.map.now);
 }
 
 abbrev pub codec-path {𝓁} : codec-path-given {𝓁, _}

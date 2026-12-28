@@ -11,6 +11,8 @@ from native.List use take, drop
 from native.Bool use leb
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
+from Rattle.std.specs.Collections.BTree use altered
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -51,6 +53,24 @@ prefix bytes = little_endian 8 (length bytes)
 abbrev pub framed : List ℕ → List ℕ → List ℕ
 framed out bytes = (out ++ prefix bytes) ++ bytes
 
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+abbrev pub Entries : Type 0
+Entries = List (Bytes × Bytes)
+
+abbrev pub emit : Bytes → Entries → Bytes
+emit out [] = out
+emit out (kv ∷ rest) = emit (framed (framed out kv.0) kv.1) rest
+
+abbrev pub bucket : Entries → Bytes
+bucket entries = emit [ 98, 117, 99, 107, 101, 116, 0 ] entries
+
+abbrev pub snapshot : Bytes → Bytes → Entries → Bytes
+snapshot first second entries =
+  let tag = [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ] in
+  emit (framed (framed tag first) second) entries
+
 abbrev pub command : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
 command out name expected next = framed (framed (framed out name) expected) next
 
@@ -74,6 +94,82 @@ text bytes =
   elim (field bytes) [
     none ↦ none
   | some pair ↦ cond (is_utf8 pair.0) (some pair) none
+  ]
+
+abbrev pub follows : Bytes → Bytes → Bool
+follows key last =
+  elim (list_cmp nat_cmp key last) [ Less ↦ false | Equal ↦ false | Greater ↦ true ]
+
+abbrev pub entry : Bool → Bytes → Bytes → Option (Bytes × Bytes × Bytes)
+entry root last input =
+  elim (text input) [
+    none ↦ none
+  | some key ↦ elim (text key.1) [
+      none ↦ none
+    | some value ↦
+        let valid = cond root (hexword key.0 2) (path 0 key.0) in
+        cond (follows key.0 last && (hexword value.0 64 && valid))
+          (some (key.0, value.0, value.1)) none
+    ]
+  ]
+
+abbrev pub put-entry : Entries → Bytes → Bytes → Entries
+put-entry entries key value =
+  altered (list_cmp nat_cmp key) (some (key, value)) (some value) entries
+
+-- Only the length of the last argument matters. Each valid pair
+-- consumes at least one byte, so the input itself bounds the scan.
+abbrev pub scan : Bool → Bytes → Entries → Bytes → Bytes → Option Entries
+scan _ _ entries input [] = cond (eqb (length input) 0) (some entries) none
+scan root last entries input (_ ∷ budget) =
+  cond (eqb (length input) 0) (some entries)
+    (elim (entry root last input) [
+       none ↦ none
+     | some kv ↦ scan root kv.0 (put-entry entries kv.0 kv.1) kv.2 budget
+    ])
+
+abbrev pub decode-pairs : Bool → Bytes → Option Entries
+decode-pairs root bytes = scan root [] [] bytes bytes
+
+abbrev pub strip : Bytes → Bytes → Option Bytes
+strip bytes tag =
+  let n = length tag in
+  cond (leb n (length bytes) && list_eq eqb (take n bytes) tag)
+    (some (drop n bytes)) none
+
+abbrev pub decode-blob : Bytes → Option Bytes
+decode-blob bytes = strip bytes [ 98, 108, 111, 98, 0 ]
+
+abbrev pub decode-bucket : Bytes → Option Entries
+decode-bucket bytes =
+  elim (strip bytes [ 98, 117, 99, 107, 101, 116, 0 ]) [
+    none ↦ none
+  | some rest ↦ elim (decode-pairs false rest) [
+      none ↦ none
+    | some tree ↦ cond (eqb (length tree) 0) none (some tree)
+    ]
+  ]
+
+abbrev pub parents : Bytes → Bytes → Bool
+parents first second =
+  cond (eqb (length first) 0) (eqb (length second) 0)
+    (hexword first 64 && cond (eqb (length second) 0) true (hexword second 64))
+
+abbrev pub decode-snapshot : Bytes → Option (Bytes × Bytes × Entries)
+decode-snapshot bytes =
+  elim (strip bytes [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ]) [
+    none ↦ none
+  | some rest ↦ elim (text rest) [
+      none ↦ none
+    | some first ↦ elim (text first.1) [
+        none ↦ none
+      | some second ↦ cond (parents first.0 second.0)
+          (elim (decode-pairs true second.1) [
+            none ↦ none
+          | some tree ↦ some (first.0, second.0, tree)
+          ]) none
+      ]
+    ]
   ]
 
 abbrev pub plus32 : ℕ → ℕ → ℕ

@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 57 functions marked
+the executable has no undefined behavior. All 66 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -69,7 +69,13 @@ copy falls outside those rules and can pass recovery.
   `field` agrees with the model on the bytes, remainder and truncation.
   `Reader::text` accepts exactly a framed UTF-8 field, consumes the field
   on success and preserves its cursor on truncation or invalid encoding.
-  The [journal](src/store.rt) contracts specify the exact hash of the
+* Blob, bucket and snapshot encoders produce the specified tagged bytes.
+  The decoders agree with the model on the complete returned value or
+  rejection, including key order, slot and parent ID syntax. These are
+  separate encoding and decoding contracts. A universal round-trip
+  theorem for valid maps and the link to the graph observations remain
+  open. Current round-trip examples are tests.
+* The [journal](src/store.rt) contracts specify the exact hash of the
   supplied event fields and the command, seal and footer bytes appended
   to an existing prefix.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
@@ -86,8 +92,7 @@ copy falls outside those rules and can pass recovery.
 
 ## Trusted boundary
 
-1. **Bytes to observations.** Assume correct canonical object and journal
-   parsing, complete reachable enumeration, interning and selection of
+1. **Bytes to observations.** Assume correct journal parsing, complete reachable enumeration, interning and selection of
    bytes for each digest. Tokens compare complete identities, with 0 for
    absence and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
@@ -135,13 +140,13 @@ make test
 
 ## Evidence
 
-[Runtime bfc5994](https://github.com/vtemian/tig/tree/bfc5994c8a47b84c47f4149d7b2a37a3cfaded98)
+[Runtime c2cab34](https://github.com/vtemian/tig/tree/c2cab347255f535509eade2098cd2d611bc0fe4e)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/text4` the extraction. The theorem used
+`inputs` the build inputs and `out/decode1` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction

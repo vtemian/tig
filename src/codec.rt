@@ -1,5 +1,5 @@
 //! Canonical v1 byte strings. Lengths count bytes, never Unicode scalars.
-use std::collections::BTreeMap;
+use std::lang::rust::native::BTreeMap;
 use crate::hash::{digest, hex};
 
 pub type Check<T> = Result<T, &'static str>;
@@ -139,14 +139,20 @@ pub fn blob(data: &[u8]) -> Vec<u8>
     out
 }
 
-fn pairs(out: &mut Vec<u8>, map: &Map) {
-    for (name, value) in map {
-        frame(out, name.as_bytes());
-        frame(out, value.as_bytes());
+#[total]
+fn pairs(out: &mut Vec<u8>, map: &Map)
+    ensures { out.new ≡ specs.emit out.old map.now }
+{
+    for pair in map {
+        frame(out, pair.0.as_bytes());
+        frame(out, pair.1.as_bytes());
     }
 }
 
-pub fn bucket(map: &Map) -> Vec<u8> {
+#[total]
+pub fn bucket(map: &Map) -> Vec<u8>
+    ensures { result ≡ specs.bucket map.now }
+{
     let mut out = b"bucket\0".to_vec();
     pairs(&mut out, map);
     out
@@ -159,7 +165,10 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn encode(&self) -> Vec<u8> {
+    #[total]
+    pub fn encode(&self) -> Vec<u8>
+        ensures { result ≡ specs.snapshot self.now.first self.now.second self.now.tree }
+    {
         let mut out = b"snapshot\0".to_vec();
         frame(&mut out, self.first.as_bytes());
         frame(&mut out, self.second.as_bytes());
@@ -168,33 +177,104 @@ impl Snapshot {
     }
 }
 
-fn read_pairs(input: &mut Reader, root: bool) -> Check<Map> {
+#[total]
+fn entry(input: &mut Reader, root: bool, last: &String) -> Check<(String, String)>
+    ensures {
+        elim result [
+          Ok kv ↦ (specs.entry root last.now input.old.rest.now ≡
+                      Some (kv.0, kv.1, input.new.rest.now))
+                    × (length input.new.rest.now < length input.old.rest.now)
+        | Err _ ↦ specs.entry root last.now input.old.rest.now ≡ None
+        ]
+    }
+{
+    let key = input.text()?;
+    let value = input.text()?;
+    let order = std::lang::rust::native::Ord::cmp(&key, last);
+    if !matches!(order, std::cmp::Ordering::Greater) || !id(&value) {
+        return Err("invalid or unordered entry");
+    }
+    if root {
+        if !hexword(key.as_bytes(), 2) { return Err("invalid bucket slot"); }
+    } else if !path(&key) { return Err("invalid key"); }
+    Ok((key, value))
+}
+
+#[total]
+fn read_pairs(bytes: &[u8], root: bool) -> Check<Map>
+    ensures {
+        elim result [
+          Ok entries ↦ specs.decode-pairs root bytes.now ≡ Some entries
+        | Err _ ↦ specs.decode-pairs root bytes.now ≡ None
+        ]
+    }
+{
+    let mut input = Reader { rest: bytes };
     let mut map = Map::new();
     let mut last = String::new();
-    while !input.rest.is_empty() {
-        let key = input.text()?;
-        let value = input.text()?;
-        if key <= last || !id(&value) { return Err("invalid or unordered entry"); }
-        if root {
-            if !hexword(key.as_bytes(), 2) {
-                return Err("invalid bucket slot");
-            }
-        } else if !path(&key) { return Err("invalid key"); }
+    // At most one successful read per input byte, with no second pass.
+    for budget in bytes {
+        if input.rest.is_empty() { return Ok(map); }
+        let (key, value) = entry(&mut input, root, &last)?;
         last = key.clone();
         map.insert(key, value);
     }
     Ok(map)
 }
 
-pub fn read_bucket(bytes: &[u8]) -> Check<Map> {
-    let rest = bytes.strip_prefix(b"bucket\0").ok_or("expected bucket")?;
-    let map = read_pairs(&mut Reader { rest }, false)?;
+mod tag {
+    #![dialect(Rattle)]
+    #[total]
+    pub fn strip<'a>(bytes: &'a [u8], tag: &[u8]) -> Option<&'a [u8]>
+        ensures {
+            elim result [
+              Some rest ↦ specs.strip bytes.now tag.now ≡ Some rest.now
+            | None ↦ specs.strip bytes.now tag.now ≡ None
+            ]
+        }
+    {
+        bytes.strip_prefix(tag)
+    }
+}
+
+#[total]
+pub fn read_blob(bytes: &[u8]) -> Check<Vec<u8>>
+    ensures {
+        elim result [
+          Ok value ↦ specs.decode-blob bytes.now ≡ Some value
+        | Err _ ↦ specs.decode-blob bytes.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = tag::strip(bytes, b"blob\0") else { return Err("expected blob"); };
+    Ok(rest.to_vec())
+}
+
+#[total]
+pub fn read_bucket(bytes: &[u8]) -> Check<Map>
+    ensures {
+        elim result [
+          Ok tree ↦ specs.decode-bucket bytes.now ≡ Some tree
+        | Err _ ↦ specs.decode-bucket bytes.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = tag::strip(bytes, b"bucket\0") else { return Err("expected bucket"); };
+    let map = read_pairs(rest, false)?;
     if map.is_empty() { return Err("empty bucket"); }
     Ok(map)
 }
 
-pub fn snapshot(bytes: &[u8]) -> Check<Snapshot> {
-    let rest = bytes.strip_prefix(b"snapshot\0").ok_or("expected snapshot")?;
+#[total]
+pub fn snapshot(bytes: &[u8]) -> Check<Snapshot>
+    ensures {
+        elim result [
+          Ok s ↦ specs.decode-snapshot bytes.now ≡ Some (s.first, s.second, s.tree)
+        | Err _ ↦ specs.decode-snapshot bytes.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = tag::strip(bytes, b"snapshot\0") else { return Err("expected snapshot"); };
     let mut input = Reader { rest };
     let first = input.text()?;
     let second = input.text()?;
@@ -202,7 +282,7 @@ pub fn snapshot(bytes: &[u8]) -> Check<Snapshot> {
        (!second.is_empty() && (!id(&second) || first.is_empty())) {
         return Err("invalid snapshot parent");
     }
-    Ok(Snapshot { first, second, tree: read_pairs(&mut input, true)? })
+    Ok(Snapshot { first, second, tree: read_pairs(input.rest, true)? })
 }
 
 pub fn check_codec() -> Check<()> {
@@ -226,6 +306,12 @@ pub fn check_codec() -> Check<()> {
     let data = blob(&[0, 255, 17]);
     map.insert(String::from("a/λ"), address(&data));
     let bytes = bucket(&map);
+    if read_blob(&data)? != [0, 255, 17] || read_blob(&bytes).is_ok() ||
+       read_bucket(b"bucket\0").is_ok() || snapshot(&bytes).is_ok() {
+        return Err("object tag or shape");
+    }
+    let bad = Snapshot { first: String::new(), second: address(&bytes), tree: Map::new() };
+    if snapshot(&bad.encode()).is_ok() { return Err("missing first parent"); }
     if read_bucket(&bytes)? != map { return Err("bucket roundtrip"); }
     let mut tree = Map::new();
     tree.insert(slot("a/λ"), address(&bytes));
@@ -241,5 +327,9 @@ pub fn check_codec() -> Check<()> {
     let mut repeated = bytes.clone();
     pairs(&mut repeated, &map);
     if read_bucket(&repeated).is_ok() { return Err("accepted duplicate"); }
+    let mut unordered = bytes.clone();
+    frame(&mut unordered, b"a");
+    frame(&mut unordered, address(&data).as_bytes());
+    if read_bucket(&unordered).is_ok() { return Err("accepted decreasing key"); }
     Ok(())
 }
