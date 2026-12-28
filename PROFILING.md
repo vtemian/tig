@@ -1,4 +1,9 @@
-# Where a Tig edit spends time
+# Tig v0 archive — Where a Tig edit spends time
+
+> These results describe the retired SQLite prototype. Use the
+> [historical checkout](https://github.com/vtemian/tig/tree/90000571468852e1ed3d8b3f05968ba6519c5ffc)
+> to reproduce them or audit the original data with `make evidence`.
+> See [current measurements](README.md) for the Rattle implementation.
 
 The original writer started the checked executable three times inside
 one SQLite transaction. One process can check the same three groups of
@@ -15,7 +20,7 @@ These are **instrumented Tig diagnostics**. Use the separate
 
 We saved one [synthetic put](evidence/profile/put.json) from agent 0
 with request lengths 56, 6,648 and 144 bytes. The kernel checked the ref
-and tail, three candidate objects and the event. [Replay](bench/launch.py)
+and tail, three candidate objects and the event. [Replay](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/bench/launch.py)
 requires the five answer bytes `01 02 02 02 01` every time. It uses no
 database, lock or working tree. Split starts three processes. Batch sends
 the concatenation to one fresh process. The 32-copy case sends 32 such
@@ -96,7 +101,7 @@ separately from these four stages.
 
 ### Reading the clock
 
-* [Launch and setup](bench/trace.py) run from the driver's subprocess call
+* [Launch and setup](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/bench/trace.py) run from the driver's subprocess call
   through Python startup, imports, tracing and CLI parsing to the SQLite
   connection attempt. Open includes connection, pragmas, pre-lock reads
   and child creation where applicable. Post separates prefetch projection
@@ -110,14 +115,14 @@ separately from these four stages.
 * The verdict column covers `Batch.execute` while holding the transaction.
   With prelaunch it excludes any startup already overlapped. Child CPU
   spans the whole child lifetime. Neither measure alone gives QEMU cost.
-* Finish includes capture output and process teardown. [The driver](bench/profile.py)
+* Finish includes capture output and process teardown. [The driver](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/bench/profile.py)
   also times input generation and trace parsing in edit latency. Throughput
   includes the delay from barrier release to worker dispatch, up to 1.35 s
   here. Tracing itself adds overhead. No caches were flushed.
 
 ## Reproduce
 
-Use the [proof setup](PROOFS.md#reproduce) and absolute `TIG_KERNEL` and
+Use the [proof setup](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/PROOFS.md#reproduce) and absolute `TIG_KERNEL` and
 `TIG_RUNNER` paths. Keep one kernel across runs. Exact source and binary
 identities are in the [manifest](evidence/profile/manifest.json). For
 each stage use a clean checkout at the linked revision, set `stage` to

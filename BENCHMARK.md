@@ -1,4 +1,9 @@
-# Virtual branches and concurrent edits
+# Tig v0 archive — Virtual branches and concurrent edits
+
+> These results describe the retired SQLite prototype. Use the
+> [historical checkout](https://github.com/vtemian/tig/tree/90000571468852e1ed3d8b3f05968ba6519c5ffc)
+> to reproduce them or audit the original data with `make evidence`.
+> See [current measurements](README.md) for the Rattle implementation.
 
 ## Optimized writer
 
@@ -91,10 +96,10 @@ the final results.
 ### Reproduce the comparison
 
 Use clean full clones at the three revisions above and the same checked
-x86-64 kernel from [6473def](PROOFS.md#evidence) throughout. The
+x86-64 kernel from [6473def](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/PROOFS.md#evidence) throughout. The
 [paired record](evidence/profile/paired.json) binds the raw results,
 test trees and executable digests to the [profile manifest](evidence/profile/manifest.json).
-The unchanged [driver](bench/run.py) used 4,096 files of 16 KiB, 1,000
+The unchanged [driver](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/bench/run.py) used 4,096 files of 16 KiB, 1,000
 refs and [the same timing definitions](#measurements) for every case.
 All runs used native Git 2.43.0 with `core.fsync=all`, Python 3.12.3,
 SQLite 3.45.1 with DELETE and EXTRA, and QEMU 8.2.2 for the kernel.
@@ -106,7 +111,7 @@ from 32.7 to 91.3. We did not flush caches. Each round is one burst per
 engine and count. These samples cannot establish a general speedup.
 
 Set absolute kernel and emulator paths as in the
-[proof setup](PROOFS.md#reproduce). Use at least 10 GiB and 500,000 free
+[proof setup](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/PROOFS.md#reproduce). Use at least 10 GiB and 500,000 free
 inodes for scratch. Set `stage` to `pre`, `post` or `final` for the
 corresponding checkout. The collection order was pre, post, final,
 final reverse, pre reverse. The reverse command flips which engine
@@ -189,7 +194,7 @@ cannot separate their individual costs.
 ### Reproduce this round
 
 Use a clean checkout of the measured revision, the matching
-[proof build](PROOFS.md#reproduce) and absolute kernel and emulator
+[proof build](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/PROOFS.md#reproduce) and absolute kernel and emulator
 paths. On Spark the workload used CPUs 9–11, 300% CPU quota, 8 GiB
 memory limit, idle I/O, nice 16 and ext4 on NVMe. Host one-minute load
 at case starts ranged from 33.3 to 54.3. There was no cache flush.
