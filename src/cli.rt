@@ -1,8 +1,45 @@
 #![dialect(Rust)]
 
-use std::io::{self, Read};
+use std::io;
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
+
+#[total]
+fn arguments(mut remaining: std::env::Args) -> Option<Vec<String>>
+    ensures { specs.arguments [] remaining ≡ result }
+{
+    let mut words = Vec::new();
+    while let Some(bytes) = remaining.next_bytes() {
+        let Ok(word) = codec::utf8(bytes.to_vec(), "invalid argument") else { return None; };
+        words.push(word);
+    }
+    Some(words)
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn consume(fd: u32) -> Result<Vec<u8>, io::Errno>
+    always io { specs.Own (specs.IsReading fd io.old) io.log }
+    ensures io { specs.Consumed fd io.old io.new (specs.described result λ e. e.field-0) }
+{
+    let mut payload = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let answer = io::read(fd, &mut buffer);
+        match answer {
+            Ok(count) => {
+                if count == 0 { return Ok(payload); }
+                payload.extend_from_bytes(buffer.split_at(count).0);
+                continue;
+            }
+            Err(error) => {
+                if error.0 == 4 { continue; } // EINTR
+                return Err(error);
+            }
+        }
+    }
+}
 
 fn quote(s: &str) -> String {
     let mut out = String::from("\"");
@@ -31,10 +68,9 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
         _ => ("tig.db", args),
     };
     let Some(op) = cmd.first() else { return Err("usage"); };
-    let mut data = Vec::new();
-    if (op == "put" && cmd.len() == 4) || (op == "snapshot" && cmd.len() == 3) {
-        io::stdin().read_to_end(&mut data).map_err(|_| "input error")?;
-    }
+    let data = if (op == "put" && cmd.len() == 4) || (op == "snapshot" && cmd.len() == 3) {
+        consume(0).map_err(|_| "input error")?
+    } else { Vec::new() };
     let mut repo = Store::open(dir, op == "init" && cmd.len() == 1)?;
     let result = match cmd {
         [_] if op == "init" => repo.init()?,
@@ -116,10 +152,23 @@ fn report(answer: Check<Vec<u8>>) -> u8
     emit(render(answer))
 }
 
+#[partial]
+#[never_panics]
+#[unconfined]
+fn checksum() -> u8
+    always io { specs.Own (specs.Hashing io.old) io.log }
+    ensures io { specs.Hashed io.old io.new result }
+{
+    let Ok(payload) = consume(0) else { return 1; };
+    let mut bytes = codec::address(&payload).into_bytes();
+    bytes.push(b'\n');
+    emit((1, bytes, 0))
+}
+
 #[unconfined]
 pub fn main() -> u8 {
-    let Ok(args) = std::env::try_args() else { return 2; };
-    let words: Vec<String> = args.skip(1).collect();
+    let Some(args) = arguments(std::env::args()) else { return 2; };
+    let words = match args.split_first() { Some((_, rest)) => rest, None => &[] };
     if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
         let help = b"tig [-d DIR] COMMAND
   init | recover | head REF | log REF | branch REF ID
@@ -133,12 +182,8 @@ pub fn main() -> u8 {
         return if codec::check_codec().is_ok() { 0 } else { 1 };
     }
     if words.len() == 1 && words[0] == "sha256" {
-        let mut data = Vec::new();
-        if io::stdin().read_to_end(&mut data).is_err() { return 1; }
-        let mut bytes = codec::address(&data).into_bytes();
-        bytes.push(b'\n');
-        return report(Ok(bytes));
+        return checksum();
     }
     // A slow reader of stdout must never hold the repository lock.
-    report(run(&words))
+    report(run(words))
 }

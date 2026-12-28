@@ -16,7 +16,10 @@ from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
 pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out
-from Rattle.std.specs.System.Io use Exchange
+pub from Rattle.std.specs.System.Io use described
+pub from Rattle.std.specs.System.Descriptors use IsReading
+from Rattle.std.specs.System.Descriptors use ReadsRest
+from Rattle.std.specs.System.Io use Exchange, bytes_in
 from std.Logic use ◌⊎◌
 
 abbrev pub alphabet : Bool → List ℕ → Bool
@@ -431,6 +434,23 @@ slot bytes = hex [] (take 1 (digest bytes))
 abbrev pub same : Bytes → Bytes → Bool
 same = list_eq eqb
 
+-- Decode all words including the executable name before dropping that name.
+abbrev pub arguments : List Bytes → List Bytes → Option (List Bytes)
+arguments done [] = some done
+arguments done (x ∷ xs) = elim (utf8-string x) [
+    none ↦ none
+  | some word ↦ arguments (done ++ [ word ]) xs
+]
+
+-- Only a positive-size read returning zero can complete a successful input.
+abbrev pub Consumed : ℕ → List Exchange → List Exchange → Result Bytes ℕ → Type 0
+Consumed fd before after (Ok payload) =
+  ReadsRest fd before [] payload (Ok (length payload)) after ×
+  (bytes_in fd after ≡ bytes_in fd before ++ payload)
+Consumed fd before after (Err e) =
+  (prefix : Bytes) × ReadsRest fd before [] prefix (Err e) after ×
+  (bytes_in fd after ≡ bytes_in fd before ++ prefix)
+
 abbrev pub diagnostic : Bytes → ℕ × Bytes × ℕ
 diagnostic reason =
   let conflict = [ 99, 111, 110, 102, 108, 105, 99, 116 ] in
@@ -458,6 +478,22 @@ Delivered reply before after status =
   ((status ≡ failed reply.2) × (e : ℕ) × GivesUp fd bytes before after e ×
     (left : Bytes) × WritesOn fd bytes before after left ×
     (bytes_out fd after ++ left ≡ bytes_out fd before ++ bytes))
+
+abbrev pub checksum : Bytes → ℕ × Bytes × ℕ
+checksum payload = (1, address payload ++ [ 10 ], 0)
+
+-- Hashing writes nothing until stdin has reached EOF.
+abbrev pub Hashing : List Exchange → List Exchange → Type 0
+Hashing before calls =
+  IsReading 0 before calls ⊎
+  ((payload : Bytes) × (middle : List Exchange) × Consumed 0 before middle (Ok payload) ×
+   Writing (checksum payload) middle calls)
+
+abbrev pub Hashed : List Exchange → List Exchange → ℕ → Type 0
+Hashed before after status =
+  ((e : ℕ) × Consumed 0 before after (Err e) × (status ≡ 1)) ⊎
+  ((payload : Bytes) × (middle : List Exchange) × Consumed 0 before middle (Ok payload) ×
+   Delivered (checksum payload) middle after status)
 
 -- Stored fields plus an independently computed seal, before interning.
 abbrev pub WireEvent : Type 0

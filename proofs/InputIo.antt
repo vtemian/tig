@@ -1,0 +1,113 @@
+from RattleGenerated.Prelude use ThisTarget
+mod InputIo ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+use Rattle.kernel.crate.needs
+from Rattle.std.contracts use io-Errno-Value
+from Rattle.std.specs.System.Descriptors use ReadsFrom
+from Rattle.std.specs.System.Io use Exchange, bytes_in, bytes_read, count_of, decode, described
+from Rattle.std.specs.System.Io.Streams use Answer, Received, Tries, count_in, no_step, one_more
+from Rattle.std.specs.Lemmas.Io use read_adds_input, append_assoc, append_nothing
+from RattleGenerated.Prelude use Err, Ok, Result
+from RattleIntegers.Integer use ℤ, pos, negsuc
+from RattleStatements.Proofs.OwnCalls use own_steps
+from native.List use take, length-replicate
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inr
+from Rattle.kernel.specs use address
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+abbrev number : Result ℕ io-Errno-Value → Answer ℕ
+number r = described r λ e. e.field-0
+
+normalized : (r : ℤ) →
+  number (decode Ok (λ e. Err (record { field-0 = e })) r) ≡ decode Ok Err r
+normalized (pos _) = refl
+normalized (negsuc _) = refl
+
+count : (c : Exchange) (r : ℤ) →
+  count_in (decode Ok Err r) ≡ count_of (record c { result = r })
+count _ (pos _) = refl
+count _ (negsuc _) = refl
+
+-- Reconstruct the byte stream even if a syscall changed the rest of the buffer.
+received : {fd : ℕ} {before after : List Exchange} {got : List ℕ} →
+  Received (ReadsFrom fd) before got after → bytes_in fd after ≡ bytes_in fd before ++ got
+received no_step = sym (append_nothing _)
+received {fd} {before} (one_more prior more middle earlier
+    (old, new, result, (it, starts, answer), _, taken) joined) =
+  let n = ap count_in answer ∙ count it.call it.call.result in
+  let piece = taken ∙ ap (λ k. take k new) n ∙ starts in
+  read_adds_input it ∙ ap (◌++ bytes_read it.call) (received earlier) ∙
+  append_assoc (bytes_in fd before) prior (bytes_read it.call) ∙
+  ap (bytes_in fd before ++◌) (ap (prior ++◌) (sym piece) ∙ sym joined)
+
+stopped : {fd : ℕ} {middle after : List Exchange} {answer : Answer ℕ} →
+  Tries (ReadsFrom fd) middle answer after → count_in answer ≡ 0 →
+  bytes_in fd after ≡ bytes_in fd middle
+stopped {fd} {middle} (old, new, _, (it, starts, is)) zero =
+  let n = sym (ap count_in is ∙ count it.call it.call.result) ∙ zero in
+  read_adds_input it ∙ ap (bytes_in fd middle ++◌) (sym starts ∙ ap (λ k. take k new) n) ∙ append_nothing _
+
+pub cli-consume-io-loop-answer-init {𝓁} : needs.cli-consume-io-loop-answer-init-goal {𝓁}
+cli-consume-io-loop-answer-init k = rw k.new-payload.ensures.value (no_step, length-replicate 4096 0)
+
+pub cli-consume-io-read-answer-always {𝓁} : needs.cli-consume-io-read-answer-always-goal {𝓁}
+cli-consume-io-read-answer-always k =
+  own_steps λ _ it. (k.loop-answer.payload, k.loop-answer.io, k.loop-answer.invariant.0, (_, it))
+
+pub cli-consume-io-loop-answer-preserved {𝓁} : needs.cli-consume-io-loop-answer-preserved-goal {𝓁}
+cli-consume-io-loop-answer-preserved k =
+  let old = k.loop-answer in
+  let (it, starts, is) = k.read-answer.ensures.io in
+  let answer = ap number (sym k.in-Ok.is ∙ is) ∙ normalized it.call.result in
+  let added = k.split_at.result.0.now in
+  (one_more old.payload added old.io old.invariant.0
+    (old.buffer, k.borrow-read.new, Ok k.in-Ok.field-0, (it, starts, answer),
+     omega, k.split_at.ensures.front)
+    k.extend_from_bytes.ensures.value, k.ranges-returned-buffer.buffer-length)
+
+pub cli-consume-io-loop-answer-preserved-2 {𝓁} : needs.cli-consume-io-loop-answer-preserved-2-goal {𝓁}
+cli-consume-io-loop-answer-preserved-2 k =
+  let old = k.loop-answer in
+  let (it, starts, is) = k.read-answer.ensures.io in
+  let answer = ap number (sym k.in-Err.is ∙ is) ∙ normalized it.call.result in
+  (one_more old.payload [] old.io old.invariant.0
+    (old.buffer, k.borrow-read.new, Err k.in-Err.field-0.field-0, (it, starts, answer),
+     k.if-error-eq4.is, refl)
+    (sym (append_nothing _)), k.ranges-returned-buffer.buffer-length)
+
+pub cli-consume-io-returns-then-count-eq0 {𝓁} : needs.cli-consume-io-returns-then-count-eq0-goal {𝓁}
+cli-consume-io-returns-then-count-eq0 k =
+  let old = k.loop-answer in
+  let (it, starts, is) = k.read-answer.ensures.io in
+  let answer = ap number (sym k.in-Ok.is ∙ is) ∙ normalized it.call.result in
+  let eof : Tries (ReadsFrom k.args.fd) old.io (Ok 0) k.read-answer.io =
+    (old.buffer, k.borrow-read.new, it.not_empty, (it, starts, rw k.if-count-eq0.is at answer)) in
+  record { plain = tt; io =
+    ((old.payload, old.io, old.invariant.0, refl, (refl, eof)),
+     stopped eof refl ∙ received old.invariant.0); }
+
+pub cli-consume-io-returns-in-Err {𝓁} : needs.cli-consume-io-returns-in-Err-goal {𝓁}
+cli-consume-io-returns-in-Err k =
+  let old = k.loop-answer in
+  let (it, starts, is) = k.read-answer.ensures.io in
+  let answer = ap number (sym k.in-Err.is ∙ is) ∙ normalized it.call.result in
+  let failure : Tries (ReadsFrom k.args.fd) old.io (Err k.in-Err.field-0.field-0) k.read-answer.io =
+    (old.buffer, k.borrow-read.new, it.not_empty, (it, starts, answer)) in
+  record { plain = tt; io =
+    (old.payload, (old.payload, old.io, old.invariant.0, refl, (failure, k.if-error-eq4.is)),
+     stopped failure refl ∙ received old.invariant.0); }
+
+pub cli-checksum-io-emit-always {𝓁} : needs.cli-checksum-io-emit-always-goal {𝓁}
+cli-checksum-io-emit-always k =
+  let read = rw k.in-Ok.is at k.consume-payload.ensures.io in
+  let body : k.borrow-push.new ≡ address k.in-Ok.field-0 ++ [ 10 ] = grind_qf in
+  own_steps λ _ writes. inr (k.in-Ok.field-0, k.consume-payload.io, read, rw body at writes)
+
+pub cli-checksum-io-returns {𝓁} : needs.cli-checksum-io-returns-goal {𝓁}
+cli-checksum-io-returns k =
+  let read = rw k.in-Ok.is at k.consume-payload.ensures.io in
+  let body : k.borrow-push.new ≡ address k.in-Ok.field-0 ++ [ 10 ] = grind_qf in
+  record { plain = tt; io =
+    inr (k.in-Ok.field-0, k.consume-payload.io, read, rw body at k.emit.ensures.io); }
