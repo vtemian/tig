@@ -35,6 +35,10 @@ from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr, ◌⊎◌
+from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected, Resolved
+from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
+use Rattle.kernel.crate.needs
+from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
@@ -96,6 +100,21 @@ equal-bytes (x ∷ xs) (y ∷ ys) eq =
 same-bytes : (x : Bytes) → same x x ≡ true
 same-bytes [] = refl
 same-bytes (b ∷ rest) = grind_qf only (same-bytes rest)
+
+pub identical-files : (base id : Bytes) → choose-file base id id ≡ 1
+identical-files base id = grind_qf only (same-bytes id)
+
+pub keep-local : (base ours : Bytes) → choose-file base ours base ≡ 1
+keep-local base ours = grind_qf only (same-bytes base, equal-bytes ours base)
+
+pub take-incoming : (base theirs : Bytes) → base ≢ theirs → choose-file base base theirs ≡ 2
+take-incoming base theirs different =
+  grind_qf only (same-bytes base, different, equal-bytes base theirs)
+
+pub file-conflict : (base ours theirs : Bytes) → ours ≢ base → theirs ≢ base → ours ≢ theirs →
+  choose-file base ours theirs ≡ 0
+file-conflict base ours theirs a b c =
+  grind_qf only (a, b, c, equal-bytes ours base, equal-bytes theirs base, equal-bytes ours theirs)
 
 pub guard-matches : (guard next : Bytes) → agrees guard next ≡ true →
   (guard ≡ []) ⊎ (guard ≡ next)
@@ -411,3 +430,124 @@ post-crash c hash r d _ final ids name good (machine.applied new guard ok _) lat
         (disk.restart c hash final ids kept.0 exact).1,
        (machine.survived c hash r d (disk.durable d new r) final ids good
         (machine.applied new guard ok true) later exact).3)
+
+-- If neither pass visits a query, the base and incoming IDs are
+-- both absent and there is no incoming change to apply.
+absent : (q : Bytes) (m : Entries) → mentions q m ≡ false → file-id m q ≡ []
+absent q [] _ = refl
+absent q (p ∷ rest) skip =
+  let tail = absent q rest (grind_qf only skip) in
+  grind_qf only (skip, tail, list_ties eqb nat_cmp (λ x y. grind_qf) q p.0)
+
+two-passes : (old left right first result : Entries) →
+  Collected old left right [] old first → Collected old left right first right result →
+  Resolved old left right result
+two-passes old left right first result a b q =
+  grind_qf only (a q, b q, absent q old, absent q right, keep-local [] (file-id left q))
+
+collect-step : (old left right before after : Entries) (key value : Bytes) (rest : Entries) →
+  decision old left right key ≢ 0 →
+  ((q : Bytes) → find-path q after ≡
+    saved-value q key (file-id right key) (decision old left right key) before) →
+  (q : Bytes) → queried old left right after rest q ≡
+    queried old left right before ((key, value) ∷ rest) q
+collect-step old left right before after key value rest good saved q =
+  grind_qf only (good, saved q, equal-bytes q key)
+
+pub merge-save-returns {𝓁} :
+  needs.merge-save-returns-goal {𝓁}
+merge-save-returns k =
+  let a = k.args in
+  let inserted : a.changes.new ≡ put-entry a.changes.old a.key.now a.value = grind auto in
+  (grind auto, λ q.
+    let hit = lookup-inserted text_total a.key.now a.value q a.changes.old
+      (k.insert.ensures.value.1.0).0.ascends in
+    grind_qf only (k.if-code-ne2.is, inserted, hit, list_ties eqb nat_cmp (λ x y. grind_qf) q a.key.now))
+
+pub merge-collect-loop-pair-preserved {𝓁} :
+  needs.merge-collect-loop-pair-preserved-goal {𝓁}
+merge-collect-loop-pair-preserved k =
+  let a = k.args in
+  let key = k.in-Some.field-0.0.now in
+  let value = k.in-Some.field-0.1.now in
+  let rest = k.borrow-next.new.left in
+  let step : k.loop-pair.pair-iterator.left ≡ (key, value) ∷ rest = grind auto in
+  let code : k.choose-code.result ≡ decision a.old.now a.left.now a.right.now key = grind auto in
+  let saved = rw (code, k.value-theirs.ensures.value) at k.save.ensures.value.1 in
+  let update = collect-step a.old.now a.left.now a.right.now k.loop-pair.changes k.borrow-save.new
+    key value rest (rw code at k.if-code-eq0.is) saved in
+  (grind auto, grind auto, λ q. update q ∙ (rw step at k.loop-pair.invariant.2 q))
+
+pub merge-plan-returns {𝓁} :
+  needs.merge-plan-returns-goal {𝓁}
+merge-plan-returns k =
+  let empty : k.new.result ≡ [] = grind auto in
+  let first = rw (k.in_ok-changes.is, empty) at k.collect-changes.ensures.value in
+  let second = rw k.in_ok-result.is at k.collect-result.ensures.value in
+  (grind auto, two-passes k.args.old.now k.args.left.now k.args.right.now
+    k.in_ok-changes.field-0 k.in_ok-result.field-0 first.1 second.1)
+
+abbrev pub ConflictAt : Entries → Entries → Entries → Type 0
+ConflictAt old left right = (q : Bytes) × (decision old left right q ≡ 0)
+
+-- Locate a conflicting file even when the first pass completed.
+collect-conflict : (old left right changes paths : Entries) →
+  collect old left right changes paths ≡ none → ConflictAt old left right
+collect-conflict _ _ _ _ [] bad = absurd grind_qf
+collect-conflict old left right changes (p ∷ rest) bad =
+  let next = save-change changes p.0 (file-id right p.0) (decision old left right p.0) in
+  split (eqb (decision old left right p.0) 0) refl next refl (collect-conflict old left right next rest)
+  where
+    split : (stops : Bool) → eqb (decision old left right p.0) 0 ≡ stops →
+      (next : Entries) → next ≡ save-change changes p.0 (file-id right p.0) (decision old left right p.0) →
+      (collect old left right next rest ≡ none → ConflictAt old left right) → ConflictAt old left right
+    split true stop _ _ _ = (p.0, grind_qf only stop)
+    split false more _ built recurse = recurse (grind_qf only (bad, more, built))
+
+pub plan-conflict : (old left right : Entries) →
+  merge-plan old left right ≡ none → ConflictAt old left right
+plan-conflict old left right bad = split (collect old left right [] old) refl
+  where
+    split : (first : Option Entries) → collect old left right [] old ≡ first → ConflictAt old left right
+    split none failed = collect-conflict old left right [] old failed
+    split (some changes) ok = collect-conflict old left right changes right (grind_qf only (bad, ok))
+
+pub conflict-impossible : (old left right result : Entries) →
+  Resolved old left right result → ConflictAt old left right → ⊥
+conflict-impossible old left right result resolved (q, bad) =
+  absurd (grind_qf only (bad, resolved q))
+
+pub conflicting-files : (old left right : Entries) → ConflictAt old left right →
+  (q : Bytes) × (file-id left q ≢ file-id old q) × (file-id right q ≢ file-id old q) ×
+    (file-id left q ≢ file-id right q)
+conflicting-files old left right (q, bad) =
+  (q, (λ e. absurd (grind_qf only (bad, e, same-bytes (file-id old q)))),
+      (λ e. absurd (grind_qf only (bad, e, keep-local (file-id old q) (file-id left q)))),
+      (λ e. absurd (grind_qf only (bad, e, identical-files (file-id old q) (file-id left q)))))
+
+matched : (guard : Option Bytes) (receipt : Bytes) → valid-guard guard ≡ true →
+  ((required-id guard ≡ []) ⊎ (required-id guard ≡ receipt)) →
+  (guard ≡ none) ⊎ (guard ≡ some receipt)
+matched none _ _ _ = inl refl
+matched (some id) _ valid (inl empty) = absurd grind_qf
+matched (some id) _ _ (inr same-id) = inr (rw same-id refl)
+
+pub merge-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+  {prefix seal name expected incoming receipt : Bytes} {guard : Option Bytes}
+  {before after : List Exchange} →
+  Merged dir old prior rows prefix seal name expected incoming guard before after (Ok receipt) →
+  ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
+  (changes pending : Entries) × (checked : List Candidate) ×
+  (planned ready authorized installed : List Exchange) ×
+  Planned dir old rows expected incoming before planned changes ×
+  BuiltEdit dir old prior rows expected incoming changes planned ready pending checked receipt ×
+  Checked dir pending receipt rows checked ready authorized 1 ×
+  Installed dir pending authorized [] installed ×
+  JournalOrder dir (update prefix seal name expected receipt) installed after
+merge-order (inl (_, bad, _)) = absurd grind_qf
+merge-order {seal = seal} {incoming} {receipt} {guard}
+    (inr (valid, planned, changes, plan, edited)) =
+  let (matches, pending, checked, ready, authorized, installed, built, approval, files, trace)
+    = edit-order {seal = seal} {incoming = incoming} {guard = required-id guard} {changes = changes} edited in
+  (matched guard receipt valid matches, changes, pending, checked, planned, ready, authorized, installed,
+   plan, built, approval, files, trace)

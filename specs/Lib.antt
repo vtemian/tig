@@ -1518,10 +1518,63 @@ base x y rows =
   let l = reach [ x ] rows in let r = reach [ y ] rows in
   select l r (below l r [] rows) 0 rows
 
-abbrev pub plan : List ℕ → List Command → Option (List ℕ)
-plan acc [] = some acc
-plan acc (p ∷ rest) = cond (eqb (resolve p.0 p.1 p.2) 0) none
-  (plan (acc ++ [ merged p.0 p.1 p.2 ]) rest)
+-- IDs are nonempty. The empty byte sequence denotes a missing path.
+abbrev pub file-id : Entries → Bytes → Bytes
+file-id m key = elim (find-path key m) [ none ↦ [] | some id ↦ id ]
+
+-- Equal edits need no delta. Otherwise ours and theirs are distinct
+-- and only equality with the base can select a side.
+abbrev pub choose-file : Bytes → Bytes → Bytes → ℕ
+choose-file base ours theirs = cond (same ours theirs) 1
+  (resolve 0 (cond (same ours base) 0 1) (cond (same theirs base) 0 2))
+
+abbrev pub decision : Entries → Entries → Entries → Bytes → ℕ
+decision old left right key = choose-file (file-id old key) (file-id left key) (file-id right key)
+
+-- Predict a single query without constructing any map. The outer none
+-- is a conflict. An inner none means the edit map omits the path.
+abbrev pub mentions : Bytes → Entries → Bool
+mentions q [] = false
+mentions q (p ∷ rest) = cond (same q p.0) true (mentions q rest)
+
+abbrev pub selected-file : Entries → Entries → Entries → Bytes → Option Bytes → Option (Option Bytes)
+selected-file old left right q prior =
+  let code = decision old left right q in
+  cond (eqb code 0) none (some (cond (eqb code 2) (some (file-id right q)) prior))
+
+abbrev pub queried : Entries → Entries → Entries → Entries → Entries → Bytes → Option (Option Bytes)
+queried old left right changes paths q =
+  let prior = find-path q changes in
+  cond (mentions q paths) (selected-file old left right q prior) (some prior)
+
+abbrev pub Collected : Entries → Entries → Entries → Entries → Entries → Entries → Type 0
+Collected old left right changes paths result =
+  (q : Bytes) → some (find-path q result) ≡ queried old left right changes paths q
+
+abbrev pub Resolved : Entries → Entries → Entries → Entries → Type 0
+Resolved old left right result =
+  (q : Bytes) → some (find-path q result) ≡ selected-file old left right q none
+
+abbrev pub save-change : Entries → Bytes → Bytes → ℕ → Entries
+save-change changes key value code = cond (eqb code 2) (put-entry changes key value) changes
+
+abbrev pub saved-value : Bytes → Bytes → Bytes → ℕ → Entries → Option Bytes
+saved-value q key value code changes =
+  cond (same q key && eqb code 2) (some value) (find-path q changes)
+
+abbrev pub collect : Entries → Entries → Entries → Entries → Entries → Option Entries
+collect old left right changes [] = some changes
+collect old left right changes (p ∷ rest) =
+  let code = decision old left right p.0 in
+  cond (eqb code 0) none
+    (collect old left right
+      (save-change changes p.0 (file-id right p.0) code) rest)
+
+abbrev pub merge-plan : Entries → Entries → Entries → Option Entries
+merge-plan old left right = elim (collect old left right [] old) [
+    none ↦ none
+  | some changes ↦ collect old left right changes right
+  ]
 
 abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
   List Exchange → List Exchange → Result A Bytes → Type 0
@@ -1687,3 +1740,89 @@ Patched dir old prior rows prefix seal name expected work before after answer =
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
    Edited dir pending checked rows prefix seal name expected [] [] changes middle after answer)
+
+abbrev pub genesis : Bytes
+genesis = snapshot [] [] []
+
+abbrev pub Initializing : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Type 0
+Initializing dir old prior rows prefix seal before now =
+  let name = literal "main" in
+  let id = address genesis in
+  Fetching dir old id before now ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
+   Committing dir pending (update prefix seal name [] next) name next rows checked middle now)
+
+abbrev pub Initialized : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Initialized dir old prior rows prefix seal before after answer =
+  let name = literal "main" in
+  let id = address genesis in
+  ((error : Bytes) × (answer ≡ Err error) × (pending : Entries) × (checked : List Candidate) ×
+   Proposed dir old id genesis 3 0 [] prior before after pending checked (Err error)) ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
+   Committed dir pending (update prefix seal name [] next) name next rows checked middle after answer)
+
+abbrev pub extend : Entries → Entries → Entries
+extend acc [] = acc
+extend acc (entry ∷ rest) = extend (put-entry acc entry.0 entry.1) rest
+
+-- Consume each slot in order. A slot contributes the complete decoded
+-- bucket, after all of its blob references have been verified.
+pub data Listed (dir : ℕ) (pending tree : Entries) (start : List Exchange) :
+    Entries → Entries → List Exchange → Type 0 where
+  no-slots : Listed dir pending tree start tree [] start
+  next-slot : {rest prior : Entries} {middle opened after : List Exchange} →
+    (key id : Bytes) (bucket : Entries) →
+    Listed dir pending tree start ((key, id) ∷ rest) prior middle →
+    Decoded dir pending id (λ b. validate-bucket b key) middle opened (Ok bucket) →
+    Children false dir pending bucket opened [] [] after →
+    Listed dir pending tree start rest (extend prior bucket) after
+
+abbrev pub Listing : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange →
+  Bytes → Bytes → Entries → Entries → Entries → Type 0
+Listing dir pending rows id before after first second tree remaining acc =
+  (opened : List Exchange) × Root dir pending rows id before opened (Ok (first, second, tree)) ×
+  Listed dir pending tree opened remaining acc after
+
+abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Entries → Type 0
+Manifest dir pending rows id before after entries =
+  (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries
+
+abbrev pub required-id : Option Bytes → Bytes
+required-id none = []
+required-id (some id) = id
+
+abbrev pub valid-guard : Option Bytes → Bool
+valid-guard none = true
+valid-guard (some id) = hexword id 64
+
+-- The numeric base and the decoded ancestor name still depend on the
+-- interner. Both requested heads are read by their exact supplied IDs.
+abbrev pub Planned : ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+  Entries → Type 0
+Planned dir pending rows expected incoming before after changes =
+  (x y : ℕ) × (original : Bytes) × (ancestor ours : List Exchange) ×
+  (old left right : Entries) × (¬ (base x y rows ≡ 0)) ×
+  Manifest dir pending rows original before ancestor old ×
+  Manifest dir pending rows expected ancestor ours left ×
+  Manifest dir pending rows incoming ours after right ×
+  (merge-plan old left right ≡ some changes) × Resolved old left right changes
+
+abbrev pub Merging : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Type 0
+Merging dir pending checked rows prefix seal name expected incoming guard before now =
+  Walking dir before now ⊎
+  ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
+   Planned dir pending rows expected incoming before ready changes ×
+   Editing dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready now)
+
+abbrev pub Merged : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Merged dir pending checked rows prefix seal name expected incoming guard before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
+   Planned dir pending rows expected incoming before ready changes ×
+   Edited dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready after answer)

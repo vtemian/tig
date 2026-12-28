@@ -7,6 +7,7 @@ from RattleGenerated.Prelude use Ok, Err, Result
 from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
 from Rattle.kernel.specs use Synced, PublishedJournal, journal-file, Entries, Installed, untouched, placed
 from Rattle.kernel.specs use Persisted, Recorded, journal
+from Rattle.kernel.specs use Initialized, Proposed, genesis, literal
 from Rattle.kernel.specs use Checked, Committed, Entry, Candidate, refname, update, preimage, address
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
@@ -227,3 +228,55 @@ cli-emit-io-returns-in-Err k =
     io = inr (grind_qf, k.in-Err.field-0, failure,
       drop (count_of it.call) left, writes, sent writes);
   }
+
+pub genesis-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+  {prefix seal receipt : Bytes} {before after : List Exchange} →
+  Initialized dir old prior rows prefix seal before after (Ok receipt) →
+  (receipt ≡ address genesis) ×
+  (pending : Entries) × (checked : List Candidate) × (ready authorized installed : List Exchange) ×
+  Proposed dir old (address genesis) genesis 3 0 [] prior before ready pending checked (Ok receipt) ×
+  Checked dir pending receipt rows checked ready authorized 1 ×
+  Installed dir pending authorized [] installed ×
+  JournalOrder dir (update prefix seal (literal "main") [] receipt) installed after
+genesis-order (inl (_, bad, _, _, _)) = absurd grind_qf
+genesis-order {seal = seal} (inr (ready, pending, checked, next, proposed, committed)) =
+  let (_, same, authorized, installed, approval, files, trace)
+    = publish-order {prior = seal} {name = literal "main"} {expected = []} {batch = checked} committed in
+  rw same (proposed.0, pending, checked, ready, authorized, installed,
+     proposed, approval, files, trace)
+
+pub store-impl-Store-init-io-stage-genesis-always {𝓁} :
+  needs.store-impl-Store-init-io-stage-genesis-always-goal {𝓁}
+store-impl-Store-init-io-stage-genesis-always k =
+  let bytes : k.encode.result ≡ genesis = grind auto in
+  own_steps λ _ read. inl (rw bytes at read)
+
+pub store-impl-Store-init-io-returns-in_err-genesis {𝓁} :
+  needs.store-impl-Store-init-io-returns-in_err-genesis-goal {𝓁}
+store-impl-Store-init-io-returns-in_err-genesis k =
+  let bytes : k.encode.result ≡ genesis = grind auto in
+  let failed = rw (k.in_err-genesis.is, bytes) at k.stage-genesis.ensures.io in
+  record { plain = tt; io =
+    inl (k.in_err-genesis.field-0.now, refl, k.borrow-stage.new.pending, k.borrow-stage.new.checked, failed); }
+
+pub store-impl-Store-init-io-publish-always {𝓁} :
+  needs.store-impl-Store-init-io-publish-always-goal {𝓁}
+store-impl-Store-init-io-publish-always k =
+  let bytes : k.encode.result ≡ genesis = grind auto in
+  let f = k.stage-genesis.ensures.plain.value in
+  let staged = rw (k.in_ok-genesis.is, bytes, k.new-4.ensures.value) at k.stage-genesis.ensures.io in
+  let id : k.deref.result.now ≡ k.in_ok-genesis.field-0 = grind auto in
+  own_steps λ _ commit.
+    inr (k.stage-genesis.io, k.borrow-stage.new.pending, k.borrow-stage.new.checked,
+      k.in_ok-genesis.field-0, staged, rw (f.0, f.1, f.2, f.3, id) at commit)
+
+pub store-impl-Store-init-io-returns {𝓁} :
+  needs.store-impl-Store-init-io-returns-goal {𝓁}
+store-impl-Store-init-io-returns k =
+  let bytes : k.encode.result ≡ genesis = grind auto in
+  let f = k.stage-genesis.ensures.plain.value in
+  let staged = rw (k.in_ok-genesis.is, bytes, k.new-4.ensures.value) at k.stage-genesis.ensures.io in
+  let id : k.deref.result.now ≡ k.in_ok-genesis.field-0 = grind auto in
+  record { plain = tt; io =
+    inr (k.stage-genesis.io, k.borrow-stage.new.pending, k.borrow-stage.new.checked,
+      k.in_ok-genesis.field-0, staged, rw (f.0, f.1, f.2, f.3, id) at k.publish.ensures.io); }

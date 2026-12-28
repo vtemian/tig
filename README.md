@@ -12,8 +12,10 @@ The decoders and CLI argument parser have exact contracts. For a patch
 or a single-file edit, a successful storage receipt binds the input
 bytes and parent ID to the staged snapshot. It requires authorization,
 installation of all pending objects and a journal rename between
-directory syncs. Loading, dispatch, token identity, merge planning
-and physical durability still have
+directory syncs. The merge planner checks every path against three
+manifests. A successful merge must match any supplied required ID.
+Loading, dispatch, token identity, merge ancestry and physical
+durability still have
 [proof gaps and assumptions](PROOFS.md#trusted-boundary).
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.

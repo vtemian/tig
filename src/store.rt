@@ -515,7 +515,16 @@ impl Store {
     }
 
     #[unconfined]
-    pub fn init(mut self) -> Check<String> {
+    pub fn init(mut self) -> Check<String>
+        always io {
+            specs.Own (specs.Initializing self.fd self.pending self.checked self.rows self.log self.seal
+              io.old) io.log
+        }
+        ensures io {
+            specs.Initialized self.fd self.pending self.checked self.rows self.log self.seal
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         let empty = Snapshot { first: String::new(), second: String::new(), tree: codec::Map::new() };
         let genesis = self.stage(empty.encode(), 3, 0, Vec::new())?;
         self.publish("main", "", &genesis, "")

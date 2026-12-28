@@ -145,7 +145,7 @@ fn locked(fd: u32, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
         Request::Branch(name, tip) => repo.publish(&name, "", &tip, "")?,
         Request::Snapshot(name, expected) => repo.patch(&name, &expected, data)?,
         Request::Merge(name, expected, incoming, guard) =>
-            repo.merge(&name, &expected, &incoming, guard.as_deref())?,
+            repo.merge(&name, &expected, &incoming, guard)?,
         Request::Edit(name, expected, key, put) =>
             repo.change(&name, &expected, key, data, put)?,
         Request::Cat(id, path) => return repo.cat(&id, &path),

@@ -3,7 +3,7 @@
 
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
-use crate::{Command, Entry, resolve};
+use crate::{Entry, resolve};
 
 #[total]
 fn contains(id: u64, ids: &[u64]) -> bool
@@ -78,32 +78,115 @@ fn base(x: u64, y: u64, rows: &[Entry]) -> u64
     select(&left, &right, &lower, rows)
 }
 
-// No partial output escapes if any path has a conflict.
 #[total]
-fn plan(paths: &[Command]) -> Option<Vec<u64>>
-    ensures { result ≡ specs.plan [] paths.now }
+fn value(map: &Map, path: &String) -> String
+    ensures { result ≡ specs.file-id map.now path.now }
 {
-    let mut values = Vec::new();
-    for &path in paths {
-        let (decision, value) = resolve(path.0, path.1, path.2);
-        if decision == 0 { return None; }
-        values.push(value);
+    match map.get(path) {
+        Some(id) => id.clone(),
+        None => String::new(),
     }
-    Some(values)
 }
 
-fn value(map: &Map, path: &str) -> String {
-    map.get(path).cloned().unwrap_or_default()
+#[total]
+fn choose(base: &str, ours: &str, theirs: &str) -> u8
+    ensures { result ≡ specs.choose-file base.now ours.now theirs.now }
+{
+    if codec::same(ours, theirs) { return 1; }
+    let x = if codec::same(ours, base) { 0 } else { 1 };
+    let y = if codec::same(theirs, base) { 0 } else { 2 };
+    resolve(0, x, y).0
+}
+
+#[total]
+fn save(changes: &mut Map, key: &String, value: String, code: u8)
+    ensures {
+        (changes.new ≡ specs.save-change changes.old key.now value code) ×
+        ((q : specs.Bytes) → specs.find-path q changes.new ≡
+          specs.saved-value q key.now value code changes.old)
+    }
+{
+    if code != 2 { return; }
+    changes.insert(key.clone(), value);
+}
+
+#[total]
+fn collect(old: &Map, left: &Map, right: &Map, mut changes: Map, paths: &Map) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ (specs.collect old.now left.now right.now changes paths.now ≡ Some m)
+               × specs.Collected old.now left.now right.now changes paths.now m
+        | Err e ↦ (specs.collect old.now left.now right.now changes paths.now ≡ None)
+                 × (e.now ≡ specs.literal "conflict")
+        ]
+    }
+{
+    for pair in paths {
+        let path = pair.0;
+        let base = value(old, path);
+        let ours = value(left, path);
+        let theirs = value(right, path);
+        let code = choose(&base, &ours, &theirs);
+        if code == 0 { return Err("conflict"); }
+        save(&mut changes, path, theirs, code);
+    }
+    Ok(changes)
+}
+
+// Only paths in the base or incoming snapshot can differ between them.
+// A repeated path sees the same three immutable IDs on both passes.
+#[total]
+fn plan(old: &Map, left: &Map, right: &Map) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ (specs.merge-plan old.now left.now right.now ≡ Some m)
+               × specs.Resolved old.now left.now right.now m
+        | Err e ↦ (specs.merge-plan old.now left.now right.now ≡ None)
+                 × (e.now ≡ specs.literal "conflict")
+        ]
+    }
+{
+    let changes = collect(old, left, right, Map::new(), old)?;
+    let result = collect(old, left, right, changes, right)?;
+    Ok(result)
+}
+
+#[total]
+fn requirement(guard: Option<String>) -> Check<String>
+    ensures {
+        elim result [
+          Ok id ↦ (specs.valid-guard guard ≡ true) × (id ≡ specs.required-id guard)
+        | Err _ ↦ specs.valid-guard guard ≡ false
+        ]
+    }
+{
+    match guard {
+        None => Ok(String::new()),
+        Some(id) => {
+            if !codec::id(&id) { return Err("invalid required ID"); }
+            Ok(id)
+        }
+    }
 }
 
 impl Store {
     #[unconfined]
-    pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
-                 guard: Option<&str>) -> Check<String> {
-        self.expect(name, expected)?;
-        if let Some(id) = guard {
-            if !codec::id(id) { return Err("invalid required ID"); }
+    fn merge_changes(&mut self, expected: &str, incoming: &str) -> Check<Map>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
         }
+        always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok changes ↦ specs.Planned self.old.fd self.old.pending self.old.rows
+                expected.now incoming.now io.old io.new changes
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
         let x = self.token(expected);
         let y = self.token(incoming);
         let ancestor = base(x, y, &self.rows);
@@ -112,20 +195,26 @@ impl Store {
         let old = self.entries(&original)?;
         let left = self.entries(expected)?;
         let right = self.entries(incoming)?;
-        let mut keys = std::collections::BTreeSet::new();
-        for map in [&old, &left, &right] {
-            for path in map.keys() { keys.insert(path.clone()); }
+        let changes = plan(&old, &left, &right)?;
+        Ok(changes)
+    }
+
+    #[unconfined]
+    pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
+                 guard: Option<String>) -> Check<String>
+        always io {
+            specs.Own (specs.Merging self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now incoming.now guard io.old) io.log
         }
-        let mut paths = Vec::new();
-        for path in &keys {
-            paths.push((self.token(&value(&old, path)), self.token(&value(&left, path)),
-                        self.token(&value(&right, path))));
+        ensures io {
+            specs.Merged self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now incoming.now guard io.old io.new
+              (specs.outcome result (λ e. e.now))
         }
-        let values = plan(&paths).ok_or("conflict")?;
-        let mut changes = Map::new();
-        for (i, path) in keys.into_iter().enumerate() {
-            if values[i] != paths[i].1 { changes.insert(path, self.name(values[i]).to_string()); }
-        }
-        self.edit(name, expected, incoming, guard.unwrap_or(""), changes)
+    {
+        self.expect(name, expected)?;
+        let required = requirement(guard)?;
+        let changes = self.merge_changes(expected, incoming)?;
+        self.edit(name, expected, incoming, &required, changes)
     }
 }

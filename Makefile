@@ -377,7 +377,7 @@ test-patch: test-merge
 	t recover
 
 .PHONY: test-merge
-test-merge: test-slots
+test-merge: test-merge-paths
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
@@ -386,6 +386,10 @@ test-merge: test-slots
 	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
 	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
 	cp "$$d/repo/journal" "$$d/prior"; \
+	for invalid in '' abc; do \
+	  t merge main "$$left" "$$right" --require "$$invalid" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'invalid required ID\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/prior"; \
+	done; \
 	t merge main "$$left" "$$right" --require "$$left" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 3; \
 	test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/prior"; \
 	test "$$(t head main)" = "$$left"; \
@@ -393,6 +397,30 @@ test-merge: test-slots
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
 	cross=$$(t merge worker "$$right" "$$left"); \
 	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+
+.PHONY: test-merge-paths
+test-merge-paths: test-slots
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	root=$$(t init); \
+	base=$$(printf '%s' '{"a/b":"old","d":"old","both":"old","same":"old"}' | t snapshot main "$$root"); \
+	t branch side "$$base"; t branch erase "$$base"; \
+	left=$$(printf '%s' '{"a/b":"left","local":"only","both":null,"same":"new"}' | t snapshot main "$$base"); \
+	right=$$(printf '%s' '{"k157":"right","d":null,"both":null,"same":"new"}' | t snapshot side "$$base"); \
+	removed=$$(t rm erase "$$base" a/b); cp "$$d/repo/journal" "$$d/before"; \
+	refuse() { t merge "$$@" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 3; \
+	  test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/before"; }; \
+	refuse main "$$left" "$$removed"; refuse erase "$$removed" "$$left"; \
+	tip=$$(t merge main "$$left" "$$right"); \
+	test "$$(t cat "$$tip" local)" = only; test "$$(t cat "$$tip" same)" = new; \
+	test "$$(t cat "$$tip" a/b)" = left; test "$$(t cat "$$tip" k157)" = right; \
+	blob_id() { printf 'blob\0%s' "$$1" | sha256sum | cut -d' ' -f1; }; \
+	printf '{"a/b":"%s","k157":"%s","local":"%s","same":"%s"}\n' \
+	  "$$(blob_id left)" "$$(blob_id right)" "$$(blob_id only)" "$$(blob_id new)" | cmp - <(t ls "$$tip"); \
+	for key in d both; do \
+	  t cat "$$tip" "$$key" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'unknown key\n' | cmp - "$$d/err"; \
+	done; t recover
 
 .PHONY: test-slots
 test-slots: test-tree
@@ -482,6 +510,8 @@ test-store: test-codec
 	base=$$(t init); test "$$base" = "$$(t head main)"; \
 	empty() { printf '\0%.0s' {1..8}; }; \
 	id() { printf '@\0\0\0\0\0\0\0%s' "$$1"; }; \
+	{ printf 'snapshot\0'; empty; empty; } >"$$d/root"; \
+	test "$$base" = "$$(sha256sum "$$d/root" | cut -d' ' -f1)"; cmp "$$d/root" "$$d/repo/$$base"; \
 	genesis() { printf '\004\0\0\0\0\0\0\0main'; empty; id "$$base"; }; \
 	seal=$$({ printf 'event\0'; empty; genesis; } | sha256sum | cut -d' ' -f1); \
 	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
