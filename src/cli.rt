@@ -1,3 +1,5 @@
+#![dialect(Rust)]
+
 use std::io::{self, Read};
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
@@ -22,6 +24,7 @@ fn json(map: &Map) -> String {
     format!("{{{}}}", parts.join(","))
 }
 
+#[unconfined]
 fn run(args: &[String]) -> Check<Vec<u8>> {
     let (dir, cmd) = match args {
         [flag, path, rest @ ..] if flag == "-d" || flag == "--database" => (path.as_str(), rest),
@@ -110,6 +113,7 @@ fn emit(reply: Reply) -> u8
     }
 }
 
+#[unconfined]
 pub fn main() -> u8 {
     let Ok(args) = std::env::try_args() else { return 2; };
     let words: Vec<String> = args.skip(1).collect();

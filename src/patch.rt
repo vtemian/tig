@@ -1,4 +1,6 @@
 //! The snapshot input language is a flat JSON object of strings or nulls.
+#![dialect(Rust)]
+
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
@@ -241,6 +243,7 @@ fn parse(bytes: &[u8]) -> Check<Patch>
 }
 
 impl Store {
+    #[unconfined]
     pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String> {
         self.expect(name, expected)?;
         let mut changes = Map::new();

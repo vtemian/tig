@@ -1,4 +1,6 @@
 //! The journal rename publishes the previously synchronized immutable graph.
+#![dialect(Rust)]
+
 use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
@@ -143,6 +145,7 @@ fn decode_journal(log: &[u8]) -> Check<WireLog>
 }
 
 impl Store {
+    #[unconfined]
     pub fn open(dir: &str, create: bool) -> Check<Self> {
         if create {
             DirBuilder::new().mode(0o700).create(dir).map_err(|_| "cannot create new repository")?;
@@ -187,6 +190,7 @@ impl Store {
         Ok(self.name(tip).to_string())
     }
 
+    #[unconfined]
     pub fn read(&self, id: &str) -> Check<Vec<u8>> {
         if !codec::id(id) { return Err("invalid object ID"); }
         if let Some(bytes) = self.pending.get(id) { return Ok(bytes.clone()); }
@@ -195,11 +199,13 @@ impl Store {
         Ok(bytes)
     }
 
+    #[unconfined]
     fn target(&mut self, tip: &str) -> Check<Target> {
         let root = codec::snapshot(&self.read(tip)?)?;
         Ok((3, self.token(&root.first), self.token(&root.second), root.tree.len() as u64))
     }
 
+    #[unconfined]
     fn load(&mut self) -> Check<()> {
         let log = fs::read(format!("{}/journal", self.dir).as_str()).map_err(|_| "missing journal")?;
         let (events, tail, prefix) = decode_journal(&log)?;
@@ -227,11 +233,13 @@ impl Store {
         Ok(())
     }
 
+    #[unconfined]
     pub fn stage(&mut self, bytes: Vec<u8>, kind: u64, slot: u64,
                  edges: Vec<(u64, u64, u64)>) -> Check<String> {
         self.stage_prepared(Prepared::new(bytes), kind, slot, edges)
     }
 
+    #[unconfined]
     pub fn stage_prepared(&mut self, object: Prepared, kind: u64, slot: u64,
                           edges: Vec<(u64, u64, u64)>) -> Check<String> {
         let Prepared { id, bytes } = object;
@@ -250,6 +258,7 @@ impl Store {
         Ok(id)
     }
 
+    #[unconfined]
     fn replace(&self, name: &str, bytes: &[u8]) -> Check<()> {
         let tmp = format!("{}/pending", self.dir);
         let path = format!("{}/{}", self.dir, name);
@@ -265,6 +274,7 @@ impl Store {
     }
 
     // Consuming the locked view prevents reuse after a commit or failed sync.
+    #[unconfined]
     pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String> {
         if !codec::reference(name) { return Err("invalid ref"); }
         let seal = event(&self.seal, name, expected, next);
@@ -287,6 +297,7 @@ impl Store {
         Ok(next.to_string())
     }
 
+    #[unconfined]
     pub fn init(mut self) -> Check<String> {
         let empty = Snapshot { first: String::new(), second: String::new(), tree: codec::Map::new() };
         let genesis = self.stage(empty.encode(), 3, 0, Vec::new())?;
