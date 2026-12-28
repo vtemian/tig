@@ -1,7 +1,8 @@
 //! A snapshot rewrites only the buckets touched by its patch.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
-use crate::store::Store;
+use crate::store::{Prepared, Store};
 use crate::{cursor, head, object, preflight, seen};
 
 type Edges = Vec<(u64, u64, u64)>;
@@ -14,6 +15,121 @@ fn bucket_edges(entries: &Map) -> Check<Edges> {
     let mut edges = Vec::new();
     for key in entries.keys() { edges.push((number(&slot(key))?, 1, 0)); }
     Ok(edges)
+}
+
+type Groups = BTreeMap<String, Map>;
+
+#[total]
+fn route(groups: &mut Groups, path: String, value: String)
+    ensures {
+        (groups.new ≡ specs.route groups.old path value)
+          × specs.Routes groups.old [ (path, value) ] groups.new
+    }
+{
+    groups.entry(slot(&path)).or_insert(Map::new()).insert(path, value);
+}
+
+#[total]
+fn group(changes: Map) -> Check<Groups>
+    ensures {
+        elim result [
+          Ok g ↦ (specs.group [] changes ≡ Some g) × specs.Routes [] changes g
+        | Err _ ↦ specs.group [] changes ≡ None
+        ]
+    }
+{
+    let mut groups = Groups::new();
+    for pair in changes {
+        if !codec::path(&pair.0) { return Err("invalid key"); }
+        route(&mut groups, pair.0, pair.1);
+    }
+    Ok(groups)
+}
+
+#[total]
+fn replace(map: &mut Map, key: String, value: String) -> bool
+    ensures {
+        (map.new ≡ specs.replace-entry map.old key value)
+          × (result ≡ specs.editable map.old key value)
+          × specs.Effects map.old [ (key, value) ] map.new
+    }
+{
+    if value.is_empty() {
+        match map.remove(&key) {
+            Some(_) => return true,
+            None => return false,
+        }
+    }
+    map.insert(key, value);
+    true
+}
+
+#[total]
+fn apply(mut map: Map, edits: Map) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ (specs.apply-edits map edits ≡ Some m) × specs.Effects map edits m
+        | Err _ ↦ specs.apply-edits map edits ≡ None
+        ]
+    }
+{
+    for pair in edits {
+        if !replace(&mut map, pair.0, pair.1) { return Err("unknown key"); }
+    }
+    Ok(map)
+}
+
+// Keep the updated mapping and its encoded object together until staging.
+#[total]
+fn revise(root: &mut Map, key: String, old: Map, edits: Map) -> Check<(Map, Option<Prepared>)>
+    ensures {
+        elim result [
+          Err _ ↦ (specs.apply-edits old edits ≡ None) × (root.new ≡ root.old)
+        | Ok pair ↦ specs.Revised root.old root.new key old edits pair.0 ×
+            elim pair.1 [
+              None ↦ length pair.0 ≡ 0
+            | Some obj ↦ (0 < length pair.0) × (obj.bytes ≡ specs.bucket pair.0)
+                       × (obj.id ≡ specs.address obj.bytes)
+            ]
+        ]
+    }
+{
+    let m = apply(old, edits)?;
+    if m.is_empty() {
+        replace(root, key, String::new());
+        return Ok((m, None));
+    }
+    let object = Prepared::new(codec::bucket(&m));
+    replace(root, key, object.id());
+    Ok((m, Some(object)))
+}
+
+type Step = (String, Map, Map);
+type Output = (String, Map, Prepared);
+
+#[total]
+fn build(mut root: Map, first: String, second: String, steps: Vec<Step>)
+    -> Check<(Map, Vec<Output>, Prepared)>
+    ensures {
+        elim result [
+          Err _ ↦ specs.build root [] steps ≡ None
+        | Ok plan ↦ (specs.build root [] steps ≡
+                     Some (plan.0, specs.outputs plan.1 (λ obj. (obj.id, obj.bytes))))
+                  × (plan.2.bytes ≡ specs.snapshot first second plan.0)
+                  × (plan.2.id ≡ specs.address plan.2.bytes)
+        ]
+    }
+{
+    let mut out = Vec::new();
+    for step in steps {
+        let (map, object) = revise(&mut root, step.0.clone(), step.1, step.2)?;
+        if let Some(bucket) = object {
+            out.push((step.0, map, bucket));
+        }
+    }
+    let snapshot = Snapshot { first, second, tree: root };
+    let object = Prepared::new(snapshot.encode());
+    Ok((snapshot.tree, out, object))
 }
 
 impl Store {
@@ -102,43 +218,28 @@ impl Store {
     pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
                 changes: Map) -> Check<String> {
         self.expect(name, expected)?;
-        let mut root = self.root(expected)?;
-        root.first = expected.to_string();
-        root.second = incoming.to_string();
-        let mut groups: BTreeMap<String, Map> = BTreeMap::new();
-        for (path, value) in changes {
-            if !codec::path(&path) { return Err("invalid key"); }
-            groups.entry(slot(&path)).or_default().insert(path, value);
-        }
-        for (key, edits) in groups {
-            let mut map = match root.tree.get(&key) {
+        let root = self.root(expected)?;
+        let mut steps = Vec::new();
+        for (key, edits) in group(changes)? {
+            let old = match root.tree.get(&key) {
                 Some(id) => self.bucket(id, &key)?,
                 None => Map::new(),
             };
-            for (path, value) in edits {
-                if value.is_empty() {
-                    if map.remove(&path).is_none() { return Err("unknown key"); }
-                } else {
-                    map.insert(path, value);
-                }
-            }
-            if map.is_empty() {
-                root.tree.remove(&key);
-            } else {
-                // Every edge in a new bucket needs a typed child, including
-                // retained entries from a parent bucket that changed.
-                for id in map.values() { self.blob(id)?; }
-                let id = self.stage(codec::bucket(&map), 2, number(&key)?, bucket_edges(&map)?)?;
-                root.tree.insert(key, id);
-            }
+            steps.push((key, old, edits));
+        }
+        let (tree, out, snapshot) = build(root.tree, expected.to_string(), incoming.to_string(), steps)?;
+        for (key, map, bucket) in out {
+            // Validate retained children of a changed bucket too.
+            for id in map.values() { self.blob(id)?; }
+            self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map)?)?;
         }
         let mut edges = Vec::new();
-        for (key, child) in &root.tree {
+        for (key, child) in &tree {
             self.bucket(child, key)?;
             let tag = number(key)?;
             edges.push((tag, 2, tag));
         }
-        let next = self.stage(root.encode(), 3, 0, edges)?;
+        let next = self.stage_prepared(snapshot, 3, 0, edges)?;
         self.publish(name, expected, &next, guard)
     }
 }

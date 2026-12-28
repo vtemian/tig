@@ -86,6 +86,10 @@ test-patch: test-merge
 	for bytes in '{"k":"\300\257"}' '{"k":"\355\240\200"}' '{"k":"\001"}' '{"k":"open'; do \
 	  printf '%b' "$$bytes" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
 	done; \
+	(( 0x$$(printf x | sha256sum | cut -c1-2) < 0x$$(printf missing | sha256sum | cut -c1-2) )); \
+	cp "$$d/repo/journal" "$$d/before"; \
+	printf '%s' '{"x":"transient","missing":null}' | t snapshot main "$$a" && exit 1 || test $$? = 1; \
+	cmp "$$d/before" "$$d/repo/journal"; test "$$(t head main)" = "$$a"; \
 	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
 	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; \
 	empty=$$(printf ' \t{ "dir/y" : "",\n "z":null }\r\n' | t snapshot main "$$tip"); \
@@ -119,11 +123,17 @@ test-tree: test-store
 	test "$$(t log main)" = "[\"$$base\",\"$$first\",\"$$tip\"]"; \
 	t rm main "$$first" x && exit 1 || test $$? = 3; \
 	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
+	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
+	both=$$(printf '%s' '{"k157":"other","a/b":"before"}' | t snapshot main "$$tip"); \
+	test "$$(t cat "$$both" k157)" = other; test "$$(t cat "$$both" a/b)" = before; \
+	two=$$(printf back | t put main "$$both" a/b); \
+	test "$$(t cat "$$two" k157)" = other; test "$$(t cat "$$two" a/b)" = back; \
+	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
+	t rm main "$$one" k157 && exit 1 || test $$? = 1; test "$$(t head main)" = "$$one"; \
 	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
 	printf 'bad' > "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
 	rm "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
 	t ls "$$first" && exit 1 || test $$? = 1; \
-	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
 	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \
 	test "$$(t head fork)" = "$$first"
 

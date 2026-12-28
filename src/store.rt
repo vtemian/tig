@@ -9,6 +9,28 @@ use crate::{Candidate, Entry, Target, authorize, cursor, head, recover};
 
 const MAGIC: &[u8] = b"Tig 1\n";
 
+// Only the checked constructor can pair an object with its address.
+pub struct Prepared {
+    id: String,
+    bytes: Vec<u8>,
+}
+
+impl Prepared {
+    #[total]
+    pub fn new(bytes: Vec<u8>) -> Self
+        ensures { (result.id ≡ specs.address bytes) × (result.bytes ≡ bytes) }
+    {
+        Self { id: address(&bytes), bytes }
+    }
+
+    #[total]
+    pub fn id(&self) -> String
+        ensures { result ≡ self.now.id }
+    {
+        self.id.clone()
+    }
+}
+
 pub struct Store {
     dir: String,
     lock: File,
@@ -207,7 +229,12 @@ impl Store {
 
     pub fn stage(&mut self, bytes: Vec<u8>, kind: u64, slot: u64,
                  edges: Vec<(u64, u64, u64)>) -> Check<String> {
-        let id = address(&bytes);
+        self.stage_prepared(Prepared::new(bytes), kind, slot, edges)
+    }
+
+    pub fn stage_prepared(&mut self, object: Prepared, kind: u64, slot: u64,
+                          edges: Vec<(u64, u64, u64)>) -> Check<String> {
+        let Prepared { id, bytes } = object;
         let key = self.token(&id);
         let path = format!("{}/{}", self.dir, id);
         let exists = self.pending.contains_key(&id) ||

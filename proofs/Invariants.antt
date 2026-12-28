@@ -7,6 +7,7 @@ from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-
 from Prim.Native.Nat use ◌<◌, ◌≤◌
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
+from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given
 from Rattle.kernel.crate.given use store-decode_journal-given
 from Rattle.kernel.crate.given use patch-parse-given
 from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-Parser-a-string-given
@@ -17,6 +18,30 @@ from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merg
 from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub tree-build {𝓁} : tree-build-given {𝓁, _}
+tree-build = record {
+  loop-step = λ n. model.build n.root (model.outputs n.out (λ obj. (obj.id, obj.bytes))) n.step-iterator ≡
+    model.build n.args.root [] n.args.steps;
+}
+
+abbrev pub tree-group {𝓁} : tree-group-given {𝓁, _}
+tree-group = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.group n.groups n.pair-iterator.left ≡ model.group [] n.args.changes) ×
+    ((s q : model.Bytes) →
+      model.distribute s q (model.routed s q n.groups) n.pair-iterator.left ≡
+      model.distribute s q (model.routed s q []) n.args.changes);
+}
+
+abbrev pub tree-apply {𝓁} : tree-apply-given {𝓁, _}
+tree-apply = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.apply-edits n.map n.pair-iterator.left ≡ model.apply-edits n.args.map n.args.edits) ×
+    ((q : model.Bytes) →
+      model.effect q (model.find-path q n.map) n.pair-iterator.left ≡
+      model.effect q (model.find-path q n.args.map) n.args.edits);
+}
 
 abbrev pub store-decode_journal {𝓁} : store-decode_journal-given {𝓁, _}
 store-decode_journal = record {

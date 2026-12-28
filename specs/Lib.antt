@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, zero, suc
 from native.Bool use eqb
 from native.List use length, get_or, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌, ◌++◌
+from std.List use List, [], ◌∷◌, ◌++◌, map
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
@@ -13,7 +13,7 @@ from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
-from Rattle.std.specs.Collections.BTree use altered, has
+from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -489,6 +489,102 @@ resolve base ours theirs =
 -- Inserting at an occupied name can only reuse the original bytes.
 abbrev pub insert : Bool → Bool → ℕ
 insert occupied identical = cond occupied (cond identical 1 0) 2
+
+abbrev pub Groups : Type 0
+Groups = List (Bytes × Entries)
+
+abbrev pub group-at : Groups → Bytes → Entries
+group-at groups s = elim (lookup (list_cmp nat_cmp s) groups) [ none ↦ [] | some m ↦ m ]
+
+abbrev pub route : Groups → Bytes → Bytes → Groups
+route groups k v =
+  let s = slot k in
+  let m = put-entry (group-at groups s) k v in
+  altered (list_cmp nat_cmp s) (some (s, m)) (some m) groups
+
+abbrev pub group : Groups → Entries → Option Groups
+group groups [] = some groups
+group groups (e ∷ rest) =
+  cond (path 0 e.0) (group (route groups e.0 e.1) rest) none
+
+-- Observe any slot and path. Even a deletion must be present as some [].
+abbrev pub routed : Bytes → Bytes → Groups → Option Bytes
+routed s q g = lookup (list_cmp nat_cmp q) (group-at g s)
+
+abbrev pub distribute : Bytes → Bytes → Option Bytes → Entries → Option Bytes
+distribute s q prior [] = prior
+distribute s q prior (e ∷ rest) =
+  distribute s q (cond (same s (slot e.0) && same q e.0) (some e.1) prior) rest
+
+abbrev pub Routes : Groups → Entries → Groups → Type 0
+Routes old edits new =
+  (s q : Bytes) → routed s q new ≡ distribute s q (routed s q old) edits
+
+-- Empty IDs request deletion. Deleting a missing path is an error.
+abbrev pub edit-value : Bytes → Option Bytes
+edit-value v = cond (eqb (length v) 0) none (some v)
+
+abbrev pub change-entry : Entries → Bytes → Option Bytes → Entries
+change-entry m k value = altered (list_cmp nat_cmp k) (keyed k value) value m
+
+abbrev pub replace-entry : Entries → Bytes → Bytes → Entries
+replace-entry m k v = change-entry m k (edit-value v)
+
+abbrev pub editable : Entries → Bytes → Bytes → Bool
+editable m k v = cond (eqb (length v) 0) (has (list_cmp nat_cmp k) m) true
+
+abbrev pub apply-edits : Entries → Entries → Option Entries
+apply-edits m [] = some m
+apply-edits m (e ∷ rest) =
+  cond (editable m e.0 e.1) (apply-edits (replace-entry m e.0 e.1) rest) none
+
+-- The value observed at any requested path, independently of the tree operations.
+abbrev pub find-path : Bytes → Entries → Option Bytes
+find-path q m = lookup (list_cmp nat_cmp q) m
+
+abbrev pub write-path : Bytes → Option Bytes → Bytes → Bytes → Option Bytes
+write-path q prior k v = cond (same q k) (edit-value v) prior
+
+abbrev pub effect : Bytes → Option Bytes → Entries → Option Bytes
+effect q prior [] = prior
+effect q prior (e ∷ rest) = effect q (write-path q prior e.0 e.1) rest
+
+abbrev pub Effects : Entries → Entries → Entries → Type 0
+Effects old edits new =
+  (q : Bytes) → find-path q new ≡ effect q (find-path q old) edits
+
+abbrev pub bucket-id : Entries → Bytes
+bucket-id m = cond (eqb (length m) 0) [] (address (bucket m))
+
+abbrev pub Revised : Entries → Entries → Bytes → Entries → Entries → Entries → Type 0
+Revised root next key old edits m =
+  (apply-edits old edits ≡ some m) × Effects old edits m ×
+  (next ≡ replace-entry root key (bucket-id m)) ×
+  Effects root [ (key, bucket-id m) ] next
+
+-- A step carries the slot, its loaded entries and the edits for that slot.
+abbrev pub Step : Type 0
+Step = Bytes × Entries × Entries
+
+abbrev pub Output : Type 0
+Output = Bytes × Entries × Bytes × Bytes
+
+abbrev pub outputs : {A : Type 0} →
+    List (Bytes × Entries × A) → (A → Bytes × Bytes) → List Output
+outputs items unpack =
+  map {B = Output} (λ item. (item.0, item.1, (unpack item.2).0, (unpack item.2).1)) items
+
+abbrev pub build : Entries → List Output → List Step → Option (Entries × List Output)
+build root out [] = some (root, out)
+build root out (step ∷ rest) =
+  elim (apply-edits step.1 step.2) [
+    none ↦ none
+  | some m ↦
+    let next = replace-entry root step.0 (bucket-id m) in
+    let staged = cond (eqb (length m) 0) out
+                   (out ++ [ (step.0, m, address (bucket m), bucket m) ]) in
+    build next staged rest
+  ]
 
 -- A complete proposal still needs an exact ref comparison.
 abbrev pub publish : ℕ → ℕ → Bool → ℕ

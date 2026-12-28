@@ -16,9 +16,18 @@ from Rattle.kernel.crate.needs use patch-impl-Parser-a-unicode-returns-goal,
     patch-impl-Parser-a-unicode-returns-else-from_u32-goal
 from Rattle.kernel.crate.needs use patch-utf8-returns-goal
 from Rattle.kernel.crate.needs use codec-same-returns-goal
-from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties
-from Rattle.core.specs.Traits.Cmp use nat_cmp
+from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
+from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total
+from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
+from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
+    effect, same, find-path, group-at, put-entry, slot, Groups, routed
+from std.Path use sym
 from native.Bool use eqb
+from native.List use length
+from Rattle.kernel.specs use Revised, bucket-id, bucket, address
+from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
+from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
@@ -30,12 +39,129 @@ use Rattle.kernel.crate.proofs.Disk as disk
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
 from Prim.Native.Nat use ℕ
-from std.Bool use Bool, true, false
+from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
-from std.List use Mem, mem-append_right, mem-cons_self
+from std.List use Mem, mem-append_right, mem-cons_self, map-append
+from Rattle.kernel.crate.needs use tree-build-loop-step-preserved-goal
+from Rattle.kernel.specs use outputs, Output
 from std.Logic use ◌≢◌
-from std.Option use some, none
+from std.Option use Option, some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+append-object : {A : Type 0} → (out : List (Bytes × Entries × A)) →
+    (unpack : A → Bytes × Bytes) → (s : Bytes) (m : Entries) (obj : A) →
+    outputs (out ++ [ (s, m, obj) ]) unpack ≡
+      outputs out unpack ++ [ (s, m, (unpack obj).0, (unpack obj).1) ]
+append-object out unpack s m obj =
+  map-append {B = Output} (λ p. (p.0, p.1, (unpack p.2).0, (unpack p.2).1)) out [ (s, m, obj) ]
+
+pub tree-build-loop-step-preserved {𝓁} : tree-build-loop-step-preserved-goal {𝓁}
+tree-build-loop-step-preserved k =
+  elim k.after-match-object.branch [
+    inl added ↦
+      let appended = append-object k.loop-step.out (λ obj. (obj.id, obj.bytes))
+          k.in-Some.field-0.0 k.in_ok-map.field-0.0 added.in-Some-object.field-0 in
+      grind (auto, appended)
+  | inr removed ↦ grind auto
+  ]
+
+equal-bytes : (x y : Bytes) → same x y ≡ true → x ≡ y
+equal-bytes [] [] _ = refl
+equal-bytes [] (_ ∷ _) eq = absurd grind_qf
+equal-bytes (_ ∷ _) [] eq = absurd grind_qf
+equal-bytes (x ∷ xs) (y ∷ ys) eq =
+  let tail = equal-bytes xs ys (grind_qf only eq) in
+  grind_qf only (eq, tail)
+
+read-route : (s q target path value : Bytes) (old new : Groups) (bucket : Entries) →
+  group-at new s ≡ cond (same s target) bucket (group-at old s) →
+  find-path q bucket ≡ cond (same q path) (some value) (routed target q old) →
+  routed s q new ≡ cond (same s target && same q path) (some value) (routed s q old)
+read-route s q target path value old new bucket outer inner =
+  grind_qf only (outer, inner, equal-bytes s target)
+
+pub tree-route-returns {𝓁} : tree-route-returns-goal {𝓁}
+tree-route-returns k =
+  let gives = k.or_insert.ensures.value k.slot.result k.entry.ensures.is_for in
+  (grind (auto, gives.alters.1, gives.if_present, gives.if_absent),
+   λ s q.
+    let target = k.slot.result in
+    let bucket = k.or_insert.result in
+    let prior : bucket.old ≡ group-at k.args.groups.old target =
+      grind (auto, gives.if_present, gives.if_absent) in
+    let changed : bucket.new ≡ put-entry bucket.old k.args.path k.args.value = grind auto in
+    let inner = lookup-inserted text_total k.args.path k.args.value q bucket.old
+        (k.insert.ensures.value.1.0).0.ascends in
+    let outer = lookup-inserted text_total target bucket.new s _
+        (gives.alters.0).0.ascends in
+    let selected : target ≡ slot k.args.path = grind auto in
+    let next : group-at k.args.groups.new s ≡
+          cond (same s target) bucket.new (group-at k.args.groups.old s) =
+      grind only (gives.alters.1, outer, k.entry.ensures.lends,
+        list_ties eqb nat_cmp (λ x y. grind_qf) s target) in
+    let updated : find-path q bucket.new ≡
+          cond (same q k.args.path) (some k.args.value) (routed target q k.args.groups.old) =
+      grind_qf only (prior, changed, inner, list_ties eqb nat_cmp (λ x y. grind_qf) q k.args.path) in
+    rw selected at (read-route s q target k.args.path k.args.value
+      k.args.groups.old k.args.groups.new bucket.new next updated))
+
+-- A computed object address never aliases the empty deletion marker.
+pub address-size : (bytes : Bytes) → length (address bytes) ≡ 64
+address-size bytes = refl
+
+bucket-value : (m : Entries) →
+  edit-value (bucket-id m) ≡ cond (eqb (length m) 0) none (some (address (bucket m)))
+bucket-value [] = refl
+bucket-value (e ∷ rest) = grind_qf only (address-size (bucket (e ∷ rest)))
+
+pub root-lookup : (root next : Entries) (key : Bytes) (old edits m : Entries) →
+  Revised root next key old edits m → (q : Bytes) →
+  find-path q next ≡ cond (same q key)
+    (cond (eqb (length m) 0) none (some (address (bucket m)))) (find-path q root)
+root-lookup root next key old edits m proof q =
+  proof.3 q ∙ ap (λ v. cond (same q key) v (find-path q root)) (bucket-value m)
+
+-- A query absent from the edit keys retains its previous value, including absence.
+abbrev Apart : Bytes → Entries → Type 0
+Apart q edits = Each (λ (e : Bytes × Bytes). same q e.0 ≡ false) edits
+
+unchanged : (q : Bytes) (prior : Option Bytes) (edits : Entries) → Apart q edits →
+  effect q prior edits ≡ prior
+unchanged q prior [] _ = refl
+unchanged q prior (e ∷ rest) apart =
+  grind_qf only (apart.0, unchanged q prior rest apart.1)
+
+pub untouched : (q : Bytes) (old edits new : Entries) → Effects old edits new →
+  Apart q edits → find-path q new ≡ find-path q old
+untouched q old edits new applied apart =
+  applied q ∙ unchanged q (find-path q old) edits apart
+
+one-edit : (old new : Entries) (k v : Bytes) → Ascends (list_cmp nat_cmp) old →
+  new ≡ replace-entry old k v → Effects old [ (k, v) ] new
+one-edit old new k v sorted is q =
+  let value = edit-value v in
+  let reads = lookup-altered text_total k (keyed k value) value q old sorted (λ _. refl) in
+  grind_qf only (is, reads, list_ties eqb nat_cmp (λ x y. grind_qf) q k)
+
+pub tree-replace-returns {𝓁} : tree-replace-returns-goal {𝓁}
+tree-replace-returns k =
+  let a = k.args in
+  let map : a.map.new ≡ replace-entry a.map.old a.key a.value = grind auto in
+  (map, grind auto, one-edit a.map.old a.map.new a.key a.value (k.insert.ensures.value.1.0).0.ascends map)
+
+pub tree-replace-returns-in-Some {𝓁} : tree-replace-returns-in-Some-goal {𝓁}
+tree-replace-returns-in-Some k =
+  let deletion : edit-value k.args.value ≡ none = grind (auto) in
+  let a = k.args in
+  let map = k.remove.ensures.removes.1.1 ∙ sym (ap (change-entry a.map.old a.key) deletion) in
+  (map, grind auto, one-edit a.map.old a.map.new a.key a.value (k.remove.ensures.removes.1.0).0.ascends map)
+
+pub tree-replace-returns-in-None {𝓁} : tree-replace-returns-in-None-goal {𝓁}
+tree-replace-returns-in-None k =
+  let deletion : edit-value k.args.value ≡ none = grind (auto) in
+  let a = k.args in
+  let map = k.remove.ensures.removes.1.1 ∙ sym (ap (change-entry a.map.old a.key) deletion) in
+  (map, grind auto, one-edit a.map.old a.map.new a.key a.value (k.remove.ensures.removes.1.0).0.ascends map)
 
 pub codec-same-returns {𝓁} : codec-same-returns-goal {𝓁}
 codec-same-returns k =
