@@ -16,7 +16,10 @@ from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
 pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out
-from Rattle.std.specs.System.Io use Exchange
+pub from Rattle.std.specs.System.Io use described
+pub from Rattle.std.specs.System.Descriptors use IsReading
+from Rattle.std.specs.System.Descriptors use ReadsRest
+from Rattle.std.specs.System.Io use Exchange, bytes_in
 from std.Logic use ◌⊎◌
 
 abbrev pub alphabet : Bool → List ℕ → Bool
@@ -438,6 +441,15 @@ arguments done (x ∷ xs) = elim (utf8-string x) [
     none ↦ none
   | some word ↦ arguments (done ++ [ word ]) xs
 ]
+
+-- Only a positive-size read returning zero can complete a successful input.
+abbrev pub Consumed : ℕ → List Exchange → List Exchange → Result Bytes ℕ → Type 0
+Consumed fd before after (Ok payload) =
+  ReadsRest fd before [] payload (Ok (length payload)) after ×
+  (bytes_in fd after ≡ bytes_in fd before ++ payload)
+Consumed fd before after (Err e) =
+  (prefix : Bytes) × ReadsRest fd before [] prefix (Err e) after ×
+  (bytes_in fd after ≡ bytes_in fd before ++ prefix)
 
 abbrev pub diagnostic : Bytes → ℕ × Bytes × ℕ
 diagnostic reason =
