@@ -12,6 +12,7 @@ from native.Bool use leb
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Traits.Cmp use list_cmp, nat_cmp, Less, Equal, Greater
+from Rattle.std.specs.Collections.BTree use altered
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -111,6 +112,24 @@ entry root last input =
           (some (key.0, value.0, value.1)) none
     ]
   ]
+
+abbrev pub put-entry : Entries → Bytes → Bytes → Entries
+put-entry entries key value =
+  altered (list_cmp nat_cmp key) (some (key, value)) (some value) entries
+
+-- Only the length of the last argument matters. Each valid pair
+-- consumes at least one byte, so the input itself bounds the scan.
+abbrev pub scan : Bool → Bytes → Entries → Bytes → Bytes → Option Entries
+scan _ _ entries input [] = cond (eqb (length input) 0) (some entries) none
+scan root last entries input (_ ∷ budget) =
+  cond (eqb (length input) 0) (some entries)
+    (elim (entry root last input) [
+       none ↦ none
+     | some kv ↦ scan root kv.0 (put-entry entries kv.0 kv.1) kv.2 budget
+    ])
+
+abbrev pub decode-pairs : Bool → Bytes → Option Entries
+decode-pairs root bytes = scan root [] [] bytes bytes
 
 abbrev pub plus32 : ℕ → ℕ → ℕ
 plus32 x y = (x + y) % 2 ^ 32

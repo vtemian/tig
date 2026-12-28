@@ -200,11 +200,22 @@ fn entry(input: &mut Reader, root: bool, last: &String) -> Check<(String, String
     Ok((key, value))
 }
 
-fn read_pairs(input: &mut Reader, root: bool) -> Check<Map> {
+#[total]
+fn read_pairs(bytes: &[u8], root: bool) -> Check<Map>
+    ensures {
+        elim result [
+          Ok entries ↦ specs.decode-pairs root bytes.now ≡ Some entries
+        | Err _ ↦ specs.decode-pairs root bytes.now ≡ None
+        ]
+    }
+{
+    let mut input = Reader { rest: bytes };
     let mut map = Map::new();
     let mut last = String::new();
-    while !input.rest.is_empty() {
-        let (key, value) = entry(input, root, &last)?;
+    // At most one successful read per input byte, with no second pass.
+    for budget in bytes {
+        if input.rest.is_empty() { return Ok(map); }
+        let (key, value) = entry(&mut input, root, &last)?;
         last = key.clone();
         map.insert(key, value);
     }
@@ -213,7 +224,7 @@ fn read_pairs(input: &mut Reader, root: bool) -> Check<Map> {
 
 pub fn read_bucket(bytes: &[u8]) -> Check<Map> {
     let rest = bytes.strip_prefix(b"bucket\0").ok_or("expected bucket")?;
-    let map = read_pairs(&mut Reader { rest }, false)?;
+    let map = read_pairs(rest, false)?;
     if map.is_empty() { return Err("empty bucket"); }
     Ok(map)
 }
@@ -227,7 +238,7 @@ pub fn snapshot(bytes: &[u8]) -> Check<Snapshot> {
        (!second.is_empty() && (!id(&second) || first.is_empty())) {
         return Err("invalid snapshot parent");
     }
-    Ok(Snapshot { first, second, tree: read_pairs(&mut input, true)? })
+    Ok(Snapshot { first, second, tree: read_pairs(input.rest, true)? })
 }
 
 pub fn check_codec() -> Check<()> {
