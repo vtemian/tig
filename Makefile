@@ -142,7 +142,8 @@ test-store: test-codec
 	t branch worker "$$base" && exit 1 || test $$? = 3; \
 	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
 	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \
-	t recover && exit 1 || test $$? = 1; cp "$$d/good" "$$d/repo/journal"; \
+	t recover 2>"$$d/error" && exit 1 || test $$? = 1; grep -q 'event seal mismatch' "$$d/error"; \
+	cp "$$d/good" "$$d/repo/journal"; \
 	truncate -s -1 "$$d/repo/journal"; t head main && exit 1 || test $$? = 1
 
 .PHONY: test-codec

@@ -124,6 +124,13 @@ pub fn slot(name: &str) -> String
 }
 
 #[total]
+pub fn same(left: &str, right: &str) -> bool
+    ensures { result ≡ specs.same left.now right.now }
+{
+    std::lang::rust::native::PartialEq::eq(left, right)
+}
+
+#[total]
 pub fn address(bytes: &[u8]) -> String
     ensures { result ≡ specs.address bytes.now }
 {

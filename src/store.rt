@@ -57,6 +57,34 @@ fn journal(out: &mut Vec<u8>, name: &[u8], expected: &[u8], next: &[u8], seal: &
     frame(out, seal);
 }
 
+type WireEvent = (String, String, String, String, String);
+
+#[total]
+fn read_event(r: &mut Reader, prior: &str) -> Check<Option<WireEvent>>
+    ensures {
+        elim result [
+          Ok row ↦ (specs.read-event prior.now r.old.rest.now ≡ Some (row, r.new.rest.now))
+                 × (length r.new.rest.now < length r.old.rest.now)
+        | Err _ ↦ specs.read-event prior.now r.old.rest.now ≡ None
+        ]
+    }
+{
+    let name = r.text()?;
+    if name.is_empty() { return Ok(None); }
+    let expected = r.text()?;
+    let next = r.text()?;
+    let seal = r.text()?;
+    if !codec::reference(&name) || !codec::id(&next) ||
+       (!expected.is_empty() && !codec::id(&expected)) || !codec::id(&seal) {
+        return Err("invalid event");
+    }
+    let actual = event(prior, &name, &expected, &next);
+    if !codec::same(&seal, &actual) {
+        return Err("event seal mismatch");
+    }
+    Ok(Some((name, expected, next, seal, actual)))
+}
+
 impl Store {
     pub fn open(dir: &str, create: bool) -> Check<Self> {
         if create {
@@ -119,17 +147,7 @@ impl Store {
         let log = fs::read(format!("{}/journal", self.dir).as_str()).map_err(|_| "missing journal")?;
         let mut r = Reader { rest: log.strip_prefix(MAGIC).ok_or("unknown Tig format")? };
         let mut targets = BTreeMap::new();
-        loop {
-            let name = r.text()?;
-            if name.is_empty() { break; }
-            let expected = r.text()?;
-            let next = r.text()?;
-            let seal = r.text()?;
-            if !codec::reference(&name) || !codec::id(&next) ||
-               (!expected.is_empty() && !codec::id(&expected)) || !codec::id(&seal) {
-                return Err("invalid event");
-            }
-            let actual = event(&self.seal, &name, &expected, &next);
+        while let Some((name, expected, next, seal, actual)) = read_event(&mut r, &self.seal)? {
             let command = (self.token(&name), self.token(&expected), self.token(&next));
             let target = match targets.get(&command.2) {
                 Some(&prior) => prior,
