@@ -1687,3 +1687,27 @@ Patched dir old prior rows prefix seal name expected work before after answer =
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
    Edited dir pending checked rows prefix seal name expected [] [] changes middle after answer)
+
+abbrev pub genesis : Bytes
+genesis = snapshot [] [] []
+
+abbrev pub Initializing : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Type 0
+Initializing dir old prior rows prefix seal before now =
+  let name = literal "main" in
+  let id = address genesis in
+  Fetching dir old id before now ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
+   Committing dir pending (update prefix seal name [] next) name next rows checked middle now)
+
+abbrev pub Initialized : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Initialized dir old prior rows prefix seal before after answer =
+  let name = literal "main" in
+  let id = address genesis in
+  ((error : Bytes) × (answer ≡ Err error) × (pending : Entries) × (checked : List Candidate) ×
+   Proposed dir old id genesis 3 0 [] prior before after pending checked (Err error)) ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
+   Committed dir pending (update prefix seal name [] next) name next rows checked middle after answer)

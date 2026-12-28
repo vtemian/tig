@@ -482,6 +482,8 @@ test-store: test-codec
 	base=$$(t init); test "$$base" = "$$(t head main)"; \
 	empty() { printf '\0%.0s' {1..8}; }; \
 	id() { printf '@\0\0\0\0\0\0\0%s' "$$1"; }; \
+	{ printf 'snapshot\0'; empty; empty; } >"$$d/root"; \
+	test "$$base" = "$$(sha256sum "$$d/root" | cut -d' ' -f1)"; cmp "$$d/root" "$$d/repo/$$base"; \
 	genesis() { printf '\004\0\0\0\0\0\0\0main'; empty; id "$$base"; }; \
 	seal=$$({ printf 'event\0'; empty; genesis; } | sha256sum | cut -d' ' -f1); \
 	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
