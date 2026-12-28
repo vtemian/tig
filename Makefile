@@ -12,11 +12,93 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-races test-arguments test-input test-journal-open
+test: test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+# Optional Linux integration test. Trace only a fresh child in this fixture.
+.PHONY: test-install-order test-sync-errors
+test-install-order:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; export LC_ALL=C; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	traced() { strace -qq -s 256 -e trace=renameat,renameat2 -o "$$d/trace" \
+	  $(TIG) -d "$$d/repo" "$$@"; }; \
+	targets() { awk -F'"' '/^renameat/ {print $$4}' "$$d/trace"; }; \
+	base=$$(t init); test "$$(printf f1 | sha256sum | cut -c1-2)" != "$$(printf f2 | sha256sum | cut -c1-2)"; \
+	tip=$$(printf '%s' '{"f1":"value","f2":"value"}' | traced snapshot main "$$base"); \
+	find "$$d/repo" -type f ! -name journal ! -name "$$base" -printf '%f\n' | sort >"$$d/objects"; \
+	test "$$(wc -l <"$$d/objects")" = 4; \
+	while read -r id; do test "$$id" = "$$(sha256sum "$$d/repo/$$id" | cut -d' ' -f1)"; done <"$$d/objects"; \
+	{ cat "$$d/objects"; echo journal; } | cmp - <(targets); \
+	test "$$(traced branch fork "$$tip")" = "$$tip"; printf 'journal\n' | cmp - <(targets); \
+	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
+
+test-sync-errors: test-install-order
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$dir" "$$@"; }; \
+	trace_put() { \
+	  printf data | strace -qq -yy -s 256 -e trace=fsync,close,renameat,renameat2 -o "$$d/trace" "$$@" \
+	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$d/error"; \
+	}; \
+	dir="$$d/control"; base=$$(t init); trace_put; tip=$$(cat "$$d/ack"); \
+	test "$$(t cat "$$tip" k)" = data; test "$$(grep -c '^fsync(' "$$d/trace")" = 6; \
+	order=$$(awk '/^fsync\(/ {printf (/\/pending>/ ? "F" : "D")} \
+	  /^close\(.*\/pending>/ {printf "C"} \
+	  /^renameat2?\(/ {printf (/"journal"/ ? "J" : "O")}' "$$d/trace"); \
+	test "$$order" = FCOFCOFCODFCJD; \
+	close=$$(awk '/^close\(/ {n++; if (/\/pending>/) {print n; exit}}' "$$d/trace"); \
+	test -n "$$close"; \
+	rename=$$(awk -F'[(]' '/^renameat2?\(/ {print $$1}' "$$d/trace" | sort -u); \
+	test "$$(grep -c "^$$rename(" "$$d/trace")" = 4; \
+	for event in fsync-1 fsync-2 fsync-3 fsync-4 fsync-5 fsync-6 close-$$close $$rename-{1..4}; do \
+	  dir="$$d/$$event"; test "$$(t init)" = "$$base"; cp "$$dir/journal" "$$d/prior"; \
+	  IFS=- read -r call nth <<< "$$event"; \
+	  trace_put -e "inject=$$call:error=EIO:when=$$nth" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/ack"; test "$$(grep -c 'INJECTED' "$$d/trace")" = 1; \
+	  target="$$dir/pending"; message='file sync failed'; \
+	  case $$event in \
+	    fsync-4) target="$$dir"; message='object directory sync failed';; \
+	    fsync-6) target="$$dir"; message='uncertain commit, inspect history';; \
+	    close-*) message='close failed';; \
+	    renameat*) target="$$dir"; message='atomic rename failed';; \
+	  esac; \
+	  grep -F "<$$target>" "$$d/trace" | grep -q 'EIO .*INJECTED'; \
+	  printf '%s\n' "$$message" | cmp - "$$d/error"; \
+	  if test "$$event" = fsync-6; then \
+	    test "$$(t head main)" = "$$tip"; test "$$(t cat "$$tip" k)" = data; \
+	  else \
+	    cmp "$$d/prior" "$$dir/journal"; test "$$(t head main)" = "$$base"; \
+	    test "$$(printf data | t put main "$$base" k)" = "$$tip"; \
+	  fi; \
+	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
+	done
+
+.PHONY: test-cleanup
+test-cleanup:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/prior"; \
+	mkdir "$$d/repo/pending"; \
+	printf data | t put main "$$base" k >"$$d/ack" 2>"$$d/error" && exit 1 || test $$? = 1; \
+	printf 'staging cleanup failed\n' | cmp - "$$d/error"; test ! -s "$$d/ack"; \
+	cmp "$$d/prior" "$$d/repo/journal"; rmdir "$$d/repo/pending"; \
+	ln -s ../absent "$$d/repo/pending"; tip=$$(printf data | t put main "$$base" k); \
+	test ! -e "$$d/absent"; test ! -L "$$d/repo/pending"; test "$$(t cat "$$tip" k)" = data
+
+# Let write return a terminal error instead of killing the writer with SIGXFSZ.
+.PHONY: test-short-stage
+test-short-stage:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/prior"; \
+	error=$$( (trap '' XFSZ; printf data | prlimit --fsize=3:3 -- $(TIG) \
+	  -d "$$d/repo" put main "$$base" k 2>&1 >"$$d/ack") ) && exit 1 || test $$? = 1; \
+	test "$$error" = 'short write'; test ! -s "$$d/ack"; \
+	test "$$(stat -c %s "$$d/repo/pending")" = 3; cmp "$$d/prior" "$$d/repo/journal"; \
+	test "$$(t head main)" = "$$base"; tip=$$(printf data | t put main "$$base" k); \
+	test "$$(t cat "$$tip" k)" = data; test ! -e "$$d/repo/pending"
 
 .PHONY: test-journal-open
 test-journal-open:

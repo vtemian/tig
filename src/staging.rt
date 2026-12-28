@@ -1,0 +1,152 @@
+//! Write and synchronize a fresh file before it is eligible for rename.
+#![dialect(Rust)]
+
+use std::io;
+use std::os::linux;
+use crate::codec::Check;
+use crate::input::{answer, close};
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn create(dir: u32) -> Result<u32, u16>
+    always io { specs.Own (specs.linux.Appends (specs.creating dir) io.old) io.log }
+    ensures io { specs.Answered (specs.creating dir) io.old io.new result }
+{
+    // O_CLOEXEC | O_NOFOLLOW | O_NOCTTY | O_EXCL | O_CREAT | O_WRONLY.
+    let raw = linux::openat(dir, b"pending\0", 0xa01c1, 0o600);
+    match answer(raw) {
+        Ok(fd) => Ok(fd as u32),
+        Err(e) => Err(e),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn sync(fd: u32) -> Result<usize, u16>
+    always io { specs.Own (specs.linux.Appends (specs.syncing fd) io.old) io.log }
+    ensures io { specs.Answered (specs.syncing fd) io.old io.new result }
+{
+    answer(linux::fsync(fd))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn flush(fd: u32, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.Flushing fd bytes.now io.old) io.log }
+    ensures io { specs.Flushed fd bytes.now io.old io.new (specs.failure result (λ e. e.now)) }
+{
+    match io::write_all(fd, bytes) {
+        Err(_) => Err("short write"),
+        Ok(()) => match sync(fd) {
+            Err(_) => Err("file sync failed"),
+            Ok(_) => Ok(()),
+        }
+    }
+}
+
+#[total]
+fn finish(wrote: Check<()>, closed: Result<usize, u16>) -> Check<()>
+    ensures {
+        specs.failure result (λ e. e.now) ≡
+          specs.finish-write (specs.failure wrote (λ e. e.now)) closed
+    }
+{
+    match wrote {
+        Err(e) => Err(e),
+        Ok(()) => match closed { Ok(_) => Ok(()), Err(_) => Err("close failed") },
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn save(dir: u32, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.Saving dir bytes.now io.old) io.log }
+    ensures io { specs.Saved dir bytes.now io.old io.new (specs.failure result (λ e. e.now)) }
+{
+    match create(dir) {
+        Err(_) => Err("cannot stage file"),
+        Ok(fd) => {
+            let wrote = flush(fd, bytes);
+            let closed = close(fd);
+            finish(wrote, closed)
+        }
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn remove(dir: u32) -> Result<usize, u16>
+    always io { specs.Own (specs.linux.Appends (specs.removing dir) io.old) io.log }
+    ensures io { specs.Answered (specs.removing dir) io.old io.new result }
+{
+    answer(linux::unlinkat(dir, b"pending\0", 0))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn prepare(dir: u32, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.Preparing dir bytes.now io.old) io.log }
+    ensures io { specs.PreparedFile dir bytes.now io.old io.new (specs.failure result (λ e. e.now)) }
+{
+    // A previous attempt can leave a short file. Never reuse that inode.
+    match remove(dir) {
+        Ok(_) | Err(2) => save(dir, bytes), // ENOENT also leaves the name free.
+        Err(_) => Err("staging cleanup failed"),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn rename(dir: u32, leaf: &[u8]) -> Result<usize, u16>
+    requires { specs.linux.is_string leaf.now ≡ true }
+    always io { specs.Own (specs.linux.Appends (specs.renaming dir leaf.now) io.old) io.log }
+    ensures io { specs.Answered (specs.renaming dir leaf.now) io.old io.new result }
+{
+    answer(linux::renameat(dir, b"pending\0", dir, leaf))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn replace(dir: u32, leaf: &[u8], bytes: &[u8]) -> Check<()>
+    requires { specs.linux.is_string leaf.now ≡ true }
+    always io { specs.Own (specs.Replacing dir leaf.now bytes.now io.old) io.log }
+    ensures io {
+        specs.Replaced dir leaf.now bytes.now io.old io.new (specs.failure result (λ e. e.now))
+    }
+{
+    prepare(dir, bytes)?;
+    match rename(dir, leaf) {
+        Ok(_) => Ok(()),
+        Err(_) => Err("atomic rename failed"),
+    }
+}
+
+// The caller has already installed every new object. A failed second
+// directory sync leaves a visible rename whose persistence is uncertain.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn publish_journal(dir: u32, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.PublishingJournal dir bytes.now io.old) io.log }
+    ensures io {
+        specs.PublishedJournal dir bytes.now io.old io.new (specs.failure result (λ e. e.now))
+    }
+{
+    match sync(dir) {
+        Err(_) => return Err("object directory sync failed"),
+        Ok(_) => {}
+    }
+    replace(dir, b"journal\0", bytes)?;
+    match sync(dir) {
+        Err(_) => Err("uncertain commit, inspect history"),
+        Ok(_) => Ok(()),
+    }
+}

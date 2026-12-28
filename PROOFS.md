@@ -1,9 +1,9 @@
 # What Tig proves
 
-The nine [Rattle modules](src) form one Linux executable. The last
+The ten [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 104 functions marked
+the executable has no undefined behavior. All 105 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -85,6 +85,24 @@ copy falls outside those rules and can pass recovery.
   address equality. The contract specifies the errors for invalid IDs,
   inaccessible files and mismatches. The journal uses the same reader,
   but its caller and subsequent replay are separate proof obligations.
+* [File replacement](src/staging.rt) removes the old staging name.
+  Only success or ENOENT permits exclusive creation of `pending`.
+  Each returning operation after open attempts close once. A rename
+  requires the full byte stream on that descriptor, followed by
+  successful file sync and close. The destination comes from the caller.
+  [The trace proof](proofs/OutputIo.antt) derives these conditions for
+  every successful replacement.
+* [Batch publication](src/store.rt) starts at `record` with a directory
+  descriptor, an ordered map of pending objects, the journal prefix,
+  ref, expected ID, new ID and seal. `receipt-order` proves that success
+  returns exactly the new ID. `Installed` tracks the unprocessed suffix.
+  Every pending object has a valid filename and is replaced with its
+  supplied bytes in map order before the first directory sync. The
+  journal replacement uses the exact framed update and requires that
+  sync to succeed. A second successful directory sync is required
+  after journal rename. Failure of that last sync reports an uncertain
+  commit. Earlier failures can leave unpublished objects. This claim
+  ends at the storage return, before any CLI output.
 * The `sha256` handler has a combined contract from stdin to exit.
   A read error yields status 1 without writing. After EOF it writes the
   lowercase hex digest of the input to stdout, followed by a newline.
@@ -190,8 +208,9 @@ copy falls outside those rules and can pass recovery.
    the parsed blobs and constructed objects. The proof does not cover complete
    merge path enumeration, correspondence of the ancestry folds with
    the mathematical maximal-common-ancestor relation or application of
-   every merge decision. The I/O code must apply the
-   authorized batch exactly and report success only after durable commit.
+   every merge decision. It remains to show that `Store::publish` supplies
+   exactly the authorized batch, prefix, fields and seal to `record` and
+   that command dispatch delivers its result to the output handler.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -234,13 +253,13 @@ make test
 
 ## Evidence
 
-[Runtime 293ef0d](https://github.com/vtemian/tig/tree/293ef0d6ce91e652d48fb6e6fbe4959b782f5e2d)
+[Runtime 3eb0af4](https://github.com/vtemian/tig/tree/3eb0af4678466dba37edc82e1a7fecb6e29703ce)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/fobj4` the extraction. The theorem used
+`inputs` the build inputs and `out/batch4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -263,8 +282,20 @@ Equivalent single-file and JSON edits on two branches check snapshot
 ID equality for embedded zero bytes, empty contents and deletion.
 Process tests reject missing, symlinked and directory-valued journals
 and a symlink to a valid blob, then check access after restoration.
-The file-size limit and full output device deliberately inject host
-failures. These are experiments, outside the formal machine claim.
+A file-size limit tests both a terminated writer and a failed short
+write. A full output device tests failure to deliver a receipt.
+
+`make test-sync-errors` uses Linux `strace` on disposable child processes.
+It compares the rename destinations to independently hashed files for
+a shared blob, two buckets and one snapshot. A new ref replaces only
+the journal. A separate single-file edit checks call order and injects
+EIO at six syncs, four renames and the first staging close, one failure
+per invocation. Each failure produces no receipt. Recovery sees the
+new tip after the last directory sync fails. The other cases preserve
+the old journal and allow retry. Under QEMU these are host syscall
+injections. They do not model torn sectors, real power loss or every
+possible error. Skipping a close via injection can also leave its file
+descriptor open until exit.
 
 The [historical record](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/PROOFS.md)
 documents the retired SQLite prototype and its separate tests.

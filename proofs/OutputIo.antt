@@ -2,13 +2,21 @@ from RattleGenerated.Prelude use ThisTarget
 mod OutputIo ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err, Result
+from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
+from Rattle.kernel.specs use Synced, PublishedJournal, journal-file, Entries, Installed, untouched, placed
+from Rattle.kernel.specs use Persisted, Recorded, journal
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
+from std.Option use some, none
+from std.Bool use true
 from std.Logic use inl, inr
 use Rattle.kernel.crate.needs
 from Rattle.std.specs.System.Io use Exchange, WritesOn, GivesUp, bytes_out, count_of,
     no_write_yet, one_more_write
 from Rattle.std.specs.Lemmas.Io use write_adds_output, append_assoc, append_nothing, take-drop
 from native.List use drop
-from std.List use List, [], ◌++◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- No restriction on the earlier exchanges. The caller can have used the filesystem.
@@ -20,6 +28,132 @@ sent {fd} (one_more_write middle after left earlier it) =
   let n = count_of it.call in
   ap (◌++ drop n left) (write_adds_output it) ∙ append_assoc (bytes_out fd middle) _ _ ∙
   ap (bytes_out fd middle ++◌) (take-drop n left) ∙ sent earlier
+
+pub staging-flush-io-returns {𝓁} : needs.staging-flush-io-returns-goal {𝓁}
+staging-flush-io-returns k =
+  record { plain = tt; io =
+    elim k.match-write_all.branch [
+      inl failed ↦
+        let stopped = rw failed.in-Err.is at k.write_all.ensures.io in
+        rw (failed.io-is, failed.value-is) (inl (failed.in-Err.field-0, stopped, refl))
+    | inr wrote ↦
+        let ok = rw wrote.in-Ok.is at k.write_all.ensures.io in
+        rw (wrote.io-is, wrote.value-is)
+          (inr (k.write_all.io, ok, sym (append_nothing _) ∙ sent ok,
+                wrote.sync.result, wrote.sync.ensures.io,
+                elim wrote.match-sync.branch [
+                  inl bad ↦ rw (bad.value-is, bad.in-Err-sync.is) refl
+                | inr good ↦ rw (good.value-is, good.in-Ok-sync.is) refl
+                ]))
+    ]; }
+
+-- Eliminate error alternatives to expose the order required before any rename.
+abbrev pub Written : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Written fd bytes opened flushed =
+  (middle : List Exchange) × WritesOn fd bytes opened middle [] ×
+  (bytes_out fd middle ≡ bytes_out fd opened ++ bytes) ×
+  (n : ℕ) × Answered (syncing fd) middle flushed (Ok n)
+
+flushed-all : {fd : ℕ} {bytes : Bytes} {opened flushed : List Exchange} →
+  Flushed fd bytes opened flushed none → Written fd bytes opened flushed
+flushed-all (inl (_, _, bad)) = absurd grind_qf
+flushed-all (inr (_, _, _, Err _, _, bad)) = absurd grind_qf
+flushed-all (inr (middle, writes, same, Ok n, synced, _)) =
+  (middle, writes, same, n, synced)
+
+abbrev pub ReadyToRename : ℕ → Bytes → List Exchange → List Exchange → Type 0
+ReadyToRename dir bytes before after =
+  (fd : ℕ) × (opened flushed : List Exchange) ×
+  Answered (creating dir) before opened (Ok fd) × Written fd bytes opened flushed ×
+  (n : ℕ) × Answered (closing fd) flushed after (Ok n)
+
+pub ready : {dir : ℕ} {bytes : Bytes} {before after : List Exchange} →
+  Saved dir bytes before after none → ReadyToRename dir bytes before after
+ready (inl (_, _, bad)) = absurd grind_qf
+ready (inr (_, _, _, some _, _, _, _, _, bad)) = absurd grind_qf
+ready (inr (_, _, _, none, Err _, _, _, _, bad)) = absurd grind_qf
+ready (inr (fd, opened, flushed, none, Ok n, created, writes, closed, _)) =
+  (fd, opened, flushed, created, flushed-all writes, n, closed)
+
+abbrev pub Staged : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Staged dir bytes before after =
+  (middle : List Exchange) × (reply : Result ℕ ℕ) × Answered (removing dir) before middle reply ×
+  (cleared reply ≡ true) × ReadyToRename dir bytes middle after
+
+pub staged : {dir : ℕ} {bytes : Bytes} {before after : List Exchange} →
+  PreparedFile dir bytes before after none → Staged dir bytes before after
+staged (_, _, _, inl (_, _, bad)) = absurd grind_qf
+staged (middle, reply, call, inr (free, saved)) = (middle, reply, call, free, ready saved)
+
+-- This is the live rename, before any subsequent directory sync.
+pub installed : {dir : ℕ} {leaf bytes : Bytes} {before after : List Exchange} →
+  Replaced dir leaf bytes before after none →
+  (middle : List Exchange) × Staged dir bytes before middle ×
+  (n : ℕ) × Answered (renaming dir leaf) middle after (Ok n)
+installed (inl (_, _, bad)) = absurd grind_qf
+installed (inr (_, _, Err _, _, bad)) = absurd grind_qf
+installed (inr (middle, saved, Ok n, renamed, _)) = (middle, staged saved, n, renamed)
+
+pub staging-publish_journal-io-returns {𝓁} : needs.staging-publish_journal-io-returns-goal {𝓁}
+staging-publish_journal-io-returns k =
+  let first = rw k.in-Ok.is at k.sync.ensures.io in
+  let replaced = rw k.in_ok-replace.is at k.replace.ensures.io in
+  record { plain = tt; io =
+    inr (k.sync.io, (k.in-Ok.field-0, first),
+      inr (k.replace.io, replaced, k.sync-2.result, k.sync-2.ensures.io,
+        elim k.match-sync-2.branch [
+          inl bad ↦ rw (bad.value-is, bad.in-Err-sync.is) refl
+        | inr good ↦ rw (good.value-is, good.in-Ok-sync.is) refl
+        ])); }
+
+-- This is a syscall order. Interpreting sync and rename is up to the filesystem model.
+abbrev pub JournalOrder : ℕ → Bytes → List Exchange → List Exchange → Type 0
+JournalOrder dir bytes before after =
+  (first staged visible : List Exchange) × Synced dir before first × Staged dir bytes first staged ×
+  (n : ℕ) × Answered (renaming dir journal-file) staged visible (Ok n) × Synced dir visible after
+
+pub journal-order : {dir : ℕ} {bytes : Bytes} {before after : List Exchange} →
+  PublishedJournal dir bytes before after none → JournalOrder dir bytes before after
+journal-order (inl (_, _, bad)) = absurd grind_qf
+journal-order (inr (_, _, inl (_, _, bad))) = absurd grind_qf
+journal-order (inr (_, _, inr (_, _, Err _, _, bad))) = absurd grind_qf
+journal-order (inr (first, synced, inr (visible, replaced, Ok n, last, _))) =
+  let (middle, staged-file, count, renamed) = installed replaced in
+  (first, middle, visible, synced, staged-file, count, renamed, (n, last))
+
+pub store-persist-io-loop-pair-init {𝓁} : needs.store-persist-io-loop-pair-init-goal {𝓁}
+store-persist-io-loop-pair-init k =
+  let start : k.into_iter.result.left ≡ k.args.objects.now = grind auto in
+  (grind auto, rw start untouched)
+
+pub store-persist-io-loop-pair-preserved {𝓁} : needs.store-persist-io-loop-pair-preserved-goal {𝓁}
+store-persist-io-loop-pair-preserved k =
+  let old = k.loop-pair in
+  let id = k.in-Some.field-0.0.now in
+  let bytes = k.in-Some.field-0.1.now in
+  let rest = k.borrow-next.new.left in
+  let remaining : old.pair-iterator.left ≡ (id, bytes) ∷ rest = grind auto in
+  let leaf : k.deref-2.result.now ≡ id ++ [ 0 ] = grind auto in
+  let body : k.deref-3.result.now ≡ bytes = grind auto in
+  let wrote = rw (k.in_ok-replace.is, leaf, body) at k.replace.ensures.io in
+  (grind auto, placed id bytes rest old.io k.replace.io
+    (rw remaining at old.invariant.1) (grind auto) wrote)
+
+pub persist-order : {dir : ℕ} {objects : Entries} {bytes : Bytes} {before after : List Exchange} →
+  Persisted dir objects bytes before after none →
+  (middle : List Exchange) × Installed dir objects before [] middle ×
+  JournalOrder dir bytes middle after
+persist-order (inl (_, _, _, _, _, inl (_, _, bad))) = absurd grind_qf
+persist-order (inl (_, _, _, _, _, inr (_, _, _, bad))) = absurd grind_qf
+persist-order (inr (middle, objects, journal)) = (middle, objects, journal-order journal)
+
+pub receipt-order : {dir : ℕ} {objects : Entries} {prefix name expected next seal receipt : Bytes}
+  {before after : List Exchange} →
+  Recorded dir objects (journal prefix name expected next seal) next before after (Ok receipt) →
+  (receipt ≡ next) × (middle : List Exchange) × Installed dir objects before [] middle ×
+  JournalOrder dir (journal prefix name expected next seal) middle after
+receipt-order (persisted, same) =
+  let (middle, objects, order) = persist-order persisted in (same, middle, objects, order)
 
 pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
 cli-emit-io-returns-in-Ok k =

@@ -566,6 +566,158 @@ Loaded dir leaf before after result =
    Answered (opening dir leaf) before opened (Ok fd) × Consumed fd opened middle read ×
    Answered (closing fd) middle after closed × (result ≡ finish-read read closed))
 
+abbrev pub failure : {A E : Type 0} → Result A E → (E → Bytes) → Option Bytes
+failure (Ok _) _ = none
+failure (Err e) describe = some (describe e)
+
+abbrev pub pending : Bytes
+pending = literal "pending" ++ [ 0 ]
+
+abbrev pub creating : ℕ → SystemRequest
+creating dir = linux.request "openat" [ dir, 0xa01c1, 384 ] [ pending ]
+
+abbrev pub syncing : ℕ → SystemRequest
+syncing fd = linux.request "fsync" [ fd ] []
+
+abbrev pub Flushing : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Flushing fd bytes before now =
+  ((left : Bytes) × WritesOn fd bytes before now left) ⊎
+  ((middle : List Exchange) × WritesOn fd bytes before middle [] ×
+   linux.Appends (syncing fd) middle now)
+
+abbrev pub sync-error : Result ℕ ℕ → Option Bytes
+sync-error (Ok _) = none
+sync-error (Err _) = some (literal "file sync failed")
+
+abbrev pub Flushed : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Flushed fd bytes before after failure =
+  ((e : ℕ) × GivesUp fd bytes before after e × (failure ≡ some (literal "short write"))) ⊎
+  ((middle : List Exchange) × WritesOn fd bytes before middle [] ×
+   (bytes_out fd middle ≡ bytes_out fd before ++ bytes) ×
+   (reply : Result ℕ ℕ) × Answered (syncing fd) middle after reply × (failure ≡ sync-error reply))
+
+abbrev pub finish-write : Option Bytes → Result ℕ ℕ → Option Bytes
+finish-write (some e) _ = some e
+finish-write none (Err _) = some (literal "close failed")
+finish-write none (Ok _) = none
+
+abbrev pub Saving : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Saving dir bytes before now =
+  linux.Appends (creating dir) before now ⊎
+  ((fd : ℕ) × (opened : List Exchange) × Answered (creating dir) before opened (Ok fd) ×
+   (Flushing fd bytes opened now ⊎
+    ((error : Option Bytes) × (middle : List Exchange) × Flushed fd bytes opened middle error ×
+     linux.Appends (closing fd) middle now)))
+
+abbrev pub Saved : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Saved dir bytes before after failure =
+  ((e : ℕ) × Answered (creating dir) before after (Err e) × (failure ≡ some (literal "cannot stage file"))) ⊎
+  ((fd : ℕ) × (opened middle : List Exchange) × (error : Option Bytes) × (closed : Result ℕ ℕ) ×
+   Answered (creating dir) before opened (Ok fd) × Flushed fd bytes opened middle error ×
+   Answered (closing fd) middle after closed × (failure ≡ finish-write error closed))
+
+abbrev pub removing : ℕ → SystemRequest
+removing dir = linux.request "unlinkat" [ dir, 0 ] [ pending ]
+
+abbrev pub renaming : ℕ → Bytes → SystemRequest
+renaming dir leaf = linux.request "renameat" [ dir, dir ] [ pending, leaf ]
+
+abbrev pub cleared : Result ℕ ℕ → Bool
+cleared (Ok _) = true
+cleared (Err e) = eqb e 2
+
+abbrev pub Preparing : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Preparing dir bytes before now =
+  linux.Appends (removing dir) before now ⊎
+  ((middle : List Exchange) × (reply : Result ℕ ℕ) × Answered (removing dir) before middle reply ×
+   (cleared reply ≡ true) × Saving dir bytes middle now)
+
+abbrev pub PreparedFile : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+PreparedFile dir bytes before after failure =
+  (middle : List Exchange) × (reply : Result ℕ ℕ) × Answered (removing dir) before middle reply ×
+  (((cleared reply ≡ false) × (after ≡ middle) × (failure ≡ some (literal "staging cleanup failed"))) ⊎
+   ((cleared reply ≡ true) × Saved dir bytes middle after failure))
+
+abbrev pub Replacing : ℕ → Bytes → Bytes → List Exchange → List Exchange → Type 0
+Replacing dir leaf bytes before now =
+  Preparing dir bytes before now ⊎
+  ((middle : List Exchange) × PreparedFile dir bytes before middle none ×
+   linux.Appends (renaming dir leaf) middle now)
+
+abbrev pub rename-error : Result ℕ ℕ → Option Bytes
+rename-error (Ok _) = none
+rename-error (Err _) = some (literal "atomic rename failed")
+
+abbrev pub Replaced : ℕ → Bytes → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Replaced dir leaf bytes before after failure =
+  ((e : Bytes) × PreparedFile dir bytes before after (some e) × (failure ≡ some e)) ⊎
+  ((middle : List Exchange) × PreparedFile dir bytes before middle none ×
+   (reply : Result ℕ ℕ) × Answered (renaming dir leaf) middle after reply ×
+   (failure ≡ rename-error reply))
+
+abbrev pub journal-file : Bytes
+journal-file = literal "journal" ++ [ 0 ]
+
+abbrev pub Synced : ℕ → List Exchange → List Exchange → Type 0
+Synced dir before after = (n : ℕ) × Answered (syncing dir) before after (Ok n)
+
+abbrev pub PublishingJournal : ℕ → Bytes → List Exchange → List Exchange → Type 0
+PublishingJournal dir bytes before now =
+  linux.Appends (syncing dir) before now ⊎
+  ((first : List Exchange) × Synced dir before first ×
+    (Replacing dir journal-file bytes first now ⊎
+     ((visible : List Exchange) × Replaced dir journal-file bytes first visible none ×
+      linux.Appends (syncing dir) visible now)))
+
+abbrev pub commit-error : Result ℕ ℕ → Option Bytes
+commit-error (Ok _) = none
+commit-error (Err _) = some (literal "uncertain commit, inspect history")
+
+abbrev pub PublishedJournal : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+PublishedJournal dir bytes before after failure =
+  ((e : ℕ) × Answered (syncing dir) before after (Err e) ×
+   (failure ≡ some (literal "object directory sync failed"))) ⊎
+  ((first : List Exchange) × Synced dir before first ×
+   (((error : Bytes) × Replaced dir journal-file bytes first after (some error) ×
+     (failure ≡ some error)) ⊎
+    ((visible : List Exchange) × Replaced dir journal-file bytes first visible none ×
+     (reply : Result ℕ ℕ) × Answered (syncing dir) visible after reply ×
+     (failure ≡ commit-error reply))))
+
+-- The first index is the exact suffix still waiting for installation.
+pub data Installed (dir : ℕ) (objects : Entries) (before : List Exchange) :
+    Entries → List Exchange → Type 0 where
+  untouched : Installed dir objects before objects before
+  placed : (id bytes : Bytes) (rest : Entries) (middle after : List Exchange) →
+    Installed dir objects before ((id, bytes) ∷ rest) middle →
+    hexword id 64 ≡ true → Replaced dir (id ++ [ 0 ]) bytes middle after none →
+    Installed dir objects before rest after
+
+abbrev pub Persisting : ℕ → Entries → Bytes → List Exchange → List Exchange → Type 0
+Persisting dir objects journal before now =
+  ((id bytes : Bytes) × (rest : Entries) × (middle : List Exchange) ×
+   Installed dir objects before ((id, bytes) ∷ rest) middle ×
+   (hexword id 64 ≡ true) × Replacing dir (id ++ [ 0 ]) bytes middle now) ⊎
+  ((middle : List Exchange) × Installed dir objects before [] middle ×
+   PublishingJournal dir journal middle now)
+
+abbrev pub Persisted : ℕ → Entries → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Persisted dir objects journal before after failure =
+  ((id bytes : Bytes) × (rest : Entries) × (middle : List Exchange) ×
+   Installed dir objects before ((id, bytes) ∷ rest) middle ×
+   (((hexword id 64 ≡ false) × (after ≡ middle) × (failure ≡ some (literal "invalid object ID"))) ⊎
+    ((e : Bytes) × (hexword id 64 ≡ true) × Replaced dir (id ++ [ 0 ]) bytes middle after (some e) ×
+     (failure ≡ some e)))) ⊎
+  ((middle : List Exchange) × Installed dir objects before [] middle ×
+   PublishedJournal dir journal middle after failure)
+
+abbrev pub Recorded : ℕ → Entries → Bytes → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → Type 0
+Recorded dir objects log next before after (Ok receipt) =
+  Persisted dir objects log before after none × (receipt ≡ next)
+Recorded dir objects log next before after (Err error) =
+  Persisted dir objects log before after (some error)
+
 abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes
