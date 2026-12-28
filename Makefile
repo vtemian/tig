@@ -83,6 +83,9 @@ test-patch: test-merge
 	           '{"k":"\u12z4"}' '{"k":"\u1"}' '{"k":"\v"}' '{"k":true}' '{"k":[]}' '{"k":"x",}' '{}!' '{"../bad":"v"}'; do \
 	  printf '%s' "$$bad" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
 	done; \
+	for bytes in '{"k":"\300\257"}' '{"k":"\355\240\200"}' '{"k":"\001"}' '{"k":"open'; do \
+	  printf '%b' "$$bytes" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
+	done; \
 	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
 	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; t recover
 

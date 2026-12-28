@@ -207,6 +207,28 @@ escape out (x ∷ xs) =
      | some b ↦ some (out ++ [ b ], xs)
      ])
 
+abbrev pub utf8-string : Bytes → Option Bytes
+utf8-string bytes = cond (is_utf8 bytes) (some bytes) none
+
+-- Each step consumes at least one source byte, even for an escape.
+abbrev pub scan-string : Bytes → Bytes → Bytes → Option (Bytes × Bytes)
+scan-string out input [] = none
+scan-string out [] (_ ∷ budget) = none
+scan-string out (x ∷ xs) (_ ∷ budget) =
+  cond (eqb x 34)
+    (elim (utf8-string out) [ none ↦ none | some s ↦ some (s, xs) ])
+    (cond (leb x 31) none
+      (cond (eqb x 92)
+        (elim (escape out xs) [
+           none ↦ none
+         | some p ↦ scan-string p.0 p.1 budget
+         ])
+        (scan-string (out ++ [ x ]) xs budget)))
+
+abbrev pub quoted : Bytes → Option (Bytes × Bytes)
+quoted [] = none
+quoted (x ∷ xs) = cond (eqb x 34) (scan-string [] xs xs) none
+
 abbrev pub decode-blob : Bytes → Option Bytes
 decode-blob bytes = strip bytes [ 98, 108, 111, 98, 0 ]
 
