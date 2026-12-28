@@ -793,6 +793,29 @@ validate-bucket bytes key = elim (decode-bucket bytes) [
     ]
 ]
 
+-- An absent slot starts empty. A named bucket requires matching bytes.
+abbrev pub previous : Entries → Bytes → Entries → Option Entries
+previous root key inputs = elim (find-path key root) [
+    none ↦ some []
+  | some id ↦ elim (find-path id inputs) [
+        none ↦ none
+      | some bytes ↦ cond (same id (address bytes)) (validate-bucket bytes key) none
+    ]
+]
+
+abbrev pub prepare : Entries → Entries → List Step → Groups → Option (Entries × List Output)
+prepare root inputs steps [] = build root [] steps
+prepare root inputs steps (pair ∷ rest) = elim (previous root pair.0 inputs) [
+    none ↦ none
+  | some old ↦ prepare root inputs (steps ++ [ (pair.0, old, pair.1) ]) rest
+]
+
+abbrev pub assemble : Entries → Entries → Entries → Option (Entries × List Output)
+assemble root edits inputs = elim (group [] edits) [
+    none ↦ none
+  | some groups ↦ prepare root inputs [] groups
+]
+
 abbrev pub link : ℕ → ℕ → Edge → Bool
 link kind slot e =
   cond (eqb kind 2) (eqb e.0 slot && eqb e.1 1)

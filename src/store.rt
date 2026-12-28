@@ -207,13 +207,19 @@ impl Store {
         Ok(self.name(tip).to_string())
     }
 
+    // Prefetch may supply only untrusted bytes. Verify them before interpreting them.
+    #[unconfined]
+    pub fn fetch(&self, id: &str) -> Check<Vec<u8>> {
+        if !codec::id(id) { return Err("invalid object ID"); }
+        match self.pending.get(id) {
+            Some(data) => Ok(data.clone()),
+            None => fs::read(format!("{}/{}", self.dir, id).as_str()).map_err(|_| "missing object"),
+        }
+    }
+
     #[unconfined]
     pub fn read(&self, id: &str) -> Check<Vec<u8>> {
-        if !codec::id(id) { return Err("invalid object ID"); }
-        let bytes = match self.pending.get(id) {
-            Some(data) => data.clone(),
-            None => fs::read(format!("{}/{}", self.dir, id).as_str()).map_err(|_| "missing object")?,
-        };
+        let bytes = self.fetch(id)?;
         verify(id, &bytes)?;
         Ok(bytes)
     }
