@@ -67,38 +67,60 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
     Ok(format!("{}\n", result).into_bytes())
 }
 
+type Reply = (u32, Vec<u8>, u8);
+
+#[total]
+fn render(answer: Check<Vec<u8>>) -> Reply
+    ensures {
+        elim answer [
+          Ok bytes ↦ result ≡ (1, bytes, 0)
+        | Err reason ↦ result ≡ specs.diagnostic reason.now
+        ]
+    }
+{
+    match answer {
+        Ok(bytes) => (1, bytes, 0),
+        Err(reason) => {
+            let code = if codec::same(reason, "conflict") { 3 }
+                       else if codec::same(reason, "usage") { 2 }
+                       else { 1 };
+            let mut message = reason.as_bytes().to_vec();
+            message.push(b'\n');
+            (2, message, code)
+        }
+    }
+}
+
 // The I/O contract starts at the caller's existing trace, after storage operations.
 #[partial]
 #[never_panics]
 #[unconfined]
-fn emit(bytes: &[u8]) -> io::Result<()>
+fn emit(reply: Reply) -> u8
     always io {
-        specs.Own (λ calls. (left : List ℕ) × specs.WritesOn 1 bytes.now io.old calls left) io.log
+        specs.Own (λ calls. (left : List ℕ) × specs.WritesOn reply.0 reply.1 io.old calls left) io.log
     }
-    ensures io {
-        elim result [
-          Ok _ ↦ specs.WritesOn 1 bytes.now io.old io.new [] ×
-            (specs.bytes_out 1 io.new ≡ specs.bytes_out 1 io.old ++ bytes.now)
-        | Err error ↦ specs.GivesUp 1 bytes.now io.old io.new error ×
-            ((left : List ℕ) × specs.WritesOn 1 bytes.now io.old io.new left ×
-              (specs.bytes_out 1 io.new ++ left ≡ specs.bytes_out 1 io.old ++ bytes.now))
-        ]
-    }
+    ensures io { specs.Delivered reply io.old io.new result }
 {
-    io::write_all(1, bytes)
+    match io::write_all(reply.0, &reply.1) {
+        Ok(()) => return reply.2,
+        Err(_) => {
+            let code = if reply.2 == 0 { 1 } else { reply.2 };
+            return code;
+        }
+    }
 }
 
 pub fn main() -> u8 {
     let Ok(args) = std::env::try_args() else { return 2; };
     let words: Vec<String> = args.skip(1).collect();
     if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
-        println!("tig [-d DIR] COMMAND
+        let help = b"tig [-d DIR] COMMAND
   init | recover | head REF | log REF | branch REF ID
   put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH
   snapshot REF EXPECTED < patch.json
   merge REF EXPECTED INCOMING [--require RESULT]
-  cat ID PATH | ls ID");
-        return 0;
+  cat ID PATH | ls ID\n";
+        return emit((1, help.to_vec(), 0));
     }
     if words.len() == 1 && words[0] == "check-codec" {
         return if codec::check_codec().is_ok() { 0 } else { 1 };
@@ -106,15 +128,10 @@ pub fn main() -> u8 {
     if words.len() == 1 && words[0] == "sha256" {
         let mut data = Vec::new();
         if io::stdin().read_to_end(&mut data).is_err() { return 1; }
-        println!("{}", codec::address(&data));
-        return 0;
+        let mut bytes = codec::address(&data).into_bytes();
+        bytes.push(b'\n');
+        return emit((1, bytes, 0));
     }
-    match run(&words) {
-        // A slow reader of stdout must never hold the repository lock.
-        Ok(bytes) => if emit(&bytes).is_ok() { 0 } else { 1 },
-        Err(reason) => {
-            eprintln!("{}", reason);
-            if reason == "conflict" { 3 } else if reason == "usage" { 2 } else { 1 }
-        }
-    }
+    // A slow reader of stdout must never hold the repository lock.
+    emit(render(run(&words)))
 }

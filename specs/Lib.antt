@@ -15,6 +15,8 @@ from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
 pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out
+from Rattle.std.specs.System.Io use Exchange
+from std.Logic use ◌⊎◌
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -427,6 +429,27 @@ slot bytes = hex [] (take 1 (digest bytes))
 
 abbrev pub same : Bytes → Bytes → Bool
 same = list_eq eqb
+
+abbrev pub diagnostic : Bytes → ℕ × Bytes × ℕ
+diagnostic reason =
+  let conflict = [ 99, 111, 110, 102, 108, 105, 99, 116 ] in
+  let usage = [ 117, 115, 97, 103, 101 ] in
+  (2, reason ++ [ 10 ], cond (same reason conflict) 3 (cond (same reason usage) 2 1))
+
+-- A failed write of a normal result changes success to failure. A failed
+-- diagnostic preserves the original error status, including a conflict.
+abbrev pub failed : ℕ → ℕ
+failed code = cond (eqb code 0) 1 code
+
+abbrev pub Delivered : (ℕ × Bytes × ℕ) → List Exchange → List Exchange → ℕ → Type 0
+Delivered reply before after status =
+  let fd = reply.0 in
+  let bytes = reply.1 in
+  ((status ≡ reply.2) × WritesOn fd bytes before after [] ×
+    (bytes_out fd after ≡ bytes_out fd before ++ bytes)) ⊎
+  ((status ≡ failed reply.2) × (e : ℕ) × GivesUp fd bytes before after e ×
+    (left : Bytes) × WritesOn fd bytes before after left ×
+    (bytes_out fd after ++ left ≡ bytes_out fd before ++ bytes))
 
 -- Stored fields plus an independently computed seal, before interning.
 abbrev pub WireEvent : Type 0

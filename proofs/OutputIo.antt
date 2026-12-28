@@ -2,8 +2,8 @@ from RattleGenerated.Prelude use ThisTarget
 mod OutputIo ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Result, Ok, Err
-from Rattle.kernel.crate.needs use cli-emit-io-returns-goal
+from std.Logic use inl, inr
+use Rattle.kernel.crate.needs
 from Rattle.std.specs.System.Io use Exchange, WritesOn, GivesUp, bytes_out, count_of,
     no_write_yet, one_more_write
 from Rattle.std.specs.Lemmas.Io use write_adds_output, append_assoc, append_nothing, take-drop
@@ -21,23 +21,20 @@ sent {fd} (one_more_write middle after left earlier it) =
   ap (◌++ drop n left) (write_adds_output it) ∙ append_assoc (bytes_out fd middle) _ _ ∙
   ap (bytes_out fd middle ++◌) (take-drop n left) ∙ sent earlier
 
-finish : (bytes : List ℕ) (before after : List Exchange) (r : Result (Unit {0}) ℕ) →
-  elim r [ Ok _ ↦ WritesOn 1 bytes before after [] | Err e ↦ GivesUp 1 bytes before after e ] →
-  elim r [
-    Ok _ ↦ WritesOn 1 bytes before after [] ×
-       (bytes_out 1 after ≡ bytes_out 1 before ++ bytes)
-  | Err e ↦ GivesUp 1 bytes before after e ×
-       ((left : List ℕ) × WritesOn 1 bytes before after left ×
-         (bytes_out 1 after ++ left ≡ bytes_out 1 before ++ bytes))
-  ]
-finish bytes before after (Ok _) ok = (ok, sym (append_nothing _) ∙ sent ok)
-finish bytes before after (Err _) failure =
-  let (middle, left, earlier, it, _, _) = failure in
-  let writes = one_more_write middle after left earlier it in
-  (failure, (drop (count_of it.call) left, writes, sent writes))
+pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
+cli-emit-io-returns-in-Ok k =
+  let same : k.deref.result.now ≡ k.args.reply.1 = grind_qf in
+  let ok = rw (k.in-Ok.is, same) at k.write_all.ensures.io in
+  record { plain = tt; io = inl (refl, ok, sym (append_nothing _) ∙ sent ok); }
 
-pub cli-emit-io-returns {𝓁} : cli-emit-io-returns-goal {𝓁}
-cli-emit-io-returns k = record {
-  plain = tt;
-  io = finish k.args.bytes.now k.io.old k.write_all.io k.write_all.result k.write_all.ensures.io;
-}
+pub cli-emit-io-returns-in-Err {𝓁} : needs.cli-emit-io-returns-in-Err-goal {𝓁}
+cli-emit-io-returns-in-Err k =
+  let same : k.deref.result.now ≡ k.args.reply.1 = grind_qf in
+  let failure = rw (k.in-Err.is, same) at k.write_all.ensures.io in
+  let (middle, left, earlier, it, _, _) = failure in
+  let writes = one_more_write middle k.write_all.io left earlier it in
+  record {
+    plain = tt;
+    io = inr (grind_qf, k.in-Err.field-0, failure,
+      drop (count_of it.call) left, writes, sent writes);
+  }

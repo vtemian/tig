@@ -71,7 +71,13 @@ test-retry: test-patch
 	  && exit 1 || test $$? = 1; \
 	printf '%.17s' "$$tip" | cmp - "$$d/short"; \
 	test "$$(t log main)" = "[\"$$base\",\"$$id\",\"$$tip\"]"; \
-	printf y | t put main "$$id" k && exit 1 || test $$? = 3; t recover
+	printf y | t put main "$$id" k > "$$d/ack" 2>"$$d/error" && exit 1 || test $$? = 3; \
+	test ! -s "$$d/ack"; printf 'conflict\n' | cmp - "$$d/error"; \
+	t rm main "$$id" k 2>/dev/full && exit 1 || test $$? = 3; \
+	t invalid 2>/dev/full && exit 1 || test $$? = 2; \
+	$(TIG) --help >/dev/full && exit 1 || test $$? = 1; \
+	$(TIG) sha256 </dev/null >/dev/full && exit 1 || test $$? = 1; \
+	t recover
 
 .PHONY: test-patch
 test-patch: test-merge
