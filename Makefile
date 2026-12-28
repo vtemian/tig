@@ -145,6 +145,11 @@ test-patch: test-merge
 	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; \
 	empty=$$(printf ' \t{ "dir/y" : "",\n "z":null }\r\n' | t snapshot main "$$tip"); \
 	t cat "$$empty" dir/y | cmp - /dev/null; t cat "$$empty" z && exit 1 || test $$? = 1; \
+	mix=$$(printf '%s' '{"y":"a\u0000b","z":"","dir/y":null,"x":"a\u0000b"}' | t snapshot main "$$empty"); \
+	binary=$$(printf 'blob\0a\0b' | sha256sum | cut -d' ' -f1); \
+	blank=$$(printf 'blob\0' | sha256sum | cut -d' ' -f1); \
+	printf '{"x":"%s","y":"%s","z":"%s"}\n' "$$binary" "$$binary" "$$blank" | cmp - <(t ls "$$mix"); \
+	printf 'blob\0a\0b' | cmp - "$$d/repo/$$binary"; printf 'blob\0' | cmp - "$$d/repo/$$blank"; \
 	t recover
 
 .PHONY: test-merge

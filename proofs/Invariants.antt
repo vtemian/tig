@@ -10,13 +10,14 @@ from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
 from Rattle.kernel.crate.given use tree-assemble-given
 from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given, tree-bucket_edges-given
 from Rattle.kernel.crate.given use store-decode_journal-given
-from Rattle.kernel.crate.given use patch-parse-given
+from Rattle.kernel.crate.given use patch-parse-given, patch-plan-given
 from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-Parser-a-string-given
 from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given
 from Rattle.core.specs.Traits.Iterator.Counted use IsExact
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
     merge-select-given, merge-plan-given
 from std.List use [], ◌∷◌
+from std.Option use some
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
 
@@ -81,6 +82,13 @@ store-decode_journal = record {
   loop-budget = λ n. (length n.r.rest.now ≤ length n.log.now) ×
     (model.scan-journal n.log.now n.prior n.events n.r.rest.now n.budget-iterator ≡
      model.decode-journal n.log.now);
+}
+
+abbrev pub patch-plan {𝓁} : patch-plan-given {𝓁, _}
+patch-plan = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.patch-plan n.args.bytes.now ≡ some (model.compile-patch n.changes
+      (model.blobs n.objects (λ obj. (obj.id, obj.bytes))) n.pair-iterator.left));
 }
 
 abbrev pub patch-parse {𝓁} : patch-parse-given {𝓁, _}

@@ -3,7 +3,7 @@
 
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map};
-use crate::store::Store;
+use crate::store::{Prepared, Store};
 
 const INVALID: &str = "invalid JSON patch";
 
@@ -217,17 +217,38 @@ fn parse(bytes: &[u8]) -> Check<Patch>
     Err(INVALID)
 }
 
+#[total]
+fn plan(bytes: &[u8]) -> Check<(Map, Vec<Prepared>)>
+    ensures {
+        elim result [
+          Err _ ↦ specs.patch-plan bytes.now ≡ None
+        | Ok work ↦ specs.patch-plan bytes.now ≡
+            Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))
+        ]
+    }
+{
+    let edits = parse(bytes)?;
+    let mut changes = Map::new();
+    let mut objects = Vec::new();
+    for pair in edits {
+        if let Some(value) = pair.1 {
+            let item = Prepared::new(codec::blob(value.as_bytes()));
+            changes.insert(pair.0, item.id());
+            objects.push(item);
+            continue;
+        }
+        changes.insert(pair.0, String::new());
+    }
+    Ok((changes, objects))
+}
+
 impl Store {
     #[unconfined]
     pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String> {
         self.expect(name, expected)?;
-        let mut changes = Map::new();
-        for (key, value) in parse(data)? {
-            let id = match value {
-                None => String::new(),
-                Some(s) => self.stage(codec::blob(s.as_bytes()), 1, 0, Vec::new())?,
-            };
-            changes.insert(key, id);
+        let (changes, objects) = plan(data)?;
+        for item in objects {
+            self.stage_prepared(item, 1, 0, Vec::new())?;
         }
         self.edit(name, expected, "", "", changes)
     }
