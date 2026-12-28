@@ -777,6 +777,22 @@ abbrev pub bucket-edges : List Edge → Entries → List Edge
 bucket-edges out [] = out
 bucket-edges out (pair ∷ rest) = bucket-edges (out ++ [ (slot-index pair.0, 1, 0) ]) rest
 
+abbrev pub aligned : ℕ → Entries → Bool
+aligned tag [] = true
+aligned tag (p ∷ rest) = eqb (slot-index p.0) tag && aligned tag rest
+
+abbrev pub fits-slot : ℕ → Entries → Bool
+fits-slot tag m = not (eqb (length m) 0) && aligned tag m
+
+abbrev pub validate-bucket : Bytes → Bytes → Option Entries
+validate-bucket bytes key = elim (decode-bucket bytes) [
+    none ↦ none
+  | some m ↦ elim (number key) [
+        none ↦ none
+      | some tag ↦ cond (fits-slot tag m) (some m) none
+    ]
+]
+
 abbrev pub link : ℕ → ℕ → Edge → Bool
 link kind slot e =
   cond (eqb kind 2) (eqb e.0 slot && eqb e.1 1)

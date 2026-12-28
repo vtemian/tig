@@ -36,6 +36,24 @@ fn bucket_edges(entries: &Map) -> Edges
     edges
 }
 
+// The caller checks the object ID. This rescan checks the bucket at this use.
+#[total]
+fn validate_bucket(bytes: &[u8], key: &str) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ specs.validate-bucket bytes.now key.now ≡ Some m
+        | Err _ ↦ specs.validate-bucket bytes.now key.now ≡ None
+        ]
+    }
+{
+    let map = codec::read_bucket(bytes)?;
+    let tag = number(key)?;
+    if object(1, 1, 1, 1, 2, tag, &bucket_edges(&map)) != 1 {
+        return Err("wrong bucket slot");
+    }
+    Ok(map)
+}
+
 type Groups = BTreeMap<String, Map>;
 
 #[total]
@@ -166,13 +184,7 @@ impl Store {
 
     #[unconfined]
     fn bucket(&self, id: &str, key: &str) -> Check<Map> {
-        let map = codec::read_bucket(&self.read(id)?)?;
-        // read checked full address equality. For this single-row rescan
-        // token 1 denotes the one occupied, byte-identical typed object.
-        if object(1, 1, 1, 1, 2, number(key)?, &bucket_edges(&map)) != 1 {
-            return Err("wrong bucket slot");
-        }
-        Ok(map)
+        validate_bucket(&self.read(id)?, key)
     }
 
     #[unconfined]
