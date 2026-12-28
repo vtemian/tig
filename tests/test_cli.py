@@ -41,6 +41,21 @@ class Workflow(unittest.TestCase):
         self.assertEqual(json.loads(self.tig("log", "main")), [root, start, left, end])
         self.assertEqual(json.loads(self.tig("ls", right)).keys(), {"keep"})
 
+    def test_publish_only_validated_snapshot(self):
+        root = self.tig("init")
+        self.tig("branch", "candidate", root)
+        self.tig("branch", "agent", root)
+        proposal = self.tig("put", "agent", root, "x", data=b"ok")
+        self.tig("merge", "main", root, proposal, "--require", root, status=3)
+        self.assertEqual(self.tig("head", "main"), root)
+        with repository(self.db) as r:
+            count = r.db.execute("SELECT count(*) FROM objects WHERE kind='snapshot'").fetchone()
+            self.assertEqual(count, (2,))
+        approved = self.tig("merge", "candidate", root, proposal)
+        actual = self.tig("merge", "main", root, proposal, "--require", approved)
+        self.assertEqual(actual, approved)
+        self.tig("merge", "main", root, proposal, "--require", approved, status=3)
+
     def test_duplicate_edit(self):
         root = self.tig("init")
         self.tig("snapshot", "main", root, data=b'{"x":"1","x":"2"}', status=1)

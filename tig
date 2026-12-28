@@ -30,6 +30,8 @@ def parse():
         cmd = commands.add_parser(name, help=help_text, description=help_text)
         for arg in args:
             cmd.add_argument(arg)
+        if name == "merge":
+            cmd.add_argument("--require", metavar="ID", help="publish only this exact result")
     return cli.parse_args()
 
 
@@ -55,7 +57,7 @@ def execute(r, a):
     if op == "branch":
         return r.branch(a.ref, a.id)
     if op == "merge":
-        return merge(r, a.ref, a.expected, a.incoming)
+        return merge(r, a.ref, a.expected, a.incoming, require=a.require)
     if op == "ls":
         return r.objects.entries(a.id)
     if op == "cat":

@@ -35,13 +35,11 @@ service. Treat a repository as a single trust domain.
    `Merge(repo, candidate, T, P) -> M`. Validate **M** with Seedbed and
    ZipCI. Bind acceptance to (repository, target, T, P, M, evidence IDs).
    The forge will own authorization, evidence retention and review.
-4. Factory can repeat the deterministic merge on the real target with
-   exactly T and P under the same format, kernel and adapter revision.
-   Only publish after validating the candidate. A moved target conflicts.
-   Require the returned receipt to equal M. A mismatch is an incident
-   after publication. A future guarded publish should compare M inside
-   the transaction before committing to eliminate that remaining trust.
-   Candidate refs persist in v0.
+4. After validation, Factory runs `tig merge target T P --require M`
+   with those exact IDs. Tig checks both the current target T and the
+   resulting snapshot M inside the transaction. Either mismatch conflicts
+   and rolls back. The receipt is M. Tig does not check the external
+   evidence itself. Candidate refs persist in v0.
 
 ## Failures
 

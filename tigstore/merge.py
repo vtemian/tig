@@ -40,7 +40,7 @@ def plan(objects, base, left, right):
     return changes, sorted(conflicts)
 
 
-def merge(repo, ref, expected, incoming):
+def merge(repo, ref, expected, incoming, *, require=None):
     if not valid_id(expected) or not valid_id(incoming):
         raise ValueError("merge requires two snapshot IDs")
     with repo.transaction(ref, expected):
@@ -51,5 +51,7 @@ def merge(repo, ref, expected, incoming):
         for blob in set(changes.values()) - {None}:
             repo.objects.read("blob", blob)
         tip = repo.objects.edit([expected, incoming], changes)
+        if require is not None and tip != require:
+            raise Conflict(f"merge result {tip} differs from required snapshot {require}")
         repo.append(ref, expected, tip)
     return tip
