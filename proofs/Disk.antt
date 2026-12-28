@@ -1,0 +1,151 @@
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Command, Cursor, Entry, audit, covered, cursor, decide, head,
+    observe, recover, seen
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, Extends, Well, Writes, batch,
+    check, kind, previous, rescan, scan, target
+from Rattle.kernel.crate.proofs.Journal use Bound, append, checked, split
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl
+
+-- Decoded durable state = object index, ordered journal, singleton marker.
+-- Hashing an event takes its predecessor seal and all three command fields.
+abbrev pub Disk : Type 0
+Disk = Db × List Entry × Cursor
+
+abbrev pub Seal : Type 0
+Seal = ℕ → Command → ℕ
+
+abbrev pub Digests : Seal → List Entry → Type 0
+Digests hash [] = Unit
+Digests hash (e ∷ rows) = (e.2.3 ≡ hash e.2.1 e.0) × Digests hash rows
+
+abbrev pub Known : Codec → Db → List Entry → Type 0
+Known c db rows = (i : ℕ) → kind c (db i) ≡ 3 → seen i rows ≢ 0
+
+abbrev pub Consistent : Codec → Seal → Disk → Type 0
+Consistent c hash d = Well c d.0 × Bound (target c d.0) d.1 × Digests hash d.1 ×
+  (audit d.1 ≡ true) × Known c d.0 d.1 × (cursor d.1 ≡ d.2)
+
+abbrev pub Ready : Codec → Seal → Disk → Type 0
+Ready c hash d = Consistent c hash d × (d.2.0 ≢ 0)
+
+abbrev pub blank : Disk
+blank = (λ i. 0, [], (0, 0))
+
+pub start : (c : Codec) (hash : Seal) → Consistent c hash blank
+start c hash = (λ k exists. absurd (exists refl), tt, tt, refl,
+  λ i snap. grind_qf, refl)
+
+-- A complete snapshot enumeration. Its order is immaterial.
+abbrev pub has : ℕ → List ℕ → Bool
+has i [] = false
+has i (j ∷ ids) = cond (eqb i j) true (has i ids)
+
+abbrev pub Exact : Codec → Db → List ℕ → Type 0
+Exact c db ids = (i : ℕ) →
+  (kind c (db i) ≡ 3 → has i ids ≡ true) × (has i ids ≡ true → kind c (db i) ≡ 3)
+
+included : (rows : List Entry) (ids : List ℕ) (i : ℕ) →
+  covered rows ids ≡ true → has i ids ≡ true → seen i rows ≢ 0
+included rows [] i ok member = grind_qf
+included rows (j ∷ ids) i ok member =
+  grind_qf (included rows ids i grind_qf)
+
+cover : (rows : List Entry) (ids : List ℕ) →
+  ((i : ℕ) → has i ids ≡ true → seen i rows ≢ 0) → covered rows ids ≡ true
+cover rows [] known = refl
+cover rows (i ∷ ids) known =
+  grind_qf (known i grind_qf, cover rows ids (λ j member. known j grind_qf))
+
+abbrev pub Passes : Codec → Disk → List ℕ → Type 0
+Passes c d ids = ((i : ℕ) → d.0 i ≢ 0 → check c d.0 i (d.0 i) ≡ 1) ×
+  (recover d.2 d.1 ids ≡ true)
+
+pub sound : (c : Codec) (hash : Seal) (d : Disk) (ids : List ℕ) →
+  Bound (target c d.0) d.1 → Digests hash d.1 → Exact c d.0 ids →
+  Passes c d ids → Ready c hash d
+sound c hash d ids bound hashes exact ok =
+  ((scan c d.0 ok.0, bound, hashes, (checked d.1 d.2 ids ok.1).0,
+    λ i snap. included d.1 ids i (checked d.1 d.2 ids ok.1).1 ((exact i).0 snap),
+    (checked d.1 d.2 ids ok.1).2), (checked d.1 d.2 ids ok.1).3)
+
+pub restart : (c : Codec) (hash : Seal) (d : Disk) (ids : List ℕ) →
+  Ready c hash d → Exact c d.0 ids → Passes c d ids
+restart c hash d ids ready exact =
+  (rescan c d.0 ready.0.0, grind_qf (ready.0.3, ready.0.5, ready.1,
+    cover d.1 ids (λ i member. ready.0.4 i ((exact i).1 member))))
+
+-- Earlier successful entries all reference occupied keys. Extending the
+-- object index therefore preserves every previous journal observation.
+bound-after : (c : Codec) (old new : Db) (rows : List Entry) →
+  Bound (target c old) rows → audit rows ≡ true → Extends old new →
+  Bound (target c new) rows
+bound-after c old new [] bound ok ext = tt
+bound-after c old new (e ∷ rows) bound ok ext =
+  (grind_qf (bound.0, ext e.0.2 (grind_qf (bound.0, (split e rows ok).0))),
+   bound-after c old new rows bound.1 (split e rows ok).1 ext)
+
+known-after : (c : Codec) (old new : Db) (e : Entry) (rows : List Entry) →
+  Writes c e.0.2 old new → Known c old rows → e.0.2 ≢ 0 → Known c new (e ∷ rows)
+known-after c old new e rows writes known nz i snap = step (eqb i e.0.2) refl
+  where
+    step : (hit : Bool) → hit ≡ eqb i e.0.2 → seen i (e ∷ rows) ≢ 0
+    step true same = grind_qf
+    step false diff = grind_qf (known i (previous c e.0.2 old new writes i grind_qf snap))
+
+abbrev pub Proposal : Codec → Seal → Disk → Db → Entry → ℕ → Type 0
+Proposal c hash d new e guard = Writes c e.0.2 d.0 new ×
+  (target c new e.0.2 ≡ e.1) × (e.2.3 ≡ hash e.2.1 e.0) ×
+  (decide d.2 e (observe e d.1) guard ≡ 1)
+
+abbrev pub durable : Disk → Db → Entry → Disk
+durable d new e = (new, e ∷ d.1, (e.2.0, e.2.2))
+
+pub commit : (c : Codec) (hash : Seal) (d : Disk) (new : Db) (e : Entry) (guard : ℕ) →
+  Consistent c hash d → Proposal c hash d new e guard → Ready c hash (durable d new e)
+commit c hash d new e guard good proposal =
+  (((batch c e.0.2 d.0 new proposal.0 good.0).0,
+    (proposal.1, bound-after c d.0 new d.1 good.1 good.3
+      (batch c e.0.2 d.0 new proposal.0 good.0).1),
+    (proposal.2, good.2),
+    (append e d.1 guard e.0.0 good.3 (grind_qf (good.5, proposal.3))).0,
+    known-after c d.0 new e d.1 proposal.0 good.4 (grind_qf proposal.3), refl),
+   grind_qf proposal.3)
+
+-- Even a snapshot reused by a branch must have a non-branch introduction.
+-- Both parents resolve strictly earlier, ruling out cycles in stored history.
+head-seen : (name : ℕ) (rows : List Entry) → head name rows ≢ 0 →
+  seen (head name rows) rows ≢ 0
+head-seen name [] exists = grind_qf
+head-seen name (e ∷ rows) exists = grind_qf (head-seen name rows)
+
+pub data Introduction (c : Codec) (db : Db) (i : ℕ) : List Entry → Type 0 where
+  introduced : (e : Entry) (past : List Entry) →
+    e.0.2 ≡ i → target c db i ≡ e.1 →
+    (e.1.1 ≢ 0 → seen e.1.1 past ≢ 0) →
+    (e.1.2 ≢ 0 → seen e.1.2 past ≢ 0) →
+    Introduction c db i (e ∷ past)
+  older : (e : Entry) (past : List Entry) → Introduction c db i past →
+    Introduction c db i (e ∷ past)
+
+introduce : (c : Codec) (db : Db) (i : ℕ) (rows : List Entry) →
+  Bound (target c db) rows → audit rows ≡ true → seen i rows ≢ 0 →
+  Introduction c db i rows
+introduce c db i [] bound ok exists = absurd (exists refl)
+introduce c db i (e ∷ past) bound ok exists =
+  step (eqb (seen i past) 0) refl (introduce c db i past bound.1 (split e past ok).1)
+  where
+    step : (fresh : Bool) → fresh ≡ eqb (seen i past) 0 →
+      (seen i past ≢ 0 → Introduction c db i past) → Introduction c db i (e ∷ past)
+    step false known before = older e past (before grind_qf)
+    step true first before = introduced e past grind_qf (grind_qf bound.0)
+      (λ parent. grind_qf ((split e past ok).0, head-seen e.0.0 past))
+      (λ parent. grind_qf (split e past ok).0)
+
+pub parents : (c : Codec) (hash : Seal) (d : Disk) (i : ℕ) →
+  Ready c hash d → kind c (d.0 i) ≡ 3 → Introduction c d.0 i d.1
+parents c hash d i ready snap =
+  introduce c d.0 i d.1 ready.0.1 ready.0.3 (ready.0.4 i snap)

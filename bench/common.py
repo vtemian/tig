@@ -12,6 +12,10 @@ ENV = dict(PATH=os.environ["PATH"], LC_ALL="C", GIT_CONFIG_NOSYSTEM="1",
            GIT_COMMITTER_EMAIL="fixture@example.invalid",
            GIT_AUTHOR_DATE="2001-01-01T00:00:00Z", GIT_COMMITTER_DATE="2001-01-01T00:00:00Z")
 
+for option in ("TIG_KERNEL", "TIG_RUNNER", "QEMU_CPU"):
+    if option in os.environ:
+        ENV[option] = os.environ[option]
+
 
 def run(directory, command, status=0, data=None):
     p = sp.run(command, input=data, capture_output=True, cwd=directory, env=ENV, timeout=180)

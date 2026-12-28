@@ -1,6 +1,7 @@
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌+◌
 from native.Bool use eqb
-from std.Bool use Bool, cond, true
+from native.List use length
+from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
@@ -65,3 +66,117 @@ pub data Chain (legal : Event → Type 0) (first : ℕ) : ℕ → Type 0 where
   origin : Chain legal first first
   follow : (previous : ℕ) (e : Event) → previous ≡ e.0 → legal e →
     Chain legal first previous → Chain legal first e.1
+
+-- Typed links in the persisted object graph. An edge observes its parent's
+-- path hash slot or bucket key, and the kind and slot at the referenced ID.
+-- Kinds 0..3 are missing, blob, bucket and snapshot.
+
+abbrev pub Edge : Type 0
+Edge = ℕ × ℕ × ℕ
+
+abbrev pub link : ℕ → ℕ → Edge → Bool
+link kind slot e =
+  cond (eqb kind 2) (eqb e.0 slot && eqb e.1 1)
+    (eqb kind 3 && (eqb e.1 2 && eqb e.0 e.2))
+
+abbrev pub links : ℕ → ℕ → List Edge → Bool
+links kind slot [] = true
+links kind slot (e ∷ rest) = cond (link kind slot e) (links kind slot rest) false
+
+-- Tokens for both addresses and typed payloads are injective, reserving 0
+-- for absence. calculated is the digest of proposed in the address space.
+abbrev pub stage : ℕ → ℕ → ℕ → ℕ → ℕ
+stage key calculated prior proposed =
+  cond (eqb key 0) 0 (cond (eqb proposed 0) 0 (cond (eqb key calculated)
+    (cond (eqb prior 0) 2 (cond (eqb prior proposed) 1 0)) 0))
+
+-- Blob = no children. A bucket has at least one path. A snapshot may
+-- have zero buckets. Parent edges are checked at publication.
+abbrev pub shape : ℕ → ℕ → Bool
+shape kind count = cond (eqb kind 1) (eqb count 0)
+  (cond (eqb kind 2) (not (eqb count 0)) (eqb kind 3))
+
+abbrev pub row : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List Edge → ℕ
+row key calculated prior proposed kind slot edges =
+  cond (shape kind (length edges))
+    (cond (links kind slot edges) (stage key calculated prior proposed) 0) 0
+
+-- Decoded log row, with the snapshot at its tip and a hash observation.
+-- Command = (ref, expected, next). Target = (kind, first, second, width).
+-- Frame = (sequence, previous seal, seal, calculated seal).
+abbrev pub Command : Type 0
+Command = ℕ × ℕ × ℕ
+
+abbrev pub Target : Type 0
+Target = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub Frame : Type 0
+Frame = ℕ × ℕ × ℕ × ℕ
+
+abbrev pub Entry : Type 0
+Entry = Command × Target × Frame
+
+abbrev pub Cursor : Type 0
+Cursor = ℕ × ℕ
+
+abbrev pub successor : Cursor → Frame → Bool
+successor p f = eqb f.0 (p.0 + 1) && (eqb f.1 p.1 &&
+  (not (eqb f.2 0) && eqb f.2 f.3))
+
+-- Observations = (current ref, earlier publication of next, earlier
+-- publication of second parent). A missing lookup yields zero.
+abbrev pub parentage : Command → Target → ℕ → Command → Bool
+parentage c t seq obs =
+  cond (eqb seq 1)
+    (eqb c.0 1 && (eqb c.1 0 && (eqb t.1 0 && (eqb t.2 0 && eqb t.3 0))))
+    (cond (eqb c.1 0) (eqb obs.1 c.2) (eqb t.1 c.1 && eqb t.2 obs.2))
+
+abbrev pub eligible : Entry → Command → Bool
+eligible e obs = not (eqb e.0.0 0) && (not (eqb e.0.2 0) &&
+  (not (eqb e.0.1 e.0.2) && (eqb e.1.0 3 && parentage e.0 e.1 e.2.0 obs)))
+
+-- 0 malformed, 1 publish, 2 stale, 3 result differs from the required ID.
+abbrev pub precondition : Entry → Command → ℕ → ℕ
+precondition e obs guard =
+  cond (eqb obs.0 e.0.1)
+    (cond (eqb guard 0) 1 (cond (eqb guard e.0.2) 1 3))
+    2
+
+abbrev pub decide : Cursor → Entry → Command → ℕ → ℕ
+decide p e obs guard = cond (eqb (precondition e obs guard) 1)
+  (cond (successor p e.2 && eligible e obs) 1 0) (precondition e obs guard)
+
+-- Both the physical journal and each projection are newest first.
+abbrev pub cursor : List Entry → Cursor
+cursor [] = (0, 0)
+cursor (e ∷ _) = (e.2.0, e.2.2)
+
+abbrev pub head : ℕ → List Entry → ℕ
+head name [] = 0
+head name (e ∷ rest) = cond (eqb name e.0.0) e.0.2 (head name rest)
+
+abbrev pub seen : ℕ → List Entry → ℕ
+seen id [] = 0
+seen id (e ∷ rest) = cond (eqb id e.0.2) id (seen id rest)
+
+abbrev pub observe : Entry → List Entry → Command
+observe e past = (head e.0.0 past, seen e.0.2 past, seen e.1.2 past)
+
+abbrev pub audit : List Entry → Bool
+audit [] = true
+audit (e ∷ rest) = cond (eqb (decide (cursor rest) e (observe e rest) 0) 1)
+  (audit rest) false
+
+abbrev pub covered : List Entry → List ℕ → Bool
+covered rows [] = true
+covered rows (id ∷ rest) = cond (eqb (seen id rows) 0) false (covered rows rest)
+
+abbrev pub anchored : Cursor → Cursor → Bool
+anchored p tail = not (eqb p.0 0) && (eqb p.0 tail.0 && eqb p.1 tail.1)
+
+abbrev pub recover : Cursor → List Entry → List ℕ → Bool
+recover tail rows ids = anchored (cursor rows) tail && (audit rows && covered rows ids)
+
+abbrev pub preflight : Cursor → Cursor → ℕ → ℕ → ℕ
+preflight p tail current expected =
+  cond (anchored p tail) (cond (eqb current expected) 1 2) 0

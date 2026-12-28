@@ -5,19 +5,24 @@ name pointing into shared immutable history. An agent reads an exact
 snapshot, proposes edits against that ID, and gets a new ID or an explicit
 conflict. A merge can require an exact prevalidated result.
 
-**Research prototype.** Rattle and AnTT check the core decisions and
-abstract recovery laws. The portable CLI applies the generated decision
-table through Python and SQLite. The adapter and physical durability are
-outside the proof. Use trusted inputs and disposable repositories.
+**Research prototype.** The CLI runs a checked Rattle executable for object
+insertion, merge decisions, ref transactions and full journal recovery.
+AnTT proves refinement over decoded rows under an atomic commit model.
+Python handles encoding, hashing, tree construction, SQL and transport.
+These and real filesystem durability are trusted. Use disposable repositories.
 
 [Model](DESIGN.md) · [Proof scope and reproduction](PROOFS.md) ·
 [Measurements and raw data](BENCHMARK.md) · [Factory API](API.md)
 
 ## Try it
 
-Run from the checkout with Python 3.11+ and SQLite 3.37+ on a local
-Linux filesystem. No packages or Rattle installation are needed for the
-CLI. This example creates a temporary repository and two independent edits.
+Use Python 3.11+, SQLite 3.37+ and a local Linux filesystem. First
+[build the pinned kernel](PROOFS.md#reproduce) with `make proof` on x86-64.
+The CLI looks in `bazel-bin/kernel` or uses the absolute path in
+`TIG_KERNEL`. On Linux ARM64 set `TIG_RUNNER` to an x86-64 QEMU user
+emulator and export `QEMU_CPU=max`. The kernel is required for writes
+and recovery. This example creates a temporary repository and two
+independent edits.
 
 ```sh
 set -eu
@@ -55,10 +60,10 @@ Check `log REF` before retrying.
   two-parent snapshot on success. Use `--require ID` to bind a validation.
 * `ls ID` lists the entire manifest. `cat ID PATH` writes exact bytes.
   `recover` opens the database, verifies the event chain, tail marker,
-  parent links and all referenced objects, then returns the reconstructed
-  refs. A failed check calls for investigation or restoration from backup.
-  Ordinary reads and writes check the objects they use. They do not scan
-  the entire history for latent damage.
+  parent links and every stored object, then returns the reconstructed
+  refs. Every stored snapshot must have a publication event. A failed check calls for investigation or restoration from backup.
+  Ordinary operations assume a healthy store and perform local checks.
+  Run recovery before resuming writes after suspected damage.
 
 ## Format and limits
 
@@ -79,13 +84,11 @@ is experimental and has no migration guarantee.
 
 ## Verify
 
-`make test` exercises the portable implementation and small Git baselines
-on Linux with Git, GNU coreutils and procfs. `make evidence` audits the
-recorded revisions in a full Git clone. `make proof` builds the x86-64
-Rattle binary and compares its output with the portable table. See
-[proof setup](PROOFS.md) for the pinned upstream toolchain.
+`make test` exercises the executable, CLI and Git comparisons on Linux
+with Git, GNU coreutils and procfs. `make evidence` audits the recorded
+revisions in a full Git clone. See [proof setup](PROOFS.md) for the trust
+boundary, negative control and checked source hashes.
 
-Next work includes proving the refinement from stored events and object
-graphs to the abstract model, power-loss testing, reducing merge traversal
-and measuring the cost of serving execution roots. The forge remains a
-separate future layer.
+Next work includes verifying the byte codec and SQL adapter, testing power
+loss, reducing merge and replay costs and measuring execution roots. The
+forge remains a separate future layer.

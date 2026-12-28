@@ -1,0 +1,139 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.kernel.specs use Command, Cursor, Entry, decide, eligible, successor
+from Rattle.kernel.specs use Event, Target, Valid, audit, covered, cursor, head, observe,
+    recover, seen, tip
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl
+
+pub stale : (p : Cursor) (e : Entry) (obs : Command) (guard : ℕ) →
+  obs.0 ≢ e.0.1 → decide p e obs guard ≡ 2
+stale p e obs guard different = grind_qf
+
+pub pinned : (p : Cursor) (e : Entry) (obs : Command) (guard : ℕ) →
+  decide p e obs guard ≡ 1 → guard ≢ 0 → e.0.2 ≡ guard
+pinned p e obs guard ok required = grind_qf
+
+pub accepted : (p : Cursor) (e : Entry) (obs : Command) (guard : ℕ) →
+  decide p e obs guard ≡ 1 →
+  (obs.0 ≡ e.0.1) × (successor p e.2 ≡ true) × (eligible e obs ≡ true) ×
+  (decide p e obs 0 ≡ 1)
+accepted p e obs guard ok = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub sealed : (p : Cursor) (e : Entry) → successor p e.2 ≡ true →
+  (e.2.0 ≡ p.0 + 1) × (e.2.1 ≡ p.1) × (e.2.2 ≢ 0) × (e.2.2 ≡ e.2.3)
+sealed p e ok = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub snapshot : (e : Entry) (obs : Command) → eligible e obs ≡ true →
+  (e.0.0 ≢ 0) × (e.0.2 ≢ 0) × (e.0.1 ≢ e.0.2) × (e.1.0 ≡ 3)
+snapshot e obs ok = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub genesis : (e : Entry) (obs : Command) → eligible e obs ≡ true → e.2.0 ≡ 1 →
+  (e.0.0 ≡ 1) × (e.0.1 ≡ 0) × (e.1.1 ≡ 0) × (e.1.2 ≡ 0) × (e.1.3 ≡ 0)
+genesis e obs ok first = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub branch : (e : Entry) (obs : Command) → eligible e obs ≡ true →
+  e.2.0 ≢ 1 → e.0.1 ≡ 0 → obs.1 ≡ e.0.2
+branch e obs ok later absent = grind_qf
+
+pub update : (e : Entry) (obs : Command) → eligible e obs ≡ true →
+  e.0.1 ≢ 0 → (e.1.1 ≡ e.0.1) × (e.1.2 ≡ obs.2)
+update e obs ok exists = (grind_qf, grind_qf)
+
+-- The observed target is the decoding of the immutable object at next.
+abbrev pub Bound : (ℕ → Target) → List Entry → Type 0
+Bound table [] = Unit
+Bound table (e ∷ rest) = (table e.0.2 ≡ e.1) × Bound table rest
+
+abbrev pub Legal : (ℕ → Target) → Event → Type 0
+Legal table event = (event.1 ≢ 0) × ((table event.1).0 ≡ 3) ×
+  (event.0 ≢ event.1) × (event.0 ≢ 0 → (table event.1).1 ≡ event.0)
+
+abbrev pub project : ℕ → List Entry → List Event
+project name [] = []
+project name (e ∷ rest) = cond (eqb name e.0.0)
+  ((e.0.1, e.0.2) ∷ project name rest) (project name rest)
+
+pub latest : (name : ℕ) (rows : List Entry) → tip (project name rows) ≡ head name rows
+latest name [] = refl
+latest name (e ∷ rest) = step (eqb name e.0.0) (latest name rest)
+  where
+    step : (b : Bool) → tip (project name rest) ≡ head name rest →
+      tip (cond b ((e.0.1, e.0.2) ∷ project name rest)
+      (project name rest)) ≡ cond b e.0.2 (head name rest)
+    step true below = refl
+    step false below = below
+
+pub checked : (rows : List Entry) (tail : Cursor) (ids : List ℕ) →
+  recover tail rows ids ≡ true →
+  (audit rows ≡ true) × (covered rows ids ≡ true) × (cursor rows ≡ tail) × (tail.0 ≢ 0)
+checked rows tail ids ok = (grind_qf, grind_qf, grind_qf, grind_qf)
+
+pub split : (e : Entry) (rest : List Entry) → audit (e ∷ rest) ≡ true →
+  (decide (cursor rest) e (observe e rest) 0 ≡ 1) × (audit rest ≡ true)
+split e rest ok = (grind_qf, grind_qf)
+
+pub legal : (table : ℕ → Target) (e : Entry) (obs : Command) →
+  table e.0.2 ≡ e.1 → eligible e obs ≡ true → Legal table (e.0.1, e.0.2)
+legal table e obs bound ok = (grind_qf, grind_qf, grind_qf, λ exists. grind_qf)
+
+pub valid : (table : ℕ → Target) (name : ℕ) (rows : List Entry) →
+  Bound table rows → audit rows ≡ true → Valid (Legal table) (project name rows)
+valid table name [] bound ok = tt
+valid table name (e ∷ rest) bound ok =
+  step (eqb name e.0.0) refl (valid table name rest bound.1 (split e rest ok).1)
+  where
+    step : (b : Bool) → b ≡ eqb name e.0.0 → Valid (Legal table) (project name rest) →
+      Valid (Legal table) (cond b ((e.0.1, e.0.2) ∷ project name rest) (project name rest))
+    step false diff below = below
+    step true same below = (grind_qf (latest name rest, (split e rest ok).0),
+      (legal table e (observe e rest) bound.0 (accepted (cursor rest) e (observe e rest) 0 (split e rest ok).0).2, below))
+
+-- A witness points to an actual earlier publication, even on another ref.
+pub data Published (id : ℕ) : List Entry → Type 0 where
+  here : (e : Entry) (rest : List Entry) → id ≡ e.0.2 → Published id (e ∷ rest)
+  later : (e : Entry) (rest : List Entry) → Published id rest → Published id (e ∷ rest)
+
+pub found : (id : ℕ) (rows : List Entry) → seen id rows ≢ 0 → Published id rows
+found id [] ok = absurd (ok refl)
+found id (e ∷ rest) ok = step (eqb id e.0.2) refl (found id rest)
+  where
+    step : (b : Bool) → b ≡ eqb id e.0.2 →
+      (seen id rest ≢ 0 → Published id rest) → Published id (e ∷ rest)
+    step true hit below = here e rest grind_qf
+    step false miss below = later e rest (below grind_qf)
+
+pub origin : (e : Entry) (rest : List Entry) → audit (e ∷ rest) ≡ true →
+  e.2.0 ≢ 1 → e.0.1 ≡ 0 → Published e.0.2 rest
+origin e rest ok after absent = found e.0.2 rest grind_qf
+
+pub second : (e : Entry) (rest : List Entry) → audit (e ∷ rest) ≡ true →
+  e.0.1 ≢ 0 → e.1.2 ≢ 0 → Published e.1.2 rest
+second e rest ok update-ref merge = found e.1.2 rest grind_qf
+
+abbrev pub AllPublished : List Entry → List ℕ → Type 0
+AllPublished rows [] = Unit
+AllPublished rows (id ∷ ids) = Published id rows × AllPublished rows ids
+
+pub complete : (rows : List Entry) (ids : List ℕ) →
+  covered rows ids ≡ true → AllPublished rows ids
+complete rows [] ok = tt
+complete rows (id ∷ ids) ok =
+  (found id rows grind_qf, complete rows ids grind_qf)
+
+pub sequence : (rows : List Entry) → audit rows ≡ true → (cursor rows).0 ≡ length rows
+sequence [] ok = refl
+sequence (e ∷ rest) ok = grind_qf (sequence rest (split e rest ok).1, (split e rest ok).0)
+
+-- The indexed point transition and replay agree. An accepted guard can
+-- be erased from durable history. Other ref projections do not change.
+pub append : (e : Entry) (rows : List Entry) (guard name : ℕ) →
+  audit rows ≡ true → decide (cursor rows) e (observe e rows) guard ≡ 1 →
+  (audit (e ∷ rows) ≡ true) × (head e.0.0 (e ∷ rows) ≡ e.0.2) ×
+  (name ≢ e.0.0 → head name (e ∷ rows) ≡ head name rows)
+append e rows guard name ok accepted-row =
+  (grind_qf (accepted (cursor rows) e (observe e rows) guard accepted-row).3,
+   grind_qf, λ diff. grind_qf)

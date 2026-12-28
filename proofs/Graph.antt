@@ -1,0 +1,137 @@
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Target, Edge, link, links, row, shape
+from Rattle.kernel.crate.proofs.Storage use install, preserves
+from native.Bool use eqb
+from native.List use length
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl, ◌∙◌, subst
+
+-- An object's body token denotes its complete typed bytes. The trusted
+-- decoder supplies a digest, kind, slot, parents and every (tag, child ID).
+abbrev pub Db : Type 0
+Db = ℕ → ℕ
+
+abbrev pub Key : Type 0
+Key = ℕ × ℕ
+
+abbrev pub Codec : Type 0
+Codec = (ℕ → ℕ) × (ℕ → ℕ) × (ℕ → ℕ) × (ℕ → Key) × (ℕ → List Key)
+
+abbrev pub kind : Codec → ℕ → ℕ
+kind c body = cond (eqb body 0) 0 (c.1 body)
+
+abbrev pub target : Codec → Db → ℕ → Target
+target c db k = (kind c (db k), (c.3 (db k)).0, (c.3 (db k)).1, length (c.4 (db k)))
+
+abbrev pub read : Codec → Db → Key → Edge
+read c db x = (x.0, kind c (db x.1), c.2 (db x.1))
+
+abbrev pub edges : Codec → Db → List Key → List Edge
+edges c db [] = []
+edges c db (x ∷ xs) = read c db x ∷ edges c db xs
+
+abbrev pub check : Codec → Db → ℕ → ℕ → ℕ
+check c db k body = row k (c.0 body) (db k) body (kind c body)
+  (c.2 body) (edges c db (c.4 body))
+
+-- Closure explicitly includes existence at each decoded child address.
+abbrev pub Closed : Codec → Db → ℕ → ℕ → List Key → Type 0
+Closed c db t s [] = Unit
+Closed c db t s (x ∷ xs) = (db x.1 ≢ 0) × (link t s (read c db x) ≡ true) ×
+  Closed c db t s xs
+
+abbrev pub Object : Codec → Db → ℕ → ℕ → Type 0
+Object c db k b = (k ≢ 0) × (k ≡ c.0 b) × (shape (kind c b) (length (c.4 b)) ≡ true) ×
+  Closed c db (kind c b) (c.2 b) (c.4 b)
+
+abbrev pub Well : Codec → Db → Type 0
+Well c db = (k : ℕ) → db k ≢ 0 → Object c db k (db k)
+
+abbrev pub Extends : Db → Db → Type 0
+Extends old new = (i : ℕ) → old i ≢ 0 → new i ≡ old i
+
+size : (c : Codec) (db : Db) (xs : List Key) → length (edges c db xs) ≡ length xs
+size c db [] = refl
+size c db (x ∷ xs) = grind_qf (size c db xs)
+
+closed : (c : Codec) (db : Db) (t s : ℕ) (xs : List Key) →
+  links t s (edges c db xs) ≡ true → Closed c db t s xs
+closed c db t s [] ok = tt
+closed c db t s (x ∷ xs) ok =
+  (grind_qf, grind_qf, closed c db t s xs grind_qf)
+
+pub sound : (c : Codec) (db : Db) (k b : ℕ) → check c db k b ≢ 0 → Object c db k b
+sound c db k b ok = (grind_qf, grind_qf, grind_qf (size c db (c.4 b)),
+  closed c db (kind c b) (c.2 b) (c.4 b) grind_qf)
+
+pub scan : (c : Codec) (db : Db) →
+  ((k : ℕ) → db k ≢ 0 → check c db k (db k) ≡ 1) → Well c db
+scan c db ok k exists = sound c db k (db k) (grind_qf (ok k exists))
+
+stable : (c : Codec) (old new : Db) (t s : ℕ) (xs : List Key) →
+  Extends old new → Closed c old t s xs → Closed c new t s xs
+stable c old new t s [] ext good = tt
+stable c old new t s (x ∷ xs) ext good =
+  (grind_qf (ext x.1 good.0), grind_qf (ext x.1 good.0, good.1),
+   stable c old new t s xs ext good.2)
+
+lift : (c : Codec) (old new : Db) (k b : ℕ) →
+  Extends old new → Object c old k b → Object c new k b
+lift c old new k b ext good = (good.0, good.1, good.2,
+  stable c old new (kind c b) (c.2 b) (c.4 b) ext good.3)
+
+abbrev pub write : Codec → Db → ℕ → ℕ → Db
+write c db k b = install db k (c.0 b) b
+
+pub extend : (c : Codec) (db : Db) (k b : ℕ) → Extends db (write c db k b)
+extend c db k b = preserves db k (c.0 b) b
+
+pub write-well : (c : Codec) (db : Db) (k b : ℕ) →
+  Well c db → check c db k b ≢ 0 → Well c (write c db k b)
+write-well c db k b good ok i exists =
+  lift c db (write c db k b) i (write c db k b i) (extend c db k b)
+    (step (eqb i k) refl)
+  where
+    transport : (a v : ℕ) → Object c db a v → a ≡ i → v ≡ write c db k b i →
+      Object c db i (write c db k b i)
+    transport a v proof names bytes =
+      subst (Object c db i) bytes (subst (λ j. Object c db j v) names proof)
+    step : (hit : Bool) → hit ≡ eqb i k → Object c db i (write c db k b i)
+    step true same = transport k b (sound c db k b ok) grind_qf grind_qf
+    step false diff = transport i (db i) (good i grind_qf) refl grind_qf
+
+links-ok : (c : Codec) (db : Db) (t s : ℕ) (xs : List Key) →
+  Closed c db t s xs → links t s (edges c db xs) ≡ true
+links-ok c db t s [] good = refl
+links-ok c db t s (x ∷ xs) good = grind_qf (good.1, links-ok c db t s xs good.2)
+
+pub rescan : (c : Codec) (db : Db) → Well c db →
+  (i : ℕ) → db i ≢ 0 → check c db i (db i) ≡ 1
+rescan c db good i exists =
+  grind_qf ((good i exists).0, (good i exists).1, (good i exists).2,
+    size c db (c.4 (db i)), links-ok c db (kind c (db i)) (c.2 (db i))
+      (c.4 (db i)) (good i exists).3)
+
+-- A writer stages blobs, then buckets, then at most its proposed tip.
+-- A branch can use the empty batch. Each step reads the preceding map.
+pub data Writes (c : Codec) (next : ℕ) (old : Db) : Db → Type 0 where
+  empty : Writes c next old old
+  put : (db : Db) (k b : ℕ) → Writes c next old db →
+    check c db k b ≢ 0 → (kind c b ≡ 3 → k ≡ next) →
+    Writes c next old (write c db k b)
+
+pub batch : (c : Codec) (next : ℕ) (old new : Db) → Writes c next old new → Well c old →
+  Well c new × Extends old new
+batch c next old _ empty good = (good, λ i exists. refl)
+batch c next old _ (put db k b before ok tip) good =
+  (write-well c db k b (batch c next old db before good).0 ok,
+   λ i exists. extend c db k b i (grind_qf ((batch c next old db before good).1 i exists)) ∙
+     (batch c next old db before good).1 i exists)
+
+pub previous : (c : Codec) (next : ℕ) (old new : Db) → Writes c next old new →
+  (i : ℕ) → i ≢ next → kind c (new i) ≡ 3 → kind c (old i) ≡ 3
+previous c next old _ empty i diff snap = snap
+previous c next old _ (put db k b before ok tip) i diff snap =
+  previous c next old db before i diff (grind_qf (λ (is-snapshot : kind c b ≡ 3). tip is-snapshot))

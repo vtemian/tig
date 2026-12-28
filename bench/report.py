@@ -13,35 +13,36 @@ def rows(name):
         return [json.loads(line) for line in source]
 
 
-def audit():
-    tests = json.loads((ROOT / "evidence/proof.json").read_text())["runs"]
-    for proof in tests:
+def audit_proofs(manifest, current):
+    for proof in manifest["runs"]:
         for path, digest in proof["source_sha256"].items():
             data = run(ROOT, [*GIT, "show", proof["revision"] + ":" + path])
             check(sha256(data).hexdigest() == digest, (path, "historical digest"))
-            if proof == tests[-1]:
+            if proof == current:
                 check(sha256((ROOT / path).read_bytes()).hexdigest() == digest,
                       (path, "current proof inputs differ"))
         check(proof["stdout"].encode() == (ROOT / "tigstore/decisions.txt").read_bytes(),
               "kernel table changed")
         check(proof["status"] == 0, "proof status")
+
+
+def audit_cases(prefix, case_revision, fault_revision, rounds, seen):
     engines = ["tig", "git"]
-    faults = rows("faults.jsonl")
+    faults = rows(prefix + "faults.jsonl")
     scenarios = ["overlap", "before", "after", "corrupt", "missing"]
     check(sorted((d["engine"], d["fault"]) for d in faults) == sorted(product(engines, scenarios)),
           "fault coverage")
     for d in faults:
-        check(d["revision"] == tests[1]["revision"], "fault revision")
+        check(d["revision"] == fault_revision, "fault revision")
         if "head" in d:
             check((d["head"] == d["base"]) == (d["fault"] == "before"), "restart head")
         else:
             check(d.get("conflict") or d.get("detected"), "fault went unnoticed")
-    cases = rows("cases.jsonl")
+    cases = rows(prefix + "cases.jsonl")
     check(sorted((c["trial"], c["agents"], c["engine"]) for c in cases) ==
-          sorted(product(range(2), [1, 10, 100], engines)), "benchmark coverage")
-    seen = {}
+          sorted(product(range(rounds), [1, 10, 100], engines)), "benchmark coverage")
     for c in cases:
-        check(c["verified"] and c["revision"] == tests[0]["revision"], "case revision")
+        check(c["verified"] and c["revision"] == case_revision, "case revision")
         n, stages = c["agents"], c["stages"]
         check(n == len(c["edits"]) == len(c["merges"]), "incomplete sample")
         check((c["refs"], c["files"], c["size"]) == (1000, 4096, 16384), "dimensions")
@@ -52,6 +53,34 @@ def audit():
         ids = [c["base"]] + [row["tip"] for row in c["edits"] + c["merges"]]
         check(seen.setdefault((c["engine"], n), ids) == ids, "nondeterministic IDs")
     return cases
+
+
+def audit():
+    old = json.loads((ROOT / "evidence/proof.json").read_text())
+    new = json.loads((ROOT / "evidence/refinement.json").read_text())
+    measured, current = new["runs"]
+    check(old["rattle"] == new["rattle"], "toolchain revision")
+    audit_proofs(old, None)
+    audit_proofs(new, current)
+    sources = run(ROOT, [*GIT, "ls-files", "src", "proofs", "specs", "tigstore"])
+    check(set(sources.decode().splitlines()) <= current["source_sha256"].keys(),
+          "unrecorded kernel or adapter source")
+    for path, digest in current["source_sha256"].items():
+        if not path.startswith("proofs/"):
+            check(measured["source_sha256"][path] == digest, (path, "benchmark mismatch"))
+    for name, digest in new["evidence_sha256"].items():
+        check(sha256((ROOT / "evidence" / name).read_bytes()).hexdigest() == digest, name)
+    tests = new["tests"]
+    tree = run(ROOT, [*GIT, "rev-parse", tests["revision"] + "^{tree}"]).decode().strip()
+    check(tree == tests["tree"] and tests["status"] == 0, "test revision")
+    check(tests["kernel"] == current["output_sha256"]["kernel"], "test executable")
+
+    # Compare every seed, independent edit and ordered merge across revisions.
+    seen = {}
+    earlier, later = old["runs"]
+    historical = audit_cases("", earlier["revision"], later["revision"], 2, seen)
+    live = audit_cases("refined-", measured["revision"], measured["revision"], 1, seen)
+    return historical, live
 
 
 def render(cases):
@@ -67,4 +96,8 @@ def render(cases):
 
 
 if __name__ == "__main__":
-    render(audit())
+    historical, live = audit()
+    print("Rattle executable")
+    render(live)
+    print("Historical decision table")
+    render(historical)
