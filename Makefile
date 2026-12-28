@@ -4,19 +4,175 @@ SHELL := /bin/bash
 BAZEL ?= bazel
 BAZEL_FLAGS ?=
 
-.PHONY: proof
-proof:
+.PHONY: proof build
+proof: build
+	$(MAKE) test TIG_KERNEL="$(CURDIR)/tig" TIG_RUNNER=
+
+build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
-	bazel-bin/kernel </dev/null | python3 tests/check_kernel.py
-	bazel-bin/kernel </dev/null | cmp - tigstore/decisions.txt
-	TIG_KERNEL="$(CURDIR)/bazel-bin/kernel" TIG_RUNNER= python3 tests/native.py
 
 .PHONY: test
-test:
-	python3 tests/native.py
-	python3 tests/check_kernel.py < tigstore/decisions.txt
-	python3 -m unittest discover -s tests -v
+test: test-races
+	$(TIG) --help
+
+TIG_KERNEL ?= ./tig
+TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+.PHONY: test-races
+test-races: test-retry
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); winner=; \
+	for i in {1..12}; do \
+	  t branch "w$$i" "$$base" >/dev/null; \
+	  printf 'writer-%s' "$$i" > "$$d/input$$i"; \
+	done; \
+	for i in {1..12}; do \
+	  t put main "$$base" k < "$$d/input$$i" > "$$d/out$$i" & pid[i]=$$!; \
+	done; \
+	for i in {1..12}; do \
+	  if wait "$${pid[i]}"; then test -z "$$winner"; winner=$$i; \
+	  else test $$? = 3; test ! -s "$$d/out$$i"; fi; \
+	done; \
+	test -n "$$winner"; tip=$$(cat "$$d/out$$winner"); \
+	test "$$(t head main)" = "$$tip"; t cat "$$tip" k | cmp - "$$d/input$$winner"; \
+	test "$$(t log main)" = "[\"$$base\",\"$$tip\"]"; \
+	for i in {1..12}; do \
+	  t put "w$$i" "$$base" k < "$$d/input$$i" > "$$d/out$$i" & pid[i]=$$!; \
+	done; \
+	for i in {1..12}; do wait "$${pid[i]}"; done; \
+	t recover > "$$d/refs"; test "$$(t head main)" = "$$tip"; \
+	for i in {1..12}; do \
+	  id=$$(cat "$$d/out$$i"); test "$$(t head "w$$i")" = "$$id"; \
+	  grep -Fq "\"w$$i\":\"$$id\"" "$$d/refs"; t cat "$$id" k | cmp - "$$d/input$$i"; \
+	done; echo 'Same parent: 1 commit, 11 conflicts. Independent refs: 12 commits.'
+
+# All new objects fit under 256 bytes. The next journal cannot fit.
+.PHONY: test-retry
+test-retry: test-patch
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; ulimit -c 0; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/old"; \
+	if printf x | prlimit --fsize=256:256 -- $(TIG) -d "$$d/repo" put main "$$base" k > "$$d/ack"; then exit 1; fi; \
+	test ! -s "$$d/ack"; cmp "$$d/old" "$$d/repo/journal"; \
+	test "$$(stat -c %s "$$d/repo/pending")" = 256; \
+	test "$$(t recover)" = "{\"main\":\"$$base\"}"; \
+	root=$$(grep -al '^snapshot' "$$d/repo"/[0-9a-f]* | grep -v "/$$base$$"); \
+	test -f "$$root"; id=$$(basename "$$root"); \
+	t cat "$$id" k && exit 1 || test $$? = 1; \
+	t branch leak "$$id" && exit 1 || test $$? = 1; \
+	mv "$$d/repo/$$id" "$$d/root"; printf bad > "$$d/repo/$$id"; \
+	printf x | t put main "$$base" k && exit 1 || test $$? = 1; \
+	cmp "$$d/old" "$$d/repo/journal"; mv "$$d/root" "$$d/repo/$$id"; \
+	test "$$(printf x | t put main "$$base" k)" = "$$id"; test ! -e "$$d/repo/pending"; \
+	printf y | t put main "$$id" k > /dev/full && exit 1 || test $$? = 1; \
+	tip=$$(t head main); test "$$(t cat "$$tip" k)" = y; \
+	test "$$(t log main)" = "[\"$$base\",\"$$id\",\"$$tip\"]"; \
+	printf y | t put main "$$id" k && exit 1 || test $$? = 3; t recover
+
+.PHONY: test-patch
+test-patch: test-merge
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); t branch fork "$$base"; \
+	a=$$(printf '%s' '{"x":"\ud83c\udf31","dir/y":"λ","z":"a\u0000b"}' | t snapshot main "$$base"); \
+	b=$$(printf '%s' '{"z":"a\u0000b", "dir/y":"\u03bb", "x":"🌱"}' | t snapshot fork "$$base"); \
+	test "$$a" = "$$b"; printf 'a\0b' > "$$d/expected"; t cat "$$a" z | cmp - "$$d/expected"; \
+	test "$$(t cat "$$a" x)" = 🌱; \
+	for bad in '{"x":"z","\u0078":null}' '{"k":"\udfff"}' '{"k":true}' '{"k":[]}' '{"k":"x",}' '{}!' '{"../bad":"v"}'; do \
+	  printf '%s' "$$bad" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
+	done; \
+	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
+	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; t recover
+
+.PHONY: test-merge
+test-merge: test-tree
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
+	left=$$(printf one | t put main "$$base" a); right=$$(printf two | t put worker "$$base" b); \
+	other=$$(printf bad | t put rival "$$base" a); \
+	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
+	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
+	t merge main "$$left" "$$right" --require "$$left" && exit 1 || test $$? = 3; \
+	test "$$(t head main)" = "$$left"; \
+	test "$$(t merge main "$$left" "$$right" --require "$$approved")" = "$$approved"; \
+	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
+	cross=$$(t merge worker "$$right" "$$left"); \
+	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+
+.PHONY: test-tree
+test-tree: test-store
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); printf '\000\377\n' > "$$d/data"; \
+	first=$$(t put main "$$base" a/b < "$$d/data"); t cat "$$first" a/b | cmp - "$$d/data"; \
+	t branch fork "$$first" >/dev/null; tip=$$(t rm main "$$first" a/b); \
+	test "$$(t ls "$$tip")" = '{}'; test "$$(t head fork)" = "$$first"; \
+	test "$$(t log main)" = "[\"$$base\",\"$$first\",\"$$tip\"]"; \
+	t rm main "$$first" x && exit 1 || test $$? = 3; \
+	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
+	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
+	printf 'bad' > "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
+	rm "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
+	t ls "$$first" && exit 1 || test $$? = 1; \
+	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
+	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \
+	test "$$(t head fork)" = "$$first"
+
+.PHONY: test-store
+test-store: test-codec
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); test "$$base" = "$$(t head main)"; \
+	empty() { printf '\0%.0s' {1..8}; }; \
+	id() { printf '@\0\0\0\0\0\0\0%s' "$$1"; }; \
+	genesis() { printf '\004\0\0\0\0\0\0\0main'; empty; id "$$base"; }; \
+	seal=$$({ printf 'event\0'; empty; genesis; } | sha256sum | cut -d' ' -f1); \
+	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
+	test "$$base" = "$$(t branch worker "$$base")"; \
+	test "$$base" = "$$(t head worker)"; \
+	t branch worker "$$base" && exit 1 || test $$? = 3; \
+	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
+	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \
+	t recover && exit 1 || test $$? = 1; cp "$$d/good" "$$d/repo/journal"; \
+	truncate -s -1 "$$d/repo/journal"; t head main && exit 1 || test $$? = 1
+
+.PHONY: test-codec
+test-codec: test-digest
+	$(TIG) check-codec
+
+.PHONY: test-digest
+test-digest:
+	for n in 0 1 3 55 56 63 64 65 119 120 1024 65537; do \
+	  test "$$(head -c $$n /dev/zero | $(TIG) sha256)" = \
+	       "$$(head -c $$n /dev/zero | sha256sum | cut -d' ' -f1)"; \
+	done
+	test "$$(printf abc | $(TIG) sha256)" = \
+	     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
 
 .PHONY: evidence
 evidence:
-	python3 -m bench.report
+	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
+	@export LC_ALL=C; p=evidence/native; \
+	rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
+	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \
+	git diff --exit-code "$$rev" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
+	find src proofs specs -type f | sort | cmp - <(cut -c67- "$$p/sources.sha256"); \
+	sha256sum --quiet --check "$$p/sources.sha256"; \
+	sed 's/key != next/key == next/' src/main.rt | sha256sum | cut -d' ' -f1 | \
+	  cmp - <(grep '  out/negative/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes and negative control input at $$rev"
+	@p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
+	for f in "$$p"/{branches,edits,large,probe}.txt; do \
+	  run=$$(sed -n '2p' "$$f"); test "$$(git rev-parse "$$run^{tree}")" = "$$(head -1 "$$f")"; \
+	  git diff --exit-code "$$rev" "$$run" -- src specs proofs; \
+	  grep -Fxq "$$(sed -n '3p' "$$f")" "$$p/verification.txt"; test "$$(tail -1 "$$f")" = 'exit 0'; \
+	  if test "$$f" != "$$p/probe.txt"; then \
+	    for path in Makefile bench.mk; do \
+	      hash=$$(git show "$$run:$$path" | sha256sum | cut -d' ' -f1); grep -Fxq "$$hash  $$path" "$$f"; \
+	    done; \
+	  fi; echo "Verified run inputs at $$run"; \
+	done
+
+include bench.mk

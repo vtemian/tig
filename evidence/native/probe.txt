@@ -1,0 +1,93 @@
+b202431fdb5d00a266219470d718312eb2a5f983
+70dad07d2382a62ea1d93d2565ab905ea9c223eb
+3db9a8b603c8a56c722a47b7279754a58461c54f6172336418e62e4d5cf1dd11  kernel
+Mon Dec 28 16:30:59 UTC 2026
+git version 2.43.0
+sources.sha256: OK
+commands.txt: OK
+verification.txt: OK
+Verified source hashes and negative control input at e3198a2bf942a8205ec4eae235a15373bc0a153d
+for n in 0 1 3 55 56 63 64 65 119 120 1024 65537; do \
+  test "$(head -c $n /dev/zero | qemu-x86_64-static kernel sha256)" = \
+       "$(head -c $n /dev/zero | sha256sum | cut -d' ' -f1)"; \
+done
+test "$(printf abc | qemu-x86_64-static kernel sha256)" = \
+     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+qemu-x86_64-static kernel check-codec
+conflict
+cannot create new repository
+journal rejected
+truncated field
+conflict
+object digest mismatch
+missing object
+missing object
+missing object
+38c742f4b63413e7d809f3896ca1a97c150cf67129a70e18696d67a943d55d52
+38c742f4b63413e7d809f3896ca1a97c150cf67129a70e18696d67a943d55d52
+conflict
+3334a5c653042779ac4c4089e4a0fa2de78cce95df3bbeded614df54727accb1
+conflict
+conflict
+{"check":"243b88079855fee0014901b6ec4fa7f1c87f7218b888c798875d2e102e1fb3f2","main":"243b88079855fee0014901b6ec4fa7f1c87f7218b888c798875d2e102e1fb3f2","rival":"29c38159b661bac6dedcaed307aed0d869e79c7bab32295fc3138f77a2d3d00d","worker":"afd8213a34835be33be43ad36b70d9b2c35026d4eaec2737d9c8ceca25aabaee"}
+38c742f4b63413e7d809f3896ca1a97c150cf67129a70e18696d67a943d55d52
+duplicate patch key
+invalid JSON patch
+invalid JSON patch
+invalid JSON patch
+invalid JSON patch
+invalid JSON patch
+invalid key
+unknown key
+{"fork":"1f12f47ff1adeaeadcc35421544cbd0e3916587a4ec303cc20fadf426c546b4b","main":"4827e5a48e2e0cc9c8fd3171f090b31d0a84543a8d626cc1362cd2f61234e7a1"}
+/bin/bash: line 19: 2247272 Done                    printf x
+     2247273 File size limit exceeded(core dumped) | prlimit --fsize=256:256 -- qemu-x86_64-static kernel -d "$d/repo" put main "$base" k > "$d/ack"
+unpublished snapshot
+invalid publication
+object digest mismatch
+conflict
+{"main":"99af223775f5329f8f52b8b2739716412bb7599d3adf43bbf81eb6e79ed02647"}
+conflict
+conflict
+conflict
+conflict
+conflict
+conflict
+conflict
+conflict
+conflict
+conflict
+conflict
+Same parent: 1 commit, 11 conflicts. Independent refs: 12 commits.
+qemu-x86_64-static kernel --help
+tig [-d DIR] COMMAND
+  init | recover | head REF | log REF | branch REF ID
+  put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH
+  snapshot REF EXPECTED < patch.json
+  merge REF EXPECTED INCOMING [--require RESULT]
+  cat ID PATH | ls ID
+fixture 2 32 295d8c331e21cf095f535bc3cd62f31da4ace9f59813c4e55d9f0715156fab4e 5a5086c33d6ab058ac083a63020b1c24c5b49b91 4c818b582e031276379fe5e38d1029dac7d4ddcbed52b3f0cd53e4793248bf2e
+conflict
+Auto-merging f1
+CONFLICT (content): Merge conflict in f1
+Automatic merge failed; fix conflicts and then commit the result.
+overlap f13c4fd65f278f0eaed48d6e43789660198337c50b4ba6c1062046b9173bb9fc 2131657f728763dafd89684cbf81077c814536c01018549877d27caecb0a78bd 2e7b6bb865767837ea5e029bcac85c2bf37805ac 271a772d519060a4f2cf8c4f7dc2ef427d3451f0
+/bin/bash: line 16: 2248581 Killed                  coproc GITTX { exec git -C "$d/git" update-ref --stdin; }
+dangling tree 9f7f0adb3c11b6d32f3f913d449994bdb7f2e6bb
+interrupted git 2e7b6bb865767837ea5e029bcac85c2bf37805ac retained
+missing object
+missing blob d75e9e52b5f9e5988cc0ce2ccde61c6d73218249
+dangling tree 9f7f0adb3c11b6d32f3f913d449994bdb7f2e6bb
+rejected missing 39d3eb3af12e8b60d034bc21ef449ead75311fa1a0cc8b5379249d79321a56bf d75e9e52b5f9e5988cc0ce2ccde61c6d73218249
+object digest mismatch
+error: inflate: data stream error (incorrect header check)
+error: unable to unpack header of .git/objects/d7/5e9e52b5f9e5988cc0ce2ccde61c6d73218249
+error: d75e9e52b5f9e5988cc0ce2ccde61c6d73218249: object corrupt or missing: .git/objects/d7/5e9e52b5f9e5988cc0ce2ccde61c6d73218249
+missing blob d75e9e52b5f9e5988cc0ce2ccde61c6d73218249
+dangling tree 9f7f0adb3c11b6d32f3f913d449994bdb7f2e6bb
+rejected corrupt 39d3eb3af12e8b60d034bc21ef449ead75311fa1a0cc8b5379249d79321a56bf d75e9e52b5f9e5988cc0ce2ccde61c6d73218249
+{"main":"f13c4fd65f278f0eaed48d6e43789660198337c50b4ba6c1062046b9173bb9fc","side":"2131657f728763dafd89684cbf81077c814536c01018549877d27caecb0a78bd"}
+dangling tree 9f7f0adb3c11b6d32f3f913d449994bdb7f2e6bb
+restored
+Mon Dec 28 16:31:04 UTC 2026
+exit 0

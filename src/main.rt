@@ -1,5 +1,13 @@
 #![dialect(Rust)]
 
+mod hash;
+mod codec;
+mod store;
+mod tree;
+mod merge;
+mod patch;
+mod cli;
+
 // Each transition returns a decision and the resulting slot. An occupied
 // object is immutable. A failed merge or publication retains the old value.
 #[total]
@@ -37,29 +45,6 @@ fn publish(current: u64, expected: u64, next: u64, clean: bool) -> (u8, u64)
     if current != expected { return (0, current); }
     if clean { return (1, next); }
     (0, current)
-}
-
-// Representatives for every equality pattern, including absent values.
-// Only equality matters, so the first token can always be renamed to 0.
-fn tables() {
-    for ours in 0..3 {
-        for theirs in 0..3 {
-            print!("{}", resolve(0, ours, theirs).0);
-        }
-    }
-    println!();
-    for occupied in [false, true] {
-        for proposed in [1, 0] {
-            print!("{}", insert(occupied, 0, proposed).0);
-        }
-    }
-    println!();
-    for current in 0..2 {
-        for clean in [false, true] {
-            print!("{}", publish(current, 0, 2, clean).0);
-        }
-    }
-    println!();
 }
 
 #[total]
@@ -240,101 +225,31 @@ fn preflight(p: Cursor, tail: Cursor, current: u64, expected: u64) -> u8
     1
 }
 
-// IPC uses fixed-width little-endian words. Fail closed on a malformed batch.
-// The transport has no functional contract. Each object and link transition
-// above is independently total over the decoded row.
-use std::io::{self, Read};
+// Each candidate describes one child-first read against the preceding
+// overlay. Identities are equality tokens for complete names and bytes.
+type Candidate = (Target, Cursor, Vec<(u64, u64, u64)>);
 
-struct Input {
-    data: Vec<u8>,
-    pos: usize,
+#[total]
+fn candidates(next: u64, rows: &[Candidate]) -> bool
+    ensures { result ≡ specs.candidates next rows.now }
+{
+    for item in rows {
+        let (key, digest, prior, body) = item.0;
+        let (kind, slot) = item.1;
+        if kind == 3 && key != next { return false; }
+        if object(key, digest, prior, body, kind, slot, &item.2) == 0 { return false; }
+    }
+    true
 }
 
-impl Input {
-    fn word(&mut self) -> u64 {
-        let start = self.pos;
-        self.pos += 8;
-        let b = &self.data[start..self.pos];
-        u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
-    }
-
-    fn triple(&mut self) -> Command {
-        (self.word(), self.word(), self.word())
-    }
-
-    fn quad(&mut self) -> Target {
-        (self.word(), self.word(), self.word(), self.word())
-    }
-
-    fn entry(&mut self) -> Entry {
-        (self.triple(), self.quad(), self.quad())
-    }
-
-    fn append(&mut self) -> u8 {
-        let p = (self.word(), self.word());
-        decide(p, self.entry(), self.triple(), self.word())
-    }
-
-    fn replay(&mut self, out: &mut Vec<u8>) {
-        let tail = (self.word(), self.word());
-        let mut rows = Vec::new();
-        for _ in 0..self.word() { rows.push(self.entry()); }
-        let mut ids = Vec::new();
-        for _ in 0..self.word() { ids.push(self.word()); }
-        let ok = recover(tail, &rows, &ids);
-        out.push(if ok { 1 } else { 0 });
-        for _ in 0..self.word() {
-            let name = self.word();
-            let tip = if ok { head(name, &rows) } else { 0 };
-            out.extend_from_slice(&tip.to_le_bytes());
-        }
-    }
-
-    fn check_ref(&mut self) -> u8 {
-        let p = (self.word(), self.word());
-        let tail = (self.word(), self.word());
-        let current = self.word();
-        let expected = self.word();
-        preflight(p, tail, current, expected)
-    }
-
-    fn check_object(&mut self) -> u8 {
-        let key = self.word();
-        let digest = self.word();
-        let prior = self.word();
-        let proposed = self.word();
-        let kind = self.word();
-        let slot = self.word();
-        let n = self.word();
-        let mut edges = Vec::new();
-        for _ in 0..n {
-            let path = self.word();
-            let child = self.word();
-            let bucket = self.word();
-            edges.push((path, child, bucket));
-        }
-        object(key, digest, prior, proposed, kind, slot, &edges)
-    }
+#[total]
+fn authorize(tail: Cursor, e: Entry, past: &[Entry], guard: u64, rows: &[Candidate]) -> u8
+    ensures { result ≡ specs.authorize tail e past.now guard rows.now }
+{
+    if !candidates(e.0.2, rows) { return 0; }
+    decide(tail, e, observe(e, past), guard)
 }
 
 fn main() -> u8 {
-    let mut input = Input { data: Vec::new(), pos: 0 };
-    if io::stdin().read_to_end(&mut input.data).is_err() { return 1; }
-    if input.data.is_empty() {
-        tables();
-        return 0;
-    }
-    let mut out = Vec::new();
-    while input.pos < input.data.len() {
-        match input.word() {
-            1 => out.push(input.check_object()),
-            2 => out.push(input.append()),
-            3 => input.replay(&mut out),
-            4 => out.push(resolve(input.word(), input.word(), input.word()).0),
-            5 => out.push(input.check_ref()),
-            _ => return 2,
-        }
-    }
-    if io::write_all(1, &out).is_err() { return 1; }
-    0
+    cli::main()
 }

@@ -5,6 +5,7 @@ pub mod Storage
 pub mod Journal
 pub mod Graph
 pub mod Disk
+pub mod Authorize
 pub mod Crash
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 

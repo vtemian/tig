@@ -2,13 +2,55 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
+from Rattle.kernel.crate.given use candidates-given
+from Rattle.kernel.crate.given use codec-alphabet-given
+from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
+    merge-select-given, merge-plan-given
+from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub codec-alphabet {𝓁} : codec-alphabet-given {𝓁, _}
+codec-alphabet = record {
+  loop-x = λ n. model.alphabet n.is_ref n.x-iterator ≡ model.alphabet n.is_ref n.bytes.now;
+}
+
+abbrev pub merge-contains {𝓁} : merge-contains-given {𝓁, _}
+merge-contains = record {
+  loop-x = λ n. model.contains n.id n.x-iterator ≡ model.contains n.id n.ids.now;
+}
+
+abbrev pub merge-reach {𝓁} : merge-reach-given {𝓁, _}
+merge-reach = record {
+  loop-e = λ n. model.reach n.ids n.e-iterator ≡ model.reach [ n.start ] n.rows.now;
+}
+
+abbrev pub merge-below {𝓁} : merge-below-given {𝓁, _}
+merge-below = record {
+  loop-e = λ n. model.below n.left.now n.right.now n.ids n.e-iterator ≡
+                 model.below n.left.now n.right.now [] n.rows.now;
+}
+
+abbrev pub merge-select {𝓁} : merge-select-given {𝓁, _}
+merge-select = record {
+  loop-e = λ n. model.select n.left.now n.right.now n.lower.now n.found n.e-iterator ≡
+                 model.select n.left.now n.right.now n.lower.now 0 n.rows.now;
+}
+
+abbrev pub merge-plan {𝓁} : merge-plan-given {𝓁, _}
+merge-plan = record {
+  loop-path = λ n. model.plan n.values n.path-iterator ≡ model.plan [] n.paths.now;
+}
 
 abbrev pub links {𝓁} : links-given {𝓁, _}
 links = record {
   loop-edge = λ now. model.links now.kind now.slot now.edge-iterator ≡
                      model.links now.kind now.slot now.edges.now;
+}
+
+abbrev pub candidates {𝓁} : candidates-given {𝓁, _}
+candidates = record {
+  loop-item = λ now. model.candidates now.next now.item-iterator ≡ model.candidates now.next now.rows.now;
 }
 
 abbrev pub cursor {𝓁} : cursor-given {𝓁, _}

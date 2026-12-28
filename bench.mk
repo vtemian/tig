@@ -1,0 +1,128 @@
+# Linux process driver. All repository operations go through the public CLIs.
+FILES ?= 1024
+BYTES ?= 4096
+REFS ?= 1000
+AGENTS ?= 1 10 100
+ENGINES ?= tig git
+
+define fixture
+set -eu; d=$$(mktemp -d); trap 'rm -rf -- "$$d"' EXIT; \
+t() { $(TIG) -d "$$d/tig" "$$@"; }; \
+g() { git -C "$$d/git" "$$@"; }; \
+now() { date +%s%N; }; \
+disk() { du -s -B1 "$$1" | cut -f1; }; \
+objects() { \
+  if test "$$engine" = tig; then find "$$d/tig" -type f -name '????????????????????????????????????????????????????????????????' | wc -l; \
+  else g count-objects | cut -d' ' -f1; fi; \
+}; \
+mkdir "$$d/git"; g init -q -b main; g config user.name benchmark; \
+g config user.email bench@example.invalid; g config core.fsync committed; g config gc.auto 0; \
+{ printf '{'; for ((i=1;i<=$(FILES);i++)); do \
+  printf -v content '%0*d' $(BYTES) "$$i"; printf %s "$$content" > "$$d/git/f$$i"; \
+  if ((i>1)); then printf ','; fi; printf '"f%s":"%s"' "$$i" "$$content"; \
+done; printf '}'; } > "$$d/patch"; \
+g add .; g commit -qm base; root=$$(t init); tid=$$(t snapshot main "$$root" < "$$d/patch"); \
+gid=$$(g rev-parse HEAD); echo fixture $(FILES) $(BYTES) "$$tid" "$$gid" "$$(sha256sum "$$d/patch" | cut -d' ' -f1)"; \
+test "$$(t cat "$$tid" f1)" = "$$(cat "$$d/git/f1")"
+endef
+
+.PHONY: refs
+refs:
+	@$(fixture); \
+	for engine in $(ENGINES); do \
+	  dir="$$d/$$engine"; before=$$(disk "$$dir"); count=$$(objects); start=$$(now); \
+	  for ((i=1;i<=$(REFS);i++)); do \
+	    if test "$$engine" = tig; then test "$$(t branch "r$$i" "$$tid")" = "$$tid"; \
+	    else g branch "r$$i" "$$gid"; fi; \
+	  done; \
+	  elapsed=$$(( $$(now) - start )); after=$$(disk "$$dir"); test "$$(objects)" = "$$count"; \
+	  if test "$$engine" = tig; then \
+	    t recover > "$$d/recovered"; \
+	    grep -oE '"r[0-9]+":"'$$tid'"' "$$d/recovered" | cut -d'"' -f2 | sort > "$$d/names"; \
+	    echo journal_bytes "$$(stat -c %s "$$dir/journal")"; \
+	  else \
+	    g for-each-ref --format='%(refname:short) %(objectname)' refs/heads | grep " $$gid$$" | grep '^r' | cut -d' ' -f1 | sort > "$$d/names"; \
+	  fi; \
+	  seq -f 'r%.0f' 1 $(REFS) | sort | cmp - "$$d/names"; \
+	  echo refs "$$engine" $(REFS) "$$elapsed" "$$before" "$$after" "$$count"; \
+	done
+
+.PHONY: bench sample
+bench:
+	@for n in $(AGENTS); do $(MAKE) --no-print-directory sample WORKERS=$$n; done
+
+# Each worker edits one distinct existing file. Time setup separately.
+sample:
+	@$(fixture); n=$(WORKERS); test "$$n" -gt 0; test "$$n" -le $(FILES); \
+	for engine in $(ENGINES); do \
+	  dir="$$d/$$engine"; before=$$(disk "$$dir"); initial=$$(objects); start=$$(now); \
+	  for ((i=1;i<=n;i++)); do \
+	    if test "$$engine" = tig; then test "$$(t branch "r$$i" "$$tid")" = "$$tid"; \
+	    else g worktree add -q -b "r$$i" "$$dir-w$$i" "$$gid"; fi; \
+	  done; \
+	  setup=$$(( $$(now) - start )); test "$$(objects)" = "$$initial"; \
+	  space() { if test "$$engine" = tig; then disk "$$dir"; \
+	    else du -sc -B1 "$$dir" "$$dir"-w* | tail -1 | cut -f1; fi; }; \
+	  ready=$$(space); start=$$(now); \
+	  for ((i=1;i<=n;i++)); do ( \
+	    begin=$$(now); meter=(/usr/bin/time -f %M -o "$$d/rss$$i"); \
+	    if test "$$engine" = tig; then \
+	      printf 'worker%s' "$$i" | "$${meter[@]}" $(TIG) -d "$$dir" put "r$$i" "$$tid" "f$$i" > "$$d/receipt$$i"; \
+	    else \
+	      printf 'worker%s' "$$i" > "$$dir-w$$i/f$$i"; \
+	      "$${meter[@]}" git -C "$$dir-w$$i" commit -qm "worker$$i" -- "f$$i"; \
+	    fi; \
+	    echo $$(( $$(now) - begin )) > "$$d/time$$i" \
+	  ) & pid[i]=$$!; done; \
+	  failed=0; for ((i=1;i<=n;i++)); do wait "$${pid[i]}" || failed=1; done; test $$failed = 0; \
+	  elapsed=$$(( $$(now) - start )); after=$$(space); final=$$(objects); \
+	  if test "$$engine" = tig; then t recover > "$$d/refs"; test "$$(t head main)" = "$$tid"; \
+	  else g fsck --full --no-progress; test "$$(g rev-parse HEAD)" = "$$gid"; fi; \
+	  for ((i=1;i<=n;i++)); do \
+	    if test "$$engine" = tig; then \
+	      result=$$(cat "$$d/receipt$$i"); grep -Fq "\"r$$i\":\"$$result\"" "$$d/refs"; \
+	      test "$$(t cat "$$result" "f$$i")" = "worker$$i"; \
+	    else \
+	      result=$$(g rev-parse "r$$i"); test "$$(g rev-parse "$$result^")" = "$$gid"; \
+	      test "$$(g show "$$result:f$$i")" = "worker$$i"; \
+	    fi; \
+	    echo edit "$$engine" "$$n" "$$i" "$$(cat "$$d/time$$i")" "$$(cat "$$d/rss$$i")" "$$result"; \
+	  done; \
+	  echo batch "$$engine" "$$n" "$$setup" "$$elapsed" "$$before" "$$ready" "$$after" "$$initial" "$$final"; \
+	  if test "$$engine" = git; then for ((i=1;i<=n;i++)); do g worktree remove "$$dir-w$$i"; done; fi; \
+	done
+
+# A Tig writer dies while staging its replacement journal (test-retry).
+# Kill a Git writer after prepare, before it can commit the ref transaction.
+.PHONY: faults
+faults: FILES=2
+faults: BYTES=32
+faults: test-retry
+	@$(fixture); \
+	t branch side "$$tid" >/dev/null; g worktree add -q -b side "$$d/side" "$$gid"; \
+	left=$$(printf left | t put main "$$tid" f1); right=$$(printf right | t put side "$$tid" f1); \
+	printf left > "$$d/git/f1"; g commit -qm left -- f1; \
+	printf right > "$$d/side/f1"; git -C "$$d/side" commit -qm right -- f1; \
+	gl=$$(g rev-parse HEAD); gr=$$(g rev-parse side); \
+	t merge main "$$left" "$$right" && exit 1 || test $$? = 3; test "$$(t head main)" = "$$left"; \
+	g merge --no-edit side && exit 1 || test $$? = 1; test -n "$$(g ls-files -u)"; \
+	g merge --abort; test "$$(g rev-parse HEAD)" = "$$gl"; \
+	echo overlap "$$left" "$$right" "$$gl" "$$gr"; \
+	g worktree remove "$$d/side"; \
+	coproc GITTX { exec git -C "$$d/git" update-ref --stdin; }; writer=$$GITTX_PID; \
+	printf 'start\nupdate refs/heads/main %s %s\nprepare\n' "$$gr" "$$gl" >&$${GITTX[1]}; \
+	read -rt 10 started <&$${GITTX[0]}; test "$$started" = "start: ok"; \
+	read -rt 10 prepared <&$${GITTX[0]}; test "$$prepared" = "prepare: ok"; \
+	kill -KILL "$$writer"; wait "$$writer" && exit 1 || test $$? = 137; \
+	test "$$(g rev-parse HEAD)" = "$$gl"; g fsck --full --no-progress; \
+	echo interrupted git "$$gl" retained; \
+	tblob=$$(printf 'blob\0left' | sha256sum | cut -d' ' -f1); gblob=$$(g rev-parse HEAD:f1); \
+	tfile="$$d/tig/$$tblob"; gfile="$$d/git/.git/objects/$${gblob:0:2}/$${gblob:2}"; \
+	mv "$$tfile" "$$d/t.save"; mv "$$gfile" "$$d/g.save"; \
+	for fault in missing corrupt; do \
+	  if test "$$fault" = corrupt; then printf bad > "$$tfile"; printf bad > "$$gfile"; fi; \
+	  if t recover; then exit 1; fi; if g fsck --full --no-progress; then exit 1; fi; \
+	  echo rejected "$$fault" "$$tblob" "$$gblob"; \
+	done; \
+	mv "$$d/t.save" "$$tfile"; mv "$$d/g.save" "$$gfile"; \
+	t recover; g fsck --full --no-progress; echo restored

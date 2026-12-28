@@ -1,0 +1,99 @@
+use std::io::{self, Read};
+use crate::codec::{self, Check, Map};
+use crate::store::Store;
+
+fn quote(s: &str) -> String {
+    let mut out = String::from("\"");
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            _ => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn json(map: &Map) -> String {
+    let mut parts = Vec::new();
+    for (key, value) in map { parts.push(format!("{}:{}", quote(key), quote(value))); }
+    format!("{{{}}}", parts.join(","))
+}
+
+fn run(args: &[String]) -> Check<Vec<u8>> {
+    let (dir, cmd) = match args {
+        [flag, path, rest @ ..] if flag == "-d" || flag == "--database" => (path.as_str(), rest),
+        _ => ("tig.db", args),
+    };
+    let Some(op) = cmd.first() else { return Err("usage"); };
+    let mut data = Vec::new();
+    if (op == "put" && cmd.len() == 4) || (op == "snapshot" && cmd.len() == 3) {
+        io::stdin().read_to_end(&mut data).map_err(|_| "input error")?;
+    }
+    let mut repo = Store::open(dir, op == "init" && cmd.len() == 1)?;
+    let result = match cmd {
+        [_] if op == "init" => repo.init()?,
+        [_, name] if op == "head" => repo.current(name)?,
+        [_, name, tip] if op == "branch" => repo.publish(name, "", tip, "")?,
+        [_, name, expected] if op == "snapshot" => repo.patch(name, expected, &data)?,
+        [_, name, expected, incoming] if op == "merge" =>
+            repo.merge(name, expected, incoming, None)?,
+        [_, name, expected, incoming, flag, id] if op == "merge" && flag == "--require" =>
+            repo.merge(name, expected, incoming, Some(id))?,
+        [_, name, expected, key] if op == "put" || op == "rm" => {
+            repo.expect(name, expected)?;
+            let value = if op == "put" {
+                repo.stage(codec::blob(&data), 1, 0, Vec::new())?
+            } else { String::new() };
+            let mut changes = Map::new();
+            changes.insert(key.clone(), value);
+            repo.edit(name, expected, "", "", changes)?
+        }
+        [_, id, path] if op == "cat" => return repo.cat(id, path),
+        [_, id] if op == "ls" => json(&repo.entries(id)?),
+        [_] if op == "recover" => json(&repo.audit_graph()?),
+        [_, name] if op == "log" => {
+            repo.current(name)?;
+            let mut log = Vec::new();
+            for &(command, _, _) in repo.rows.iter().rev() {
+                if repo.name(command.0) == name { log.push(quote(repo.name(command.2))); }
+            }
+            format!("[{}]", log.join(","))
+        }
+        _ => return Err("usage"),
+    };
+    Ok(format!("{}\n", result).into_bytes())
+}
+
+pub fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 2; };
+    let words: Vec<String> = args.skip(1).collect();
+    if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
+        println!("tig [-d DIR] COMMAND
+  init | recover | head REF | log REF | branch REF ID
+  put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH
+  snapshot REF EXPECTED < patch.json
+  merge REF EXPECTED INCOMING [--require RESULT]
+  cat ID PATH | ls ID");
+        return 0;
+    }
+    if words.len() == 1 && words[0] == "check-codec" {
+        return if codec::check_codec().is_ok() { 0 } else { 1 };
+    }
+    if words.len() == 1 && words[0] == "sha256" {
+        let mut data = Vec::new();
+        if io::stdin().read_to_end(&mut data).is_err() { return 1; }
+        println!("{}", codec::address(&data));
+        return 0;
+    }
+    match run(&words) {
+        // A slow reader of stdout must never hold the repository lock.
+        Ok(bytes) => if io::write_all(1, &bytes).is_ok() { 0 } else { 1 },
+        Err(reason) => {
+            eprintln!("{}", reason);
+            if reason == "conflict" { 3 } else if reason == "usage" { 2 } else { 1 }
+        }
+    }
+}

@@ -2,9 +2,88 @@ from Prim.Native.Nat use ℕ, ◌+◌
 from native.Bool use eqb
 from native.List use length
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
+from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
+from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_endian
+from native.List use take, drop
+from native.Bool use leb
+
+abbrev pub alphabet : Bool → List ℕ → Bool
+alphabet ref [] = true
+alphabet ref (x ∷ xs) =
+  let rest = alphabet ref xs in
+  cond (leb 48 x && leb x 57) rest
+    (cond (leb 97 x && leb x (cond ref 122 102)) rest
+      (ref && cond (leb 65 x && leb x 90) rest
+        (cond (leb 45 x && leb x 47) rest (eqb x 95 && rest))))
+
+abbrev pub hexword : List ℕ → ℕ → Bool
+hexword bytes width = eqb (length bytes) width && alphabet false bytes
+
+abbrev pub refname : List ℕ → Bool
+refname bytes = not (eqb (length bytes) 0) && (leb (length bytes) 128 && alphabet true bytes)
+
+abbrev pub digit : ℕ → Option ℕ
+digit x = cond (leb 48 x && leb x 57) (some (x - 48))
+  (cond (leb 65 x && leb x 70) (some (x - 55))
+    (cond (leb 97 x && leb x 102) (some (x - 87)) none))
+
+abbrev pub surrogate : ℕ → ℕ → Option ℕ
+surrogate high low =
+  cond (leb 55296 high && (leb high 56319 && (leb 56320 low && leb low 57343)))
+    (some (65536 + (high - 55296) * 1024 + (low - 56320))) none
+
+abbrev pub prefix : List ℕ → List ℕ
+prefix bytes = little_endian 8 (length bytes)
+
+abbrev pub framed : List ℕ → List ℕ → List ℕ
+framed out bytes = (out ++ prefix bytes) ++ bytes
+
+abbrev pub command : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+command out name expected next = framed (framed (framed out name) expected) next
+
+abbrev pub preimage : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+preimage prior name expected next =
+  command (framed [ 101, 118, 101, 110, 116, 0 ] prior) name expected next
+
+abbrev pub journal : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+journal out name expected next seal =
+  framed (framed (framed (command out name expected next) seal) []) seal
+
+abbrev pub field : List ℕ → Option (List ℕ × List ℕ)
+field bytes =
+  let rest = drop 8 bytes in
+  let n = of_little_endian (take 8 bytes) in
+  cond (leb 8 (length bytes) && leb n (length rest))
+    (some (take n rest, drop n rest)) none
+
+abbrev pub plus32 : ℕ → ℕ → ℕ
+plus32 x y = (x + y) % 2 ^ 32
+
+abbrev pub mix : ℕ → ℕ → ℕ → ℕ
+mix x i j = bit_xor (rotate_right 32 x i) (rotate_right 32 x j)
+
+abbrev pub expand : ℕ → ℕ → ℕ → ℕ → ℕ
+expand a b c d =
+  let lo = bit_xor (mix b 7 18) (b / 2 ^ 3) in
+  let hi = bit_xor (mix d 17 19) (d / 2 ^ 10) in
+  plus32 (plus32 (plus32 a lo) c) hi
+
+abbrev pub State : Type 0
+State = ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
+
+abbrev pub round : State → ℕ → ℕ → State
+round s k w =
+  let a = s.0 in let b = s.1 in let c = s.2 in
+  let e = s.4 in let f = s.5 in let g = s.6 in
+  let choose = bit_xor (bit_and e f) (bit_and (2 ^ 32 - 1 - e) g) in
+  let maj = bit_xor (bit_xor (bit_and a b) (bit_and a c)) (bit_and b c) in
+  let s0 = bit_xor (mix a 2 13) (rotate_right 32 a 22) in
+  let s1 = bit_xor (mix e 6 11) (rotate_right 32 e 25) in
+  let t1 = plus32 (plus32 (plus32 (plus32 s.7 s1) choose) k) w in
+  (plus32 t1 (plus32 s0 maj), a, b, c, plus32 s.3 t1, e, f, g)
 
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ
@@ -180,3 +259,53 @@ recover tail rows ids = anchored (cursor rows) tail && (audit rows && covered ro
 abbrev pub preflight : Cursor → Cursor → ℕ → ℕ → ℕ
 preflight p tail current expected =
   cond (anchored p tail) (cond (eqb current expected) 1 2) 0
+
+abbrev pub Candidate : Type 0
+Candidate = Target × Cursor × List Edge
+
+abbrev pub permitted : ℕ → Candidate → Bool
+permitted next x = cond (eqb x.1.0 3 && not (eqb x.0.0 next)) false
+  (not (eqb (row x.0.0 x.0.1 x.0.2 x.0.3 x.1.0 x.1.1 x.2) 0))
+
+abbrev pub candidates : ℕ → List Candidate → Bool
+candidates next [] = true
+candidates next (x ∷ xs) = cond (permitted next x) (candidates next xs) false
+
+abbrev pub authorize : Cursor → Entry → List Entry → ℕ → List Candidate → ℕ
+authorize tail e past guard xs = cond (candidates e.0.2 xs)
+  (decide tail e (observe e past) guard) 0
+
+abbrev pub contains : ℕ → List ℕ → Bool
+contains id [] = false
+contains id (x ∷ xs) = cond (eqb id x) true (contains id xs)
+
+abbrev pub reach : List ℕ → List Entry → List ℕ
+reach ids [] = ids
+reach ids (e ∷ rest) = cond (contains e.0.2 ids)
+  (reach ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) rest) (reach ids rest)
+
+abbrev pub common : ℕ → List ℕ → List ℕ → Bool
+common id l r = contains id l && contains id r
+
+abbrev pub below : List ℕ → List ℕ → List ℕ → List Entry → List ℕ
+below l r ids [] = ids
+below l r ids (e ∷ rest) = cond (common e.0.2 l r)
+  (below l r ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) rest) (below l r ids rest)
+
+abbrev pub select : List ℕ → List ℕ → List ℕ → ℕ → List Entry → ℕ
+select l r lower found [] = found
+select l r lower found (e ∷ rest) =
+  let id = e.0.2 in
+  cond (common id l r && not (contains id lower))
+    (cond (not (eqb found 0) && not (eqb found id)) 0 (select l r lower id rest))
+    (select l r lower found rest)
+
+abbrev pub base : ℕ → ℕ → List Entry → ℕ
+base x y rows =
+  let l = reach [ x ] rows in let r = reach [ y ] rows in
+  select l r (below l r [] rows) 0 rows
+
+abbrev pub plan : List ℕ → List Command → Option (List ℕ)
+plan acc [] = some acc
+plan acc (p ∷ rest) = cond (eqb (resolve p.0 p.1 p.2) 0) none
+  (plan (acc ++ [ merged p.0 p.1 p.2 ]) rest)
