@@ -18,7 +18,7 @@ from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-
 from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given
 from Rattle.core.specs.Traits.Iterator.Counted use IsExact
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
-    merge-select-given, merge-plan-given
+    merge-select-given, merge-collect-given
 from Rattle.kernel.crate.given use tree-impl-Store-prefetch-io-given
 from Rattle.kernel.crate.given use tree-impl-Store-check_blobs-io-given
 from Rattle.kernel.crate.given use tree-impl-Store-check_tree-io-given
@@ -220,9 +220,11 @@ merge-select = record {
                  model.select n.left.now n.right.now n.lower.now 0 n.rows.now;
 }
 
-abbrev pub merge-plan {𝓁} : merge-plan-given {𝓁, _}
-merge-plan = record {
-  loop-path = λ n. model.plan n.values n.path-iterator ≡ model.plan [] n.paths.now;
+abbrev pub merge-collect {𝓁} : merge-collect-given {𝓁, _}
+merge-collect = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.collect n.old.now n.left.now n.right.now n.changes n.pair-iterator.left ≡
+     model.collect n.old.now n.left.now n.right.now n.args.changes n.args.paths.now);
 }
 
 abbrev pub links {𝓁} : links-given {𝓁, _}

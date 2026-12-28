@@ -35,6 +35,7 @@ from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr, ◌⊎◌
+from Rattle.kernel.specs use choose-file
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
@@ -96,6 +97,21 @@ equal-bytes (x ∷ xs) (y ∷ ys) eq =
 same-bytes : (x : Bytes) → same x x ≡ true
 same-bytes [] = refl
 same-bytes (b ∷ rest) = grind_qf only (same-bytes rest)
+
+pub identical-files : (base id : Bytes) → choose-file base id id ≡ 1
+identical-files base id = grind_qf only (same-bytes id)
+
+pub keep-local : (base ours : Bytes) → choose-file base ours base ≡ 1
+keep-local base ours = grind_qf only (same-bytes base, equal-bytes ours base)
+
+pub take-incoming : (base theirs : Bytes) → base ≢ theirs → choose-file base base theirs ≡ 2
+take-incoming base theirs different =
+  grind_qf only (same-bytes base, different, equal-bytes base theirs)
+
+pub file-conflict : (base ours theirs : Bytes) → ours ≢ base → theirs ≢ base → ours ≢ theirs →
+  choose-file base ours theirs ≡ 0
+file-conflict base ours theirs a b c =
+  grind_qf only (a, b, c, equal-bytes ours base, equal-bytes theirs base, equal-bytes ours theirs)
 
 pub guard-matches : (guard next : Bytes) → agrees guard next ≡ true →
   (guard ≡ []) ⊎ (guard ≡ next)

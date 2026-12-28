@@ -1518,10 +1518,32 @@ base x y rows =
   let l = reach [ x ] rows in let r = reach [ y ] rows in
   select l r (below l r [] rows) 0 rows
 
-abbrev pub plan : List ℕ → List Command → Option (List ℕ)
-plan acc [] = some acc
-plan acc (p ∷ rest) = cond (eqb (resolve p.0 p.1 p.2) 0) none
-  (plan (acc ++ [ merged p.0 p.1 p.2 ]) rest)
+-- IDs are nonempty. The empty byte sequence denotes a missing path.
+abbrev pub file-id : Entries → Bytes → Bytes
+file-id m key = elim (find-path key m) [ none ↦ [] | some id ↦ id ]
+
+-- Equal edits need no delta. Otherwise ours and theirs are distinct
+-- and only equality with the base can select a side.
+abbrev pub choose-file : Bytes → Bytes → Bytes → ℕ
+choose-file base ours theirs = cond (same ours theirs) 1
+  (resolve 0 (cond (same ours base) 0 1) (cond (same theirs base) 0 2))
+
+abbrev pub decision : Entries → Entries → Entries → Bytes → ℕ
+decision old left right key = choose-file (file-id old key) (file-id left key) (file-id right key)
+
+abbrev pub collect : Entries → Entries → Entries → Entries → Entries → Option Entries
+collect old left right changes [] = some changes
+collect old left right changes (p ∷ rest) =
+  let code = decision old left right p.0 in
+  cond (eqb code 0) none
+    (collect old left right
+      (cond (eqb code 2) (put-entry changes p.0 (file-id right p.0)) changes) rest)
+
+abbrev pub merge-plan : Entries → Entries → Entries → Option Entries
+merge-plan old left right = elim (collect old left right [] old) [
+    none ↦ none
+  | some changes ↦ collect old left right changes right
+  ]
 
 abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
   List Exchange → List Exchange → Result A Bytes → Type 0

@@ -3,7 +3,7 @@
 
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
-use crate::{Command, Entry, resolve};
+use crate::{Entry, resolve};
 
 #[total]
 fn contains(id: u64, ids: &[u64]) -> bool
@@ -78,22 +78,62 @@ fn base(x: u64, y: u64, rows: &[Entry]) -> u64
     select(&left, &right, &lower, rows)
 }
 
-// No partial output escapes if any path has a conflict.
 #[total]
-fn plan(paths: &[Command]) -> Option<Vec<u64>>
-    ensures { result ≡ specs.plan [] paths.now }
+fn value(map: &Map, path: &String) -> String
+    ensures { result ≡ specs.file-id map.now path.now }
 {
-    let mut values = Vec::new();
-    for &path in paths {
-        let (decision, value) = resolve(path.0, path.1, path.2);
-        if decision == 0 { return None; }
-        values.push(value);
+    match map.get(path) {
+        Some(id) => id.clone(),
+        None => String::new(),
     }
-    Some(values)
 }
 
-fn value(map: &Map, path: &str) -> String {
-    map.get(path).cloned().unwrap_or_default()
+#[total]
+fn choose(base: &str, ours: &str, theirs: &str) -> u8
+    ensures { result ≡ specs.choose-file base.now ours.now theirs.now }
+{
+    if codec::same(ours, theirs) { return 1; }
+    let x = if codec::same(ours, base) { 0 } else { 1 };
+    let y = if codec::same(theirs, base) { 0 } else { 2 };
+    resolve(0, x, y).0
+}
+
+#[total]
+fn collect(old: &Map, left: &Map, right: &Map, mut changes: Map, paths: &Map) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ specs.collect old.now left.now right.now changes paths.now ≡ Some m
+        | Err e ↦ (specs.collect old.now left.now right.now changes paths.now ≡ None)
+                 × (e.now ≡ specs.literal "conflict")
+        ]
+    }
+{
+    for pair in paths {
+        let path = pair.0;
+        let base = value(old, path);
+        let ours = value(left, path);
+        let theirs = value(right, path);
+        let code = choose(&base, &ours, &theirs);
+        if code == 0 { return Err("conflict"); }
+        if code == 2 { changes.insert(path.clone(), theirs); }
+    }
+    Ok(changes)
+}
+
+// Only paths in the base or incoming snapshot can differ between them.
+// A repeated path sees the same three immutable IDs on both passes.
+#[total]
+fn plan(old: &Map, left: &Map, right: &Map) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ specs.merge-plan old.now left.now right.now ≡ Some m
+        | Err e ↦ (specs.merge-plan old.now left.now right.now ≡ None)
+                 × (e.now ≡ specs.literal "conflict")
+        ]
+    }
+{
+    let changes = collect(old, left, right, Map::new(), old)?;
+    collect(old, left, right, changes, right)
 }
 
 impl Store {
@@ -112,20 +152,7 @@ impl Store {
         let old = self.entries(&original)?;
         let left = self.entries(expected)?;
         let right = self.entries(incoming)?;
-        let mut keys = std::collections::BTreeSet::new();
-        for map in [&old, &left, &right] {
-            for path in map.keys() { keys.insert(path.clone()); }
-        }
-        let mut paths = Vec::new();
-        for path in &keys {
-            paths.push((self.token(&value(&old, path)), self.token(&value(&left, path)),
-                        self.token(&value(&right, path))));
-        }
-        let values = plan(&paths).ok_or("conflict")?;
-        let mut changes = Map::new();
-        for (i, path) in keys.into_iter().enumerate() {
-            if values[i] != paths[i].1 { changes.insert(path, self.name(values[i]).to_string()); }
-        }
+        let changes = plan(&old, &left, &right)?;
         self.edit(name, expected, incoming, guard.unwrap_or(""), changes)
     }
 }

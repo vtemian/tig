@@ -377,7 +377,7 @@ test-patch: test-merge
 	t recover
 
 .PHONY: test-merge
-test-merge: test-slots
+test-merge: test-merge-paths
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
@@ -393,6 +393,27 @@ test-merge: test-slots
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
 	cross=$$(t merge worker "$$right" "$$left"); \
 	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+
+.PHONY: test-merge-paths
+test-merge-paths: test-slots
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	root=$$(t init); \
+	base=$$(printf '%s' '{"a/b":"old","d":"old","both":"old","same":"old"}' | t snapshot main "$$root"); \
+	t branch side "$$base"; t branch erase "$$base"; \
+	left=$$(printf '%s' '{"a/b":"left","local":"only","both":null,"same":"new"}' | t snapshot main "$$base"); \
+	right=$$(printf '%s' '{"k157":"right","d":null,"both":null,"same":"new"}' | t snapshot side "$$base"); \
+	removed=$$(t rm erase "$$base" a/b); cp "$$d/repo/journal" "$$d/before"; \
+	refuse() { t merge "$$@" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 3; \
+	  test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/before"; }; \
+	refuse main "$$left" "$$removed"; refuse erase "$$removed" "$$left"; \
+	tip=$$(t merge main "$$left" "$$right"); \
+	test "$$(t cat "$$tip" local)" = only; test "$$(t cat "$$tip" same)" = new; \
+	test "$$(t cat "$$tip" a/b)" = left; test "$$(t cat "$$tip" k157)" = right; \
+	for key in d both; do \
+	  t cat "$$tip" "$$key" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'unknown key\n' | cmp - "$$d/err"; \
+	done; t recover
 
 .PHONY: test-slots
 test-slots: test-tree
