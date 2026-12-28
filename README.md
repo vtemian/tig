@@ -10,8 +10,10 @@ run in one Rattle binary. AnTT proves the core transitions, including
 retention of acknowledged history and recovery under the storage model.
 The decoders and CLI argument parser have exact contracts. The tree
 builder checks the required bucket bytes against a supplied root, applies
-edits and constructs the snapshot. Loading, dispatch, syscall ordering
-and physical durability still have
+edits and constructs the snapshot. Given a pending batch and journal
+update, a successful storage receipt requires every object install and
+a journal rename between directory syncs. Loading, dispatch, authorization
+of the supplied batch and physical durability still have
 [proof gaps and assumptions](PROOFS.md#trusted-boundary).
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
@@ -89,7 +91,9 @@ no replication, pruning, access control, working tree or Git import yet.
 `make test` exercises the executable with Bash, GNU coreutils and
 util-linux. `make evidence` audits the recorded sources and revisions
 in a full Git clone. See [proof setup](PROOFS.md) for reproduction,
-compiler flags and the negative control.
+compiler flags and the negative control. On Linux with `strace` and
+permission to trace child processes, run `make test-sync-errors` to
+check publication order and inject sync, close and rename failures.
 
 ## Measurements
 
