@@ -153,7 +153,7 @@ test-digest:
 
 .PHONY: evidence
 evidence:
-	@cd evidence/native; sha256sum --check proof.sha256
+	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; \
 	rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \
@@ -163,5 +163,16 @@ evidence:
 	sed 's/key != next/key == next/' src/main.rt | sha256sum | cut -d' ' -f1 | \
 	  cmp - <(grep '  out/negative/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
 	echo "Verified source hashes and negative control input at $$rev"
+	@p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
+	for f in "$$p"/{branches,edits,large,probe}.txt; do \
+	  run=$$(sed -n '2p' "$$f"); test "$$(git rev-parse "$$run^{tree}")" = "$$(head -1 "$$f")"; \
+	  git diff --exit-code "$$rev" "$$run" -- src specs proofs; \
+	  grep -Fxq "$$(sed -n '3p' "$$f")" "$$p/verification.txt"; test "$$(tail -1 "$$f")" = 'exit 0'; \
+	  if test "$$f" != "$$p/probe.txt"; then \
+	    for path in Makefile bench.mk; do \
+	      hash=$$(git show "$$run:$$path" | sha256sum | cut -d' ' -f1); grep -Fxq "$$hash  $$path" "$$f"; \
+	    done; \
+	  fi; echo "Verified run inputs at $$run"; \
+	done
 
 include bench.mk
