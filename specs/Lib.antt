@@ -14,6 +14,7 @@ from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
+pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true

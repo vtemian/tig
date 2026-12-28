@@ -8,6 +8,7 @@ pub mod Disk
 pub mod Authorize
 pub mod Crash
 pub mod Hash
+pub mod OutputIo
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out

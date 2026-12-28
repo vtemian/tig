@@ -67,6 +67,27 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
     Ok(format!("{}\n", result).into_bytes())
 }
 
+// The I/O contract starts at the caller's existing trace, after storage operations.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn emit(bytes: &[u8]) -> io::Result<()>
+    always io {
+        specs.Own (λ calls. (left : List ℕ) × specs.WritesOn 1 bytes.now io.old calls left) io.log
+    }
+    ensures io {
+        elim result [
+          Ok _ ↦ specs.WritesOn 1 bytes.now io.old io.new [] ×
+            (specs.bytes_out 1 io.new ≡ specs.bytes_out 1 io.old ++ bytes.now)
+        | Err error ↦ specs.GivesUp 1 bytes.now io.old io.new error ×
+            ((left : List ℕ) × specs.WritesOn 1 bytes.now io.old io.new left ×
+              (specs.bytes_out 1 io.new ++ left ≡ specs.bytes_out 1 io.old ++ bytes.now))
+        ]
+    }
+{
+    io::write_all(1, bytes)
+}
+
 pub fn main() -> u8 {
     let Ok(args) = std::env::try_args() else { return 2; };
     let words: Vec<String> = args.skip(1).collect();
@@ -90,7 +111,7 @@ pub fn main() -> u8 {
     }
     match run(&words) {
         // A slow reader of stdout must never hold the repository lock.
-        Ok(bytes) => if io::write_all(1, &bytes).is_ok() { 0 } else { 1 },
+        Ok(bytes) => if emit(&bytes).is_ok() { 0 } else { 1 },
         Err(reason) => {
             eprintln!("{}", reason);
             if reason == "conflict" { 3 } else if reason == "usage" { 2 } else { 1 }

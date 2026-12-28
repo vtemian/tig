@@ -67,6 +67,9 @@ test-retry: test-patch
 	test "$$(printf x | t put main "$$base" k)" = "$$id"; test ! -e "$$d/repo/pending"; \
 	printf y | t put main "$$id" k > /dev/full && exit 1 || test $$? = 1; \
 	tip=$$(t head main); test "$$(t cat "$$tip" k)" = y; \
+	( trap '' XFSZ; prlimit --fsize=17:17 -- $(TIG) -d "$$d/repo" head main > "$$d/short" ) \
+	  && exit 1 || test $$? = 1; \
+	printf '%.17s' "$$tip" | cmp - "$$d/short"; \
 	test "$$(t log main)" = "[\"$$base\",\"$$id\",\"$$tip\"]"; \
 	printf y | t put main "$$id" k && exit 1 || test $$? = 3; t recover
 
