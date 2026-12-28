@@ -1,0 +1,45 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Slots ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌
+use Rattle.kernel.crate.needs
+from Rattle.kernel.specs use Entries, Edge, slot-index, bucket-edges, aligned, fits-slot,
+    links, link, row
+from Rattle.core.specs.Lemmas.Auto use auto
+from native.Bool use eqb
+from native.List use length, length-append
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Bool use ◌&&◌
+from std.Path use refl, ◌≡◌
+
+last-link : (tag : ℕ) (prior : List Edge) (e : Edge) →
+  links 2 tag (prior ++ [ e ]) ≡ (links 2 tag prior && link 2 tag e)
+last-link tag [] e = grind_qf
+last-link tag (p ∷ rest) e = grind_qf only (last-link tag rest e)
+
+all-paths : (tag : ℕ) (prior : List Edge) (pairs : Entries) →
+  links 2 tag (bucket-edges prior pairs) ≡ (links 2 tag prior && aligned tag pairs)
+all-paths tag prior [] = grind_qf
+all-paths tag prior (p ∷ rest) =
+  let e : Edge = (slot-index p.0, 1, 0) in
+  grind_qf only (all-paths tag (prior ++ [ e ]) rest, last-link tag prior e)
+
+edge-count : (prior : List Edge) (pairs : Entries) →
+  length (bucket-edges prior pairs) ≡ length prior + length pairs
+edge-count prior [] = omega
+edge-count prior (p ∷ rest) =
+  let e : Edge = (slot-index p.0, 1, 0) in
+  omega only (edge-count (prior ++ [ e ]) rest, length-append prior [ e ])
+
+pub rescan : (tag : ℕ) (m : Entries) →
+  eqb (row 1 1 1 1 2 tag (bucket-edges [] m)) 1 ≡ fits-slot tag m
+rescan tag m = grind_qf only (all-paths tag [] m, edge-count [] m)
+
+pub tree-validate_bucket-returns-then-object-ne1 {𝓁} :
+  needs.tree-validate_bucket-returns-then-object-ne1-goal {𝓁}
+tree-validate_bucket-returns-then-object-ne1 k =
+  grind (auto, rescan k.in_ok-tag.field-0 k.in_ok-map.field-0)
+
+pub tree-validate_bucket-returns {𝓁} : needs.tree-validate_bucket-returns-goal {𝓁}
+tree-validate_bucket-returns k =
+  grind (auto, rescan k.in_ok-tag.field-0 k.in_ok-map.field-0)

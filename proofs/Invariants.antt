@@ -7,7 +7,7 @@ from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-
 from Prim.Native.Nat use ◌<◌, ◌≤◌
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
-from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given
+from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given, tree-bucket_edges-given
 from Rattle.kernel.crate.given use store-decode_journal-given
 from Rattle.kernel.crate.given use patch-parse-given
 from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-Parser-a-string-given
@@ -36,6 +36,12 @@ abbrev pub cli-arguments {𝓁} : cli-arguments-given {𝓁, _}
 cli-arguments = record {
   loop-remaining = λ n. model.arguments n.words n.remaining ≡ model.arguments [] n.args.remaining;
   loop-remaining-measure = λ n. length n.remaining;
+}
+
+abbrev pub tree-bucket_edges {𝓁} : tree-bucket_edges-given {𝓁, _}
+tree-bucket_edges = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.bucket-edges n.edges n.pair-iterator.left ≡ model.bucket-edges [] n.args.entries.now);
 }
 
 abbrev pub tree-build {𝓁} : tree-build-given {𝓁, _}

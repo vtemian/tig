@@ -148,7 +148,7 @@ test-patch: test-merge
 	t recover
 
 .PHONY: test-merge
-test-merge: test-tree
+test-merge: test-slots
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
@@ -162,6 +162,35 @@ test-merge: test-tree
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
 	cross=$$(t merge worker "$$right" "$$left"); \
 	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+
+.PHONY: test-slots
+test-slots: test-tree
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/genesis"; \
+	tip=$$(printf '%s' '{"k7":"B","k2":"A"}' | t snapshot main "$$base"); \
+	pair() { printf '\002\0\0\0\0\0\0\0%s@\0\0\0\0\0\0\0%s' "$$1" "$$2"; }; \
+	bucket() { \
+	  blob=$$(printf 'blob\0%s' "$$2" | sha256sum | cut -d' ' -f1); \
+	  { printf 'bucket\0'; pair "$$1" "$$blob"; } | sha256sum | cut -d' ' -f1; \
+	}; \
+	test "$$(printf k2 | sha256sum | cut -c1-2)" = 01; \
+	test "$$(printf k7 | sha256sum | cut -c1-2)" = fb; \
+	{ printf 'snapshot\0@\0\0\0\0\0\0\0%s' "$$base"; printf '\0%.0s' {1..8}; \
+	  pair 01 "$$(bucket k2 A)"; pair fb "$$(bucket k7 B)"; } | cmp - "$$d/repo/$$tip"; \
+	test "$$(t cat "$$tip" k2)" = A; test "$$(t cat "$$tip" k7)" = B; t recover; \
+	: 'Publish an independently sealed root with one bucket under both slots.'; \
+	id() { printf '@\0\0\0\0\0\0\0%s' "$$1"; }; \
+	first=$$(bucket k2 A); \
+	{ head -c -64 "$$d/repo/$$tip"; printf %s "$$first"; } >"$$d/root"; \
+	bad=$$(sha256sum "$$d/root" | cut -d' ' -f1); mv "$$d/root" "$$d/repo/$$bad"; \
+	row() { printf '\004\0\0\0\0\0\0\0main'; id "$$base"; id "$$bad"; }; \
+	seal=$$({ printf 'event\0'; id "$$(tail -c 64 "$$d/genesis")"; row; } | sha256sum | cut -d' ' -f1); \
+	{ head -c -80 "$$d/genesis"; row; id "$$seal"; printf '\0%.0s' {1..8}; id "$$seal"; } >"$$d/repo/journal"; \
+	test "$$(t head main)" = "$$bad"; test "$$(t cat "$$bad" k2)" = A; \
+	reject() { t "$$@" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'wrong bucket slot\n' | cmp - "$$d/err"; }; \
+	reject cat "$$bad" k7; reject ls "$$bad"; reject recover
 
 .PHONY: test-tree
 test-tree: test-store

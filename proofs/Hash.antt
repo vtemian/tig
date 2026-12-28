@@ -1,12 +1,25 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Hash ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use suc, ◌%◌, ◌+◌
+from Prim.Native.Nat use ℕ, suc, ◌%◌, ◌+◌, ◌/◌, ◌<◌
 use Rattle.kernel.crate.needs
-from Rattle.kernel.specs use seed, schedule, rounds
+from Rattle.kernel.specs use seed, schedule, rounds, Bytes, slot, slot-index, number, digit, nibble
 from RattleLanguage.Target use address_space
 from Rattle.core.specs.Lemmas.Auto use with_elements
 from std.Path use refl, ◌≡◌
+from std.Option use some
+from std.List use [], ◌∷◌
+
+read-nibble : (x : ℕ) → x < 16 → digit (nibble x) ≡ some x
+read-nibble x small = grind_qf
+
+read-byte : (x : ℕ) → x < 256 →
+  number [ nibble (x / 16), nibble (x % 16) ] ≡ some x
+read-byte x small = grind_qf only (small, read-nibble (x / 16) omega, read-nibble (x % 16) omega)
+
+-- Snapshot keys encode the same numeric slots used in a bucket rescan.
+pub slot-index-agrees : (path : Bytes) → number (slot path) ≡ some (slot-index path)
+slot-index-agrees path = read-byte (slot-index path) omega
 
 pub hash-compress-loop-word-init {𝓁} : needs.hash-compress-loop-word-init-goal {𝓁}
 unfolding seed

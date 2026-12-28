@@ -9,14 +9,49 @@ use crate::{cursor, head, object, preflight, seen};
 
 type Edges = Vec<(u64, u64, u64)>;
 
-fn number(key: &str) -> Check<u64> {
-    u64::from_str_radix(key, 16).map_err(|_| "invalid slot")
+#[total]
+fn number(key: &str) -> Check<u64>
+    ensures {
+        elim result [
+          Ok n ↦ specs.number key.now ≡ Some n
+        | Err _ ↦ specs.number key.now ≡ None
+        ]
+    }
+{
+    let [a, b] = key.as_bytes() else { return Err("invalid slot"); };
+    let Some(hi) = codec::digit(*a) else { return Err("invalid slot"); };
+    let Some(lo) = codec::digit(*b) else { return Err("invalid slot"); };
+    Ok(hi as u64 * 16 + lo as u64)
 }
 
-fn bucket_edges(entries: &Map) -> Check<Edges> {
+#[total]
+fn bucket_edges(entries: &Map) -> Edges
+    ensures { result ≡ specs.bucket-edges [] entries.now }
+{
     let mut edges = Vec::new();
-    for key in entries.keys() { edges.push((number(&slot(key))?, 1, 0)); }
-    Ok(edges)
+    for pair in entries {
+        let hash = crate::hash::digest(pair.0.as_bytes());
+        edges.push((hash[0] as u64, 1, 0));
+    }
+    edges
+}
+
+// The caller checks the object ID. This rescan checks the bucket at this use.
+#[total]
+fn validate_bucket(bytes: &[u8], key: &str) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ specs.validate-bucket bytes.now key.now ≡ Some m
+        | Err _ ↦ specs.validate-bucket bytes.now key.now ≡ None
+        ]
+    }
+{
+    let map = codec::read_bucket(bytes)?;
+    let tag = number(key)?;
+    if object(1, 1, 1, 1, 2, tag, &bucket_edges(&map)) != 1 {
+        return Err("wrong bucket slot");
+    }
+    Ok(map)
 }
 
 type Groups = BTreeMap<String, Map>;
@@ -149,13 +184,7 @@ impl Store {
 
     #[unconfined]
     fn bucket(&self, id: &str, key: &str) -> Check<Map> {
-        let map = codec::read_bucket(&self.read(id)?)?;
-        // read checked full address equality. For this single-row rescan
-        // token 1 denotes the one occupied, byte-identical typed object.
-        if object(1, 1, 1, 1, 2, number(key)?, &bucket_edges(&map)?) != 1 {
-            return Err("wrong bucket slot");
-        }
-        Ok(map)
+        validate_bucket(&self.read(id)?, key)
     }
 
     #[unconfined]
@@ -240,7 +269,7 @@ impl Store {
         for (key, map, bucket) in out {
             // Validate retained children of a changed bucket too.
             for id in map.values() { self.blob(id)?; }
-            self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map)?)?;
+            self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map))?;
         }
         let mut edges = Vec::new();
         for (key, child) in &tree {

@@ -8,6 +8,7 @@ pub mod Disk
 pub mod Authorize
 pub mod Crash
 pub mod Hash
+pub mod Slots
 pub mod InputIo
 pub mod OutputIo
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
