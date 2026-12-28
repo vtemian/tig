@@ -59,7 +59,5 @@ def merge(repo, ref, expected, incoming, *, require=None):
             repo.objects.read("blob", blob)
         with repo.objects.batch():
             tip = repo.objects.edit([expected, incoming], changes)
-        if require is not None and tip != require:
-            raise Conflict(f"merge result {tip} differs from required snapshot {require}")
-        repo.append(ref, expected, tip)
+        repo.append(ref, expected, tip, require=require)
     return tip

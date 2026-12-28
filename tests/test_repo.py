@@ -76,3 +76,52 @@ class Publication(unittest.TestCase):
                     r.db.execute(sql)
                     with self.assertRaises(Damage):
                         r.recover()
+
+    def test_unpublished_snapshot_cannot_be_a_parent_or_branch(self):
+        from tigstore.merge import merge
+
+        with repository(self.path) as r:
+            orphan = r.objects.edit([self.root], {})
+            with self.assertRaises(Damage):
+                r.branch("fork", orphan)
+            with self.assertRaises(Damage):
+                merge(r, "main", self.root, orphan)
+            self.assertIsNone(r.head("fork"))
+            self.assertEqual(r.head("main"), self.root)
+            self.assertEqual(r.db.execute("SELECT COUNT(*) FROM objects").fetchone(), (2,))
+            with self.assertRaises(Damage):
+                r.recover()
+
+    def test_reuse_published_snapshot(self):
+        with repository(self.path) as r:
+            r.branch("fork", self.root)
+            a = r.commit("main", self.root, {"x": b"same"})
+            b = r.commit("fork", self.root, {"x": b"same"})
+            self.assertEqual(a, b)
+            self.assertEqual(r.recover(), {"fork": b, "main": a})
+
+    def test_resealed_stale_and_future_parent(self):
+        from tigstore.objects import address, encode
+
+        with repository(self.path) as r:
+            a = r.commit("main", self.root, {"x": b"a"})
+            b = r.objects.edit([self.root], {})
+            future = r.objects.edit([a, b], {})
+            genesis, = r.db.execute("SELECT seal FROM events WHERE seq=1").fetchone()
+            for forged in [
+                # Each update has its declared parent, but main already advanced.
+                [("main", self.root, a), ("fork", None, self.root),
+                 ("fork", self.root, b), ("main", a, future), ("main", self.root, b)],
+                [("main", self.root, a), ("main", a, future),
+                 ("fork", None, self.root), ("fork", self.root, b)],
+                [("other", None, a), ("main", self.root, a), ("fork", None, self.root),
+                 ("fork", self.root, b), ("main", a, future)],
+            ]:
+                r.db.execute("DELETE FROM events WHERE seq>1")
+                seal = genesis
+                for seq, event in enumerate(forged, 2):
+                    seal = address("event", encode([seal, *event]))
+                    r.db.execute("INSERT INTO events VALUES(?,?,?,?,?)", (seq, *event, seal))
+                r.db.execute("UPDATE tail SET seq=?,seal=?", (seq, seal))
+                with self.subTest(forged=forged), self.assertRaises(Damage):
+                    r.recover()
