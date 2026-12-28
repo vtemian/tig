@@ -3,7 +3,7 @@
 The eleven [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 110 functions marked
+the executable has no undefined behavior. All 116 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -112,8 +112,12 @@ copy falls outside those rules and can pass recovery.
   right publication token. On success or failure `cat-walk` accounts for
   all I/O as object probes on the same directory descriptor. The same
   read-only trace property holds for listing and graph recovery. Their
-  loops preserve the journal, pending objects and candidate list. The
-  completeness of enumeration and the returned maps remain open.
+  loops preserve the journal, pending objects and candidate list. On
+  successful listing, `Manifest` starts with the requested snapshot ID,
+  consumes every decoded slot in order, validates the referenced bucket
+  there and checks every blob before inserting all its path and ID pairs.
+  Graph recovery still lacks a proof of complete enumeration and of
+  its returned map.
 * [Store opening](proofs/Access.antt) starts with a directory descriptor.
   Creation initializes an empty store with the format header and no I/O.
   An existing store must read the journal through the same file reader.
@@ -142,6 +146,11 @@ copy falls outside those rules and can pass recovery.
   successful file sync and close. The destination comes from the caller.
   [The trace proof](proofs/OutputIo.antt) derives these conditions for
   every successful replacement.
+* [Initialization](proofs/OutputIo.antt) connects the empty snapshot
+  to publication. `genesis-order` proves that `Store::init` can only
+  succeed with the address of the exact snapshot with no parents and
+  no slots. It stages that snapshot, checks authorization, installs all
+  pending objects and publishes on `main` with an empty expected ID.
 * [Batch publication](src/store.rt) starts at `Store::publish` with
   the existing store and supplied operands. [The proof](proofs/OutputIo.antt)
   `publish-order` derives a valid ref, target inspection and authorization
@@ -176,9 +185,22 @@ copy falls outside those rules and can pass recovery.
   The unrestricted entry point does not yet establish this contract
   for the whole run or prove the supplied command result.
 * [Merging](src/merge.rt) implements the specified reverse journal folds
-  for parent reachability and selection of a common tip. The checked
-  path planner returns exactly the specified resolution vector or fails.
-  [Loop invariants](proofs/Invariants.antt) cover arbitrary finite slices.
+  for parent reachability and selection of a common tip. The planner
+  compares full file IDs. It scans the base and incoming maps, with
+  absence encoded by the empty ID. For every path, `Resolved` specifies
+  the resulting edit. Equal changes and local-only changes require no
+  edit. An incoming-only change takes the incoming value or deletion.
+  Repeated visits have the same result. [The proofs](proofs/Lib.antt)
+  `plan-conflict` and `conflicting-files` locate a divergent path when
+  planning fails. A successful plan excludes any such conflict.
+* `merge-order` starts at `Store::merge`. A successful receipt requires
+  a nonzero numeric base, a manifest for some ancestor ID, manifests
+  for the supplied expected and incoming IDs and the exact edit map
+  resolved from all three. Publication uses those changes and both
+  supplied parent IDs. A supplied guard must equal the receipt. The
+  proof does not bind the numeric inputs or chosen ancestor ID to the
+  name table. Other causes of merge failure include stale heads,
+  ambiguous ancestry, invalid guards and read errors.
 * [Tree construction](src/tree.rt) starts at a decoded root, parent IDs,
   a path-to-ID edit map and an untrusted ID-to-bytes map. `assemble`
   validates and groups all edits. For each changed slot it looks up the
@@ -282,10 +304,10 @@ copy falls outside those rules and can pass recovery.
    observation satisfies them. We assume no collisions on this workload.
 2. **Control flow.** Assume command dispatch supplies the intended
    operands and input bytes to each storage method and delivers the
-   result to the output handler. The proof does not cover complete
-   merge path enumeration, correspondence of the ancestry folds with
-   the mathematical maximal-common-ancestor relation or application of
-   every merge decision. It remains to show that the candidate and
+   result to the output handler. The planner proof covers the complete edit
+   map. It remains to connect the ancestry folds to the mathematical
+   maximal-common-ancestor relation and show that the name table
+   supplies the right ancestor. It remains to show that the candidate and
    event tokens represent the actual object graph and journal fields
    used in the abstract storage and recovery laws.
    Ordinary operations assume a valid initial store. Run recovery before
@@ -331,13 +353,13 @@ make test
 
 ## Evidence
 
-[Runtime 1079229](https://github.com/vtemian/tig/tree/107922943451a628ddd8510926ff849382afdb0f)
+[Runtime feb41ec](https://github.com/vtemian/tig/tree/feb41eca52ceced0d0491d0061265a23b14e5bb9)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/patchcall4` the extraction. The theorem used
+`inputs` the build inputs and `out/merged3` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -364,7 +386,12 @@ Reservation rejects a dangling symlink, a directory and an existing
 object with altered bytes. Reusing an identical blob retains its inode.
 Removing a retained blob from a changed bucket prevents publication
 and leaves the journal unchanged. A rejected merge guard yields an empty
-stdout, a conflict diagnostic and the old journal.
+stdout, a conflict diagnostic and the old journal. Empty and malformed
+guards return an input error. A two-parent merge test checks equal
+changes, equal deletions, local and incoming changes in one bucket
+and both directions of delete versus modify. It compares the full listing
+with independently hashed values. Another test constructs the genesis
+bytes independently and compares both the ID and the stored file.
 A file-size limit tests both a terminated writer and a failed short
 write. A full output device tests failure to deliver a receipt.
 
