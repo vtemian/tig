@@ -119,11 +119,16 @@ test-tree: test-store
 	test "$$(t log main)" = "[\"$$base\",\"$$first\",\"$$tip\"]"; \
 	t rm main "$$first" x && exit 1 || test $$? = 3; \
 	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
+	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
+	both=$$(printf other | t put main "$$tip" k157); \
+	two=$$(printf back | t put main "$$both" a/b); \
+	test "$$(t cat "$$two" k157)" = other; test "$$(t cat "$$two" a/b)" = back; \
+	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
+	t rm main "$$one" k157 && exit 1 || test $$? = 1; test "$$(t head main)" = "$$one"; \
 	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
 	printf 'bad' > "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
 	rm "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
 	t ls "$$first" && exit 1 || test $$? = 1; \
-	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
 	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \
 	test "$$(t head fork)" = "$$first"
 

@@ -21,6 +21,7 @@ fn replace(map: &mut Map, key: String, value: String) -> bool
     ensures {
         (map.new ≡ specs.replace-entry map.old key value)
           × (result ≡ specs.editable map.old key value)
+          × specs.Effects map.old [ (key, value) ] map.new
     }
 {
     if value.is_empty() {
@@ -37,7 +38,7 @@ fn replace(map: &mut Map, key: String, value: String) -> bool
 fn apply(mut map: Map, edits: Map) -> Check<Map>
     ensures {
         elim result [
-          Ok m ↦ specs.apply-edits map edits ≡ Some m
+          Ok m ↦ (specs.apply-edits map edits ≡ Some m) × specs.Effects map edits m
         | Err _ ↦ specs.apply-edits map edits ≡ None
         ]
     }

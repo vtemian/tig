@@ -508,6 +508,21 @@ apply-edits m [] = some m
 apply-edits m (e ∷ rest) =
   cond (editable m e.0 e.1) (apply-edits (replace-entry m e.0 e.1) rest) none
 
+-- The value observed at any requested path, independently of the tree operations.
+abbrev pub find-path : Bytes → Entries → Option Bytes
+find-path q m = lookup (list_cmp nat_cmp q) m
+
+abbrev pub write-path : Bytes → Option Bytes → Bytes → Bytes → Option Bytes
+write-path q prior k v = cond (same q k) (edit-value v) prior
+
+abbrev pub effect : Bytes → Option Bytes → Entries → Option Bytes
+effect q prior [] = prior
+effect q prior (e ∷ rest) = effect q (write-path q prior e.0 e.1) rest
+
+abbrev pub Effects : Entries → Entries → Entries → Type 0
+Effects old edits new =
+  (q : Bytes) → find-path q new ≡ effect q (find-path q old) edits
+
 -- A complete proposal still needs an exact ref comparison.
 abbrev pub publish : ℕ → ℕ → Bool → ℕ
 publish current expected clean = cond (eqb current expected) (cond clean 1 0) 0
