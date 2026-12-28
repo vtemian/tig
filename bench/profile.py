@@ -24,8 +24,10 @@ def breakdown(trace, start, end):
     check(timeline == sorted(timeline), "unordered transaction trace")
     kernel = sum(ns for _, _, ns in trace["calls"])
     other = t["commit"] - t["acquired"] - c["links"] - c["sql"] - kernel
+    prefetch = c.get("prefetch", 0)
     spans = dict(launch=t["entered"] - start, setup=t["opening"] - t["entered"],
-                 open=t["begin"] - t["opening"], wait=t["acquired"] - t["begin"],
+                 open=t["begin"] - t["opening"] - prefetch, prefetch=prefetch,
+                 wait=t["acquired"] - t["begin"],
                  sql=c["sql"], links=c["links"], kernel=kernel, other=other,
                  commit=t["released"] - t["commit"], finish=end - t["released"])
     check(min(spans.values()) >= 0 and sum(spans.values()) == end - start,

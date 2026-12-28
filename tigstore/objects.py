@@ -106,8 +106,33 @@ class Objects:
             self.pending.append((oid, kind, data))
         return oid
 
-    def prepare(self, batch, rows):
+    def _children(self, ids):
+        # A decoded snapshot has at most 256 slots. Materialize the rows
+        # before decoding so no read cursor spans a wait for a write lock.
+        if not ids:
+            return {}
+        marks = ",".join("?" for _ in ids)
+        rows = self.db.execute(
+            f"SELECT id,kind,data FROM objects WHERE id IN ({marks})", tuple(ids)).fetchall()
+        return {oid: (kind, data) for oid, kind, data in rows}
+
+    def slots(self, parent):
+        """Speculative CPU work only. Map exact bucket bytes to their slot."""
+        if parent is None:
+            return {}
+        try:
+            _, tree = self.snapshot(parent)
+            children = self._children(set(tree.values()))
+            return {raw: links(kind, raw)[0] for kind, raw in children.values()
+                    if kind == "bucket"}
+        except Damage:
+            # Leave stale-parent precedence and validation to the locked path.
+            return {}
+
+    def prepare(self, batch, rows, slots=None):
         staged, missing = {}, []
+        if slots is None:
+            slots = {}
         for oid, kind, data in rows:
             proposed = kind, data
             prior = staged.get(oid) or self.lookup(oid)
@@ -115,14 +140,23 @@ class Objects:
             batch.words(1, batch.token(oid), batch.token(address(kind, data)),
                         batch.token(prior), batch.token(proposed), KINDS[kind],
                         slot, len(children))
+            if kind == "snapshot":
+                # Never reuse speculative existence, kind or address mappings.
+                current = self._children({oid for _, oid in children if oid not in staged})
             for tag, child in children:
-                row = staged.get(child) or self.lookup(child)
+                row = staged.get(child)
+                if row is None:
+                    row = current.get(child) if kind == "snapshot" else self.lookup(child)
                 if row is None:
                     missing.append(("blob" if kind == "bucket" else "bucket", child))
                     batch.words(tag, 0, 0)
                 else:
                     child_kind, raw = row
-                    child_slot = links(child_kind, raw)[0] if child_kind == "bucket" else 0
+                    child_slot = 0
+                    if child_kind == "bucket":
+                        child_slot = slots.get(raw)
+                        if child_slot is None:
+                            child_slot = links(child_kind, raw)[0]
                     batch.words(tag, KINDS.get(child_kind, 0), child_slot)
             staged.setdefault(oid, proposed)
 

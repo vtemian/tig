@@ -95,12 +95,12 @@ class Repository:
         if status != 1:
             raise Damage("log disagrees with durable tail")
 
-    def _publish(self, b, rows, ref, expected, tip, require, *, genesis=False):
+    def _publish(self, b, rows, ref, expected, tip, require, *, genesis=False, slots=None):
         if not self.db.in_transaction:
             raise RuntimeError("publication outside transaction")
         # Dispatch the unchanged Rattle operations in order. Resolve the event
         # against the same candidate bytes the object checks will authorize.
-        staged, missing = self.objects.prepare(b, rows)
+        staged, missing = self.objects.prepare(b, rows, slots)
         seq, prior = self.db.execute("SELECT seq,seal FROM tail").fetchone()
         seal = address("event", encode([prior, ref, expected, tip]))
         event = seq + 1, ref, expected, tip, seal
@@ -125,6 +125,7 @@ class Repository:
 
     def transaction(self, ref, expected, build, *, require=None):
         with Batch().started() as b, self.db:
+            slots = self.objects.slots(expected)
             self.db.execute("BEGIN IMMEDIATE")
             actual = self.head(ref)
             last = self.db.execute(
@@ -141,7 +142,7 @@ class Repository:
                 raise Damage("inconsistent preflight")
             with self.objects.collect() as rows:
                 tip = build()
-            self._publish(b, rows, ref, expected, tip, require)
+            self._publish(b, rows, ref, expected, tip, require, slots=slots)
         return tip
 
     def branch(self, ref, start):

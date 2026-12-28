@@ -11,7 +11,8 @@ class PublicationBatch(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.repo = self.enterContext(repository(Path(tmp.name) / "tig.db", create=True))
+        self.repo_path = Path(tmp.name) / "tig.db"
+        self.repo = self.enterContext(repository(self.repo_path, create=True))
 
     def test_exact_checked_frames(self):
         r = self.repo
@@ -92,3 +93,43 @@ class PublicationBatch(unittest.TestCase):
                 r.commit("main", r.genesis, {"path": b"x"})
         self.assertFalse(r.db.in_transaction)
         self.assertEqual(r.recover(), {"main": r.genesis})
+
+    def test_prefetch_never_replaces_locked_lookup(self):
+        from tigstore.objects import encode, key
+
+        r = self.repo
+        head = r.commit("main", r.genesis, {"x": b"data"})
+        _, tree = r.objects.snapshot(head)
+        bucket, = tree.values()
+        blob = r.objects.entries(head)["x"]
+        self.assertNotEqual(key("x"), key("y"))
+        slots = r.objects.slots
+
+        def intervene(parent):
+            result = slots(parent)
+            self.assertTrue(result)
+            self.assertFalse(r.db.in_transaction)
+            # Replace bytes at the same address after precomputation.
+            with repository(self.repo_path) as other:
+                other.db.execute("UPDATE objects SET data=? WHERE id=?",
+                                 (encode({"y": blob}), bucket))
+            return result
+
+        with patch.object(r.objects, "slots", intervene), self.assertRaises(Damage):
+            r.commit("main", head, {})
+        self.assertEqual(r.head("main"), head)
+
+    def test_superseded_after_prefetch(self):
+        r = self.repo
+        slots = r.objects.slots
+        winners = []
+
+        def intervene(parent):
+            result = slots(parent)
+            with repository(self.repo_path) as other:
+                winners.append(other.commit("main", parent, {"y": b"winner"}))
+            return result
+
+        with patch.object(r.objects, "slots", intervene), self.assertRaises(Conflict):
+            r.commit("main", r.genesis, {"x": b"stale"})
+        self.assertEqual(r.recover(), {"main": winners[0]})

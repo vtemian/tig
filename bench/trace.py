@@ -69,7 +69,10 @@ def opening(*args, **kwargs):
 def project(kind, raw):
     start = clock()
     result = links(kind, raw)
-    cost["links"] += clock() - start
+    if "acquired" in marks:
+        cost["links"] += clock() - start
+    else:
+        cost["prefetch"] = cost.get("prefetch", 0) + clock() - start
     cost["buckets"] += kind == "bucket"
     return result
 
