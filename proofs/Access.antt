@@ -7,8 +7,12 @@ from Rattle.kernel.specs use Entries, Bytes, Target, Inspected, Targeted, Walk, 
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
 from std.List use List
+from std.Option use Option, some
+from Rattle.kernel.specs use Root, Decoded, Child, Searched, Looked, Entry
+from Rattle.kernel.specs use address, slot, find-path, decode-snapshot, validate-bucket, decode-blob
 from std.Logic use inl, inr
-from std.Path use ◌≡◌
+from std.Path use ◌≡◌, refl
+from RattleStatements.Proofs.OwnCalls use own_steps
 use Rattle.kernel.crate.needs
 
 inspected : {dir : ℕ} {pending : Entries} {id : Bytes} {before after : List Exchange} →
@@ -59,3 +63,259 @@ store-impl-Store-open-io-returns k =
   record { plain = grind auto; io =
     rw k.if-create.is (k.read_journal-events.io, log.0, log.1, read, steps,
       grind auto, grind auto, facts.3.2); }
+
+pub decoded-walk : {A : Type 0} {dir : ℕ} {pending : Entries} {id : Bytes}
+  {parse : Bytes → Option A} {before after : List Exchange} → (answer : Result A Bytes) →
+  Decoded dir pending id parse before after answer → Walk dir before after
+decoded-walk (Ok _) (_, read, _) = inspected read
+decoded-walk (Err _) (inl read) = inspected read
+decoded-walk (Err _) (inr (_, read, _)) = inspected read
+
+pub root-walk : {dir : ℕ} {pending : Entries} {rows : List Entry} {id : Bytes}
+  {before after : List Exchange} {answer : Result (Bytes × Bytes × Entries) Bytes} →
+  Root dir pending rows id before after answer → Walk dir before after
+root-walk (_, inl (_, same, _)) = rw same still
+root-walk {answer = answer} (_, inr (_, read)) = decoded-walk answer read
+
+child-walk : {dir : ℕ} {pending bucket : Entries} {path : Bytes}
+  {before after : List Exchange} {answer : Result Bytes Bytes} →
+  Child dir pending bucket path before after answer → Walk dir before after
+child-walk (inl (_, same, _)) = rw same still
+child-walk {answer = answer} (inr (_, _, read)) = decoded-walk answer read
+
+searched-walk : {dir : ℕ} {pending tree : Entries} {path : Bytes}
+  {before after : List Exchange} {answer : Result Bytes Bytes} →
+  Searched dir pending tree path before after answer → Walk dir before after
+searched-walk (inl (_, same, _)) = rw same still
+searched-walk (inr (_, _, inl (error, read, _))) = decoded-walk (Err error) read
+searched-walk {path = path} (inr (_, _, inr (_, bucket, read, child))) =
+  joined (decoded-walk (Ok bucket) read) (child-walk {bucket = bucket} {path = path} child)
+
+pub cat-walk : {dir : ℕ} {pending : Entries} {rows : List Entry} {id path : Bytes}
+  {before after : List Exchange} {answer : Result Bytes Bytes} →
+  Looked dir pending rows id path before after answer → Walk dir before after
+cat-walk (inl (_, root, _)) = root-walk root
+cat-walk (inr (_, _, _, tree, root, read)) =
+  joined (root-walk root) (searched-walk {tree = tree} read)
+
+-- The three digest comparisons, two lookups and all decoding obligations
+-- on a successful file read. No injectivity of the digest is needed.
+pub cat-success : {dir : ℕ} {pending : Entries} {rows : List Entry} {id path payload : Bytes}
+  {before after : List Exchange} →
+  Looked dir pending rows id path before after (Ok payload) →
+  (raw first second : Bytes) × (tree : Entries) × (child : Bytes) × (bucket : Entries) × (blob : Bytes) ×
+  (id ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
+  (find-path (slot path) tree ≡ some (address child)) × (validate-bucket child (slot path) ≡ some bucket) ×
+  (find-path path bucket ≡ some (address blob)) × (decode-blob blob ≡ some payload)
+cat-success (inl (_, _, bad)) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inl (_, _, bad)), _)) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inr _), inl (_, _, bad))) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inr _), inr (_, _, inl (_, _, bad)))) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inr _), inr (_, _, inr (_, _, _, inl (_, _, bad))))) =
+  absurd grind_qf
+cat-success (inr (_, first, second, tree, (_, inr (_, (raw, root, decoded))),
+    inr (_, index, inr (_, bucket, (child, node, valid), inr (_, found, (blob, leaf, body)))))) =
+  (raw, first, second, tree, child, bucket, blob, root.3, decoded, rw node.3 at index,
+    valid, rw leaf.3 at found, body)
+
+pub tree-impl-Store-cat-io-returns {𝓁} : needs.tree-impl-Store-cat-io-returns-goal {𝓁}
+tree-impl-Store-cat-io-returns k =
+  let root = k.in_ok-root.field-0 in
+  let f = k.root-root.ensures.plain.value in
+  let read = rw k.in_ok-root.is at k.root-root.ensures.io in
+  record { plain = grind_qf; io =
+    inr (k.root-root.io, root.first, root.second, root.tree, read,
+      rw (f.0, f.1) at k.search.ensures.io); }
+
+pub tree-impl-Store-search-io-returns-else-get-2 {𝓁} :
+  needs.tree-impl-Store-search-io-returns-else-get-2-goal {𝓁}
+tree-impl-Store-search-io-returns-else-get-2 k =
+  let key : k.deref-2.result.now ≡ slot k.args.path.now = grind auto in
+  let read = rw (k.in_ok-bucket.is, key) at k.bucket-bucket.ensures.io in
+  record { plain = tt; io =
+    inr (k.deref.result.now,
+      grind_qf only (k.slot-key.ensures.value, k.get-child.ensures.value, k.in-Some.is, k.deref.ensures.value),
+      inr (k.bucket-bucket.io, k.in_ok-bucket.field-0, read,
+      inl (grind_qf only (k.get-blob.ensures.value, k.in-None-get.is), refl, refl))); }
+
+pub tree-impl-Store-search-io-blob-always {𝓁} : needs.tree-impl-Store-search-io-blob-always-goal {𝓁}
+tree-impl-Store-search-io-blob-always k =
+  let key : k.deref-2.result.now ≡ slot k.args.path.now = grind auto in
+  let read = rw (k.in_ok-bucket.is, key) at k.bucket-bucket.ensures.io in
+  own_steps λ _ reading. (k.deref.result.now,
+      grind_qf only (k.slot-key.ensures.value, k.get-child.ensures.value, k.in-Some.is, k.deref.ensures.value),
+      inr (k.bucket-bucket.io,
+    k.in_ok-bucket.field-0, read, k.deref-3.result.now,
+        grind_qf only (k.get-blob.ensures.value, k.in-Some-get.is, k.deref-3.ensures.value), reading))
+
+pub tree-impl-Store-search-io-returns {𝓁} : needs.tree-impl-Store-search-io-returns-goal {𝓁}
+tree-impl-Store-search-io-returns k =
+  let key : k.deref-2.result.now ≡ slot k.args.path.now = grind auto in
+  let read = rw (k.in_ok-bucket.is, key) at k.bucket-bucket.ensures.io in
+  record { plain = tt; io =
+    inr (k.deref.result.now,
+      grind_qf only (k.slot-key.ensures.value, k.get-child.ensures.value, k.in-Some.is, k.deref.ensures.value),
+      inr (k.bucket-bucket.io, k.in_ok-bucket.field-0, read,
+      inr (k.deref-3.result.now,
+        grind_qf only (k.get-blob.ensures.value, k.in-Some-get.is, k.deref-3.ensures.value), k.blob.ensures.io))); }
+
+pub tree-impl-Store-entries-io-root-root-always {𝓁} :
+  needs.tree-impl-Store-entries-io-root-root-always-goal {𝓁}
+tree-impl-Store-entries-io-root-root-always k =
+  own_steps λ _ read. (k.io.old, still, k.args.id.now, read.0, read.2)
+
+pub tree-impl-Store-entries-io-returns-in_err-root {𝓁} :
+  needs.tree-impl-Store-entries-io-returns-in_err-root-goal {𝓁}
+tree-impl-Store-entries-io-returns-in_err-root k =
+  record { plain = grind auto; io = root-walk k.root-root.ensures.io; }
+
+pub tree-impl-Store-entries-io-loop-key-init {𝓁} :
+  needs.tree-impl-Store-entries-io-loop-key-init-goal {𝓁}
+tree-impl-Store-entries-io-loop-key-init k =
+  root-walk k.root-root.ensures.io
+
+pub tree-impl-Store-entries-io-bucket-always {𝓁} :
+  needs.tree-impl-Store-entries-io-bucket-always-goal {𝓁}
+tree-impl-Store-entries-io-bucket-always k =
+  let fd = k.root-root.ensures.plain.value.0 in
+  own_steps λ _ read. (k.loop-key.io, k.loop-key.invariant, k.deref.result.now, read.0, rw fd at read.2)
+
+pub tree-impl-Store-entries-io-returns-in_err-bucket {𝓁} :
+  needs.tree-impl-Store-entries-io-returns-in_err-bucket-goal {𝓁}
+tree-impl-Store-entries-io-returns-in_err-bucket k =
+  let fd = k.root-root.ensures.plain.value.0 in
+  let read = rw (k.in_err-bucket.is, fd) at k.bucket.ensures.io in
+  record { plain = grind auto; io = joined k.loop-key.invariant (decoded-walk (Err k.in_err-bucket.field-0.now) read); }
+
+pub tree-impl-Store-entries-io-loop-name-init {𝓁} :
+  needs.tree-impl-Store-entries-io-loop-name-init-goal {𝓁}
+tree-impl-Store-entries-io-loop-name-init k =
+  let fd = k.root-root.ensures.plain.value.0 in
+  let read = rw (k.in_ok-bucket.is, fd) at k.bucket.ensures.io in
+  joined k.loop-key.invariant (decoded-walk (Ok k.in_ok-bucket.field-0) read)
+
+pub tree-impl-Store-entries-io-blob-always {𝓁} :
+  needs.tree-impl-Store-entries-io-blob-always-goal {𝓁}
+tree-impl-Store-entries-io-blob-always k =
+  let fd = k.root-root.ensures.plain.value.0 in
+  own_steps λ _ read. (k.loop-name.io, k.loop-name.invariant, k.deref-3.result.now, read.0, rw fd at read.2)
+
+pub tree-impl-Store-entries-io-returns-in_err-blob {𝓁} :
+  needs.tree-impl-Store-entries-io-returns-in_err-blob-goal {𝓁}
+tree-impl-Store-entries-io-returns-in_err-blob k =
+  let fd = k.root-root.ensures.plain.value.0 in
+  let read = rw (k.in_err-blob.is, fd) at k.blob.ensures.io in
+  record { plain = grind auto; io = joined k.loop-name.invariant (decoded-walk (Err k.in_err-blob.field-0.now) read); }
+
+pub tree-impl-Store-entries-io-loop-name-preserved {𝓁} :
+  needs.tree-impl-Store-entries-io-loop-name-preserved-goal {𝓁}
+tree-impl-Store-entries-io-loop-name-preserved k =
+  let fd = k.root-root.ensures.plain.value.0 in
+  let read = rw (k.in_ok-blob.is, fd) at k.blob.ensures.io in
+  joined k.loop-name.invariant (decoded-walk (Ok k.in_ok-blob.field-0) read)
+
+pub tree-impl-Store-entries-io-loop-key-preserved {𝓁} :
+  needs.tree-impl-Store-entries-io-loop-key-preserved-goal {𝓁}
+tree-impl-Store-entries-io-loop-key-preserved k =
+  k.loop-name.invariant
+
+pub tree-impl-Store-entries-io-returns {𝓁} :
+  needs.tree-impl-Store-entries-io-returns-goal {𝓁}
+tree-impl-Store-entries-io-returns k =
+  record { plain = grind auto; io = k.loop-key.invariant; }
+
+pub tree-impl-Store-audit_graph-io-root-always {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-root-always-goal {𝓁}
+tree-impl-Store-audit_graph-io-root-always k =
+  own_steps λ _ read. (k.loop-id.io, k.loop-id.invariant.6, k.deref-2.result.now, read.0,
+    rw k.loop-id.invariant.0 at read.2)
+
+pub tree-impl-Store-audit_graph-io-returns-in_err-root {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-root-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-root k =
+  record { plain = grind auto; io = joined k.loop-id.invariant.6 (root-walk (rw k.loop-id.invariant.0 at k.root.ensures.io)); }
+
+pub tree-impl-Store-audit_graph-io-loop-key-init {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-loop-key-init-goal {𝓁}
+tree-impl-Store-audit_graph-io-loop-key-init k =
+  joined k.loop-id.invariant.6 (root-walk (rw k.loop-id.invariant.0 at k.root.ensures.io))
+
+pub tree-impl-Store-audit_graph-io-bucket-always {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-bucket-always-goal {𝓁}
+tree-impl-Store-audit_graph-io-bucket-always k =
+  let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
+  own_steps λ _ read. (k.loop-key.io, k.loop-key.invariant, k.deref-then-insert.result.now, read.0, rw fd at read.2)
+
+pub tree-impl-Store-audit_graph-io-returns-in_err-bucket {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-bucket-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-bucket k =
+  let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let read = rw (k.in_err-bucket.is, fd) at k.bucket.ensures.io in
+  record { plain = grind auto; io = joined k.loop-key.invariant (decoded-walk (Err k.in_err-bucket.field-0.now) read); }
+
+pub tree-impl-Store-audit_graph-io-loop-blob-init {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-loop-blob-init-goal {𝓁}
+tree-impl-Store-audit_graph-io-loop-blob-init k =
+  let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let read = rw (k.in_ok-bucket.is, fd) at k.bucket.ensures.io in
+  joined k.loop-key.invariant (decoded-walk (Ok k.in_ok-bucket.field-0) read)
+
+pub tree-impl-Store-audit_graph-io-blob-always {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-blob-always-goal {𝓁}
+tree-impl-Store-audit_graph-io-blob-always k =
+  let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
+  own_steps λ _ read. (k.loop-blob.io, k.loop-blob.invariant, k.deref-then-insert-3.result.now, read.0, rw fd at read.2)
+
+pub tree-impl-Store-audit_graph-io-returns-in_err-blob {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-blob-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-blob k =
+  let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let read = rw (k.in_err-blob.is, fd) at k.blob.ensures.io in
+  record { plain = grind auto; io = joined k.loop-blob.invariant (decoded-walk (Err k.in_err-blob.field-0.now) read); }
+
+pub tree-impl-Store-audit_graph-io-loop-blob-preserved {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-loop-blob-preserved-goal {𝓁}
+tree-impl-Store-audit_graph-io-loop-blob-preserved k =
+  let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
+  elim k.if-insert-then-insert.branch [
+    inl added ↦
+      let read = rw (added.in_ok-blob.is, fd) at added.blob.ensures.io in
+      rw added.io-is (joined k.loop-blob.invariant (decoded-walk (Ok added.in_ok-blob.field-0) read))
+  | inr cached ↦ rw cached.io-is k.loop-blob.invariant
+  ]
+
+pub tree-impl-Store-audit_graph-io-returns-in_err-tag {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-tag-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-tag k =
+  record { plain = grind auto; io = elim k.if-insert.branch [
+    inl added ↦ rw added.io-is added.loop-blob.invariant
+  | inr cached ↦ rw cached.io-is k.loop-key.invariant
+  ]; }
+
+pub tree-impl-Store-audit_graph-io-loop-key-preserved {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-loop-key-preserved-goal {𝓁}
+tree-impl-Store-audit_graph-io-loop-key-preserved k =
+  elim k.if-insert.branch [
+    inl added ↦ rw added.io-is added.loop-blob.invariant
+  | inr cached ↦ rw cached.io-is k.loop-key.invariant
+  ]
+
+pub tree-impl-Store-audit_graph-io-returns-then-object-ne1-2 {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-then-object-ne1-2-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-then-object-ne1-2 k =
+  record { plain = grind auto; io = k.loop-key.invariant; }
+
+pub tree-impl-Store-audit_graph-io-loop-id-init {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-loop-id-init-goal {𝓁}
+tree-impl-Store-audit_graph-io-loop-id-init k =
+  (refl, refl, refl, refl, refl, refl, rw k.loop-command.invariant still)
+
+pub tree-impl-Store-audit_graph-io-loop-id-preserved {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-loop-id-preserved-goal {𝓁}
+tree-impl-Store-audit_graph-io-loop-id-preserved k =
+  (grind auto, grind auto, grind auto, grind auto, grind auto, grind auto, k.loop-key.invariant)
+
+pub tree-impl-Store-audit_graph-io-returns {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns k =
+  record { plain = grind auto; io = k.loop-id.invariant.6; }

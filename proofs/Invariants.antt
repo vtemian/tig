@@ -8,6 +8,8 @@ from Prim.Native.Nat use ◌<◌, ◌≤◌, ◌+◌
 from Rattle.kernel.crate.given use store-impl-Store-replay-given, store-impl-Store-replay-io-given
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
+from Rattle.kernel.crate.given use tree-impl-Store-entries-io-given
+from Rattle.kernel.crate.given use tree-impl-Store-audit_graph-given, tree-impl-Store-audit_graph-io-given
 from Rattle.kernel.crate.given use tree-assemble-given
 from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given, tree-bucket_edges-given
 from Rattle.kernel.crate.given use store-decode_journal-given, store-persist-given, store-persist-io-given
@@ -251,4 +253,33 @@ abbrev pub covered {𝓁} : covered-given {𝓁, _}
 covered = record {
   loop-id = λ now. model.covered now.rows.now now.id-iterator ≡
                    model.covered now.rows.now now.ids.now;
+}
+
+abbrev pub tree-impl-Store-entries-io {𝓁} : tree-impl-Store-entries-io-given {𝓁, _}
+tree-impl-Store-entries-io = record {
+  loop-key = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
+  loop-name = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
+}
+
+abbrev pub tree-impl-Store-audit_graph {𝓁} : tree-impl-Store-audit_graph-given {𝓁, _}
+tree-impl-Store-audit_graph = record {
+  loop-command = λ _. Unit {0};
+  loop-id = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.pending ≡ n.args.self.old.pending) ×
+    (n.self.old.log ≡ n.args.self.old.log) × (n.self.old.seal ≡ n.args.self.old.seal) ×
+    (n.self.old.rows ≡ n.args.self.old.rows) × (n.self.old.checked ≡ n.args.self.old.checked);
+  loop-key = λ _. Unit {0};
+  loop-blob = λ _. Unit {0};
+}
+
+abbrev pub tree-impl-Store-audit_graph-io {𝓁} : tree-impl-Store-audit_graph-io-given {𝓁, _}
+tree-impl-Store-audit_graph-io = record {
+  loop-command = λ n. n.io.now ≡ n.io.old;
+  loop-id = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.pending ≡ n.args.self.old.pending) ×
+    (n.self.old.log ≡ n.args.self.old.log) × (n.self.old.seal ≡ n.args.self.old.seal) ×
+    (n.self.old.rows ≡ n.args.self.old.rows) × (n.self.old.checked ≡ n.args.self.old.checked) ×
+    model.Walk n.args.self.old.fd n.io.old n.io.now;
+  loop-key = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
+  loop-blob = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
 }
