@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Tig v0. Use exact snapshot IDs wherever an ID is requested."""
+import argparse
+import json
+import sqlite3
+import sys
+
+from tigstore.merge import merge
+from tigstore.repo import Conflict, Damage, repository
+
+
+def parse():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("-d", "--database", default="tig.db")
+    commands = cli.add_subparsers(dest="command", required=True)
+    for usage, help_text in [
+        ("init", "create the main ref and empty snapshot"),
+        ("head ref", "print current snapshot ID"),
+        ("branch ref id", "create a new ref"),
+        ("put ref expected path", "read one blob from stdin"),
+        ("rm ref expected path", "delete one path"),
+        ("snapshot ref expected", "read a JSON object of path to text or null from stdin"),
+        ("merge ref expected incoming", "merge an immutable snapshot ID"),
+        ("ls id", "map paths to blob IDs"),
+        ("cat id path", "write file bytes"),
+        ("log ref", "list publications oldest first"),
+        ("recover", "replay and validate all history"),
+    ]:
+        name, *args = usage.split()
+        cmd = commands.add_parser(name, help=help_text, description=help_text)
+        for arg in args:
+            cmd.add_argument(arg)
+    return cli.parse_args()
+
+
+def execute(r, a):
+    op = a.command
+    if op == "init":
+        return r.head("main")
+    if op in ("head", "log"):
+        tip = r.head(a.ref)
+        if tip is None:
+            raise KeyError(a.ref)
+        if op == "head":
+            return tip
+        return [row[0] for row in r.db.execute(
+            "SELECT tip FROM events WHERE ref=? ORDER BY seq", (a.ref,))]
+    if op == "branch":
+        return r.branch(a.ref, a.id)
+    if op == "merge":
+        return merge(r, a.ref, a.expected, a.incoming)
+    if op == "ls":
+        return r.objects.entries(a.id)
+    if op == "cat":
+        return r.objects.cat(a.id, a.path)
+    if op == "recover":
+        return r.recover()
+    if op == "snapshot":
+        data = json.load(sys.stdin)
+        if not isinstance(data, dict) or any(
+                v is not None and not isinstance(v, str) for v in data.values()):
+            raise ValueError("expected an object mapping keys to text or null")
+        edits = {k: v.encode() if v is not None else None for k, v in data.items()}
+    else:
+        edits = {a.path: sys.stdin.buffer.read() if op == "put" else None}
+    return r.commit(a.ref, a.expected, edits)
+
+
+def main():
+    args = parse()
+    try:
+        with repository(args.database, create=args.command == "init") as repo:
+            result = execute(repo, args)
+        if isinstance(result, bytes):
+            sys.stdout.buffer.write(result)
+        else:
+            print(result if isinstance(result, str) else json.dumps(result, sort_keys=True))
+    except Conflict as exc:
+        print(f"conflict: {exc}", file=sys.stderr)
+        return 3
+    except (OSError, sqlite3.Error, Damage, KeyError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
