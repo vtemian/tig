@@ -47,10 +47,20 @@ from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.List use Mem, mem-append_right, mem-cons_self, map-append
 from Rattle.kernel.crate.needs use tree-build-loop-step-preserved-goal
-from Rattle.kernel.specs use outputs, Output
+from Rattle.kernel.specs use outputs, Output, blobs
+from Rattle.kernel.crate.needs use patch-plan-loop-pair-preserved-goal
 from std.Logic use ◌≢◌
 from std.Option use Option, some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+append-blob : {A : Type 0} (out : List A) (unpack : A → Bytes × Bytes) (obj : A) →
+  blobs (out ++ [ obj ]) unpack ≡ blobs out unpack ++ [ unpack obj ]
+append-blob out unpack obj = map-append unpack out [ obj ]
+
+pub patch-plan-loop-pair-preserved {𝓁} : patch-plan-loop-pair-preserved-goal {𝓁}
+patch-plan-loop-pair-preserved k =
+  let appended = append-blob k.loop-pair.objects (λ obj. (obj.id, obj.bytes)) k.new-item.result in
+  grind (auto, appended)
 
 append-object : {A : Type 0} → (out : List (Bytes × Entries × A)) →
     (unpack : A → Bytes × Bytes) → (s : Bytes) (m : Entries) (obj : A) →

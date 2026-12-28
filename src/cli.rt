@@ -167,15 +167,8 @@ fn run(dir: &str, cmd: Request) -> Check<Vec<u8>> {
         Request::Snapshot(name, expected) => repo.patch(&name, &expected, &data)?,
         Request::Merge(name, expected, incoming, guard) =>
             repo.merge(&name, &expected, &incoming, guard.as_deref())?,
-        Request::Edit(name, expected, key, put) => {
-            repo.expect(&name, &expected)?;
-            let value = if put {
-                repo.stage(codec::blob(&data), 1, 0, Vec::new())?
-            } else { String::new() };
-            let mut changes = Map::new();
-            changes.insert(key, value);
-            repo.edit(&name, &expected, "", "", changes)?
-        }
+        Request::Edit(name, expected, key, put) =>
+            repo.change(&name, &expected, key, &data, put)?,
         Request::Cat(id, path) => return repo.cat(&id, &path),
         Request::List(id) => json(&repo.entries(&id)?),
         Request::Recover => json(&repo.audit_graph()?),

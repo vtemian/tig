@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 99 functions marked
+the executable has no undefined behavior. All 101 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -155,6 +155,14 @@ copy falls outside those rules and can pass recovery.
   duplicate decoded keys, delimiters and trailing bytes. Success returns
   the exact ordered map. Deletion and an empty string are distinct.
   Error messages are unspecified. Path validation runs separately.
+* [Patch preparation](src/patch.rt) connects the raw JSON bytes to the
+  path-to-ID map and ordered list of prepared objects. Every string emits
+  the blob tag followed by exactly its UTF-8 bytes and the corresponding
+  address. Null records a deletion and emits no object. The `single`
+  contract for `put` and `rm` uses that same rule on one entry and allows
+  arbitrary binary content. The whole list is prepared before staging,
+  even when multiple entries contain identical bytes. The call chain
+  from these results through staging and publication remains open.
 
 ## Trusted boundary
 
@@ -209,13 +217,13 @@ make test
 
 ## Evidence
 
-[Runtime 983edc3](https://github.com/vtemian/tig/tree/983edc38ef2f964c0ef4387238a775b2026ec2f5)
+[Runtime ca6fbc4](https://github.com/vtemian/tig/tree/ca6fbc47e35972a6b3b205eb0d5205e468d54728)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/assm2` the extraction. The theorem used
+`inputs` the build inputs and `out/one2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -234,6 +242,8 @@ recomputes the root ID and journal seal with one bucket under both slots.
 The correct use remains readable. The wrong use and recovery fail.
 Edits encountering misplaced, mismatched and missing buckets fail without
 changing the journal. A separate test flips one bit in a valid blob.
+Equivalent single-file and JSON edits on two branches check snapshot
+ID equality for embedded zero bytes, empty contents and deletion.
 The file-size limit and full output device deliberately inject host
 failures. These are experiments, outside the formal machine claim.
 
