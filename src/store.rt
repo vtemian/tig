@@ -3,10 +3,9 @@
 
 use std::collections::BTreeMap;
 use std::lang::rust::native::BTreeMap as Overlay;
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::Write;
+use std::fs::{self, DirBuilder, File};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 
 use crate::codec::{self, Check, Reader, Snapshot, address, frame};
 use crate::{Candidate, Entry, Target, authorize, cursor, head, recover};
@@ -328,11 +327,7 @@ impl Store {
         if fs::exists(tmp.as_str()).map_err(|_| "cannot inspect staging file")? {
             fs::remove_file(tmp.as_str()).map_err(|_| "staging cleanup failed")?;
         }
-        let mut f = OpenOptions::new().create_new(true).write(true).mode(0o600)
-            .open(tmp.as_str()).map_err(|_| "cannot stage file")?;
-        f.write_all(bytes).map_err(|_| "short write")?;
-        f.sync_all().map_err(|_| "file sync failed")?;
-        f.close().map_err(|_| "close failed")?;
+        crate::staging::save(self.fd, bytes)?;
         fs::rename(tmp.as_str(), path.as_str()).map_err(|_| "atomic rename failed")
     }
 

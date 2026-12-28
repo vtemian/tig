@@ -30,7 +30,7 @@ pub fn consume(fd: u32) -> Result<Vec<u8>, io::Errno>
 }
 
 #[total]
-fn answer(raw: isize) -> Result<usize, u16>
+pub fn answer(raw: isize) -> Result<usize, u16>
     requires { specs.IsAnswer raw }
     ensures { result ≡ specs.decode Ok Err raw }
 {
@@ -56,11 +56,11 @@ fn open(dir: u32, leaf: &[u8]) -> Result<u32, u16>
 #[partial]
 #[never_panics]
 #[unconfined]
-fn close(fd: u32) -> Result<usize, u16>
+pub fn close(fd: u32) -> Result<usize, u16>
     always io { specs.Own (specs.linux.Appends (specs.closing fd) io.old) io.log }
     ensures io { specs.Answered (specs.closing fd) io.old io.new result }
 {
-    // Called exactly once on the successful open below, including on read errors.
+    // Callers relinquish the descriptor returned by their own successful open.
     answer(unsafe { linux::close(fd) })
 }
 

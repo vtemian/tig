@@ -566,6 +566,56 @@ Loaded dir leaf before after result =
    Answered (opening dir leaf) before opened (Ok fd) × Consumed fd opened middle read ×
    Answered (closing fd) middle after closed × (result ≡ finish-read read closed))
 
+abbrev pub failure : {A E : Type 0} → Result A E → (E → Bytes) → Option Bytes
+failure (Ok _) _ = none
+failure (Err e) describe = some (describe e)
+
+abbrev pub pending : Bytes
+pending = literal "pending" ++ [ 0 ]
+
+abbrev pub creating : ℕ → SystemRequest
+creating dir = linux.request "openat" [ dir, 0xa01c1, 384 ] [ pending ]
+
+abbrev pub syncing : ℕ → SystemRequest
+syncing fd = linux.request "fsync" [ fd ] []
+
+abbrev pub Flushing : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Flushing fd bytes before now =
+  ((left : Bytes) × WritesOn fd bytes before now left) ⊎
+  ((middle : List Exchange) × WritesOn fd bytes before middle [] ×
+   linux.Appends (syncing fd) middle now)
+
+abbrev pub sync-error : Result ℕ ℕ → Option Bytes
+sync-error (Ok _) = none
+sync-error (Err _) = some (literal "file sync failed")
+
+abbrev pub Flushed : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Flushed fd bytes before after failure =
+  ((e : ℕ) × GivesUp fd bytes before after e × (failure ≡ some (literal "short write"))) ⊎
+  ((middle : List Exchange) × WritesOn fd bytes before middle [] ×
+   (bytes_out fd middle ≡ bytes_out fd before ++ bytes) ×
+   (reply : Result ℕ ℕ) × Answered (syncing fd) middle after reply × (failure ≡ sync-error reply))
+
+abbrev pub finish-write : Option Bytes → Result ℕ ℕ → Option Bytes
+finish-write (some e) _ = some e
+finish-write none (Err _) = some (literal "close failed")
+finish-write none (Ok _) = none
+
+abbrev pub Saving : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Saving dir bytes before now =
+  linux.Appends (creating dir) before now ⊎
+  ((fd : ℕ) × (opened : List Exchange) × Answered (creating dir) before opened (Ok fd) ×
+   (Flushing fd bytes opened now ⊎
+    ((error : Option Bytes) × (middle : List Exchange) × Flushed fd bytes opened middle error ×
+     linux.Appends (closing fd) middle now)))
+
+abbrev pub Saved : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Saved dir bytes before after failure =
+  ((e : ℕ) × Answered (creating dir) before after (Err e) × (failure ≡ some (literal "cannot stage file"))) ⊎
+  ((fd : ℕ) × (opened middle : List Exchange) × (error : Option Bytes) × (closed : Result ℕ ℕ) ×
+   Answered (creating dir) before opened (Ok fd) × Flushed fd bytes opened middle error ×
+   Answered (closing fd) middle after closed × (failure ≡ finish-write error closed))
+
 abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes

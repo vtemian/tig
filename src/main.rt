@@ -3,6 +3,7 @@
 mod hash;
 mod codec;
 mod input;
+mod staging;
 mod store;
 mod tree;
 mod merge;

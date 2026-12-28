@@ -2,6 +2,9 @@ from RattleGenerated.Prelude use ThisTarget
 mod OutputIo ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err
+from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
+from std.Option use some, none
 from std.Logic use inl, inr
 use Rattle.kernel.crate.needs
 from Rattle.std.specs.System.Io use Exchange, WritesOn, GivesUp, bytes_out, count_of,
@@ -20,6 +23,52 @@ sent {fd} (one_more_write middle after left earlier it) =
   let n = count_of it.call in
   ap (◌++ drop n left) (write_adds_output it) ∙ append_assoc (bytes_out fd middle) _ _ ∙
   ap (bytes_out fd middle ++◌) (take-drop n left) ∙ sent earlier
+
+pub staging-flush-io-returns {𝓁} : needs.staging-flush-io-returns-goal {𝓁}
+staging-flush-io-returns k =
+  record { plain = tt; io =
+    elim k.match-write_all.branch [
+      inl failed ↦
+        let stopped = rw failed.in-Err.is at k.write_all.ensures.io in
+        rw (failed.io-is, failed.value-is) (inl (failed.in-Err.field-0, stopped, refl))
+    | inr wrote ↦
+        let ok = rw wrote.in-Ok.is at k.write_all.ensures.io in
+        rw (wrote.io-is, wrote.value-is)
+          (inr (k.write_all.io, ok, sym (append_nothing _) ∙ sent ok,
+                wrote.sync.result, wrote.sync.ensures.io,
+                elim wrote.match-sync.branch [
+                  inl bad ↦ rw (bad.value-is, bad.in-Err-sync.is) refl
+                | inr good ↦ rw (good.value-is, good.in-Ok-sync.is) refl
+                ]))
+    ]; }
+
+-- Eliminate error alternatives to expose the order required before any rename.
+abbrev pub Written : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Written fd bytes opened flushed =
+  (middle : List Exchange) × WritesOn fd bytes opened middle [] ×
+  (bytes_out fd middle ≡ bytes_out fd opened ++ bytes) ×
+  (n : ℕ) × Answered (syncing fd) middle flushed (Ok n)
+
+flushed-all : {fd : ℕ} {bytes : Bytes} {opened flushed : List Exchange} →
+  Flushed fd bytes opened flushed none → Written fd bytes opened flushed
+flushed-all (inl (_, _, bad)) = absurd grind_qf
+flushed-all (inr (_, _, _, Err _, _, bad)) = absurd grind_qf
+flushed-all (inr (middle, writes, same, Ok n, synced, _)) =
+  (middle, writes, same, n, synced)
+
+abbrev pub ReadyToRename : ℕ → Bytes → List Exchange → List Exchange → Type 0
+ReadyToRename dir bytes before after =
+  (fd : ℕ) × (opened flushed : List Exchange) ×
+  Answered (creating dir) before opened (Ok fd) × Written fd bytes opened flushed ×
+  (n : ℕ) × Answered (closing fd) flushed after (Ok n)
+
+pub ready : {dir : ℕ} {bytes : Bytes} {before after : List Exchange} →
+  Saved dir bytes before after none → ReadyToRename dir bytes before after
+ready (inl (_, _, bad)) = absurd grind_qf
+ready (inr (_, _, _, some _, _, _, _, _, bad)) = absurd grind_qf
+ready (inr (_, _, _, none, Err _, _, _, _, bad)) = absurd grind_qf
+ready (inr (fd, opened, flushed, none, Ok n, created, writes, closed, _)) =
+  (fd, opened, flushed, created, flushed-all writes, n, closed)
 
 pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
 cli-emit-io-returns-in-Ok k =

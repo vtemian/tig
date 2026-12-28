@@ -12,11 +12,59 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-races test-arguments test-input test-journal-open
+test: test-races test-arguments test-input test-journal-open test-short-stage
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+# Optional Linux integration test. Trace only a fresh child in this fixture.
+.PHONY: test-sync-errors
+test-sync-errors:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$dir" "$$@"; }; \
+	trace_put() { \
+	  printf data | strace -qq -yy -e trace=fsync,close -o "$$d/trace" "$$@" \
+	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$d/error"; \
+	}; \
+	dir="$$d/control"; base=$$(t init); trace_put; tip=$$(cat "$$d/ack"); \
+	test "$$(t cat "$$tip" k)" = data; test "$$(grep -c '^fsync(' "$$d/trace")" = 6; \
+	close=$$(awk '/^close\(/ {n++; if (/\/pending>/) {print n; exit}}' "$$d/trace"); \
+	test -n "$$close"; \
+	for event in fsync-1 fsync-2 fsync-3 fsync-4 fsync-5 fsync-6 close-$$close; do \
+	  dir="$$d/$$event"; test "$$(t init)" = "$$base"; cp "$$dir/journal" "$$d/prior"; \
+	  IFS=- read -r call nth <<< "$$event"; \
+	  trace_put -e "inject=$$call:error=EIO:when=$$nth" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/ack"; test "$$(grep -c 'INJECTED' "$$d/trace")" = 1; \
+	  target="$$dir/pending"; message='file sync failed'; \
+	  case $$event in \
+	    fsync-4) target="$$dir"; message='object directory sync failed';; \
+	    fsync-6) target="$$dir"; message='uncertain commit, inspect history';; \
+	    close-*) message='close failed';; \
+	  esac; \
+	  grep -F "<$$target>" "$$d/trace" | grep -q 'EIO .*INJECTED'; \
+	  printf '%s\n' "$$message" | cmp - "$$d/error"; \
+	  if test "$$event" = fsync-6; then \
+	    test "$$(t head main)" = "$$tip"; test "$$(t cat "$$tip" k)" = data; \
+	  else \
+	    cmp "$$d/prior" "$$dir/journal"; test "$$(t head main)" = "$$base"; \
+	    test "$$(printf data | t put main "$$base" k)" = "$$tip"; \
+	  fi; \
+	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
+	done
+
+# Let write return a terminal error instead of killing the writer with SIGXFSZ.
+.PHONY: test-short-stage
+test-short-stage:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/prior"; \
+	error=$$( (trap '' XFSZ; printf data | prlimit --fsize=3:3 -- $(TIG) \
+	  -d "$$d/repo" put main "$$base" k 2>&1 >"$$d/ack") ) && exit 1 || test $$? = 1; \
+	test "$$error" = 'short write'; test ! -s "$$d/ack"; \
+	test "$$(stat -c %s "$$d/repo/pending")" = 3; cmp "$$d/prior" "$$d/repo/journal"; \
+	test "$$(t head main)" = "$$base"; tip=$$(printf data | t put main "$$base" k); \
+	test "$$(t cat "$$tip" k)" = data; test ! -e "$$d/repo/pending"
 
 .PHONY: test-journal-open
 test-journal-open:
