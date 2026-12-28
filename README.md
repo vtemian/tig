@@ -92,6 +92,7 @@ compiler flags and the negative control.
 
 `make refs` creates 1,000 lightweight branches. `make bench` drives
 1, 10 and 100 independent writers using Tig and ordinary Git worktrees.
-See [bench.mk](bench.mk) for the controls. Both targets require Linux,
+See [results and raw data](MEASUREMENTS.md) and [bench.mk](bench.mk)
+for the controls. Both targets require Linux,
 Git and GNU time. The [v0 benchmarks](BENCHMARK.md) and
 [writer profiles](PROFILING.md) refer to a retired storage format.
