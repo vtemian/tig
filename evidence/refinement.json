@@ -1,0 +1,114 @@
+{
+  "rattle": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "architecture": "x86_64-linux",
+  "stages": [
+    "theorem",
+    "verdict --no-fallback",
+    "execute"
+  ],
+  "runs": [
+    {
+      "binding": "staged kernel matched by digest to workload revision",
+      "revision": "100643b283f19cef1f180c198b4dccbf2bb87e0d",
+      "started": "Mon Dec 28 14:04:11 UTC 2026",
+      "finished": "Mon Dec 28 14:04:43 UTC 2026",
+      "status": 0,
+      "source_sha256": {
+        "src/main.rt": "40de9d82c03092c6313b75697712056f4f9bfb88545763bc0f875925e9a2c5ec",
+        "proofs/Invariants.antt": "e3015d5ebe066a8ca8fb34d9fff33bee32a943fbcd5be28687352839e2e94043",
+        "proofs/Journal.antt": "8bdb6652c64ef480922ef35481128a9559d7e068de4e7fa1a8cb912b004ed3c3",
+        "proofs/Lib.antt": "3f48a2f95e54b700da0046942b63b2590047a16cf16623085bf0bf99e997b6ec",
+        "proofs/Storage.antt": "07817e7c2053a838e637addf58c57ef9c005c3efc317ac1b371ee6f6b3c1d526",
+        "specs/Lib.antt": "b6d4691964573943cbab8690071e80212bef3c2ad9183bb1e97998fb4120579d",
+        ".bazelversion": "ea5c03ac72d50565d704d4bb619237f8cdbd0f1f72f91c49762e66521e9a6126",
+        "BUILD.bazel": "32b585a0e2b69b043134292f16da00845b1853e9905f4695df506d6ecb32b5ab",
+        "DESIGN.md": "eb7d66031e108c9a306ecee1b6e0c407e3be943b382f716f3f9dc39646eb510e",
+        "MODULE.bazel": "b32cbd01a766476d2f05738c61048b455172a0b5e3c2d5aba7172d77b12c23fd",
+        "bench/common.py": "5e3fa987c9922266f92105e3a3634ee4b6586e12fff9b9226e5b1dda7c330835",
+        "bench/faults.py": "c0053b188e1ced2fff1ab4e01d4645cffbf811e9b72c173daadef24f565488fd",
+        "bench/run.py": "5c55f81521d88ac8fbdc93fbdfe19f4257c5450e2a8fbea9007aa650dba353a0",
+        "bench/workload.py": "03d55f5bb3d5453673e3a97bcdcc3b2d55050b18babdacec23d9b61859c6f584",
+        "tig": "e4ddca79bbea2f9bad0f2cccb2bbc3172d01ce149b8febc74dbe434156a8e3f3",
+        "tigstore/decisions.txt": "bf7b3f5a9f0e0dd17c3ec424f25ff19362371534523008882803934fe2e83b68",
+        "tigstore/kernel.py": "6cb7a211902a02fe5321ead2059b1c94e38ac24efea38b9f81a525935694243e",
+        "tigstore/merge.py": "75a7b7ee90e2a2369b1cc97dbc297de4b23e568c98090a3ccd2b915d249d4a1f",
+        "tigstore/objects.py": "da61e3c8d38e2bfbeb56ffdcc98420a50115b64f07fbfb6d21d1d7017d8ed60b",
+        "tigstore/repo.py": "6783df73c63c8ca6ac760f65712f371e5cb165d89385d877fffaa359ad0a6f2c"
+      },
+      "tool_sha256": {
+        "inputs/rattle": "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0",
+        "inputs/bazel/logic.hashes": "594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f",
+        "inputs/bazel/linux_logic.hashes": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985"
+      },
+      "output_sha256": {
+        "kernel": "093c5e7b03b329d66e82bbdbcd739bcde1c4cbe8cc92e0d23cf346dc57455421",
+        "kernel.theorem": "558e91efb5d5580d88868821bbd9fd31fd5c7d69213ea1b064d35b3d4b169bdb"
+      },
+      "stdout": "222110101\n2201\n0100\n"
+    },
+    {
+      "binding": "git archive of proof revision",
+      "revision": "6473def876a5920973a95dcd8bdfc863f6647107",
+      "started": "Mon Dec 28 14:15:21 UTC 2026",
+      "finished": "Mon Dec 28 14:15:57 UTC 2026",
+      "status": 0,
+      "source_sha256": {
+        "src/main.rt": "40de9d82c03092c6313b75697712056f4f9bfb88545763bc0f875925e9a2c5ec",
+        "proofs/Crash.antt": "47e6cb67ba8085990575d01bf8ed928a52ba186dfc41e6ccabe0ce818940ff6a",
+        "proofs/Disk.antt": "26d1ef7aec35ac8f50c529dc1f2bb3ce1c8f2553aff815029c351b493b46c320",
+        "proofs/Graph.antt": "97cf045fca22188a4da44cdb73236714366194d1874cdd124a0b74e55a3f7af0",
+        "proofs/Invariants.antt": "e3015d5ebe066a8ca8fb34d9fff33bee32a943fbcd5be28687352839e2e94043",
+        "proofs/Journal.antt": "8bdb6652c64ef480922ef35481128a9559d7e068de4e7fa1a8cb912b004ed3c3",
+        "proofs/Lib.antt": "9145f265b3b9d5dcaccca8be8a5335cf0ae02bc3f4be6a359599350bac6a7c73",
+        "proofs/Storage.antt": "07817e7c2053a838e637addf58c57ef9c005c3efc317ac1b371ee6f6b3c1d526",
+        "specs/Lib.antt": "b6d4691964573943cbab8690071e80212bef3c2ad9183bb1e97998fb4120579d",
+        ".bazelversion": "ea5c03ac72d50565d704d4bb619237f8cdbd0f1f72f91c49762e66521e9a6126",
+        "BUILD.bazel": "32b585a0e2b69b043134292f16da00845b1853e9905f4695df506d6ecb32b5ab",
+        "DESIGN.md": "eb7d66031e108c9a306ecee1b6e0c407e3be943b382f716f3f9dc39646eb510e",
+        "MODULE.bazel": "b32cbd01a766476d2f05738c61048b455172a0b5e3c2d5aba7172d77b12c23fd",
+        "bench/common.py": "5e3fa987c9922266f92105e3a3634ee4b6586e12fff9b9226e5b1dda7c330835",
+        "bench/faults.py": "c0053b188e1ced2fff1ab4e01d4645cffbf811e9b72c173daadef24f565488fd",
+        "bench/run.py": "5c55f81521d88ac8fbdc93fbdfe19f4257c5450e2a8fbea9007aa650dba353a0",
+        "bench/workload.py": "03d55f5bb3d5453673e3a97bcdcc3b2d55050b18babdacec23d9b61859c6f584",
+        "tig": "e4ddca79bbea2f9bad0f2cccb2bbc3172d01ce149b8febc74dbe434156a8e3f3",
+        "tigstore/decisions.txt": "bf7b3f5a9f0e0dd17c3ec424f25ff19362371534523008882803934fe2e83b68",
+        "tigstore/kernel.py": "6cb7a211902a02fe5321ead2059b1c94e38ac24efea38b9f81a525935694243e",
+        "tigstore/merge.py": "75a7b7ee90e2a2369b1cc97dbc297de4b23e568c98090a3ccd2b915d249d4a1f",
+        "tigstore/objects.py": "da61e3c8d38e2bfbeb56ffdcc98420a50115b64f07fbfb6d21d1d7017d8ed60b",
+        "tigstore/repo.py": "6783df73c63c8ca6ac760f65712f371e5cb165d89385d877fffaa359ad0a6f2c"
+      },
+      "tool_sha256": {
+        "inputs/rattle": "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0",
+        "inputs/bazel/logic.hashes": "594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f",
+        "inputs/bazel/linux_logic.hashes": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985"
+      },
+      "output_sha256": {
+        "kernel": "eecbad7af2168c789c75f3b387992caa0804948b9e0d9f5522407206a7986e0c",
+        "kernel.theorem": "131241c2f512c61cb2cfcece8191c51866e2565a3b5a8f67e0d5574fa2666d46"
+      },
+      "stdout": "222110101\n2201\n0100\n"
+    }
+  ],
+  "execution": {
+    "host": "Linux ARM64",
+    "runner": "qemu-x86_64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+    "runner_sha256": "99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939",
+    "QEMU_CPU": "max"
+  },
+  "tests": {
+    "revision": "51f1b524125d663ce34b599ae6db72eb226a9263",
+    "tree": "d1fa4418900403e158e21d641775907fbc2e5d4d",
+    "kernel": "eecbad7af2168c789c75f3b387992caa0804948b9e0d9f5522407206a7986e0c",
+    "status": 0,
+    "results": [
+      "Ran 5 tests in 2.297s",
+      "Ran 26 tests in 28.908s"
+    ]
+  },
+  "evidence_sha256": {
+    "refined-cases.jsonl": "56a345c4a66557f8e6d54d60105c2f6ad7523cb881e5781296878a093d84a02b",
+    "refined-commands.txt": "de492c1ac3b66c80923ad56496e053693ca2a630919ab9e1f96fb29cb34ce958",
+    "refined-faults.jsonl": "23d49bfb23d2e75314d01fffece0f21e3607d46a2084055af9c804302393730a",
+    "refined-negative.txt": "28a494c7ba7e02b376750d39515ab09a24b255b589f756d50266f4c65f595319"
+  }
+}

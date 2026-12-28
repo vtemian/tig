@@ -1,0 +1,86 @@
+--- out/verified/src/main.rt	2026-12-28 15:15:08.000000000 +0100
++++ out/mutant/src/main.rt	2026-12-28 15:16:08.427389575 +0100
+@@ -129,7 +129,7 @@
+         return c.0 == 1 && c.1 == 0 && t.1 == 0 && t.2 == 0 && t.3 == 0;
+     }
+     if c.1 == 0 { return obs.1 == c.2; }
+-    t.1 == c.1 && t.2 == obs.2
++    t.1 != c.1 && t.2 == obs.2
+ }
+
+ #[total]
+error: `parentage` has goals that its tactic doesn't prove
+   --> out/mutant/src/main.rt:125:1
+    |
+125 | fn parentage(c: Command, t: Target, seq: u64, obs: Command) -> bool
+    | ^
+      this-call : ThisCall
+      args : { c : TupleOf (cons ℕ (cons ℕ (cons ℕ nil))); t : TupleOf (cons ℕ (cons ℕ (cons ℕ (cons ℕ nil)))); seq : ℕ; obs : TupleOf (cons ℕ (cons ℕ (cons ℕ nil))); }
+      ranges : { c-field-0 : args.c.0 < (2 ^ 64); c-field-1 : args.c.1 < (2 ^ 64); c-field-2 : args.c.2 < (2 ^ 64); t-field-0 : args.t.0 < (2 ^ 64); t-field-1 : args.t.1 < (2 ^ 64); t-field-2 : args.t.2 < (2 ^ 64); t-field-3 : args.t.3 < (2 ^ 64); seq : args.seq < (2 ^ 64); obs-field-0 : args.obs.0 < (2 ^ 64); obs-field-1 : args.obs.1 < (2 ^ 64); obs-field-2 : args.obs.2 < (2 ^ 64); }
+      if-seq-eq1 : { is : args.seq ≡ 1; }
+      after-if-c-eq1 : { value : Bool; branch :
+      | inl way
+        if-c-eq1 : { is : args.c.0 ≡ 1; }
+        if-c-eq0 : { is : args.c.1 ≡ 0; }
+        if-t-eq0 : { is : args.t.1 ≡ 0; }
+        if-t-eq0-then-t-eq0 : { is : args.t.2 ≡ 0; }
+        if-t-eq0-then-t-eq0-2 : { is : args.t.3 ≡ 0; }
+        value-is : after-if-c-eq1.value ≡ true
+      | inr way
+        not-then-c-eq1 : { branch :
+        | inl way
+          if-c-eq1 : { is : ¬ (args.c.0 ≡ 1); }
+        | inr (inl way)
+          if-c-eq1 : { is : args.c.0 ≡ 1; }
+          if-c-eq0 : { is : ¬ (args.c.1 ≡ 0); }
+        | inr (inr (inl way))
+          -- as in the way before, through if-c-eq1
+          if-c-eq0 : { is : args.c.1 ≡ 0; }
+          if-t-eq0 : { is : ¬ (args.t.1 ≡ 0); }
+        | inr (inr (inr (inl way)))
+          -- as in the way before, through if-c-eq0
+          if-t-eq0 : { is : args.t.1 ≡ 0; }
+          if-t-eq0-then-t-eq0 : { is : ¬ (args.t.2 ≡ 0); }
+        | inr (inr (inr (inr way)))
+          -- as in the way before, through if-t-eq0
+          if-t-eq0-then-t-eq0 : { is : args.t.2 ≡ 0; }
+          if-t-eq0-then-t-eq0-2 : { is : ¬ (args.t.3 ≡ 0); }
+        }
+        value-is : after-if-c-eq1.value ≡ false
+      }
+      -- no longer known: if-seq-eq1, after-if-c-eq1
+      if-seq-eq1 : { is : ¬ (args.seq ≡ 1); }
+      if-c-eq0-2 : { is : args.c.1 ≡ 0; }
+      -- no longer known: if-c-eq0-2
+      if-c-eq0-2 : { is : ¬ (args.c.1 ≡ 0); }
+      after-if-t-c : { value : Bool; branch :
+      | inl way
+        if-t-c : { is : ¬ (args.t.1 ≡ args.c.1); }
+        if-t-obs : { is : args.t.2 ≡ args.obs.2; }
+        value-is : after-if-t-c.value ≡ true
+      | inr way
+        not-then-t-c : { branch :
+        | inl way
+          if-t-c : { is : args.t.1 ≡ args.c.1; }
+        | inr way
+          if-t-c : { is : ¬ (args.t.1 ≡ args.c.1); }
+          if-t-obs : { is : ¬ (args.t.2 ≡ args.obs.2); }
+        }
+        value-is : after-if-t-c.value ≡ false
+      }
+    goal returns, line 132 : ⟦result ≡ specs.parentage c t seq obs⟧ where c = args.c, t = args.t, seq = args.seq, obs = args.obs, result = after-if-t-c.value
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.kernel.crate.contracts.parentage-ensures-as-written {𝓁} record {} known.this-call known.args.c known.args.t known.args.seq known.args.obs known.after-if-t-c.value`
+      -- at `Rattle.kernel.specs.parentage known.args.c known.args.t known.args.seq known.args.obs` = `std.Bool.false`, `known.after-if-t-c.value` = `std.Bool.true`, `native.Bool.eqb known.args.seq 1`
+      -- = `std.Bool.false`, `known.args.c.0` = `2`, `native.Bool.eqb known.args.c.0 1` = `std.Bool.false`, `known.args.c.1` = `1`, `native.Bool.eqb known.args.c.1 0` = `std.Bool.false`, `known.args.t.1` = `6054`, `native.Bool.eqb known.args.t.1 0` = `std.Bool.false`, `Prim.Native.Nat.compare known.args.t.2 0` = `Prim.Native.Nat.eq`, `native.Bool.eqb known.args.t.2 0` = `std.Bool.true`,
+      -- `Prim.Native.Nat.compare known.args.t.3 0` = `Prim.Native.Nat.eq`, and 20 more terms
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.kernel.crate.needs use parentage-returns-goal
+      pub parentage-returns {𝓁} : parentage-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      parentage-returns known = grind_qf
+
+found 1 error
