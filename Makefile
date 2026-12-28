@@ -20,6 +20,25 @@ test:
 TIG_KERNEL ?= bazel-bin/kernel
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
+.PHONY: test-tree
+test-tree: test-store
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); printf '\000\377\n' > "$$d/data"; \
+	first=$$(t put main "$$base" a/b < "$$d/data"); t cat "$$first" a/b | cmp - "$$d/data"; \
+	t branch fork "$$first" >/dev/null; tip=$$(t rm main "$$first" a/b); \
+	test "$$(t ls "$$tip")" = '{}'; test "$$(t head fork)" = "$$first"; \
+	test "$$(t log main)" = "[\"$$base\",\"$$first\",\"$$tip\"]"; \
+	t rm main "$$first" x && exit 1 || test $$? = 3; \
+	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
+	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
+	printf 'bad' > "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
+	rm "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
+	t ls "$$first" && exit 1 || test $$? = 1; \
+	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
+	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \
+	test "$$(t head fork)" = "$$first"
+
 .PHONY: test-store
 test-store: test-codec
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
