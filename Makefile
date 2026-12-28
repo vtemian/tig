@@ -35,7 +35,7 @@ test-install-order:
 	test "$$(traced branch fork "$$tip")" = "$$tip"; printf 'journal\n' | cmp - <(targets); \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order test-probe-errors test-lock
+test-sync-errors: test-install-order test-probe-errors test-lock test-parent
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
@@ -73,6 +73,29 @@ test-sync-errors: test-install-order test-probe-errors test-lock
 	    test "$$(printf data | t put main "$$base" k)" = "$$tip"; \
 	  fi; \
 	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
+	done
+
+.PHONY: test-parent
+test-parent:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	traced() { dir="$$d/$$1"; shift; \
+	  strace -qq -yy -s 256 -e trace=mkdirat,openat,flock,fsync,close -o "$$d/trace" "$$@" \
+	    $(TIG) -d "$$dir" init >"$$d/out" 2>"$$d/err"; }; \
+	order() { awk -v dir="<$$dir>" -v parent="<$$d>" '/^mkdirat\(/ {printf "M"} \
+	  /^flock\(/ && index($$0,dir) && /LOCK_EX/ {printf "L"} \
+	  /^openat\(/ && index($$0,dir) && /"\.\."/ {printf "P"} \
+	  /^fsync\(/ && index($$0,parent) {printf "S"} \
+	  /^close\(/ && index($$0,parent) {printf "C"} \
+	  /^close\(/ && index($$0,dir) {printf "D"} \
+	  /^openat\(/ && /"pending"/ {printf "W"}' "$$d/trace"; }; \
+	traced control; test -s "$$d/out"; test "$$(order)" = MLPSCWWD; mv "$$d/trace" "$$d/control.log"; \
+	for call in openat fsync close; do \
+	  nth=$$(awk -v call="$$call" -v parent="<$$d>" 'index($$0,call "(")==1 {n++; \
+	    if (call=="openat" ? /"\.\."/ : index($$0,parent)) {print n; exit}}' "$$d/control.log"); \
+	  test -n "$$nth"; traced "$$call" -e "inject=$$call:error=EIO:when=$$nth" && exit 1 || test $$? = 1; \
+	  if test "$$call" = openat; then test "$$(order)" = MLPD; else test "$$(order)" = MLPSCD; fi; \
+	  grep -q 'EIO .*INJECTED' "$$d/trace"; test ! -s "$$d/out"; \
+	  printf 'parent directory sync failed\n' | cmp - "$$d/err"; test -z "$$(ls -A "$$dir")"; \
 	done
 
 .PHONY: test-directory test-lock

@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::lang::rust::native::BTreeMap as Overlay;
-use std::fs::File;
 
 use crate::codec::{self, Check, Reader, Snapshot, address, frame};
 use crate::{Candidate, Entry, Target, authorize, cursor, head, recover};
@@ -261,7 +260,7 @@ fn reserve(dir: u32, pending: &mut Pending, object: Prepared) -> Check<bool>
 
 impl Store {
     #[unconfined]
-    pub fn open(dir: &str, fd: u32, create: bool) -> Check<Self> {
+    pub fn open(fd: u32, create: bool) -> Check<Self> {
         let mut s = Self {
             fd,
             names: Vec::new(), index: BTreeMap::new(),
@@ -270,12 +269,7 @@ impl Store {
         };
         s.token("");
         s.token("main");
-        if create {
-            File::open(format!("{dir}/..").as_str()).and_then(|d| d.sync_all())
-                .map_err(|_| "parent directory sync failed")?;
-        } else {
-            s.load()?;
-        }
+        if !create { s.load()?; }
         Ok(s)
     }
 

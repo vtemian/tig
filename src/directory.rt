@@ -93,7 +93,7 @@ fn lock(fd: u32) -> Result<usize, u16>
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn enter(name: &str, create: bool) -> Check<u32>
+fn enter(name: &str, create: bool) -> Check<u32>
     always io { specs.Own (specs.Entering name.now create io.old) io.log }
     ensures io {
         specs.Entered name.now create io.old io.new (specs.outcome result (λ e. e.now))
@@ -107,4 +107,43 @@ pub fn enter(name: &str, create: bool) -> Check<u32>
             Err("cannot acquire repository lock")
         }
     }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn parent(fd: u32) -> Check<()>
+    always io { specs.Own (specs.SyncingParent fd io.old) io.log }
+    ensures io { specs.Parent fd io.old io.new (specs.failure result (λ e. e.now)) }
+{
+    match open(fd, b"..\0") {
+        Err(_) => Err("parent directory sync failed"),
+        Ok(dir) => {
+            let synced = crate::staging::sync(dir);
+            let closed = close(dir);
+            match (synced, closed) {
+                (Ok(_), Ok(_)) => Ok(()),
+                _ => Err("parent directory sync failed"),
+            }
+        }
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn attach(name: &str, create: bool) -> Check<u32>
+    always io { specs.Own (specs.Attaching name.now create io.old) io.log }
+    ensures io {
+        specs.Attached name.now create io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    let fd = enter(name, create)?;
+    if create {
+        if let Err(e) = parent(fd) {
+            let _ = close(fd);
+            return Err(e);
+        }
+    }
+    Ok(fd)
 }

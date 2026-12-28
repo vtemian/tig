@@ -34,6 +34,13 @@ pub directory-locate-returns {𝓁} : needs.directory-locate-returns-goal {𝓁}
 directory-locate-returns k =
   grind (auto, terminated-directory k.args.name.now, length-append k.args.name.now [ 0 ])
 
+pub directory-attach-io-close-always {𝓁} : needs.directory-attach-io-close-always-goal {𝓁}
+directory-attach-io-close-always k =
+  let locked = rw (k.in_ok-fd.is, k.if-create.is) at k.enter-fd.ensures.io in
+  let failed = rw k.in-Err.is at k.parent.ensures.io in
+  own_steps λ _ closed. inr (k.if-create.is, k.in_ok-fd.field-0, k.enter-fd.io, locked,
+    inr (k.in-Err.field-0.now, k.parent.io, failed, closed))
+
 terminated : (bs : Bytes) → alphabet false bs ≡ true → ends_at_first_zero (bs ++ [ 0 ]) ≡ true
 terminated [] _ = refl
 terminated (zero ∷ _) valid = absurd grind_qf
