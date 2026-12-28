@@ -1,5 +1,7 @@
 #![dialect(Rust)]
 
+mod hash;
+
 // Each transition returns a decision and the resulting slot. An occupied
 // object is immutable. A failed merge or publication retains the old value.
 #[total]
@@ -343,6 +345,12 @@ impl Input {
 }
 
 fn main() -> u8 {
+    if std::env::args().nth(1).as_deref() == Some("sha256") {
+        let mut data = Vec::new();
+        if io::stdin().read_to_end(&mut data).is_err() { return 1; }
+        println!("{}", hash::hex(&hash::digest(&data)));
+        return 0;
+    }
     let mut input = Input { data: Vec::new(), pos: 0 };
     if io::stdin().read_to_end(&mut input.data).is_err() { return 1; }
     if input.data.is_empty() {

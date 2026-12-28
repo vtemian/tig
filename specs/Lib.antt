@@ -5,6 +5,34 @@ from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
+from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌
+from Rattle.core.specs.Numbers.Bits use rotate_right
+
+abbrev pub plus32 : ℕ → ℕ → ℕ
+plus32 x y = (x + y) % 2 ^ 32
+
+abbrev pub mix : ℕ → ℕ → ℕ → ℕ
+mix x i j = bit_xor (rotate_right 32 x i) (rotate_right 32 x j)
+
+abbrev pub expand : ℕ → ℕ → ℕ → ℕ → ℕ
+expand a b c d =
+  let lo = bit_xor (mix b 7 18) (b / 2 ^ 3) in
+  let hi = bit_xor (mix d 17 19) (d / 2 ^ 10) in
+  plus32 (plus32 (plus32 a lo) c) hi
+
+abbrev pub State : Type 0
+State = ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ × ℕ
+
+abbrev pub round : State → ℕ → ℕ → State
+round s k w =
+  let a = s.0 in let b = s.1 in let c = s.2 in
+  let e = s.4 in let f = s.5 in let g = s.6 in
+  let choose = bit_xor (bit_and e f) (bit_and (2 ^ 32 - 1 - e) g) in
+  let maj = bit_xor (bit_xor (bit_and a b) (bit_and a c)) (bit_and b c) in
+  let s0 = bit_xor (mix a 2 13) (rotate_right 32 a 22) in
+  let s1 = bit_xor (mix e 6 11) (rotate_right 32 e 25) in
+  let t1 = plus32 (plus32 (plus32 (plus32 s.7 s1) choose) k) w in
+  (plus32 t1 (plus32 s0 maj), a, b, c, plus32 s.3 t1, e, f, g)
 
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ

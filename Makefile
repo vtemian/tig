@@ -17,6 +17,18 @@ test:
 	python3 tests/check_kernel.py < tigstore/decisions.txt
 	python3 -m unittest discover -s tests -v
 
+TIG_KERNEL ?= bazel-bin/kernel
+TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+.PHONY: test-digest
+test-digest:
+	for n in 0 1 3 55 56 63 64 65 119 120 1024 65537; do \
+	  test "$$(head -c $$n /dev/zero | $(TIG) sha256)" = \
+	       "$$(head -c $$n /dev/zero | sha256sum | cut -d' ' -f1)"; \
+	done
+	test "$$(printf abc | $(TIG) sha256)" = \
+	     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+
 .PHONY: evidence
 evidence:
 	python3 -m bench.report
