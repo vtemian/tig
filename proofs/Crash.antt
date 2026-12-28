@@ -1,0 +1,93 @@
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Chain, Entry, audit, cursor, follow, head, observe, origin
+from Rattle.kernel.crate.proofs.Disk use Consistent, Disk, Exact, Passes, Proposal, Ready,
+    Seal, commit, durable, restart
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, Extends, batch, target
+from Rattle.kernel.crate.proofs.Journal use Bound, Legal, accepted, legal, split
+from native.Bool use eqb
+from std.Bool use Bool, true, false
+from std.List use List, ◌∷◌, Mem, mem-cons_of_mem, mem-cons_self
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl, subst, ◌∙◌
+
+-- Atomic commit is the persistence assumption. A rejected request or a
+-- crash before the linearization point can expose only the previous state.
+-- After that point a crash can lose the response, but exposes the new state.
+pub data Outcome (c : Codec) (hash : Seal) (d : Disk) (e : Entry) : Bool → Disk → Type 0 where
+  unchanged : Outcome c hash d e false d
+  applied : (new : Db) (guard : ℕ) → Proposal c hash d new e guard →
+    (ack : Bool) → Outcome c hash d e ack (durable d new e)
+
+pub data Trace (c : Codec) (hash : Seal) (start : Disk) : Disk → Type 0 where
+  stop : Trace c hash start start
+  more : (d final : Disk) (e : Entry) (ack : Bool) → Trace c hash start d →
+    Outcome c hash d e ack final → Trace c hash start final
+
+-- Constructive membership allows induction over events newer than a receipt.
+pub data At (receipt : Entry) : List Entry → Type 0 where
+  newest : (rows : List Entry) → At receipt (receipt ∷ rows)
+  earlier : (e : Entry) (rows : List Entry) → At receipt rows → At receipt (e ∷ rows)
+
+member : (receipt : Entry) (rows : List Entry) → At receipt rows → Mem receipt rows
+member receipt _ (newest rows) = mem-cons_self
+member receipt _ (earlier e rows previous) = mem-cons_of_mem e (member receipt rows previous)
+
+abbrev pub Kept : Codec → Seal → Entry → Disk → Disk → Type 0
+Kept c hash receipt start final =
+  Ready c hash final × Extends start.0 final.0 × At receipt final.1
+
+next : (c : Codec) (hash : Seal) (receipt : Entry) (start d final : Disk) (e : Entry)
+    (ack : Bool) → Kept c hash receipt start d → Outcome c hash d e ack final →
+  Kept c hash receipt start final
+next c hash receipt start d _ e _ kept unchanged = kept
+next c hash receipt start d _ e ack kept (applied new guard ok _) =
+  (commit c hash d new e guard kept.0.0 ok,
+   λ i present. (batch c e.0.2 d.0 new ok.0 kept.0.0.0).1 i
+     (grind_qf (kept.1 i present)) ∙ kept.1 i present,
+   earlier e d.1 kept.2)
+
+pub keep : (c : Codec) (hash : Seal) (receipt : Entry) (start final : Disk) →
+  Ready c hash start → At receipt start.1 → Trace c hash start final →
+  Kept c hash receipt start final
+keep c hash receipt start _ ready at stop = (ready, λ i exists. refl, at)
+keep c hash receipt start _ ready at (more d final e ack before outcome) =
+  next c hash receipt start d final e ack (keep c hash receipt start d ready at before) outcome
+
+abbrev pub Path : Codec → Db → Entry → ℕ → Type 0
+Path c db r = Chain (Legal (target c db)) r.0.2
+
+-- Every subsequent event for this ref has its actual previous head as
+-- first parent. Events for other refs leave the chain unchanged.
+chain : (c : Codec) (db : Db) (r : Entry) (rows : List Entry) →
+  At r rows → Bound (target c db) rows → audit rows ≡ true → Path c db r (head r.0.0 rows)
+chain c db r _ (newest rows) bound ok =
+  subst (Path c db r) {x = r.0.2} grind_qf origin
+chain c db r _ (earlier e rows previous) bound ok =
+  step (eqb r.0.0 e.0.0) refl (chain c db r rows previous bound.1 (split e rows ok).1)
+  where
+    step : (same : Bool) → same ≡ eqb r.0.0 e.0.0 → Path c db r (head r.0.0 rows) →
+      Path c db r (head r.0.0 (e ∷ rows))
+    step false diff below = subst (Path c db r)
+      {x = head r.0.0 rows} grind_qf below
+    step true equal below = subst (Path c db r)
+      {x = e.0.2} grind_qf
+      (follow (head r.0.0 rows) (e.0.1, e.0.2) (grind_qf (split e rows ok).0)
+        (legal (target c db) e (observe e rows) bound.0
+          (accepted (cursor rows) e (observe e rows) 0 (split e rows ok).0).2) below)
+
+-- This conclusion quantifies over any finite number of crashes, lost
+-- responses, rejections and successful transactions after an acknowledgement.
+pub survived : (c : Codec) (hash : Seal) (r : Entry) (d start final : Disk) (ids : List ℕ) →
+  Consistent c hash d → Outcome c hash d r true start → Trace c hash start final →
+  Exact c final.0 ids →
+  Passes c final ids × Mem r final.1 × Extends start.0 final.0 ×
+  Path c final.0 r (head r.0.0 final.1)
+survived c hash r d _ final ids good (applied new guard ok _) later exact =
+  finish (keep c hash r (durable d new r) final
+    (commit c hash d new r guard good ok) (newest d.1) later)
+  where
+    finish : Kept c hash r (durable d new r) final →
+      Passes c final ids × Mem r final.1 × Extends new final.0 ×
+      Path c final.0 r (head r.0.0 final.1)
+    finish kept = (restart c hash final ids kept.0 exact, member r final.1 kept.2,
+      kept.1, chain c final.0 r final.1 kept.2 kept.0.0.1 kept.0.0.3)

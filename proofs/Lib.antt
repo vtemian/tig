@@ -5,12 +5,17 @@ pub mod Storage
 pub mod Journal
 pub mod Graph
 pub mod Disk
+pub mod Crash
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
     merged, origin, publish, replay, resolve, third, tip, updated
 from Rattle.kernel.specs use Entry, Target, Cursor, head, recover
 from Rattle.kernel.crate.proofs.Journal use Bound, Legal, checked, latest, project, valid
+use Rattle.kernel.crate.proofs.Crash as machine
+use Rattle.kernel.crate.proofs.Disk as disk
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
+from Rattle.kernel.specs use decide, observe
 from Prim.Native.Nat use ℕ
 from std.Bool use Bool, true, false
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -112,3 +117,32 @@ pub refinement : (table : ℕ → Target) (name : ℕ) (rows : List Entry)
 refinement table name rows tail ids bound ok =
   recovery (Legal table) (project name rows)
     (valid table name rows bound (checked rows tail ids ok).0) ∙ ap some (latest name rows)
+
+-- Even with a lost reply, the next request cannot publish against the
+-- previous value of the same ref.
+pub retry : (c : Codec) (hash : disk.Seal) (d : disk.Disk) (new : Db) (e f : Entry)
+    (guard other : ℕ) → disk.Proposal c hash d new e guard →
+  f.0.0 ≡ e.0.0 → f.0.1 ≡ e.0.1 →
+  decide (disk.durable d new e).2 f (observe f (e ∷ d.1)) other ≡ 2
+retry c hash d new e f guard other ok name same = grind_qf ok.3
+
+-- End-to-end for the decoded disk. The receipt refines the abstract
+-- snapshot chain, and every recovered name agrees with reference replay.
+pub post-crash : (c : Codec) (hash : disk.Seal) (r : Entry) (d start final : disk.Disk)
+    (ids : List ℕ) (name : ℕ) →
+  disk.Consistent c hash d → machine.Outcome c hash d r true start →
+  machine.Trace c hash start final → disk.Exact c final.0 ids →
+  (replay (project name final.1) ≡ some (head name final.1)) ×
+  machine.Path c final.0 r (head r.0.0 final.1)
+post-crash c hash r d _ final ids name good (machine.applied new guard ok _) later exact =
+  finish (machine.keep c hash r (disk.durable d new r) final
+    (disk.commit c hash d new r guard good ok) (machine.newest d.1) later)
+  where
+    finish : machine.Kept c hash r (disk.durable d new r) final →
+      (replay (project name final.1) ≡ some (head name final.1)) ×
+      machine.Path c final.0 r (head r.0.0 final.1)
+    finish kept =
+      (refinement (target c final.0) name final.1 final.2 ids kept.0.0.1
+        (disk.restart c hash final ids kept.0 exact).1,
+       (machine.survived c hash r d (disk.durable d new r) final ids good
+        (machine.applied new guard ok true) later exact).3)
