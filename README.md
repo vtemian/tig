@@ -12,7 +12,8 @@ Python handles encoding, hashing, tree construction, SQL and transport.
 These and real filesystem durability are trusted. Use disposable repositories.
 
 [Model](DESIGN.md) · [Proof scope and reproduction](PROOFS.md) ·
-[Measurements and raw data](BENCHMARK.md) · [Factory API](API.md)
+[Paired benchmarks](BENCHMARK.md) · [Writer profiles](PROFILING.md) ·
+[Factory API](API.md)
 
 ## Try it
 

@@ -81,17 +81,22 @@ class Objects:
         return self.db.execute("SELECT kind, data FROM objects WHERE id=?", (oid,)).fetchone()
 
     @contextmanager
-    def batch(self):
-        """Check child-before-parent candidates in their caller's transaction."""
+    def collect(self):
+        """Collect child-before-parent candidates without making them visible."""
         if self.pending is not None:
             raise RuntimeError("nested object batch")
         self.pending = []
         try:
-            yield
-            if self.pending:
-                self.install(self.pending)
+            yield self.pending
         finally:
             self.pending = None
+
+    @contextmanager
+    def batch(self):
+        with self.collect() as rows:
+            yield
+        if rows:
+            self.install(rows)
 
     def save(self, kind, data):
         oid = address(kind, data)
@@ -101,8 +106,33 @@ class Objects:
             self.pending.append((oid, kind, data))
         return oid
 
-    def install(self, rows, *, audit=False):
-        batch, staged, missing = Batch(), {}, []
+    def _children(self, ids):
+        # A decoded snapshot has at most 256 slots. Materialize the rows
+        # before decoding so no read cursor spans a wait for a write lock.
+        if not ids:
+            return {}
+        marks = ",".join("?" for _ in ids)
+        rows = self.db.execute(
+            f"SELECT id,kind,data FROM objects WHERE id IN ({marks})", tuple(ids)).fetchall()
+        return {oid: (kind, data) for oid, kind, data in rows}
+
+    def slots(self, parent):
+        """Speculative CPU work only. Map exact bucket bytes to their slot."""
+        if parent is None:
+            return {}
+        try:
+            _, tree = self.snapshot(parent)
+            children = self._children(set(tree.values()))
+            return {raw: links(kind, raw)[0] for kind, raw in children.values()
+                    if kind == "bucket"}
+        except Damage:
+            # Leave stale-parent precedence and validation to the locked path.
+            return {}
+
+    def prepare(self, batch, rows, slots=None):
+        staged, missing = {}, []
+        if slots is None:
+            slots = {}
         for oid, kind, data in rows:
             proposed = kind, data
             prior = staged.get(oid) or self.lookup(oid)
@@ -110,26 +140,42 @@ class Objects:
             batch.words(1, batch.token(oid), batch.token(address(kind, data)),
                         batch.token(prior), batch.token(proposed), KINDS[kind],
                         slot, len(children))
+            if kind == "snapshot":
+                # Never reuse speculative existence, kind or address mappings.
+                current = self._children({oid for _, oid in children if oid not in staged})
             for tag, child in children:
-                row = staged.get(child) or self.lookup(child)
+                row = staged.get(child)
+                if row is None:
+                    row = current.get(child) if kind == "snapshot" else self.lookup(child)
                 if row is None:
                     missing.append(("blob" if kind == "bucket" else "bucket", child))
                     batch.words(tag, 0, 0)
                 else:
                     child_kind, raw = row
-                    child_slot = links(child_kind, raw)[0] if child_kind == "bucket" else 0
+                    child_slot = 0
+                    if child_kind == "bucket":
+                        child_slot = slots.get(raw)
+                        if child_slot is None:
+                            child_slot = links(child_kind, raw)[0]
                     batch.words(tag, KINDS.get(child_kind, 0), child_slot)
             staged.setdefault(oid, proposed)
 
-        actions = batch.execute(len(rows))
-        for (oid, kind, _), action in zip(rows, actions):
+        return staged, missing
+
+    def apply(self, rows, actions, missing, *, audit=False):
+        for (oid, kind, _), action in zip(rows, actions, strict=True):
             if action != 1 and (audit or action != 2):
                 if missing:
                     kind, oid = missing[0]
                 raise Damage(f"missing or invalid {kind} {oid}")
-        if not audit:
+        if rows and not audit:
             self.db.executemany("INSERT INTO objects VALUES(?,?,?)",
                                 (r for r, action in zip(rows, actions) if action == 2))
+
+    def install(self, rows, *, audit=False):
+        batch = Batch()
+        _, missing = self.prepare(batch, rows)
+        self.apply(rows, batch.execute(len(rows)), missing, audit=audit)
 
     def read(self, kind, oid):
         row = self.lookup(oid)

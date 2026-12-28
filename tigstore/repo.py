@@ -6,7 +6,7 @@ import sqlite3
 import struct
 
 from .kernel import Batch
-from .objects import KINDS, Damage, Objects, address, encode, valid_id
+from .objects import KINDS, Damage, Objects, address, decode_snapshot, encode, valid_id
 
 
 class Conflict(Exception):
@@ -58,8 +58,9 @@ class Repository:
                 singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                 seq INTEGER NOT NULL, seal TEXT) STRICT""")
             self.db.execute("INSERT INTO tail VALUES(1,0,NULL)")
-            root = self.objects.edit([], {})
-            self.append("main", None, root)
+            with self.objects.collect() as rows:
+                root = self.objects.edit([], {})
+            self._publish(Batch(), rows, "main", None, root, None, genesis=True)
         return root
 
     def head(self, ref):
@@ -73,11 +74,13 @@ class Repository:
         row = self.db.execute("SELECT tip FROM events WHERE tip=? LIMIT 1", (oid,)).fetchone()
         return row[0] if row else None
 
-    def _entry(self, b, prior, seq, ref, expected, tip, seal):
+    def _entry(self, b, prior, seq, ref, expected, tip, seal, *, staged=None):
         check_ref(ref)
-        target = self.objects.lookup(tip)
+        target = (staged and staged.get(tip)) or self.objects.lookup(tip)
         kind = KINDS.get(target[0], 0) if target else 0
-        parents, tree = self.objects.snapshot(tip) if kind == 3 else ([], {})
+        if kind == 3 and address(*target) != tip:
+            raise Damage(f"invalid snapshot {tip}")
+        parents, tree = decode_snapshot(target[1]) if kind == 3 else ([], {})
         first, second = (parents + [None, None])[:2]
         digest = address("event", encode([prior, ref, expected, tip]))
         b.words(b.token(ref), b.token(expected), b.token(tip),
@@ -85,30 +88,47 @@ class Repository:
                 seq, b.token(prior), b.token(seal), b.token(digest))
         return second
 
-    def append(self, ref, expected, tip, *, require=None):
+    @staticmethod
+    def _preflight(status, ref, expected):
+        if status == 2:
+            raise Conflict(f"{ref} expected {expected}")
+        if status != 1:
+            raise Damage("log disagrees with durable tail")
+
+    def _publish(self, b, rows, ref, expected, tip, require, *, genesis=False, slots=None):
         if not self.db.in_transaction:
             raise RuntimeError("publication outside transaction")
+        # Graph.Writes permits only the published tip as a staged snapshot.
+        if any(kind == "snapshot" and oid != tip for oid, kind, _ in rows):
+            raise Damage("unpublished snapshot in transaction")
+        # Dispatch the unchanged Rattle operations in order. Resolve the event
+        # against the same candidate bytes the object checks will authorize.
+        staged, missing = self.objects.prepare(b, rows, slots)
         seq, prior = self.db.execute("SELECT seq,seal FROM tail").fetchone()
         seal = address("event", encode([prior, ref, expected, tip]))
         event = seq + 1, ref, expected, tip, seal
-        b = Batch()
         b.words(2, seq, b.token(prior))
-        second = self._entry(b, prior, *event)
+        second = self._entry(b, prior, *event, staged=staged)
         b.words(b.token(self.head(ref)), b.token(self._seen(tip)),
                 b.token(self._seen(second)), b.token(require))
-        status, = b.execute(1)
+        first = 0 if genesis else 1
+        reply = b.execute(first + len(rows) + 1)
+        if not genesis:
+            self._preflight(reply[0], ref, expected)
+        status = reply[-1]
         if status == 2:
             raise Conflict(f"{ref} expected {expected}")
         if status == 3:
             raise Conflict(f"merge result {tip} differs from required snapshot {require}")
         if status != 1:
             raise Damage(f"invalid publication for {tip}")
+        self.objects.apply(rows, reply[first:-1], missing)
         self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)", event)
         self.db.execute("UPDATE tail SET seq=?,seal=?", (seq + 1, seal))
 
-    @contextmanager
-    def transaction(self, ref, expected):
-        with self.db:
+    def transaction(self, ref, expected, build, *, require=None):
+        with Batch().started() as b, self.db:
+            slots = self.objects.slots(expected)
             self.db.execute("BEGIN IMMEDIATE")
             actual = self.head(ref)
             last = self.db.execute(
@@ -116,31 +136,31 @@ class Repository:
             tail = self.db.execute("SELECT seq,seal FROM tail").fetchone()
             if not last or not tail:
                 raise Damage("missing journal or tail")
-            b = Batch()
             b.words(5, last[0], b.token(last[1]), tail[0], b.token(tail[1]),
                     b.token(actual), b.token(expected))
-            status, = b.execute(1)
-            if status == 2:
-                raise Conflict(f"{ref} expected {expected}, found {actual}")
-            if status != 1:
-                raise Damage("log disagrees with durable tail")
-            yield
+            # A stale request must conflict even if preparing its edits would
+            # fail (e.g. unknown parent). Only the kernel authorizes success.
+            if actual != expected or last != tail:
+                self._preflight(b.execute(1)[0], ref, expected)
+                raise Damage("inconsistent preflight")
+            with self.objects.collect() as rows:
+                tip = build()
+            self._publish(b, rows, ref, expected, tip, require, slots=slots)
+        return tip
 
     def branch(self, ref, start):
-        with self.transaction(ref, None):
-            self.append(ref, None, start)
-        return start
+        return self.transaction(ref, None, lambda: start)
 
     def commit(self, ref, expected, edits):
         if not valid_id(expected):
             raise ValueError("commit requires a snapshot ID")
-        with self.transaction(ref, expected):
-            with self.objects.batch():
-                changes = {path: None if value is None else self.objects.save("blob", value)
-                           for path, value in edits.items()}
-                tip = self.objects.edit([expected], changes)
-            self.append(ref, expected, tip)
-        return tip
+
+        def build():
+            changes = {path: None if value is None else self.objects.save("blob", value)
+                       for path, value in edits.items()}
+            return self.objects.edit([expected], changes)
+
+        return self.transaction(ref, expected, build)
 
     def recover(self):
         """Check a consistent view, reconstruct refs and verify all historical data."""

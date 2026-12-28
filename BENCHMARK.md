@@ -1,6 +1,141 @@
 # Virtual branches and concurrent edits
 
-## Rattle executable
+## Optimized writer
+
+At 100 agents, the optimized Tig CLI completed 9.20 and 11.90 edits/s.
+The original writer completed 8.37 and 7.06 in the corresponding orders.
+Both median and p95 latency improved in these 100-agent runs. At 10
+agents, throughput improved in one round and fell in the other.
+
+**Neither engine led consistently on edit throughput.** At both agent
+counts, Git won one final round and Tig won one. Git finished the serial
+merges sooner in every round. The [writer profiles](PROFILING.md)
+separate process startup, QEMU, admission waits and transaction work.
+None of those timing probes ran inside the CLI comparisons below.
+
+### Final adapter
+
+[392aed1](https://github.com/vtemian/tig/tree/392aed1b4832c73ea5f2089a68a21709131c10c9)
+includes batching, early kernel startup, precomputed bucket slots and
+the single-snapshot guard. See raw [round 1](evidence/profile/final-cases.jsonl),
+[round 2](evidence/profile/final-reverse.jsonl) and
+[fault probes](evidence/profile/final-faults.jsonl).
+
+| Agents | Engine | Round | Median ms | p95 ms | Commits/s | Merge s | RSS MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | git | 1 | 1202.38 | 1308.99 | 7.60 | 0.74 | 345.7 |
+| 10 | git | 2 | 1019.89 | 1057.16 | 9.43 | 0.84 | 220.5 |
+| 10 | tig | 1 | 502.10 | 717.91 | 13.92 | 1.34 | 466.4 |
+| 10 | tig | 2 | 911.20 | 1155.50 | 8.64 | 1.66 | 415.9 |
+| 100 | git | 1 | 5137.48 | 9140.82 | 10.83 | 16.66 | 562.9 |
+| 100 | git | 2 | 7708.92 | 9369.43 | 10.34 | 9.11 | 647.0 |
+| 100 | tig | 1 | 4931.34 | 9826.54 | 9.20 | 24.84 | 2506.1 |
+| 100 | tig | 2 | 5806.04 | 7933.94 | 11.90 | 17.04 | 2601.4 |
+
+* The 1,000 agent refs cost 266,240 allocated bytes in Tig, with zero
+  added objects and no populated worktrees. At 100 agents Git added
+  8,261,632–8,265,728 bytes for refs and reflogs, then 6,774,378,496
+  bytes for the linked worktrees. Tig provides key-based access here.
+  The cost of materializing a build root is outside this comparison.
+* After 100 edits and merges Tig occupied 76,423,168–76,427,264 bytes
+  with 375 buckets and 202 snapshots. Git occupied
+  6,906,851,328–6,906,855,424 bytes with 600 trees and 201 commits.
+  Both went from 4,096 to 4,196 blobs. Merges reused the blobs.
+* Tig's sampled process-tree RSS at 100 agents rose from 1,830–1,920
+  MiB before optimization to 2,506–2,601 MiB. Prelaunch allows many
+  more kernel processes to coexist. The [sampler](#measurements) counts
+  shared pages repeatedly and can miss short peaks.
+* Across the three revisions all 24 cases passed manifest, ancestry,
+  isolation and integrity checks. Every snapshot ID matched prior runs
+  of the same engine and agent count. Both new ten-probe matrices
+  reproduced the [historical fault outcomes](#historical-faults).
+  Kills around commit test process failure. Durability across power loss
+  still depends on SQLite, the filesystem and the device honoring flushes.
+
+### Baseline with the same kernel
+
+[329d562](https://github.com/vtemian/tig/tree/329d5625cba463b8e331307893d24215acc09edb)
+has the original writer. See raw [round 1](evidence/profile/pre-cases.jsonl)
+and [round 2](evidence/profile/pre-reverse.jsonl).
+
+| Agents | Engine | Round | Median ms | p95 ms | Commits/s | Merge s | RSS MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | git | 1 | 976.81 | 1054.13 | 9.48 | 0.62 | 325.3 |
+| 10 | git | 2 | 552.58 | 723.86 | 13.76 | 0.53 | 220.7 |
+| 10 | tig | 1 | 639.53 | 1154.47 | 8.66 | 1.25 | 281.0 |
+| 10 | tig | 2 | 556.58 | 1005.24 | 9.92 | 1.24 | 352.7 |
+| 100 | git | 1 | 6882.44 | 8192.20 | 11.35 | 7.49 | 613.2 |
+| 100 | git | 2 | 5553.99 | 6612.93 | 14.97 | 7.88 | 772.2 |
+| 100 | tig | 1 | 6238.10 | 11017.61 | 8.37 | 20.47 | 1920.0 |
+| 100 | tig | 2 | 8153.09 | 13248.61 | 7.06 | 19.72 | 1830.4 |
+
+### Intermediate adapter
+
+[ddb5568](https://github.com/vtemian/tig/tree/ddb5568111034275aa6d52ac30553a2e85b6fb61)
+is the last profiled step, before the extra staged-snapshot guard.
+These [two rounds](evidence/profile/post-cases.jsonl) and
+[fault probes](evidence/profile/post-faults.jsonl) are separate from
+the final results.
+
+| Agents | Engine | Round | Median ms | p95 ms | Commits/s | Merge s | RSS MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 10 | git | 1 | 647.89 | 736.05 | 13.57 | 0.54 | 494.7 |
+| 10 | git | 2 | 670.49 | 938.65 | 10.65 | 0.63 | 387.0 |
+| 10 | tig | 1 | 630.30 | 1049.00 | 9.46 | 1.08 | 549.8 |
+| 10 | tig | 2 | 508.64 | 831.65 | 11.97 | 1.71 | 424.2 |
+| 100 | git | 1 | 6037.92 | 9243.92 | 10.24 | 6.42 | 612.8 |
+| 100 | git | 2 | 5003.65 | 5913.76 | 16.54 | 9.13 | 627.5 |
+| 100 | tig | 1 | 3965.90 | 6432.26 | 14.24 | 19.56 | 2447.6 |
+| 100 | tig | 2 | 6774.50 | 10389.54 | 9.17 | 19.01 | 2451.4 |
+
+### Reproduce the comparison
+
+Use clean full clones at the three revisions above and the same checked
+x86-64 kernel from [6473def](PROOFS.md#evidence) throughout. The
+[paired record](evidence/profile/paired.json) binds the raw results,
+test trees and executable digests to the [profile manifest](evidence/profile/manifest.json).
+The unchanged [driver](bench/run.py) used 4,096 files of 16 KiB, 1,000
+refs and [the same timing definitions](#measurements) for every case.
+All runs used native Git 2.43.0 with `core.fsync=all`, Python 3.12.3,
+SQLite 3.45.1 with DELETE and EXTRA, and QEMU 8.2.2 for the kernel.
+
+The Spark jobs ran one benchmark at a time on CPUs 9–11 with 300% CPU,
+8 GiB, nice 16, idle I/O and ext4 on NVMe. Other jobs shared the host.
+Some tests ran on other cores. One-minute load at case starts ranged
+from 32.7 to 91.3. We did not flush caches. Each round is one burst per
+engine and count. These samples cannot establish a general speedup.
+
+Set absolute kernel and emulator paths as in the
+[proof setup](PROOFS.md#reproduce). Use at least 10 GiB and 500,000 free
+inodes for scratch. Set `stage` to `pre`, `post` or `final` for the
+corresponding checkout. The collection order was pre, post, final,
+final reverse, pre reverse. The reverse command flips which engine
+runs first at each count.
+Both single-round invocations emit trial zero. The report displays the
+reverse run as round two.
+
+```sh
+export QEMU_CPU=max
+measure_tig() {
+  systemd-run --user --scope -p MemoryMax=8G -p CPUQuota=300% -p IOWeight=10 \
+    taskset -c 9-11 nice -n 16 ionice -c 3 python3 -m "$@"
+}
+# Main runs
+rounds=1
+if [ "$stage" = post ]; then rounds=2; fi
+if [ "$stage" != pre ]; then
+  measure_tig bench.faults > "../$stage-faults.jsonl"
+fi
+measure_tig bench.run --agents 10 100 --rounds "$rounds" > "../$stage-cases.jsonl"
+```
+
+Run the following with the same helper in the final and pre checkouts, in that order.
+
+```sh
+measure_tig bench.run --agents 100 10 --rounds 1 > "../$stage-reverse.jsonl"
+```
+
+## Earlier Rattle executable
 
 Tig used 260 KiB for 1,000 additional refs and no agent checkouts.
 At 100 agents Git published more edits per second and completed the
@@ -43,7 +178,7 @@ cannot separate their individual costs.
   76,439,552 allocated bytes. Git finished with 600 trees, 201 commits
   and 6,906,855,424 allocated bytes including all checkouts.
 * An edit writes changed buckets and a root with at most 256 links.
-  Checking a new root currently decodes every linked bucket. Recovery
+  This writer decoded every linked bucket inside the transaction. Recovery
   loads the complete object set and journal into memory and checks every
   row. The history scans can take quadratic time. Large repositories
   need better read and replay costs.
@@ -202,5 +337,5 @@ taskset -c 12 nice -n 18 python3 -m bench.faults > ../faults.jsonl
 ```
 
 On the current branch, `make evidence` checks the archived inputs and
-prints both sets of results. A short exercise of the current code is
+prints all sets of results. A short exercise of the current code is
 `python3 -m bench.run --files 128 --size 256 --refs 20 --agents 1 10`.
