@@ -1,0 +1,63 @@
+#![dialect(Rust)]
+
+// Each transition returns a decision and the resulting slot. An occupied
+// object is immutable. A failed merge or publication retains the old value.
+#[total]
+fn resolve(base: u64, ours: u64, theirs: u64) -> (u8, u64)
+    ensures {
+        (result.0 ≡ specs.resolve base ours theirs) ×
+        (result.1 ≡ specs.merged base ours theirs)
+    }
+{
+    if ours == base { return (2, theirs); }
+    if theirs == base { return (1, ours); }
+    if ours == theirs { return (1, ours); }
+    (0, ours)
+}
+
+#[total]
+fn insert(occupied: bool, old: u64, new: u64) -> (u8, u64)
+    ensures {
+        (result.0 ≡ specs.insert occupied (eqb old new)) ×
+        (result.1 ≡ specs.installed occupied old new)
+    }
+{
+    if !occupied { return (2, new); }
+    if old == new { return (1, old); }
+    (0, old)
+}
+
+#[total]
+fn publish(current: u64, expected: u64, next: u64, clean: bool) -> (u8, u64)
+    ensures {
+        (result.0 ≡ specs.publish current expected clean) ×
+        (result.1 ≡ specs.updated current expected next clean)
+    }
+{
+    if current != expected { return (0, current); }
+    if clean { return (1, next); }
+    (0, current)
+}
+
+// Representatives for every equality pattern, including absent values.
+// Only equality matters, so the first token can always be renamed to 0.
+fn main() {
+    for ours in 0..3 {
+        for theirs in 0..3 {
+            print!("{}", resolve(0, ours, theirs).0);
+        }
+    }
+    println!();
+    for occupied in [false, true] {
+        for proposed in [1, 0] {
+            print!("{}", insert(occupied, 0, proposed).0);
+        }
+    }
+    println!();
+    for current in 0..2 {
+        for clean in [false, true] {
+            print!("{}", publish(current, 0, 2, clean).0);
+        }
+    }
+    println!();
+}

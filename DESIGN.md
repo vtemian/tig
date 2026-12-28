@@ -33,7 +33,7 @@ permissions, GC and automatic line-level resolution are out of scope.
 ## Assumptions and evidence
 
 Assume collision-free names on this workload, cooperative writers, SQLite
-serializable writes and atomic durable commit with FULL synchronization on
+serializable writes and atomic durable commit with EXTRA synchronization on
 a local filesystem honoring locks, flushes and barriers. A crash exposes a
 prefix containing all acknowledged events. Media damage, external rollback
 and malicious writers are outside that model. Integrity checks cannot detect

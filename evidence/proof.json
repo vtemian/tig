@@ -1,0 +1,63 @@
+{
+  "rattle": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+  "architecture": "x86_64-linux",
+  "stages": [
+    "theorem",
+    "verdict --no-fallback",
+    "execute"
+  ],
+  "runs": [
+    {
+      "binding": "staged kernel files, hashes matched retrospectively to benchmark revision",
+      "revision": "b4e17ca12e0a546aa0452e53437c04eaf85451cd",
+      "started": "Mon Dec 28 13:20:51 UTC 2026",
+      "finished": "Mon Dec 28 13:21:16 UTC 2026",
+      "status": 0,
+      "source_sha256": {
+        "src/main.rt": "7906ecc78a6ae266b5b3c4bf627c803c371eebc6bcd3dff360feddcc3e3468e1",
+        "proofs/Lib.antt": "921748b34878859247008b08c5ab06fe7693d8a01683f426b49d49b9f8c03f04",
+        "specs/Lib.antt": "60d1cc1ec5314c4e387e3be92379f387d5a693e6498f24125e61d9805c0d6133",
+        "DESIGN.md": "eb7d66031e108c9a306ecee1b6e0c407e3be943b382f716f3f9dc39646eb510e",
+        "BUILD.bazel": "32b585a0e2b69b043134292f16da00845b1853e9905f4695df506d6ecb32b5ab",
+        "MODULE.bazel": "b32cbd01a766476d2f05738c61048b455172a0b5e3c2d5aba7172d77b12c23fd",
+        "tigstore/decisions.txt": "bf7b3f5a9f0e0dd17c3ec424f25ff19362371534523008882803934fe2e83b68"
+      },
+      "tool_sha256": {
+        "inputs/rattle": "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0",
+        "inputs/bazel/logic.hashes": "594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f",
+        "inputs/bazel/linux_logic.hashes": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985"
+      },
+      "output_sha256": {
+        "kernel": "92d0e4055e5c42992a89160d96a71cf8d0c30957233a48583be6c5af90fc57f4",
+        "kernel.theorem": "5bded897c57f224351f9bcd54263b6efb056e6e7423d0996df056de210ffb8a4"
+      },
+      "stdout": "222110101\n2201\n0100\n"
+    },
+    {
+      "binding": "kernel inputs extracted from git archive of revision",
+      "revision": "4bb5479dde35730e39171f92aac78df7ebd1b177",
+      "started": "Mon Dec 28 13:32:56 UTC 2026",
+      "finished": "Mon Dec 28 13:33:19 UTC 2026",
+      "status": 0,
+      "source_sha256": {
+        "src/main.rt": "9404904e2bd3e940cb42e39defab79bb8543eca04354ff7ac2b682b7b7c2c805",
+        "proofs/Lib.antt": "e5f661c327ecc7432e3dfdd0a1b90638929890eaef0979c9a96074671d1fe097",
+        "specs/Lib.antt": "cec4d6e79d81bdf89fbdd9d401281e55e7718409abf6dde2e22f5e4232261844",
+        "DESIGN.md": "eb7d66031e108c9a306ecee1b6e0c407e3be943b382f716f3f9dc39646eb510e",
+        "BUILD.bazel": "32b585a0e2b69b043134292f16da00845b1853e9905f4695df506d6ecb32b5ab",
+        "MODULE.bazel": "b32cbd01a766476d2f05738c61048b455172a0b5e3c2d5aba7172d77b12c23fd",
+        "tigstore/decisions.txt": "bf7b3f5a9f0e0dd17c3ec424f25ff19362371534523008882803934fe2e83b68"
+      },
+      "tool_sha256": {
+        "inputs/rattle": "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0",
+        "inputs/bazel/logic.hashes": "594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f",
+        "inputs/bazel/linux_logic.hashes": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985"
+      },
+      "output_sha256": {
+        "kernel": "44bd53298c790ad93c3aabbfd798b1f969c99d7dba724cdc196f966e57ff1bc7",
+        "kernel.theorem": "fee7bc6dba7f6d079289e1460a5fc971733f1d85d3fe52d3bf4c9b523eff1989"
+      },
+      "stdout": "222110101\n2201\n0100\n"
+    }
+  ]
+}

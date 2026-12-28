@@ -1,0 +1,67 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.Bool use Bool, cond, true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+from std.Option use Option, some, none
+
+-- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
+abbrev pub resolve : ℕ → ℕ → ℕ → ℕ
+resolve base ours theirs =
+  cond (eqb ours base) 2 (cond (eqb theirs base) 1 (cond (eqb ours theirs) 1 0))
+
+-- Inserting at an occupied name can only reuse the original bytes.
+abbrev pub insert : Bool → Bool → ℕ
+insert occupied identical = cond occupied (cond identical 1 0) 2
+
+-- A complete proposal still needs an exact ref comparison.
+abbrev pub publish : ℕ → ℕ → Bool → ℕ
+publish current expected clean = cond (eqb current expected) (cond clean 1 0) 0
+
+-- One ref's projection, newest first. 0 denotes an absent ref.
+-- Events contain the expected token and the published token.
+abbrev pub Event : Type 0
+Event = ℕ × ℕ
+
+abbrev pub tip : List Event → ℕ
+tip [] = 0
+tip (e ∷ _) = e.1
+
+-- The storage layer supplies legal, including object closure and parentage.
+abbrev pub Valid : (Event → Type 0) → List Event → Type 0
+Valid legal [] = Unit
+Valid legal (e ∷ past) = (tip past ≡ e.0) × (legal e × Valid legal past)
+
+-- Replay from absence, checking each expectation in publication order.
+abbrev pub advance : Event → Option ℕ → Option ℕ
+advance e none = none
+advance e (some n) = cond (eqb (publish n e.0 true) 1) (some e.1) none
+
+abbrev pub replay : List Event → Option ℕ
+replay [] = some 0
+replay (e ∷ past) = advance e (replay past)
+
+-- Values are tokens. On conflict the slot remains unchanged.
+abbrev pub merged : ℕ → ℕ → ℕ → ℕ
+merged b x y = cond (eqb (resolve b x y) 2) y x
+
+abbrev pub installed : Bool → ℕ → ℕ → ℕ
+installed occupied old new = cond (eqb (insert occupied (eqb old new)) 2) new old
+
+abbrev pub updated : ℕ → ℕ → ℕ → Bool → ℕ
+updated current expected next clean =
+  cond (eqb (publish current expected clean) 1) next current
+
+-- Finite representatives in order of first occurrence.
+abbrev pub label : ℕ → ℕ → ℕ
+label base x = cond (eqb x base) 0 1
+
+abbrev pub third : ℕ → ℕ → ℕ → ℕ
+third b x y = cond (eqb y b) 0 (cond (eqb x b) 1 (cond (eqb x y) 1 2))
+
+-- A path through legal publication edges. The starting snapshot may be
+-- the origin of a new branch, so only subsequent edges are required.
+pub data Chain (legal : Event → Type 0) (first : ℕ) : ℕ → Type 0 where
+  origin : Chain legal first first
+  follow : (previous : ℕ) (e : Event) → previous ≡ e.0 → legal e →
+    Chain legal first previous → Chain legal first e.1

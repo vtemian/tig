@@ -1,0 +1,9 @@
+error: change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+  --> out/bad-law/proofs/Lib.antt:78:21
+   |
+78 | immutable old new = grind_qf
+   |                     ^^^^^^^^
+      The hypotheses hold, and the goal fails, where it asks for `installed true old new ≡ new`, at `installed true old new` = `1`, `old` = `1`, `compare old new` = `gt`, `eqb old new` = `false`, `compare (insert true (eqb old new)) 2` = `lt`, `eqb (insert true (eqb old new)) 2` = `false`, `new` = `0`, `insert true (eqb old new)` = `0`
+      (to paste this, add: from Prim.Native.Nat use compare, gt, lt; from RattleGenerated.Prelude use eqb)
+
+found 1 error
