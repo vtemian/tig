@@ -81,6 +81,24 @@ def kill_git(path, phase, base):
     return tip
 
 
+def resume(path, engine, head):
+    """Attempt a new publication on the same ref without repairing locks."""
+    if engine == "tig":
+        new = tig(path, "snapshot", "main", head, data=b"{}")
+        check(new != head and tig(path, "head", "main") == new, "Tig resume")
+    else:
+        tree = git(path, "rev-parse", "HEAD^{tree}")
+        new = git(path, "commit-tree", tree, "-p", head, "-m", "resume")
+        proc = sp.run([*GIT, "update-ref", "refs/heads/main", new, head],
+                      cwd=path, env=ENV, capture_output=True, timeout=30)
+        if proc.returncode:
+            check(b".lock" in proc.stderr and b"File exists" in proc.stderr, proc.stderr)
+            check(git(path, "rev-parse", "HEAD") == head, "unexpected update")
+            return "lock-blocked"
+        check(git(path, "rev-parse", "HEAD") == new, "Git resume")
+    return "published"
+
+
 def crash(path, engine, phase, base):
     if engine == "tig":
         child = "import sys; from bench.faults import kill_tig; kill_tig(*sys.argv[1:])"
@@ -105,15 +123,21 @@ def crash(path, engine, phase, base):
     before = phase == "before"
     check(head == (base if before else tip), "wrong durable ref")
     check(read(base) == b"old\n" and read(head) == (b"old\n" if before else b"Z" * 262144), "bytes")
-    return {"restart_check_ns": ns, "head": head, "locks": len(list(path.rglob("*.lock")))}
+    locks = len(list(path.rglob("*.lock")))
+    return {"restart_check_ns": ns, "head": head, "locks": locks,
+            "resume": resume(path, engine, head)}
 
 
 def damage(path, engine, kind, base):
     if engine == "tig":
         with repository(path / "tig.db") as r:
             sql = "DELETE FROM objects" if kind == "missing" else "UPDATE objects SET data=x'00'"
-            r.db.execute(sql + " WHERE kind='blob'")
-        tig(path, "recover", status=1)
+            oid = r.objects.entries(base)["x"]
+            check(r.db.execute(sql + " WHERE kind='blob'").rowcount == 1, "wrong fixture")
+        proc = sp.run([ROOT / "tig", "recover"], cwd=path, env=ENV, capture_output=True,
+                      timeout=30)
+        expected = f"missing or invalid blob {oid}".encode()
+        check(proc.returncode == 1 and expected in proc.stderr, "damage missed")
     else:
         oid = git(path, "rev-parse", f"{base}:x")
         target = path / ".git" / "objects" / oid[:2] / oid[2:]
@@ -141,6 +165,8 @@ def matrix():
 
 
 if __name__ == "__main__":
+    check(not git(ROOT, "status", "--porcelain"), "fault run requires a clean checkout")
     rev = revision()
     for result in matrix():
+        check(revision() == rev and not git(ROOT, "status", "--porcelain"), "revision changed")
         print(json.dumps(dict(revision=rev, **result)), flush=True)
