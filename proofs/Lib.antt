@@ -24,6 +24,8 @@ from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-e
     effect, same, find-path, group-at, put-entry, slot, Groups, routed
 from std.Path use sym
 from native.Bool use eqb
+from native.List use length
+from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr
@@ -83,6 +85,22 @@ tree-route-returns k =
       grind_qf only (prior, changed, inner, list_ties eqb nat_cmp (λ x y. grind_qf) q k.args.path) in
     rw selected at (read-route s q target k.args.path k.args.value
       k.args.groups.old k.args.groups.new bucket.new next updated))
+
+-- A computed object address never aliases the empty deletion marker.
+pub address-size : (bytes : Bytes) → length (address bytes) ≡ 64
+address-size bytes = refl
+
+bucket-value : (m : Entries) →
+  edit-value (bucket-id m) ≡ cond (eqb (length m) 0) none (some (address (bucket m)))
+bucket-value [] = refl
+bucket-value (e ∷ rest) = grind_qf only (address-size (bucket (e ∷ rest)))
+
+pub root-lookup : (root next : Entries) (key : Bytes) (old edits m : Entries) →
+  Revised root next key old edits m → (q : Bytes) →
+  find-path q next ≡ cond (same q key)
+    (cond (eqb (length m) 0) none (some (address (bucket m)))) (find-path q root)
+root-lookup root next key old edits m proof q =
+  proof.3 q ∙ ap (λ v. cond (same q key) v (find-path q root)) (bucket-value m)
 
 -- A query absent from the edit keys retains its previous value, including absence.
 abbrev Apart : Bytes → Entries → Type 0

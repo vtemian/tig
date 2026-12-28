@@ -2,7 +2,7 @@
 use std::collections::BTreeSet;
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
-use crate::store::Store;
+use crate::store::{Prepared, Store};
 use crate::{cursor, head, object, preflight, seen};
 
 type Edges = Vec<(u64, u64, u64)>;
@@ -77,6 +77,31 @@ fn apply(mut map: Map, edits: Map) -> Check<Map>
         if !replace(&mut map, pair.0, pair.1) { return Err("unknown key"); }
     }
     Ok(map)
+}
+
+// Keep the updated mapping and its encoded object together until staging.
+#[total]
+fn revise(root: &mut Map, key: String, old: Map, edits: Map) -> Check<(Map, Option<Prepared>)>
+    ensures {
+        elim result [
+          Err _ ↦ (specs.apply-edits old edits ≡ None) × (root.new ≡ root.old)
+        | Ok pair ↦ specs.Revised root.old root.new key old edits pair.0 ×
+            elim pair.1 [
+              None ↦ length pair.0 ≡ 0
+            | Some obj ↦ (0 < length pair.0) × (obj.bytes ≡ specs.bucket pair.0)
+                       × (obj.id ≡ specs.address obj.bytes)
+            ]
+        ]
+    }
+{
+    let m = apply(old, edits)?;
+    if m.is_empty() {
+        replace(root, key, String::new());
+        return Ok((m, None));
+    }
+    let object = Prepared::new(codec::bucket(&m));
+    replace(root, key, object.id());
+    Ok((m, Some(object)))
 }
 
 impl Store {
@@ -173,15 +198,12 @@ impl Store {
                 Some(id) => self.bucket(id, &key)?,
                 None => Map::new(),
             };
-            let map = apply(old, edits)?;
-            if map.is_empty() {
-                root.tree.remove(&key);
-            } else {
+            let (map, object) = revise(&mut root.tree, key.clone(), old, edits)?;
+            if let Some(bucket) = object {
                 // Every edge in a new bucket needs a typed child, including
                 // retained entries from a parent bucket that changed.
                 for id in map.values() { self.blob(id)?; }
-                let id = self.stage(codec::bucket(&map), 2, number(&key)?, bucket_edges(&map)?)?;
-                root.tree.insert(key, id);
+                self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map)?)?;
             }
         }
         let mut edges = Vec::new();

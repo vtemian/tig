@@ -553,6 +553,15 @@ abbrev pub Effects : Entries → Entries → Entries → Type 0
 Effects old edits new =
   (q : Bytes) → find-path q new ≡ effect q (find-path q old) edits
 
+abbrev pub bucket-id : Entries → Bytes
+bucket-id m = cond (eqb (length m) 0) [] (address (bucket m))
+
+abbrev pub Revised : Entries → Entries → Bytes → Entries → Entries → Entries → Type 0
+Revised root next key old edits m =
+  (apply-edits old edits ≡ some m) × Effects old edits m ×
+  (next ≡ replace-entry root key (bucket-id m)) ×
+  Effects root [ (key, bucket-id m) ] next
+
 -- A complete proposal still needs an exact ref comparison.
 abbrev pub publish : ℕ → ℕ → Bool → ℕ
 publish current expected clean = cond (eqb current expected) (cond clean 1 0) 0
