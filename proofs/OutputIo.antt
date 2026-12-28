@@ -4,6 +4,7 @@ mod OutputIo ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Ok, Err, Result
 from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
+from Rattle.kernel.specs use Synced, PublishedJournal, journal-file
 from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
 from std.Option use some, none
 from std.Bool use true
@@ -90,6 +91,33 @@ pub installed : {dir : ℕ} {leaf bytes : Bytes} {before after : List Exchange} 
 installed (inl (_, _, bad)) = absurd grind_qf
 installed (inr (_, _, Err _, _, bad)) = absurd grind_qf
 installed (inr (middle, saved, Ok n, renamed, _)) = (middle, staged saved, n, renamed)
+
+pub staging-publish_journal-io-returns {𝓁} : needs.staging-publish_journal-io-returns-goal {𝓁}
+staging-publish_journal-io-returns k =
+  let first = rw k.in-Ok.is at k.sync.ensures.io in
+  let replaced = rw k.in_ok-replace.is at k.replace.ensures.io in
+  record { plain = tt; io =
+    inr (k.sync.io, (k.in-Ok.field-0, first),
+      inr (k.replace.io, replaced, k.sync-2.result, k.sync-2.ensures.io,
+        elim k.match-sync-2.branch [
+          inl bad ↦ rw (bad.value-is, bad.in-Err-sync.is) refl
+        | inr good ↦ rw (good.value-is, good.in-Ok-sync.is) refl
+        ])); }
+
+-- This is a syscall order. Interpreting sync and rename is up to the filesystem model.
+abbrev pub JournalOrder : ℕ → Bytes → List Exchange → List Exchange → Type 0
+JournalOrder dir bytes before after =
+  (first staged visible : List Exchange) × Synced dir before first × Staged dir bytes first staged ×
+  (n : ℕ) × Answered (renaming dir journal-file) staged visible (Ok n) × Synced dir visible after
+
+pub journal-order : {dir : ℕ} {bytes : Bytes} {before after : List Exchange} →
+  PublishedJournal dir bytes before after none → JournalOrder dir bytes before after
+journal-order (inl (_, _, bad)) = absurd grind_qf
+journal-order (inr (_, _, inl (_, _, bad))) = absurd grind_qf
+journal-order (inr (_, _, inr (_, _, Err _, _, bad))) = absurd grind_qf
+journal-order (inr (first, synced, inr (visible, replaced, Ok n, last, _))) =
+  let (middle, staged-file, count, renamed) = installed replaced in
+  (first, middle, visible, synced, staged-file, count, renamed, (n, last))
 
 pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
 cli-emit-io-returns-in-Ok k =

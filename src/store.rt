@@ -69,7 +69,7 @@ fn leaf(id: &str) -> Option<Vec<u8>>
 
 pub struct Store {
     dir: String,
-    lock: File,
+    _lock: File,
     fd: u32,
     names: Vec<String>,
     index: BTreeMap<String, u64>,
@@ -191,7 +191,7 @@ impl Store {
         }
         lock.lock().map_err(|_| "cannot acquire repository lock")?;
         let mut s = Self {
-            dir: dir.to_string(), fd: lock.as_raw_fd() as u32, lock,
+            dir: dir.to_string(), fd: lock.as_raw_fd() as u32, _lock: lock,
             names: Vec::new(), index: BTreeMap::new(),
             rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
             checked: Vec::new(), pending: Overlay::new(),
@@ -340,10 +340,8 @@ impl Store {
             let Some(path) = leaf(id) else { return Err("invalid object ID"); };
             crate::staging::replace(self.fd, &path, bytes)?;
         }
-        self.lock.sync_all().map_err(|_| "object directory sync failed")?;
         journal(&mut self.log, name.as_bytes(), expected.as_bytes(), next.as_bytes(), seal.as_bytes());
-        crate::staging::replace(self.fd, b"journal\0", &self.log)?;
-        self.lock.sync_all().map_err(|_| "uncertain commit, inspect history")?;
+        crate::staging::publish_journal(self.fd, &self.log)?;
         Ok(next.to_string())
     }
 

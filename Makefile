@@ -24,11 +24,15 @@ test-sync-errors:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
-	  printf data | strace -qq -yy -e trace=fsync,close,renameat,renameat2 -o "$$d/trace" "$$@" \
+	  printf data | strace -qq -yy -s 256 -e trace=fsync,close,renameat,renameat2 -o "$$d/trace" "$$@" \
 	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$d/error"; \
 	}; \
 	dir="$$d/control"; base=$$(t init); trace_put; tip=$$(cat "$$d/ack"); \
 	test "$$(t cat "$$tip" k)" = data; test "$$(grep -c '^fsync(' "$$d/trace")" = 6; \
+	order=$$(awk '/^fsync\(/ {printf (/\/pending>/ ? "F" : "D")} \
+	  /^close\(.*\/pending>/ {printf "C"} \
+	  /^renameat2?\(/ {printf (/"journal"/ ? "J" : "O")}' "$$d/trace"); \
+	test "$$order" = FCOFCOFCODFCJD; \
 	close=$$(awk '/^close\(/ {n++; if (/\/pending>/) {print n; exit}}' "$$d/trace"); \
 	test -n "$$close"; \
 	rename=$$(awk -F'[(]' '/^renameat2?\(/ {print $$1}' "$$d/trace" | sort -u); \

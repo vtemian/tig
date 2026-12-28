@@ -24,7 +24,7 @@ fn create(dir: u32) -> Result<u32, u16>
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn sync(fd: u32) -> Result<usize, u16>
+fn sync(fd: u32) -> Result<usize, u16>
     always io { specs.Own (specs.linux.Appends (specs.syncing fd) io.old) io.log }
     ensures io { specs.Answered (specs.syncing fd) io.old io.new result }
 {
@@ -126,5 +126,27 @@ pub fn replace(dir: u32, leaf: &[u8], bytes: &[u8]) -> Check<()>
     match rename(dir, leaf) {
         Ok(_) => Ok(()),
         Err(_) => Err("atomic rename failed"),
+    }
+}
+
+// The caller has already installed every new object. A failed second
+// directory sync leaves a visible rename whose persistence is uncertain.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn publish_journal(dir: u32, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.PublishingJournal dir bytes.now io.old) io.log }
+    ensures io {
+        specs.PublishedJournal dir bytes.now io.old io.new (specs.failure result (λ e. e.now))
+    }
+{
+    match sync(dir) {
+        Err(_) => return Err("object directory sync failed"),
+        Ok(_) => {}
+    }
+    replace(dir, b"journal\0", bytes)?;
+    match sync(dir) {
+        Err(_) => Err("uncertain commit, inspect history"),
+        Ok(_) => Ok(()),
     }
 }

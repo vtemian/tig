@@ -655,6 +655,35 @@ Replaced dir leaf bytes before after failure =
    (reply : Result ℕ ℕ) × Answered (renaming dir leaf) middle after reply ×
    (failure ≡ rename-error reply))
 
+abbrev pub journal-file : Bytes
+journal-file = literal "journal" ++ [ 0 ]
+
+abbrev pub Synced : ℕ → List Exchange → List Exchange → Type 0
+Synced dir before after = (n : ℕ) × Answered (syncing dir) before after (Ok n)
+
+abbrev pub PublishingJournal : ℕ → Bytes → List Exchange → List Exchange → Type 0
+PublishingJournal dir bytes before now =
+  linux.Appends (syncing dir) before now ⊎
+  ((first : List Exchange) × Synced dir before first ×
+    (Replacing dir journal-file bytes first now ⊎
+     ((visible : List Exchange) × Replaced dir journal-file bytes first visible none ×
+      linux.Appends (syncing dir) visible now)))
+
+abbrev pub commit-error : Result ℕ ℕ → Option Bytes
+commit-error (Ok _) = none
+commit-error (Err _) = some (literal "uncertain commit, inspect history")
+
+abbrev pub PublishedJournal : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+PublishedJournal dir bytes before after failure =
+  ((e : ℕ) × Answered (syncing dir) before after (Err e) ×
+   (failure ≡ some (literal "object directory sync failed"))) ⊎
+  ((first : List Exchange) × Synced dir before first ×
+   (((error : Bytes) × Replaced dir journal-file bytes first after (some error) ×
+     (failure ≡ some error)) ⊎
+    ((visible : List Exchange) × Replaced dir journal-file bytes first visible none ×
+     (reply : Result ℕ ℕ) × Answered (syncing dir) visible after reply ×
+     (failure ≡ commit-error reply))))
+
 abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes
