@@ -1,7 +1,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod InputIo ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, zero, suc
+from Rattle.kernel.specs use alphabet, Bytes
+from Rattle.std.specs.System.Linux use ends_at_first_zero
+from native.List use length-append
+from Rattle.core.specs.Lemmas.Auto use auto
+from std.Bool use true, false
+from Rattle.std.contracts use string-String-read-Hidden, collections-btree_map-BTreeMap-read-Hidden
 use Rattle.kernel.crate.needs
 from Rattle.std.contracts use io-Errno-Value
 from Rattle.std.specs.System.Descriptors use ReadsFrom
@@ -16,6 +22,28 @@ from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inr
 from Rattle.kernel.specs use address
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+terminated : (bs : Bytes) → alphabet false bs ≡ true → ends_at_first_zero (bs ++ [ 0 ]) ≡ true
+terminated [] _ = refl
+terminated (zero ∷ _) valid = absurd grind_qf
+terminated (suc _ ∷ rest) valid = terminated rest (grind_qf only valid)
+
+pub store-leaf-returns {𝓁} : needs.store-leaf-returns-goal {𝓁}
+store-leaf-returns k =
+  grind (auto, terminated k.args.id.now, length-append k.args.id.now [ 0 ])
+
+mod _ {𝓁} ⦃strings : string-String-read-Hidden {𝓁}⦄
+    ⦃maps : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄ where
+  pub store-impl-Store-read-io-returns-in_err-verify :
+      needs.store-impl-Store-read-io-returns-in_err-verify-goal {𝓁}
+  store-impl-Store-read-io-returns-in_err-verify generics k =
+    let got = rw k.in_ok-bytes.is at k.fetch-bytes.ensures.io in
+    record { plain = tt; io = (Ok k.in_ok-bytes.field-0, got, grind auto, tt); }
+
+  pub store-impl-Store-read-io-returns : needs.store-impl-Store-read-io-returns-goal {𝓁}
+  store-impl-Store-read-io-returns generics k =
+    let got = rw k.in_ok-bytes.is at k.fetch-bytes.ensures.io in
+    record { plain = tt; io = (Ok k.in_ok-bytes.field-0, got, grind auto, grind auto); }
 
 abbrev number : Result ℕ io-Errno-Value → Answer ℕ
 number r = described r λ e. e.field-0
@@ -45,8 +73,8 @@ received {fd} {before} (one_more prior more middle earlier
 stopped : {fd : ℕ} {middle after : List Exchange} {answer : Answer ℕ} →
   Tries (ReadsFrom fd) middle answer after → count_in answer ≡ 0 →
   bytes_in fd after ≡ bytes_in fd middle
-stopped {fd} {middle} (old, new, _, (it, starts, is)) zero =
-  let n = sym (ap count_in is ∙ count it.call it.call.result) ∙ zero in
+stopped {fd} {middle} (old, new, _, (it, starts, is)) empty =
+  let n = sym (ap count_in is ∙ count it.call it.call.result) ∙ empty in
   read_adds_input it ∙ ap (bytes_in fd middle ++◌) (sym starts ∙ ap (λ k. take k new) n) ∙ append_nothing _
 
 pub input-consume-io-loop-answer-init {𝓁} : needs.input-consume-io-loop-answer-init-goal {𝓁}

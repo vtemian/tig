@@ -566,6 +566,36 @@ Loaded dir leaf before after result =
    Answered (opening dir leaf) before opened (Ok fd) × Consumed fd opened middle read ×
    Answered (closing fd) middle after closed × (result ≡ finish-read read closed))
 
+abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
+outcome (Err e) describe = Err (describe e)
+outcome (Ok bytes) _ = Ok bytes
+
+abbrev pub Fetching : ℕ → Entries → Bytes → List Exchange → List Exchange → Type 0
+Fetching dir pending id before now =
+  (hexword id 64 ≡ true) × (lookup (list_cmp nat_cmp id) pending ≡ none) ×
+  Loading dir (id ++ [ 0 ]) before now
+
+abbrev pub Fetched : ℕ → Entries → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Fetched dir pending id before after answer =
+  ((hexword id 64 ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid object ID"))) ⊎
+  ((hexword id 64 ≡ true) ×
+    (((bytes : Bytes) × (lookup (list_cmp nat_cmp id) pending ≡ some bytes) ×
+       (after ≡ before) × (answer ≡ Ok bytes)) ⊎
+     ((lookup (list_cmp nat_cmp id) pending ≡ none) × (disk : Result Bytes ℕ) ×
+      Loaded dir (id ++ [ 0 ]) before after disk ×
+      (answer ≡ outcome disk (λ _. literal "missing object")))))
+
+abbrev pub inspected : Bytes → Result Bytes Bytes → Result Bytes Bytes
+inspected id (Err e) = Err e
+inspected id (Ok bytes) =
+  cond (same id (address bytes)) (Ok bytes) (Err (literal "object digest mismatch"))
+
+abbrev pub Inspected : ℕ → Entries → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Inspected dir pending id before after answer =
+  (raw : Result Bytes Bytes) × Fetched dir pending id before after raw ×
+  (answer ≡ inspected id raw) ×
+  elim answer [ Ok bytes ↦ id ≡ address bytes | Err _ ↦ Unit {0} ]
+
 abbrev pub diagnostic : Bytes → ℕ × Bytes × ℕ
 diagnostic reason =
   let conflict = [ 99, 111, 110, 102, 108, 105, 99, 116 ] in

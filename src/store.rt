@@ -2,6 +2,7 @@
 #![dialect(Rust)]
 
 use std::collections::BTreeMap;
+use std::lang::rust::native::BTreeMap as Overlay;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
 use std::os::fd::AsRawFd;
@@ -51,16 +52,33 @@ pub fn verify(id: &str, bytes: &[u8]) -> Check<()>
     Err("object digest mismatch")
 }
 
+#[total]
+fn leaf(id: &str) -> Option<Vec<u8>>
+    ensures {
+        elim result [
+          None ↦ specs.hexword id.now 64 ≡ false
+        | Some path ↦ (specs.hexword id.now 64 ≡ true)
+                    × (path ≡ id.now ++ [ 0 ]) × (specs.linux.is_string path ≡ true)
+        ]
+    }
+{
+    if !codec::id(id) { return None; }
+    let mut path = id.as_bytes().to_vec();
+    path.push(0);
+    Some(path)
+}
+
 pub struct Store {
     dir: String,
     lock: File,
+    fd: u32,
     names: Vec<String>,
     index: BTreeMap<String, u64>,
     pub rows: Vec<Entry>,
     log: Vec<u8>,
     seal: String,
     checked: Vec<Candidate>,
-    pending: BTreeMap<String, Vec<u8>>,
+    pending: Overlay<String, Vec<u8>>,
 }
 
 #[total]
@@ -174,9 +192,10 @@ impl Store {
         }
         lock.lock().map_err(|_| "cannot acquire repository lock")?;
         let mut s = Self {
-            dir: dir.to_string(), lock, names: Vec::new(), index: BTreeMap::new(),
+            dir: dir.to_string(), fd: lock.as_raw_fd() as u32, lock,
+            names: Vec::new(), index: BTreeMap::new(),
             rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
-            checked: Vec::new(), pending: BTreeMap::new(),
+            checked: Vec::new(), pending: Overlay::new(),
         };
         s.token("");
         s.token("main");
@@ -209,17 +228,34 @@ impl Store {
     }
 
     // Prefetch may supply only untrusted bytes. Verify them before interpreting them.
+    #[partial]
+    #[never_panics]
     #[unconfined]
-    pub fn fetch(&self, id: &str) -> Check<Vec<u8>> {
-        if !codec::id(id) { return Err("invalid object ID"); }
-        match self.pending.get(id) {
-            Some(data) => Ok(data.clone()),
-            None => fs::read(format!("{}/{}", self.dir, id).as_str()).map_err(|_| "missing object"),
+    pub fn fetch(&self, id: &str) -> Check<Vec<u8>>
+        always io { specs.Own (specs.Fetching self.now.fd self.now.pending id.now io.old) io.log }
+        ensures io {
+            specs.Fetched self.now.fd self.now.pending id.now io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
+        let Some(path) = leaf(id) else { return Err("invalid object ID"); };
+        if let Some(data) = self.pending.get(&String::from(id)) { return Ok(data.clone()); }
+        match crate::input::read_at(self.fd, &path) {
+            Ok(bytes) => Ok(bytes),
+            Err(_) => Err("missing object"),
         }
     }
 
+    #[partial]
+    #[never_panics]
     #[unconfined]
-    pub fn read(&self, id: &str) -> Check<Vec<u8>> {
+    pub fn read(&self, id: &str) -> Check<Vec<u8>>
+        always io { specs.Own (specs.Fetching self.now.fd self.now.pending id.now io.old) io.log }
+        ensures io {
+            specs.Inspected self.now.fd self.now.pending id.now io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
         let bytes = self.fetch(id)?;
         verify(id, &bytes)?;
         Ok(bytes)
@@ -233,7 +269,7 @@ impl Store {
 
     #[unconfined]
     fn load(&mut self) -> Check<()> {
-        let log = crate::input::read_at(self.lock.as_raw_fd() as u32, b"journal\0")
+        let log = crate::input::read_at(self.fd, b"journal\0")
             .map_err(|_| "missing journal")?;
         let (events, tail, prefix) = decode_journal(&log)?;
         let mut targets = BTreeMap::new();
