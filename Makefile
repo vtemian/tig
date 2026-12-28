@@ -79,11 +79,18 @@ test-patch: test-merge
 	b=$$(printf '%s' '{"z":"a\u0000b", "dir/y":"\u03bb", "x":"🌱"}' | t snapshot fork "$$base"); \
 	test "$$a" = "$$b"; printf 'a\0b' > "$$d/expected"; t cat "$$a" z | cmp - "$$d/expected"; \
 	test "$$(t cat "$$a" x)" = 🌱; \
-	for bad in '{"x":"z","\u0078":null}' '{"k":"\udfff"}' '{"k":true}' '{"k":[]}' '{"k":"x",}' '{}!' '{"../bad":"v"}'; do \
+	for bad in '{"x":"z","\u0078":null}' '{"k":"\udfff"}' '{"k":"\ud800"}' '{"k":"\ud800\u0041"}' \
+	           '{"k":"\u12z4"}' '{"k":"\u1"}' '{"k":"\v"}' '{"k":true}' '{"k":[]}' '{"k":"x",}' '{}!' '{"../bad":"v"}'; do \
 	  printf '%s' "$$bad" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
 	done; \
+	for bytes in '{"k":"\300\257"}' '{"k":"\355\240\200"}' '{"k":"\001"}' '{"k":"open'; do \
+	  printf '%b' "$$bytes" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
+	done; \
 	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
-	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; t recover
+	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; \
+	empty=$$(printf ' \t{ "dir/y" : "",\n "z":null }\r\n' | t snapshot main "$$tip"); \
+	t cat "$$empty" dir/y | cmp - /dev/null; t cat "$$empty" z && exit 1 || test $$? = 1; \
+	t recover
 
 .PHONY: test-merge
 test-merge: test-tree

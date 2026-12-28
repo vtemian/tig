@@ -11,8 +11,9 @@ from native.List use take, drop
 from native.Bool use leb
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
-from Rattle.std.specs.Collections.BTree use altered
+from Rattle.std.specs.Collections.BTree use altered, has
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -136,6 +137,143 @@ strip bytes tag =
   let n = length tag in
   cond (leb n (length bytes) && list_eq eqb (take n bytes) tag)
     (some (drop n bytes)) none
+
+abbrev pub eat : Bytes → Bytes → Bool × Bytes
+eat input tag = elim (strip input tag) [ none ↦ (false, input) | some rest ↦ (true, rest) ]
+
+abbrev pub spaces : Bytes → Bytes
+spaces [] = []
+spaces (x ∷ xs) =
+  let white = cond (leb 9 x && leb x 10) true (cond (eqb x 13) true (eqb x 32)) in
+  cond white (spaces xs) (x ∷ xs)
+
+abbrev pub quad : Bytes → Option (ℕ × Bytes)
+quad input =
+  cond (leb 4 (length input))
+    (elim (digit (get_or input 0 0)) [
+       none ↦ none
+     | some a ↦ elim (digit (get_or input 1 0)) [
+         none ↦ none
+       | some b ↦ elim (digit (get_or input 2 0)) [
+           none ↦ none
+         | some c ↦ elim (digit (get_or input 3 0)) [
+             none ↦ none
+           | some d ↦ some (((a * 16 + b) * 16 + c) * 16 + d, drop 4 input)
+           ]
+         ]
+       ]
+     ]) none
+
+-- A high surrogate must be followed by a second escaped code unit.
+abbrev pub unicode : Bytes → Option (ℕ × Bytes)
+unicode input =
+  elim (quad input) [
+    none ↦ none
+  | some hi ↦
+    cond (leb 55296 hi.0 && leb hi.0 56319)
+      (let next = eat hi.1 [ 92, 117 ] in
+       cond next.0
+         (elim (quad next.1) [
+            none ↦ none
+          | some lo ↦ elim (surrogate hi.0 lo.0) [
+              none ↦ none
+            | some c ↦ some (c, lo.1)
+            ]
+          ]) none)
+      (cond (leb 56320 hi.0 && leb hi.0 57343) none (some hi))
+  ]
+
+abbrev pub simple-escape : ℕ → Option ℕ
+simple-escape x =
+  cond (eqb x 98) (some 8)
+    (cond (eqb x 102) (some 12)
+    (cond (eqb x 110) (some 10)
+    (cond (eqb x 114) (some 13)
+    (cond (eqb x 116) (some 9)
+    (cond (eqb x 34) (some x)
+    (cond (eqb x 47) (some x)
+    (cond (eqb x 92) (some x) none)))))))
+
+abbrev pub escape : Bytes → Bytes → Option (Bytes × Bytes)
+escape out [] = none
+escape out (x ∷ xs) =
+  cond (eqb x 117)
+    (elim (unicode xs) [
+       none ↦ none
+     | some u ↦ some (out ++ encode u.0, u.1)
+     ])
+    (elim (simple-escape x) [
+       none ↦ none
+     | some b ↦ some (out ++ [ b ], xs)
+     ])
+
+abbrev pub utf8-string : Bytes → Option Bytes
+utf8-string bytes = cond (is_utf8 bytes) (some bytes) none
+
+-- Each step consumes at least one source byte, even for an escape.
+abbrev pub scan-string : Bytes → Bytes → Bytes → Option (Bytes × Bytes)
+scan-string out input [] = none
+scan-string out [] (_ ∷ budget) = none
+scan-string out (x ∷ xs) (_ ∷ budget) =
+  cond (eqb x 34)
+    (elim (utf8-string out) [ none ↦ none | some s ↦ some (s, xs) ])
+    (cond (leb x 31) none
+      (cond (eqb x 92)
+        (elim (escape out xs) [
+           none ↦ none
+         | some p ↦ scan-string p.0 p.1 budget
+         ])
+        (scan-string (out ++ [ x ]) xs budget)))
+
+abbrev pub quoted : Bytes → Option (Bytes × Bytes)
+quoted [] = none
+quoted (x ∷ xs) = cond (eqb x 34) (scan-string [] xs xs) none
+
+-- JSON patches distinguish null (delete) from an empty string (empty blob).
+abbrev pub Patch : Type 0
+Patch = List (Bytes × Option Bytes)
+
+abbrev pub member-value : Bytes → Option (Option Bytes × Bytes)
+member-value input =
+  let null = eat input [ 110, 117, 108, 108 ] in
+  cond null.0 (some (none, null.1))
+    (elim (quoted null.1) [ none ↦ none | some v ↦ some (some v.0, v.1) ])
+
+abbrev pub member : Patch → Bytes → Option (Patch × Bytes)
+member edits input =
+  elim (quoted input) [
+    none ↦ none
+  | some key ↦
+    let query = list_cmp nat_cmp key.0 in
+    let colon = eat (spaces key.1) [ 58 ] in
+    cond (not (has query edits) && colon.0)
+      (elim (member-value (spaces colon.1)) [
+         none ↦ none
+       | some v ↦ some (altered query (some (key.0, v.0)) (some v.0) edits, spaces v.1)
+       ]) none
+  ]
+
+abbrev pub end-patch : Patch → Bytes → Option Patch
+end-patch edits input = cond (eqb (length (spaces input)) 0) (some edits) none
+
+abbrev pub members : Patch → Bytes → Bytes → Option Patch
+members edits input [] = none
+members edits input (_ ∷ budget) =
+  elim (member edits input) [
+    none ↦ none
+  | some p ↦
+    let close = eat p.1 [ 125 ] in
+    let comma = eat close.1 [ 44 ] in
+    cond close.0 (end-patch p.0 close.1)
+      (cond comma.0 (members p.0 (spaces comma.1) budget) none)
+  ]
+
+abbrev pub patch : Bytes → Option Patch
+patch bytes =
+  let start = eat (spaces bytes) [ 123 ] in
+  let close = eat (spaces start.1) [ 125 ] in
+  cond start.0
+    (cond close.0 (end-patch [] close.1) (members [] close.1 close.1)) none
 
 abbrev pub decode-blob : Bytes → Option Bytes
 decode-blob bytes = strip bytes [ 98, 108, 111, 98, 0 ]

@@ -12,6 +12,9 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
 from Rattle.kernel.crate.needs use codec-impl-Reader-a-text-returns-goal
+from Rattle.kernel.crate.needs use patch-impl-Parser-a-unicode-returns-goal,
+    patch-impl-Parser-a-unicode-returns-else-from_u32-goal
+from Rattle.kernel.crate.needs use patch-utf8-returns-goal
 from std.Logic use inl, inr
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
@@ -29,6 +32,23 @@ from std.List use Mem, mem-append_right, mem-cons_self
 from std.Logic use ◌≢◌
 from std.Option use some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+pub patch-utf8-returns {𝓁} : patch-utf8-returns-goal {𝓁}
+patch-utf8-returns k =
+  elim k.match-from_utf8.branch [
+    inl ok ↦ grind (auto, test_in)
+  | inr bad ↦ grind (auto, test_out k.args.bytes)
+  ]
+
+-- Instantiate char::from_u32 at the computed scalar and the returned char.
+pub patch-impl-Parser-a-unicode-returns-else-from_u32 {𝓁} :
+  patch-impl-Parser-a-unicode-returns-else-from_u32-goal {𝓁}
+patch-impl-Parser-a-unicode-returns-else-from_u32 k =
+  grind (auto, k.from_u32-ch.ensures.value k.after-if-high-ge55296.n)
+
+pub patch-impl-Parser-a-unicode-returns {𝓁} : patch-impl-Parser-a-unicode-returns-goal {𝓁}
+patch-impl-Parser-a-unicode-returns k =
+  grind (auto, k.from_u32-ch.ensures.value k.in-Some-from_u32.field-0)
 
 pub codec-impl-Reader-a-text-returns {𝓁} : codec-impl-Reader-a-text-returns-goal {𝓁}
 codec-impl-Reader-a-text-returns k =

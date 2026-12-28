@@ -1,14 +1,14 @@
-revision c2cab347255f535509eade2098cd2d611bc0fe4e
-tree 88e0e76a67ff2cc7c0f7a81303a61e26b064525d
+revision 7879c24e1abfb2439f46d661a15cd55ff02dcbe3
+tree 535146a3a025594622a731038fc8d69d1a2947eb
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux x86_64
 theorem + verdict exit 0
-Mon Dec 28 17:23:04 UTC 2026
+Mon Dec 28 17:38:57 UTC 2026
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
-23310fb5bf1d66e59e1da42ce3ad0fad0be441bedb3806f90bc3bc2c61592b51  kernel
-e2aec4b40c87843332c348a28afd0740806dffaf59fb511f5aab858608164397  kernel.theorem
+c271ae7165d01fb2766b52611418d41552d071091682f3216796c6d27c18e3d2  kernel
+5f6b16010cf01478a290426e1b5f299acf8ad88f2d7f6fece4477e7e37a02ab9  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {

@@ -222,7 +222,7 @@ fn read_pairs(bytes: &[u8], root: bool) -> Check<Map>
     Ok(map)
 }
 
-mod tag {
+pub(crate) mod tag {
     #![dialect(Rattle)]
     #[total]
     pub fn strip<'a>(bytes: &'a [u8], tag: &[u8]) -> Option<&'a [u8]>
