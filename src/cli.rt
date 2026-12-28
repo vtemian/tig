@@ -1,0 +1,31 @@
+use crate::codec::Check;
+use crate::store::Store;
+
+fn run(args: &[String]) -> Check<()> {
+    let (dir, cmd) = match args {
+        [flag, path, rest @ ..] if flag == "-d" || flag == "--database" => (path.as_str(), rest),
+        _ => ("tig.db", args),
+    };
+    let Some(op) = cmd.first() else { return Err("usage"); };
+    let mut repo = Store::open(dir, op == "init" && cmd.len() == 1)?;
+    let result = match cmd {
+        [_] if op == "init" => repo.init()?,
+        [_, name] if op == "head" => repo.current(name)?,
+        [_, name, tip] if op == "branch" => repo.publish(name, "", tip, "")?,
+        _ => return Err("usage"),
+    };
+    println!("{}", result);
+    Ok(())
+}
+
+pub fn main() -> u8 {
+    let Ok(args) = std::env::try_args() else { return 2; };
+    let words: Vec<String> = args.skip(1).collect();
+    match run(&words) {
+        Ok(()) => 0,
+        Err(reason) => {
+            eprintln!("{}", reason);
+            if reason == "conflict" { 3 } else if reason == "usage" { 2 } else { 1 }
+        }
+    }
+}

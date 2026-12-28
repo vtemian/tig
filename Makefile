@@ -20,6 +20,17 @@ test:
 TIG_KERNEL ?= bazel-bin/kernel
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
+.PHONY: test-store
+test-store: test-codec
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); test "$$base" = "$$(t head main)"; \
+	test "$$base" = "$$(t branch worker "$$base")"; \
+	test "$$base" = "$$(t head worker)"; \
+	t branch worker "$$base" && exit 1 || test $$? = 3; \
+	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
+	truncate -s -1 "$$d/repo/journal"; t head main && exit 1 || test $$? = 1
+
 .PHONY: test-codec
 test-codec: test-digest
 	$(TIG) check-codec

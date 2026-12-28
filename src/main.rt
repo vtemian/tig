@@ -2,6 +2,8 @@
 
 mod hash;
 mod codec;
+mod store;
+mod cli;
 
 // Each transition returns a decision and the resulting slot. An occupied
 // object is immutable. A failed merge or publication retains the old value.
@@ -346,15 +348,18 @@ impl Input {
 }
 
 fn main() -> u8 {
-    if std::env::args().nth(1).as_deref() == Some("check-codec") {
+    let Ok(mut args) = std::env::try_args() else { return 2; };
+    let op = args.nth(1);
+    if op.as_deref() == Some("check-codec") {
         return if codec::check_codec().is_ok() { 0 } else { 1 };
     }
-    if std::env::args().nth(1).as_deref() == Some("sha256") {
+    if op.as_deref() == Some("sha256") {
         let mut data = Vec::new();
         if io::stdin().read_to_end(&mut data).is_err() { return 1; }
         println!("{}", hash::hex(&hash::digest(&data)));
         return 0;
     }
+    if op.is_some() { return cli::main(); }
     let mut input = Input { data: Vec::new(), pos: 0 };
     if io::stdin().read_to_end(&mut input.data).is_err() { return 1; }
     if input.data.is_empty() {

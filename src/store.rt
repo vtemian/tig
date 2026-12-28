@@ -1,0 +1,189 @@
+//! The journal rename publishes the previously synchronized immutable graph.
+use std::collections::BTreeMap;
+use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::io::Write;
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+
+use crate::codec::{self, Check, Reader, Snapshot, address, frame};
+use crate::{Candidate, Entry, Target, authorize, cursor, head, recover};
+
+const MAGIC: &[u8] = b"Tig 1\n";
+
+pub struct Store {
+    dir: String,
+    lock: File,
+    names: Vec<String>,
+    index: BTreeMap<String, u64>,
+    pub rows: Vec<Entry>,
+    log: Vec<u8>,
+    seal: String,
+    checked: Vec<Candidate>,
+    pending: BTreeMap<String, Vec<u8>>,
+}
+
+fn event(prior: &str, name: &str, expected: &str, next: &str) -> String {
+    let mut bytes = b"event\0".to_vec();
+    for field in [prior, name, expected, next] { frame(&mut bytes, field.as_bytes()); }
+    address(&bytes)
+}
+
+impl Store {
+    pub fn open(dir: &str, create: bool) -> Check<Self> {
+        if create {
+            DirBuilder::new().mode(0o700).create(dir).map_err(|_| "cannot create new repository")?;
+        }
+        let lock = File::open(dir).map_err(|_| "cannot open repository")?;
+        if !lock.metadata().map_err(|_| "cannot stat repository")?.is_dir() {
+            return Err("expected a Tig 1 directory");
+        }
+        lock.lock().map_err(|_| "cannot acquire repository lock")?;
+        let mut s = Self {
+            dir: dir.to_string(), lock, names: Vec::new(), index: BTreeMap::new(),
+            rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
+            checked: Vec::new(), pending: BTreeMap::new(),
+        };
+        s.token("");
+        s.token("main");
+        if create {
+            File::open(format!("{dir}/..").as_str()).and_then(|d| d.sync_all())
+                .map_err(|_| "parent directory sync failed")?;
+        } else {
+            s.load()?;
+        }
+        Ok(s)
+    }
+
+    pub fn token(&mut self, name: &str) -> u64 {
+        if let Some(&v) = self.index.get(name) { return v; }
+        let v = self.names.len() as u64;
+        self.names.push(name.to_string());
+        self.index.insert(name.to_string(), v);
+        v
+    }
+
+    pub fn name(&self, n: u64) -> &str {
+        &self.names[n as usize]
+    }
+
+    pub fn current(&mut self, name: &str) -> Check<String> {
+        let n = self.token(name);
+        let tip = head(n, &self.rows);
+        if tip == 0 { return Err("unknown ref"); }
+        Ok(self.name(tip).to_string())
+    }
+
+    pub fn read(&self, id: &str) -> Check<Vec<u8>> {
+        if !codec::id(id) { return Err("invalid object ID"); }
+        if let Some(bytes) = self.pending.get(id) { return Ok(bytes.clone()); }
+        let bytes = fs::read(format!("{}/{}", self.dir, id).as_str()).map_err(|_| "missing object")?;
+        if address(&bytes) != id { return Err("object digest mismatch"); }
+        Ok(bytes)
+    }
+
+    fn target(&mut self, tip: &str) -> Check<Target> {
+        let root = codec::snapshot(&self.read(tip)?)?;
+        Ok((3, self.token(&root.first), self.token(&root.second), root.tree.len() as u64))
+    }
+
+    fn load(&mut self) -> Check<()> {
+        let log = fs::read(format!("{}/journal", self.dir).as_str()).map_err(|_| "missing journal")?;
+        let mut r = Reader { rest: log.strip_prefix(MAGIC).ok_or("unknown Tig format")? };
+        let mut targets = BTreeMap::new();
+        loop {
+            let name = r.text()?;
+            if name.is_empty() { break; }
+            let expected = r.text()?;
+            let next = r.text()?;
+            let seal = r.text()?;
+            if !codec::reference(&name) || !codec::id(&next) ||
+               (!expected.is_empty() && !codec::id(&expected)) || !codec::id(&seal) {
+                return Err("invalid event");
+            }
+            let actual = event(&self.seal, &name, &expected, &next);
+            let command = (self.token(&name), self.token(&expected), self.token(&next));
+            let target = match targets.get(&command.2) {
+                Some(&prior) => prior,
+                None => {
+                    let t = self.target(&next)?;
+                    targets.insert(command.2, t);
+                    t
+                }
+            };
+            let prior = self.seal.clone();
+            let stamp = (self.rows.len() as u64 + 1, self.token(&prior), self.token(&seal), self.token(&actual));
+            self.rows.push((command, target, stamp));
+            self.seal = seal;
+        }
+        let tail = r.text()?;
+        if !r.rest.is_empty() { return Err("trailing journal data"); }
+        let footer = (self.rows.len() as u64, self.token(&tail));
+        self.rows.reverse();
+        let ids: Vec<u64> = targets.keys().copied().collect();
+        if !recover(footer, &self.rows, &ids) { return Err("journal rejected"); }
+        self.log = log[..log.len()-16-tail.len()].to_vec();
+        Ok(())
+    }
+
+    pub fn stage(&mut self, bytes: Vec<u8>, kind: u64, slot: u64,
+                 edges: Vec<(u64, u64, u64)>) -> Check<String> {
+        let id = address(&bytes);
+        let key = self.token(&id);
+        let path = format!("{}/{}", self.dir, id);
+        let exists = self.pending.contains_key(&id) ||
+            fs::exists(path.as_str()).map_err(|_| "cannot inspect object")?;
+        if exists {
+            if self.read(&id)? != bytes { return Err("object collision"); }
+        } else {
+            self.pending.insert(id.clone(), bytes);
+        }
+        // Full byte equality above allows the same token for equal bodies.
+        let prior = if exists { key } else { 0 };
+        self.checked.push(((key, key, prior, key), (kind, slot), edges));
+        Ok(id)
+    }
+
+    fn replace(&self, name: &str, bytes: &[u8]) -> Check<()> {
+        let tmp = format!("{}/pending", self.dir);
+        let path = format!("{}/{}", self.dir, name);
+        if fs::exists(tmp.as_str()).map_err(|_| "cannot inspect staging file")? {
+            fs::remove_file(tmp.as_str()).map_err(|_| "staging cleanup failed")?;
+        }
+        let mut f = OpenOptions::new().create_new(true).write(true).mode(0o600)
+            .open(tmp.as_str()).map_err(|_| "cannot stage file")?;
+        f.write_all(bytes).map_err(|_| "short write")?;
+        f.sync_all().map_err(|_| "file sync failed")?;
+        f.close().map_err(|_| "close failed")?;
+        fs::rename(tmp.as_str(), path.as_str()).map_err(|_| "atomic rename failed")
+    }
+
+    // Consuming the locked view prevents reuse after a commit or failed sync.
+    pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String> {
+        if !codec::reference(name) { return Err("invalid ref"); }
+        let seal = event(&self.seal, name, expected, next);
+        let command = (self.token(name), self.token(expected), self.token(next));
+        let target = self.target(next)?;
+        let prior = self.seal.clone();
+        let stamp = (self.rows.len() as u64 + 1, self.token(&prior), self.token(&seal), self.token(&seal));
+        let required = self.token(guard);
+        let entry = (command, target, stamp);
+        match authorize(cursor(&self.rows), entry, &self.rows, required, &self.checked) {
+            1 => {}
+            2 | 3 => return Err("conflict"),
+            _ => return Err("invalid publication"),
+        }
+        for (id, bytes) in &self.pending { self.replace(id, bytes)?; }
+        self.lock.sync_all().map_err(|_| "object directory sync failed")?;
+        for s in [name, expected, next, seal.as_str(), "", seal.as_str()] {
+            frame(&mut self.log, s.as_bytes());
+        }
+        self.replace("journal", &self.log)?;
+        self.lock.sync_all().map_err(|_| "uncertain commit, inspect history")?;
+        Ok(next.to_string())
+    }
+
+    pub fn init(mut self) -> Check<String> {
+        let empty = Snapshot { first: String::new(), second: String::new(), tree: BTreeMap::new() };
+        let genesis = self.stage(empty.encode(), 3, 0, Vec::new())?;
+        self.publish("main", "", &genesis, "")
+    }
+}
