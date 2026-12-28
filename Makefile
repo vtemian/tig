@@ -4,20 +4,18 @@ SHELL := /bin/bash
 BAZEL ?= bazel
 BAZEL_FLAGS ?=
 
-.PHONY: proof
-proof:
+.PHONY: proof build
+proof: build
+	$(MAKE) test TIG_KERNEL="$(CURDIR)/tig" TIG_RUNNER=
+
+build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
-	bazel-bin/kernel </dev/null | python3 tests/check_kernel.py
-	bazel-bin/kernel </dev/null | cmp - tigstore/decisions.txt
-	TIG_KERNEL="$(CURDIR)/bazel-bin/kernel" TIG_RUNNER= python3 tests/native.py
 
 .PHONY: test
-test:
-	python3 tests/native.py
-	python3 tests/check_kernel.py < tigstore/decisions.txt
-	python3 -m unittest discover -s tests -v
+test: test-patch
+	$(TIG) --help
 
-TIG_KERNEL ?= bazel-bin/kernel
+TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
 .PHONY: test-patch

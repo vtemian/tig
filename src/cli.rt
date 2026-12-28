@@ -70,6 +70,24 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
 pub fn main() -> u8 {
     let Ok(args) = std::env::try_args() else { return 2; };
     let words: Vec<String> = args.skip(1).collect();
+    if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
+        println!("tig [-d DIR] COMMAND
+  init | recover | head REF | log REF | branch REF ID
+  put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH
+  snapshot REF EXPECTED < patch.json
+  merge REF EXPECTED INCOMING [--require RESULT]
+  cat ID PATH | ls ID");
+        return 0;
+    }
+    if words.len() == 1 && words[0] == "check-codec" {
+        return if codec::check_codec().is_ok() { 0 } else { 1 };
+    }
+    if words.len() == 1 && words[0] == "sha256" {
+        let mut data = Vec::new();
+        if io::stdin().read_to_end(&mut data).is_err() { return 1; }
+        println!("{}", codec::address(&data));
+        return 0;
+    }
     match run(&words) {
         // A slow reader of stdout must never hold the repository lock.
         Ok(bytes) => if io::write_all(1, &bytes).is_ok() { 0 } else { 1 },
