@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fs::{self, DirBuilder, File, OpenOptions};
 use std::io::Write;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 
 use crate::codec::{self, Check, Reader, Snapshot, address, frame};
@@ -232,7 +233,8 @@ impl Store {
 
     #[unconfined]
     fn load(&mut self) -> Check<()> {
-        let log = fs::read(format!("{}/journal", self.dir).as_str()).map_err(|_| "missing journal")?;
+        let log = crate::input::read_at(self.lock.as_raw_fd() as u32, b"journal\0")
+            .map_err(|_| "missing journal")?;
         let (events, tail, prefix) = decode_journal(&log)?;
         let mut targets = BTreeMap::new();
         for (name, expected, next, seal, actual) in events {

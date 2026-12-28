@@ -49,15 +49,15 @@ stopped {fd} {middle} (old, new, _, (it, starts, is)) zero =
   let n = sym (ap count_in is ∙ count it.call it.call.result) ∙ zero in
   read_adds_input it ∙ ap (bytes_in fd middle ++◌) (sym starts ∙ ap (λ k. take k new) n) ∙ append_nothing _
 
-pub cli-consume-io-loop-answer-init {𝓁} : needs.cli-consume-io-loop-answer-init-goal {𝓁}
-cli-consume-io-loop-answer-init k = rw k.new-payload.ensures.value (no_step, length-replicate 4096 0)
+pub input-consume-io-loop-answer-init {𝓁} : needs.input-consume-io-loop-answer-init-goal {𝓁}
+input-consume-io-loop-answer-init k = rw k.new-payload.ensures.value (no_step, length-replicate 4096 0)
 
-pub cli-consume-io-read-answer-always {𝓁} : needs.cli-consume-io-read-answer-always-goal {𝓁}
-cli-consume-io-read-answer-always k =
+pub input-consume-io-read-answer-always {𝓁} : needs.input-consume-io-read-answer-always-goal {𝓁}
+input-consume-io-read-answer-always k =
   own_steps λ _ it. (k.loop-answer.payload, k.loop-answer.io, k.loop-answer.invariant.0, (_, it))
 
-pub cli-consume-io-loop-answer-preserved {𝓁} : needs.cli-consume-io-loop-answer-preserved-goal {𝓁}
-cli-consume-io-loop-answer-preserved k =
+pub input-consume-io-loop-answer-preserved {𝓁} : needs.input-consume-io-loop-answer-preserved-goal {𝓁}
+input-consume-io-loop-answer-preserved k =
   let old = k.loop-answer in
   let (it, starts, is) = k.read-answer.ensures.io in
   let answer = ap number (sym k.in-Ok.is ∙ is) ∙ normalized it.call.result in
@@ -67,8 +67,8 @@ cli-consume-io-loop-answer-preserved k =
      omega, k.split_at.ensures.front)
     k.extend_from_bytes.ensures.value, k.ranges-returned-buffer.buffer-length)
 
-pub cli-consume-io-loop-answer-preserved-2 {𝓁} : needs.cli-consume-io-loop-answer-preserved-2-goal {𝓁}
-cli-consume-io-loop-answer-preserved-2 k =
+pub input-consume-io-loop-answer-preserved-2 {𝓁} : needs.input-consume-io-loop-answer-preserved-2-goal {𝓁}
+input-consume-io-loop-answer-preserved-2 k =
   let old = k.loop-answer in
   let (it, starts, is) = k.read-answer.ensures.io in
   let answer = ap number (sym k.in-Err.is ∙ is) ∙ normalized it.call.result in
@@ -77,8 +77,8 @@ cli-consume-io-loop-answer-preserved-2 k =
      k.if-error-eq4.is, refl)
     (sym (append_nothing _)), k.ranges-returned-buffer.buffer-length)
 
-pub cli-consume-io-returns-then-count-eq0 {𝓁} : needs.cli-consume-io-returns-then-count-eq0-goal {𝓁}
-cli-consume-io-returns-then-count-eq0 k =
+pub input-consume-io-returns-then-count-eq0 {𝓁} : needs.input-consume-io-returns-then-count-eq0-goal {𝓁}
+input-consume-io-returns-then-count-eq0 k =
   let old = k.loop-answer in
   let (it, starts, is) = k.read-answer.ensures.io in
   let answer = ap number (sym k.in-Ok.is ∙ is) ∙ normalized it.call.result in
@@ -88,8 +88,8 @@ cli-consume-io-returns-then-count-eq0 k =
     ((old.payload, old.io, old.invariant.0, refl, (refl, eof)),
      stopped eof refl ∙ received old.invariant.0); }
 
-pub cli-consume-io-returns-in-Err {𝓁} : needs.cli-consume-io-returns-in-Err-goal {𝓁}
-cli-consume-io-returns-in-Err k =
+pub input-consume-io-returns-in-Err {𝓁} : needs.input-consume-io-returns-in-Err-goal {𝓁}
+input-consume-io-returns-in-Err k =
   let old = k.loop-answer in
   let (it, starts, is) = k.read-answer.ensures.io in
   let answer = ap number (sym k.in-Err.is ∙ is) ∙ normalized it.call.result in

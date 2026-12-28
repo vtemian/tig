@@ -1,0 +1,93 @@
+//! A read either fails to open, or closes the returned descriptor after reading.
+#![dialect(Rust)]
+
+use std::io;
+use std::os::linux;
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn consume(fd: u32) -> Result<Vec<u8>, io::Errno>
+    always io { specs.Own (specs.IsReading fd io.old) io.log }
+    ensures io { specs.Consumed fd io.old io.new (specs.described result λ e. e.field-0) }
+{
+    let mut payload = Vec::new();
+    let mut buffer = [0; 4096];
+    loop {
+        let answer = io::read(fd, &mut buffer);
+        match answer {
+            Ok(count) => {
+                if count == 0 { return Ok(payload); }
+                payload.extend_from_bytes(buffer.split_at(count).0);
+                continue;
+            }
+            Err(error) => {
+                if error.0 == 4 { continue; } // EINTR
+                return Err(error);
+            }
+        }
+    }
+}
+
+#[total]
+fn answer(raw: isize) -> Result<usize, u16>
+    requires { specs.IsAnswer raw }
+    ensures { result ≡ specs.decode Ok Err raw }
+{
+    if raw < 0 { Err((-raw) as u16) } else { Ok(raw as usize) }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn open(dir: u32, leaf: &[u8]) -> Result<u32, u16>
+    requires { specs.linux.is_string leaf.now ≡ true }
+    always io { specs.Own (specs.linux.Appends (specs.opening dir leaf.now) io.old) io.log }
+    ensures io { specs.Answered (specs.opening dir leaf.now) io.old io.new result }
+{
+    // O_CLOEXEC | O_NOFOLLOW | O_NOCTTY, read-only.
+    let raw = linux::openat(dir, leaf, 0xa0100, 0);
+    match answer(raw) {
+        Ok(fd) => Ok(fd as u32),
+        Err(e) => Err(e),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn close(fd: u32) -> Result<usize, u16>
+    always io { specs.Own (specs.linux.Appends (specs.closing fd) io.old) io.log }
+    ensures io { specs.Answered (specs.closing fd) io.old io.new result }
+{
+    // Called exactly once on the successful open below, including on read errors.
+    answer(unsafe { linux::close(fd) })
+}
+
+#[total]
+fn finish(read: Result<Vec<u8>, io::Errno>, closed: Result<usize, u16>) -> Result<Vec<u8>, u16>
+    ensures { result ≡ specs.finish-read (specs.described read λ e. e.field-0) closed }
+{
+    match read {
+        Err(e) => Err(e.0),
+        Ok(bytes) => match closed { Ok(_) => Ok(bytes), Err(e) => Err(e) },
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn read_at(dir: u32, leaf: &[u8]) -> Result<Vec<u8>, u16>
+    requires { specs.linux.is_string leaf.now ≡ true }
+    always io { specs.Own (specs.Loading dir leaf.now io.old) io.log }
+    ensures io { specs.Loaded dir leaf.now io.old io.new result }
+{
+    match open(dir, leaf) {
+        Err(e) => Err(e),
+        Ok(fd) => {
+            let read = consume(fd);
+            let closed = close(fd);
+            finish(read, closed)
+        }
+    }
+}

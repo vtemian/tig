@@ -23,13 +23,13 @@ from std.Path use ◌≡◌
 
 from Rattle.std.specs.System.Descriptors use ReadsFrom
 from Rattle.std.specs.System.Io.Streams use Received
-from Rattle.kernel.crate.given use cli-arguments-given, cli-consume-given, cli-consume-io-given
+from Rattle.kernel.crate.given use cli-arguments-given, input-consume-given, input-consume-io-given
 
-abbrev pub cli-consume {𝓁} : cli-consume-given {𝓁, _}
-cli-consume = record { loop-answer = λ n. length n.buffer ≡ 4096 }
+abbrev pub input-consume {𝓁} : input-consume-given {𝓁, _}
+input-consume = record { loop-answer = λ n. length n.buffer ≡ 4096 }
 
-abbrev pub cli-consume-io {𝓁} : cli-consume-io-given {𝓁, _}
-cli-consume-io = record {
+abbrev pub input-consume-io {𝓁} : input-consume-io-given {𝓁, _}
+input-consume-io = record {
   loop-answer = λ n. Received (ReadsFrom n.args.fd) n.io.old n.payload n.io.now ×
     (length n.buffer ≡ 4096);
 }
