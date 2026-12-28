@@ -11,6 +11,7 @@ from native.List use take, drop
 from native.Bool use leb
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Traits.Cmp use list_cmp, nat_cmp, Less, Equal, Greater
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -92,6 +93,23 @@ text bytes =
   elim (field bytes) [
     none ↦ none
   | some pair ↦ cond (is_utf8 pair.0) (some pair) none
+  ]
+
+abbrev pub follows : Bytes → Bytes → Bool
+follows key last =
+  elim (list_cmp nat_cmp key last) [ Less ↦ false | Equal ↦ false | Greater ↦ true ]
+
+abbrev pub entry : Bool → Bytes → Bytes → Option (Bytes × Bytes × Bytes)
+entry root last input =
+  elim (text input) [
+    none ↦ none
+  | some key ↦ elim (text key.1) [
+      none ↦ none
+    | some value ↦
+        let valid = cond root (hexword key.0 2) (path 0 key.0) in
+        cond (follows key.0 last && (hexword value.0 64 && valid))
+          (some (key.0, value.0, value.1)) none
+    ]
   ]
 
 abbrev pub plus32 : ℕ → ℕ → ℕ

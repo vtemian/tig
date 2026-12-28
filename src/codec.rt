@@ -177,18 +177,34 @@ impl Snapshot {
     }
 }
 
+#[total]
+fn entry(input: &mut Reader, root: bool, last: &String) -> Check<(String, String)>
+    ensures {
+        elim result [
+          Ok kv ↦ (specs.entry root last.now input.old.rest.now ≡
+                      Some (kv.0, kv.1, input.new.rest.now))
+                    × (length input.new.rest.now < length input.old.rest.now)
+        | Err _ ↦ specs.entry root last.now input.old.rest.now ≡ None
+        ]
+    }
+{
+    let key = input.text()?;
+    let value = input.text()?;
+    let order = std::lang::rust::native::Ord::cmp(&key, last);
+    if !matches!(order, std::cmp::Ordering::Greater) || !id(&value) {
+        return Err("invalid or unordered entry");
+    }
+    if root {
+        if !hexword(key.as_bytes(), 2) { return Err("invalid bucket slot"); }
+    } else if !path(&key) { return Err("invalid key"); }
+    Ok((key, value))
+}
+
 fn read_pairs(input: &mut Reader, root: bool) -> Check<Map> {
     let mut map = Map::new();
     let mut last = String::new();
     while !input.rest.is_empty() {
-        let key = input.text()?;
-        let value = input.text()?;
-        if key <= last || !id(&value) { return Err("invalid or unordered entry"); }
-        if root {
-            if !hexword(key.as_bytes(), 2) {
-                return Err("invalid bucket slot");
-            }
-        } else if !path(&key) { return Err("invalid key"); }
+        let (key, value) = entry(input, root, &last)?;
         last = key.clone();
         map.insert(key, value);
     }
@@ -250,5 +266,9 @@ pub fn check_codec() -> Check<()> {
     let mut repeated = bytes.clone();
     pairs(&mut repeated, &map);
     if read_bucket(&repeated).is_ok() { return Err("accepted duplicate"); }
+    let mut unordered = bytes.clone();
+    frame(&mut unordered, b"a");
+    frame(&mut unordered, address(&data).as_bytes());
+    if read_bucket(&unordered).is_ok() { return Err("accepted decreasing key"); }
     Ok(())
 }
