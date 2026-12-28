@@ -144,7 +144,11 @@ test-store: test-codec
 	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \
 	t recover 2>"$$d/error" && exit 1 || test $$? = 1; grep -q 'event seal mismatch' "$$d/error"; \
 	cp "$$d/good" "$$d/repo/journal"; \
-	truncate -s -1 "$$d/repo/journal"; t head main && exit 1 || test $$? = 1
+	truncate -s -1 "$$d/repo/journal"; t head main && exit 1 || test $$? = 1; \
+	{ head -c -72 "$$d/good"; id "$$seal"; } > "$$d/repo/journal"; \
+	t recover 2>"$$d/error" && exit 1 || test $$? = 1; grep -q 'invalid journal footer' "$$d/error"; \
+	{ cat "$$d/good"; empty; } > "$$d/repo/journal"; t recover && exit 1 || test $$? = 1; \
+	{ printf 'Tig 1\n'; empty; empty; } > "$$d/repo/journal"; t recover && exit 1 || test $$? = 1
 
 .PHONY: test-codec
 test-codec: test-digest

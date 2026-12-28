@@ -453,6 +453,34 @@ read-event prior input =
      ])
   ]
 
+-- Chronological events, footer and exact prefix to keep on the next append.
+abbrev pub WireLog : Type 0
+WireLog = List WireEvent × Bytes × Bytes
+
+abbrev pub scan-journal : Bytes → Bytes → List WireEvent → Bytes → Bytes → Option WireLog
+scan-journal log prior events input [] = none
+scan-journal log prior events input (_ ∷ budget) =
+  elim (read-event prior input) [
+    none ↦ none
+  | some p ↦ elim p.0 [
+      some e ↦ scan-journal log e.3 (events ++ [ e ]) p.1 budget
+    | none ↦ elim (text p.1) [
+        none ↦ none
+      | some tail ↦
+        cond (not (eqb (length events) 0) &&
+              (eqb (length tail.1) 0 && same tail.0 prior))
+          (some (events, tail.0, take (length log - length input) log)) none
+      ]
+    ]
+  ]
+
+abbrev pub decode-journal : Bytes → Option WireLog
+decode-journal log =
+  elim (strip log [ 84, 105, 103, 32, 49, 10 ]) [
+    none ↦ none
+  | some rest ↦ scan-journal log [] [] rest rest
+  ]
+
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ
 resolve base ours theirs =

@@ -85,6 +85,41 @@ fn read_event(r: &mut Reader, prior: &str) -> Check<Option<WireEvent>>
     Ok(Some((name, expected, next, seal, actual)))
 }
 
+type WireLog = (Vec<WireEvent>, String, Vec<u8>);
+
+#[total]
+fn decode_journal(log: &[u8]) -> Check<WireLog>
+    ensures {
+        elim result [
+          Ok decoded ↦ specs.decode-journal log.now ≡ Some decoded
+        | Err _ ↦ specs.decode-journal log.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = codec::tag::strip(log, MAGIC) else { return Err("unknown Tig format"); };
+    let mut r = Reader { rest };
+    let mut events = Vec::new();
+    let mut prior = String::new();
+    for budget in rest {
+        let start = log.len() - r.rest.len();
+        match read_event(&mut r, &prior)? {
+            Some(row) => {
+                prior = row.3.clone();
+                events.push(row);
+            }
+            None => {
+                let tail = r.text()?;
+                if !r.rest.is_empty() { return Err("trailing journal data"); }
+                if events.is_empty() || !codec::same(&tail, &prior) {
+                    return Err("invalid journal footer");
+                }
+                return Ok((events, tail, log[..start].to_vec()));
+            }
+        }
+    }
+    Err("missing journal footer")
+}
+
 impl Store {
     pub fn open(dir: &str, create: bool) -> Check<Self> {
         if create {
@@ -145,9 +180,9 @@ impl Store {
 
     fn load(&mut self) -> Check<()> {
         let log = fs::read(format!("{}/journal", self.dir).as_str()).map_err(|_| "missing journal")?;
-        let mut r = Reader { rest: log.strip_prefix(MAGIC).ok_or("unknown Tig format")? };
+        let (events, tail, prefix) = decode_journal(&log)?;
         let mut targets = BTreeMap::new();
-        while let Some((name, expected, next, seal, actual)) = read_event(&mut r, &self.seal)? {
+        for (name, expected, next, seal, actual) in events {
             let command = (self.token(&name), self.token(&expected), self.token(&next));
             let target = match targets.get(&command.2) {
                 Some(&prior) => prior,
@@ -162,13 +197,11 @@ impl Store {
             self.rows.push((command, target, stamp));
             self.seal = seal;
         }
-        let tail = r.text()?;
-        if !r.rest.is_empty() { return Err("trailing journal data"); }
         let footer = (self.rows.len() as u64, self.token(&tail));
         self.rows.reverse();
         let ids: Vec<u64> = targets.keys().copied().collect();
         if !recover(footer, &self.rows, &ids) { return Err("journal rejected"); }
-        self.log = log[..log.len()-16-tail.len()].to_vec();
+        self.log = prefix;
         Ok(())
     }
 
