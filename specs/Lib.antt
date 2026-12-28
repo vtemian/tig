@@ -559,12 +559,19 @@ Loading dir leaf before now =
     ((read : Result Bytes ℕ) × (middle : List Exchange) × Consumed fd opened middle read ×
      linux.Appends (closing fd) middle now)))
 
-abbrev pub Loaded : ℕ → Bytes → List Exchange → List Exchange → Result Bytes ℕ → Type 0
+abbrev open-failed : ℕ → Result (Option Bytes) ℕ
+open-failed e = cond (eqb e 2) (Ok none) (Err e)
+
+abbrev present : Result Bytes ℕ → Result (Option Bytes) ℕ
+present (Ok bytes) = Ok (some bytes)
+present (Err e) = Err e
+
+abbrev pub Loaded : ℕ → Bytes → List Exchange → List Exchange → Result (Option Bytes) ℕ → Type 0
 Loaded dir leaf before after result =
-  ((e : ℕ) × Answered (opening dir leaf) before after (Err e) × (result ≡ Err e)) ⊎
+  ((e : ℕ) × Answered (opening dir leaf) before after (Err e) × (result ≡ open-failed e)) ⊎
   ((fd : ℕ) × (opened middle : List Exchange) × (read : Result Bytes ℕ) × (closed : Result ℕ ℕ) ×
    Answered (opening dir leaf) before opened (Ok fd) × Consumed fd opened middle read ×
-   Answered (closing fd) middle after closed × (result ≡ finish-read read closed))
+   Answered (closing fd) middle after closed × (result ≡ present (finish-read read closed)))
 
 abbrev pub failure : {A E : Type 0} → Result A E → (E → Bytes) → Option Bytes
 failure (Ok _) _ = none
@@ -718,7 +725,7 @@ Recorded dir objects log next before after (Ok receipt) =
 Recorded dir objects log next before after (Err error) =
   Persisted dir objects log before after (some error)
 
-abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
+abbrev pub outcome : {A E : Type 0} → Result A E → (E → Bytes) → Result A Bytes
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes
 
@@ -727,15 +734,47 @@ Fetching dir pending id before now =
   (hexword id 64 ≡ true) × (lookup (list_cmp nat_cmp id) pending ≡ none) ×
   Loading dir (id ++ [ 0 ]) before now
 
-abbrev pub Fetched : ℕ → Entries → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Fetched dir pending id before after answer =
+abbrev pub Probed : ℕ → Entries → Bytes → List Exchange → List Exchange →
+  Result (Option Bytes) Bytes → Type 0
+Probed dir pending id before after answer =
   ((hexword id 64 ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid object ID"))) ⊎
   ((hexword id 64 ≡ true) ×
     (((bytes : Bytes) × (lookup (list_cmp nat_cmp id) pending ≡ some bytes) ×
-       (after ≡ before) × (answer ≡ Ok bytes)) ⊎
-     ((lookup (list_cmp nat_cmp id) pending ≡ none) × (disk : Result Bytes ℕ) ×
+       (after ≡ before) × (answer ≡ Ok (some bytes))) ⊎
+     ((lookup (list_cmp nat_cmp id) pending ≡ none) × (disk : Result (Option Bytes) ℕ) ×
       Loaded dir (id ++ [ 0 ]) before after disk ×
       (answer ≡ outcome disk (λ _. literal "missing object")))))
+
+abbrev pub Reused : Bytes → Bytes → Bytes → Result Bool Bytes → Type 0
+Reused id prior bytes (Ok reused) =
+  (reused ≡ true) × (id ≡ address prior) × (prior ≡ bytes)
+Reused id prior bytes (Err error) =
+  ((¬ (id ≡ address prior)) × (error ≡ literal "object digest mismatch")) ⊎
+  ((id ≡ address prior) × (¬ (prior ≡ bytes)) × (error ≡ literal "object collision"))
+
+abbrev Reservation : Entries → Bytes → Bytes → Result (Option Bytes) Bytes → Entries →
+  Result Bool Bytes → Type 0
+Reservation old _ _ (Err e) new answer = (new ≡ old) × (answer ≡ Err e)
+Reservation old id bytes (Ok none) new answer =
+  (new ≡ put-entry old id bytes) × (answer ≡ Ok false)
+Reservation old id bytes (Ok (some prior)) new answer =
+  (new ≡ old) × Reused id prior bytes answer
+
+abbrev pub Reserved : ℕ → Entries → Bytes → Bytes → List Exchange → List Exchange → Entries →
+  Result Bool Bytes → Type 0
+Reserved dir old id bytes before after new answer =
+  (seen : Result (Option Bytes) Bytes) × Probed dir old id before after seen ×
+  Reservation old id bytes seen new answer
+
+abbrev required : Result (Option Bytes) Bytes → Result Bytes Bytes
+required (Err e) = Err e
+required (Ok none) = Err (literal "missing object")
+required (Ok (some bytes)) = Ok bytes
+
+abbrev pub Fetched : ℕ → Entries → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Fetched dir pending id before after answer =
+  (seen : Result (Option Bytes) Bytes) × Probed dir pending id before after seen ×
+  (answer ≡ required seen)
 
 abbrev pub inspected : Bytes → Result Bytes Bytes → Result Bytes Bytes
 inspected id (Err e) = Err e

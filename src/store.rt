@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::lang::rust::native::BTreeMap as Overlay;
-use std::fs::{self, DirBuilder, File};
+use std::fs::{DirBuilder, File};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::DirBuilderExt;
 
@@ -68,7 +68,6 @@ fn leaf(id: &str) -> Option<Vec<u8>>
 }
 
 pub struct Store {
-    dir: String,
     _lock: File,
     fd: u32,
     names: Vec<String>,
@@ -217,6 +216,52 @@ fn record(dir: u32, objects: &Pending, mut log: Vec<u8>,
     Ok(String::from(next))
 }
 
+#[partial]
+#[never_panics]
+#[unconfined]
+fn probe(dir: u32, pending: &Pending, id: &str) -> Check<Option<Vec<u8>>>
+    always io { specs.Own (specs.Fetching dir pending.now id.now io.old) io.log }
+    ensures io {
+        specs.Probed dir pending.now id.now io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    let Some(path) = leaf(id) else { return Err("invalid object ID"); };
+    if let Some(data) = pending.get(&String::from(id)) { return Ok(Some(data.clone())); }
+    match crate::input::read_at(dir, &path) {
+        Ok(found) => Ok(found),
+        Err(_) => Err("missing object"),
+    }
+}
+
+#[total]
+fn reuse(id: &str, prior: &[u8], bytes: &[u8]) -> Check<bool>
+    ensures { specs.Reused id.now prior.now bytes.now (specs.outcome result (λ e. e.now)) }
+{
+    verify(id, prior)?;
+    if std::lang::rust::native::PartialEq::eq(prior, bytes) { return Ok(true); }
+    Err("object collision")
+}
+
+// Only a missing object can extend the pending map.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn reserve(dir: u32, pending: &mut Pending, object: Prepared) -> Check<bool>
+    always io { specs.Own (specs.Fetching dir pending.old object.id io.old) io.log }
+    ensures io {
+        specs.Reserved dir pending.old object.id object.bytes io.old io.new pending.new
+          (specs.outcome result (λ e. e.now))
+    }
+{
+    match probe(dir, pending, &object.id)? {
+        Some(prior) => reuse(&object.id, &prior, &object.bytes),
+        None => {
+            pending.insert(object.id, object.bytes);
+            Ok(false)
+        }
+    }
+}
+
 impl Store {
     #[unconfined]
     pub fn open(dir: &str, create: bool) -> Check<Self> {
@@ -229,7 +274,7 @@ impl Store {
         }
         lock.lock().map_err(|_| "cannot acquire repository lock")?;
         let mut s = Self {
-            dir: dir.to_string(), fd: lock.as_raw_fd() as u32, _lock: lock,
+            fd: lock.as_raw_fd() as u32, _lock: lock,
             names: Vec::new(), index: BTreeMap::new(),
             rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
             checked: Vec::new(), pending: Overlay::new(),
@@ -275,11 +320,9 @@ impl Store {
               (specs.outcome result (λ e. e.now))
         }
     {
-        let Some(path) = leaf(id) else { return Err("invalid object ID"); };
-        if let Some(data) = self.pending.get(&String::from(id)) { return Ok(data.clone()); }
-        match crate::input::read_at(self.fd, &path) {
-            Ok(bytes) => Ok(bytes),
-            Err(_) => Err("missing object"),
+        match probe(self.fd, &self.pending, id)? {
+            Some(data) => Ok(data),
+            None => Err("missing object"),
         }
     }
 
@@ -307,7 +350,7 @@ impl Store {
     #[unconfined]
     fn load(&mut self) -> Check<()> {
         let log = crate::input::read_at(self.fd, b"journal\0")
-            .map_err(|_| "missing journal")?;
+            .map_err(|_| "missing journal")?.ok_or("missing journal")?;
         let (events, tail, prefix) = decode_journal(&log)?;
         let mut targets = BTreeMap::new();
         for (name, expected, next, seal, actual) in events {
@@ -342,16 +385,9 @@ impl Store {
     #[unconfined]
     pub fn stage_prepared(&mut self, object: Prepared, kind: u64, slot: u64,
                           edges: Vec<(u64, u64, u64)>) -> Check<String> {
-        let Prepared { id, bytes } = object;
+        let id = object.id();
         let key = self.token(&id);
-        let path = format!("{}/{}", self.dir, id);
-        let exists = self.pending.contains_key(&id) ||
-            fs::exists(path.as_str()).map_err(|_| "cannot inspect object")?;
-        if exists {
-            if self.read(&id)? != bytes { return Err("object collision"); }
-        } else {
-            self.pending.insert(id.clone(), bytes);
-        }
+        let exists = reserve(self.fd, &mut self.pending, object)?;
         // Full byte equality above allows the same token for equal bodies.
         let prior = if exists { key } else { 0 };
         self.checked.push(((key, key, prior, key), (kind, slot), edges));

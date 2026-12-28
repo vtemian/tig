@@ -19,7 +19,9 @@ from RattleIntegers.Integer use ℤ, pos, negsuc
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use take, length-replicate
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Logic use inr
+from std.Logic use inl, inr
+from std.Option use some, none
+from Rattle.kernel.specs use Entries, Loaded, Reserved, Answered, opening, hexword, find-path, put-entry
 from Rattle.kernel.specs use address, help
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
@@ -146,3 +148,26 @@ cli-start-io-returns-in-Help k =
   let body : k.to_vec.result ≡ help = grind auto in
   record { plain = tt; io =
     rw selected (k.report.result, rw body at k.report.ensures.io, refl); }
+
+missing : {dir : ℕ} {leaf : Bytes} {before after : List Exchange} →
+  Loaded dir leaf before after (Ok none) → Answered (opening dir leaf) before after (Err 2)
+missing (inl (e, failed, reason)) =
+  let absent : e ≡ 2 = grind_qf only reason in
+  rw absent at failed
+missing (inr (_, _, _, Err _, _, _, _, _, bad)) = absurd grind_qf
+missing (inr (_, _, _, Ok _, Err _, _, _, _, bad)) = absurd grind_qf
+missing (inr (_, _, _, Ok _, Ok _, _, _, _, bad)) = absurd grind_qf
+
+-- Returning "new" requires both a miss in memory and ENOENT on the exact open.
+pub inserted : {dir : ℕ} {old new : Entries} {id bytes : Bytes} {before after : List Exchange} →
+  Reserved dir old id bytes before after new (Ok false) →
+  (hexword id 64 ≡ true) × (find-path id old ≡ none) ×
+  Answered (opening dir (id ++ [ 0 ])) before after (Err 2) × (new ≡ put-entry old id bytes)
+inserted (Err _, _, (_, bad)) = absurd grind_qf
+inserted (Ok (some _), _, (_, (bad, _, _))) = absurd grind_qf
+inserted (Ok none, inl (_, _, bad), _) = absurd grind_qf
+inserted (Ok none, inr (_, inl (_, _, _, bad)), _) = absurd grind_qf
+inserted (Ok none, inr (_, inr (_, Err _, _, bad)), _) = absurd grind_qf
+inserted (Ok none, inr (_, inr (_, Ok (some _), _, bad)), _) = absurd grind_qf
+inserted (Ok none, inr (valid, inr (absent, Ok none, loaded, _)), (changed, _)) =
+  (valid, absent, missing loaded, changed)
