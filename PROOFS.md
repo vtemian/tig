@@ -102,6 +102,18 @@ copy falls outside those rules and can pass recovery.
   `read` checks the resulting bytes from either source. Success implies
   address equality. The contract specifies the errors for invalid IDs,
   inaccessible files and mismatches.
+* [Snapshot lookup](proofs/Access.antt) connects the supplied snapshot
+  ID and path to the exact payload returned by `Store::cat`. On success
+  `cat-success` gives three byte sequences. The snapshot hashes to the
+  supplied ID. Its entry at the path's slot is the hash of a bucket
+  validated for that slot. That bucket maps the path to the hash of a
+  blob decoding to the returned bytes. These equalities need no collision
+  assumption. They do not prove that the name table identified the
+  right publication token. On success or failure `cat-walk` accounts for
+  all I/O as object probes on the same directory descriptor. The same
+  read-only trace property holds for listing and graph recovery. Their
+  loops preserve the journal, pending objects and candidate list. The
+  completeness of enumeration and the returned maps remain open.
 * [Store opening](proofs/Access.antt) starts with a directory descriptor.
   Creation initializes an empty store with the format header and no I/O.
   An existing store must read the journal through the same file reader.
@@ -187,8 +199,9 @@ copy falls outside those rules and can pass recovery.
 * [Address verification](src/store.rt) checks the entire supplied ID
   against the calculated digest. `verify` returns success exactly on
   equality. A mismatch returns the specified diagnostic. Both staged and
-  disk reads use this check. Connecting the filesystem call trace to
-  the bytes supplied to each check remains open.
+  disk reads use this check. The object reader links the bytes checked to
+  the probe result. A prefetch for an edit still needs to connect each
+  supplied bucket to its file read.
 * The [lookup proofs](proofs/Lib.antt) cover every query. `untouched`
   preserves an unedited path even in a changed bucket. `root-lookup`
   preserves all other slots, removes an emptied slot and installs the
@@ -300,13 +313,13 @@ make test
 
 ## Evidence
 
-[Runtime 088c444](https://github.com/vtemian/tig/tree/088c44494cfa18d746a5fa91c7b708c80880a7cc)
+[Runtime 6f82edf](https://github.com/vtemian/tig/tree/6f82edfe5d61a41601ab32730ec4d651dc504a10)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/hydrate9` the extraction. The theorem used
+`inputs` the build inputs and `out/walk5` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -342,7 +355,9 @@ that creation leaves an empty directory without returning a receipt.
 On a four-event journal with two distinct snapshots, the test observes
 one journal open followed by one open per snapshot during `head`.
 A bad header stops before object access and a missing first snapshot
-stops before the second. These counts are observations on this fixture.
+stops before the second. A successful `cat` then opens the selected
+snapshot, bucket and blob with names computed independently. A missing
+slot stops at the snapshot. These counts are observations on this fixture.
 It injects ENOENT while reading and closing an existing blob and
 checks that the journal stays unchanged and no receipt is returned.
 It compares the rename destinations to independently hashed files for
