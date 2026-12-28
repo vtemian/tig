@@ -479,6 +479,22 @@ Delivered reply before after status =
     (left : Bytes) × WritesOn fd bytes before after left ×
     (bytes_out fd after ++ left ≡ bytes_out fd before ++ bytes))
 
+abbrev pub checksum : Bytes → ℕ × Bytes × ℕ
+checksum payload = (1, address payload ++ [ 10 ], 0)
+
+-- Hashing writes nothing until stdin has reached EOF.
+abbrev pub Hashing : List Exchange → List Exchange → Type 0
+Hashing before calls =
+  IsReading 0 before calls ⊎
+  ((payload : Bytes) × (middle : List Exchange) × Consumed 0 before middle (Ok payload) ×
+   Writing (checksum payload) middle calls)
+
+abbrev pub Hashed : List Exchange → List Exchange → ℕ → Type 0
+Hashed before after status =
+  ((e : ℕ) × Consumed 0 before after (Err e) × (status ≡ 1)) ⊎
+  ((payload : Bytes) × (middle : List Exchange) × Consumed 0 before middle (Ok payload) ×
+   Delivered (checksum payload) middle after status)
+
 -- Stored fields plus an independently computed seal, before interning.
 abbrev pub WireEvent : Type 0
 WireEvent = Bytes × Bytes × Bytes × Bytes × Bytes

@@ -152,6 +152,19 @@ fn report(answer: Check<Vec<u8>>) -> u8
     emit(render(answer))
 }
 
+#[partial]
+#[never_panics]
+#[unconfined]
+fn checksum() -> u8
+    always io { specs.Own (specs.Hashing io.old) io.log }
+    ensures io { specs.Hashed io.old io.new result }
+{
+    let Ok(payload) = consume(0) else { return 1; };
+    let mut bytes = codec::address(&payload).into_bytes();
+    bytes.push(b'\n');
+    emit((1, bytes, 0))
+}
+
 #[unconfined]
 pub fn main() -> u8 {
     let Some(args) = arguments(std::env::args()) else { return 2; };
@@ -169,10 +182,7 @@ pub fn main() -> u8 {
         return if codec::check_codec().is_ok() { 0 } else { 1 };
     }
     if words.len() == 1 && words[0] == "sha256" {
-        let Ok(data) = consume(0) else { return 1; };
-        let mut bytes = codec::address(&data).into_bytes();
-        bytes.push(b'\n');
-        return report(Ok(bytes));
+        return checksum();
     }
     // A slow reader of stdout must never hold the repository lock.
     report(run(words))

@@ -30,6 +30,8 @@ test-input:
 	done; \
 	test "$$(t head main)" = "$$base"; \
 	$(TIG) sha256 <"$$d" >"$$d/out" && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	( trap '' XFSZ; prlimit --fsize=10:10 -- $(TIG) sha256 </dev/null >"$$d/short" ) \
+	  && exit 1 || test $$? = 1; printf e3b0c44298 | cmp - "$$d/short"; \
 	{ seq 1 2500; printf '\0\xff'; } >"$$d/payload"; \
 	tip=$$(t put main "$$base" k <"$$d/payload"); t cat "$$tip" k | cmp - "$$d/payload"; \
 	test "$$($(TIG) sha256 <"$$d/payload")" = "$$(sha256sum "$$d/payload" | cut -d' ' -f1)"

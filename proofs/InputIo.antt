@@ -12,7 +12,9 @@ from RattleGenerated.Prelude use Err, Ok, Result
 from RattleIntegers.Integer use ℤ, pos, negsuc
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use take, length-replicate
-from std.List use List, [], ◌++◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inr
+from Rattle.kernel.specs use address
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 abbrev number : Result ℕ io-Errno-Value → Answer ℕ
@@ -96,3 +98,16 @@ cli-consume-io-returns-in-Err k =
   record { plain = tt; io =
     (old.payload, (old.payload, old.io, old.invariant.0, refl, (failure, k.if-error-eq4.is)),
      stopped failure refl ∙ received old.invariant.0); }
+
+pub cli-checksum-io-emit-always {𝓁} : needs.cli-checksum-io-emit-always-goal {𝓁}
+cli-checksum-io-emit-always k =
+  let read = rw k.in-Ok.is at k.consume-payload.ensures.io in
+  let body : k.borrow-push.new ≡ address k.in-Ok.field-0 ++ [ 10 ] = grind_qf in
+  own_steps λ _ writes. inr (k.in-Ok.field-0, k.consume-payload.io, read, rw body at writes)
+
+pub cli-checksum-io-returns {𝓁} : needs.cli-checksum-io-returns-goal {𝓁}
+cli-checksum-io-returns k =
+  let read = rw k.in-Ok.is at k.consume-payload.ensures.io in
+  let body : k.borrow-push.new ≡ address k.in-Ok.field-0 ++ [ 10 ] = grind_qf in
+  record { plain = tt; io =
+    inr (k.in-Ok.field-0, k.consume-payload.io, read, rw body at k.emit.ensures.io); }
