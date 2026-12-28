@@ -5,10 +5,20 @@ from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
-from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌
+from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
 from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_endian
 from native.List use take, drop
 from native.Bool use leb
+
+abbrev pub digit : ℕ → Option ℕ
+digit x = cond (leb 48 x && leb x 57) (some (x - 48))
+  (cond (leb 65 x && leb x 70) (some (x - 55))
+    (cond (leb 97 x && leb x 102) (some (x - 87)) none))
+
+abbrev pub surrogate : ℕ → ℕ → Option ℕ
+surrogate high low =
+  cond (leb 55296 high && (leb high 56319 && (leb 56320 low && leb low 57343)))
+    (some (65536 + (high - 55296) * 1024 + (low - 56320))) none
 
 abbrev pub prefix : List ℕ → List ℕ
 prefix bytes = little_endian 8 (length bytes)

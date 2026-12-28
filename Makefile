@@ -20,6 +20,21 @@ test:
 TIG_KERNEL ?= bazel-bin/kernel
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
+.PHONY: test-patch
+test-patch: test-merge
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); t branch fork "$$base"; \
+	a=$$(printf '%s' '{"x":"\ud83c\udf31","dir/y":"λ","z":"a\u0000b"}' | t snapshot main "$$base"); \
+	b=$$(printf '%s' '{"z":"a\u0000b", "dir/y":"\u03bb", "x":"🌱"}' | t snapshot fork "$$base"); \
+	test "$$a" = "$$b"; printf 'a\0b' > "$$d/expected"; t cat "$$a" z | cmp - "$$d/expected"; \
+	test "$$(t cat "$$a" x)" = 🌱; \
+	for bad in '{"x":"z","\u0078":null}' '{"k":"\udfff"}' '{"k":true}' '{"k":[]}' '{"k":"x",}' '{}!' '{"../bad":"v"}'; do \
+	  printf '%s' "$$bad" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
+	done; \
+	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
+	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; t recover
+
 .PHONY: test-merge
 test-merge: test-tree
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \

@@ -5,6 +5,7 @@ mod codec;
 mod store;
 mod tree;
 mod merge;
+mod patch;
 mod cli;
 
 // Each transition returns a decision and the resulting slot. An occupied

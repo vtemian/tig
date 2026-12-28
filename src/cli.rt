@@ -29,7 +29,7 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
     };
     let Some(op) = cmd.first() else { return Err("usage"); };
     let mut data = Vec::new();
-    if op == "put" && cmd.len() == 4 {
+    if (op == "put" && cmd.len() == 4) || (op == "snapshot" && cmd.len() == 3) {
         io::stdin().read_to_end(&mut data).map_err(|_| "input error")?;
     }
     let mut repo = Store::open(dir, op == "init" && cmd.len() == 1)?;
@@ -37,6 +37,7 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
         [_] if op == "init" => repo.init()?,
         [_, name] if op == "head" => repo.current(name)?,
         [_, name, tip] if op == "branch" => repo.publish(name, "", tip, "")?,
+        [_, name, expected] if op == "snapshot" => repo.patch(name, expected, &data)?,
         [_, name, expected, incoming] if op == "merge" =>
             repo.merge(name, expected, incoming, None)?,
         [_, name, expected, incoming, flag, id] if op == "merge" && flag == "--require" =>
