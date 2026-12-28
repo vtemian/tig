@@ -37,6 +37,10 @@ fn run(args: &[String]) -> Check<Vec<u8>> {
         [_] if op == "init" => repo.init()?,
         [_, name] if op == "head" => repo.current(name)?,
         [_, name, tip] if op == "branch" => repo.publish(name, "", tip, "")?,
+        [_, name, expected, incoming] if op == "merge" =>
+            repo.merge(name, expected, incoming, None)?,
+        [_, name, expected, incoming, flag, id] if op == "merge" && flag == "--require" =>
+            repo.merge(name, expected, incoming, Some(id))?,
         [_, name, expected, key] if op == "put" || op == "rm" => {
             repo.expect(name, expected)?;
             let value = if op == "put" {

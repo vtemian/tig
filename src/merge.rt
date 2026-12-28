@@ -1,0 +1,128 @@
+//! A valid journal lists each introduction before its parents in this scan.
+use crate::codec::{self, Check, Map};
+use crate::store::Store;
+use crate::{Command, Entry, resolve};
+
+#[total]
+fn contains(id: u64, ids: &[u64]) -> bool
+    ensures { result ≡ specs.contains id ids.now }
+{
+    for &x in ids {
+        if id == x { return true; }
+    }
+    false
+}
+
+#[total]
+fn reach(start: u64, rows: &[Entry]) -> Vec<u64>
+    ensures { result ≡ specs.reach [ start ] rows.now }
+{
+    let mut ids = Vec::new();
+    ids.push(start);
+    for &e in rows {
+        if contains(e.0.2, &ids) {
+            ids.push(e.1.1);
+            ids.push(e.1.2);
+        }
+    }
+    ids
+}
+
+#[total]
+fn common(id: u64, left: &[u64], right: &[u64]) -> bool
+    ensures { result ≡ specs.common id left.now right.now }
+{
+    contains(id, left) && contains(id, right)
+}
+
+// The common set is closed under parents. A non-maximal member must
+// therefore occur as an immediate parent of another common member.
+#[total]
+fn below(left: &[u64], right: &[u64], rows: &[Entry]) -> Vec<u64>
+    ensures { result ≡ specs.below left.now right.now [] rows.now }
+{
+    let mut ids = Vec::new();
+    for &e in rows {
+        if common(e.0.2, left, right) {
+            ids.push(e.1.1);
+            ids.push(e.1.2);
+        }
+    }
+    ids
+}
+
+#[total]
+fn select(left: &[u64], right: &[u64], lower: &[u64], rows: &[Entry]) -> u64
+    ensures { result ≡ specs.select left.now right.now lower.now 0 rows.now }
+{
+    let mut found = 0;
+    for &e in rows {
+        let id = e.0.2;
+        if common(id, left, right) && !contains(id, lower) {
+            if found != 0 && found != id { return 0; }
+            found = id;
+        }
+    }
+    found
+}
+
+#[total]
+fn base(x: u64, y: u64, rows: &[Entry]) -> u64
+    ensures { result ≡ specs.base x y rows.now }
+{
+    let left = reach(x, rows);
+    let right = reach(y, rows);
+    let lower = below(&left, &right, rows);
+    select(&left, &right, &lower, rows)
+}
+
+// No partial output escapes if any path has a conflict.
+#[total]
+fn plan(paths: &[Command]) -> Option<Vec<u64>>
+    ensures { result ≡ specs.plan [] paths.now }
+{
+    let mut values = Vec::new();
+    for &path in paths {
+        let (decision, value) = resolve(path.0, path.1, path.2);
+        if decision == 0 { return None; }
+        values.push(value);
+    }
+    Some(values)
+}
+
+fn value(map: &Map, path: &str) -> String {
+    map.get(path).cloned().unwrap_or_default()
+}
+
+impl Store {
+    pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
+                 guard: Option<&str>) -> Check<String> {
+        self.expect(name, expected)?;
+        if let Some(id) = guard {
+            if !codec::id(id) { return Err("invalid required ID"); }
+        }
+        let x = self.token(expected);
+        let y = self.token(incoming);
+        let ancestor = base(x, y, &self.rows);
+        if ancestor == 0 { return Err("conflict"); }
+        let original = self.name(ancestor).to_string();
+        let old = self.entries(&original)?;
+        let left = self.entries(expected)?;
+        let right = self.entries(incoming)?;
+        let mut keys = std::collections::BTreeSet::new();
+        for map in [&old, &left, &right] {
+            for path in map.keys() { keys.insert(path.clone()); }
+        }
+        let mut paths = Vec::new();
+        for path in &keys {
+            paths.push((self.token(&value(&old, path)), self.token(&value(&left, path)),
+                        self.token(&value(&right, path))));
+        }
+        let values = plan(&paths).ok_or("conflict")?;
+        let mut changes = Map::new();
+        for (i, path) in keys.into_iter().enumerate() {
+            if values[i] != paths[i].1 { changes.insert(path, self.name(values[i]).to_string()); }
+        }
+        self.edit(name, expected, incoming, guard.unwrap_or(""), changes)
+    }
+}

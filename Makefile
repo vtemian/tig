@@ -20,6 +20,22 @@ test:
 TIG_KERNEL ?= bazel-bin/kernel
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
+.PHONY: test-merge
+test-merge: test-tree
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
+	left=$$(printf one | t put main "$$base" a); right=$$(printf two | t put worker "$$base" b); \
+	other=$$(printf bad | t put rival "$$base" a); \
+	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
+	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
+	t merge main "$$left" "$$right" --require "$$left" && exit 1 || test $$? = 3; \
+	test "$$(t head main)" = "$$left"; \
+	test "$$(t merge main "$$left" "$$right" --require "$$approved")" = "$$approved"; \
+	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
+	cross=$$(t merge worker "$$right" "$$left"); \
+	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+
 .PHONY: test-tree
 test-tree: test-store
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \

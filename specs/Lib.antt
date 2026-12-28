@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ, ◌+◌
 from native.Bool use eqb
 from native.List use length
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌
@@ -235,3 +235,38 @@ candidates next (x ∷ xs) = cond (permitted next x) (candidates next xs) false
 abbrev pub authorize : Cursor → Entry → List Entry → ℕ → List Candidate → ℕ
 authorize tail e past guard xs = cond (candidates e.0.2 xs)
   (decide tail e (observe e past) guard) 0
+
+abbrev pub contains : ℕ → List ℕ → Bool
+contains id [] = false
+contains id (x ∷ xs) = cond (eqb id x) true (contains id xs)
+
+abbrev pub reach : List ℕ → List Entry → List ℕ
+reach ids [] = ids
+reach ids (e ∷ rest) = cond (contains e.0.2 ids)
+  (reach ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) rest) (reach ids rest)
+
+abbrev pub common : ℕ → List ℕ → List ℕ → Bool
+common id l r = contains id l && contains id r
+
+abbrev pub below : List ℕ → List ℕ → List ℕ → List Entry → List ℕ
+below l r ids [] = ids
+below l r ids (e ∷ rest) = cond (common e.0.2 l r)
+  (below l r ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) rest) (below l r ids rest)
+
+abbrev pub select : List ℕ → List ℕ → List ℕ → ℕ → List Entry → ℕ
+select l r lower found [] = found
+select l r lower found (e ∷ rest) =
+  let id = e.0.2 in
+  cond (common id l r && not (contains id lower))
+    (cond (not (eqb found 0) && not (eqb found id)) 0 (select l r lower id rest))
+    (select l r lower found rest)
+
+abbrev pub base : ℕ → ℕ → List Entry → ℕ
+base x y rows =
+  let l = reach [ x ] rows in let r = reach [ y ] rows in
+  select l r (below l r [] rows) 0 rows
+
+abbrev pub plan : List ℕ → List Command → Option (List ℕ)
+plan acc [] = some acc
+plan acc (p ∷ rest) = cond (eqb (resolve p.0 p.1 p.2) 0) none
+  (plan (acc ++ [ merged p.0 p.1 p.2 ]) rest)
