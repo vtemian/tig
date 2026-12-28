@@ -8,16 +8,6 @@ use crate::store::Store;
 const INVALID: &str = "invalid JSON patch";
 
 #[total]
-fn digit(x: u8) -> Option<u32>
-    ensures { result ≡ specs.digit x }
-{
-    if x >= 48 && x <= 57 { return Some((x - 48) as u32); }
-    if x >= 65 && x <= 70 { return Some((x - 55) as u32); }
-    if x >= 97 && x <= 102 { return Some((x - 87) as u32); }
-    None
-}
-
-#[total]
 fn surrogate(high: u32, low: u32) -> Option<u32>
     ensures { result ≡ specs.surrogate high low }
 {
@@ -85,10 +75,10 @@ impl<'a> Parser<'a> {
         let Some(([a, b, c, d], rest)) = self.input.split_first_chunk::<4>() else {
             return Err(INVALID);
         };
-        let Some(w) = digit(*a) else { return Err(INVALID); };
-        let Some(x) = digit(*b) else { return Err(INVALID); };
-        let Some(y) = digit(*c) else { return Err(INVALID); };
-        let Some(z) = digit(*d) else { return Err(INVALID); };
+        let Some(w) = codec::digit(*a) else { return Err(INVALID); };
+        let Some(x) = codec::digit(*b) else { return Err(INVALID); };
+        let Some(y) = codec::digit(*c) else { return Err(INVALID); };
+        let Some(z) = codec::digit(*d) else { return Err(INVALID); };
         self.input = rest;
         Ok(((w * 16 + x) * 16 + y) * 16 + z)
     }

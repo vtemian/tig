@@ -436,6 +436,16 @@ address bytes = hex [] (digest bytes)
 abbrev pub slot : List ℕ → List ℕ
 slot bytes = hex [] (take 1 (digest bytes))
 
+abbrev pub number : Bytes → Option ℕ
+number [ a, b ] = elim (digit a) [
+    none ↦ none
+  | some hi ↦ elim (digit b) [ none ↦ none | some lo ↦ some (hi * 16 + lo) ]
+]
+number _ = none
+
+abbrev pub slot-index : Bytes → ℕ
+slot-index path = get_or (digest path) 0 0
+
 abbrev pub same : Bytes → Bytes → Bool
 same = list_eq eqb
 
@@ -762,6 +772,10 @@ pub data Chain (legal : Event → Type 0) (first : ℕ) : ℕ → Type 0 where
 
 abbrev pub Edge : Type 0
 Edge = ℕ × ℕ × ℕ
+
+abbrev pub bucket-edges : List Edge → Entries → List Edge
+bucket-edges out [] = out
+bucket-edges out (pair ∷ rest) = bucket-edges (out ++ [ (slot-index pair.0, 1, 0) ]) rest
 
 abbrev pub link : ℕ → ℕ → Edge → Bool
 link kind slot e =

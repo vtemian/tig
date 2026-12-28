@@ -148,7 +148,7 @@ test-patch: test-merge
 	t recover
 
 .PHONY: test-merge
-test-merge: test-tree
+test-merge: test-slots
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
@@ -162,6 +162,22 @@ test-merge: test-tree
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
 	cross=$$(t merge worker "$$right" "$$left"); \
 	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+
+.PHONY: test-slots
+test-slots: test-tree
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); tip=$$(printf '%s' '{"k7":"B","k2":"A"}' | t snapshot main "$$base"); \
+	pair() { printf '\002\0\0\0\0\0\0\0%s@\0\0\0\0\0\0\0%s' "$$1" "$$2"; }; \
+	bucket() { \
+	  blob=$$(printf 'blob\0%s' "$$2" | sha256sum | cut -d' ' -f1); \
+	  { printf 'bucket\0'; pair "$$1" "$$blob"; } | sha256sum | cut -d' ' -f1; \
+	}; \
+	test "$$(printf k2 | sha256sum | cut -c1-2)" = 01; \
+	test "$$(printf k7 | sha256sum | cut -c1-2)" = fb; \
+	{ printf 'snapshot\0@\0\0\0\0\0\0\0%s' "$$base"; printf '\0%.0s' {1..8}; \
+	  pair 01 "$$(bucket k2 A)"; pair fb "$$(bucket k7 B)"; } | cmp - "$$d/repo/$$tip"; \
+	test "$$(t cat "$$tip" k2)" = A; test "$$(t cat "$$tip" k7)" = B; t recover
 
 .PHONY: test-tree
 test-tree: test-store

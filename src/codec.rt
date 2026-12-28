@@ -8,6 +8,16 @@ pub type Check<T> = Result<T, &'static str>;
 pub type Map = BTreeMap<String, String>;
 
 #[total]
+pub fn digit(x: u8) -> Option<u32>
+    ensures { result ≡ specs.digit x }
+{
+    if x >= 48 && x <= 57 { return Some((x - 48) as u32); }
+    if x >= 65 && x <= 70 { return Some((x - 55) as u32); }
+    if x >= 97 && x <= 102 { return Some((x - 87) as u32); }
+    None
+}
+
+#[total]
 pub fn utf8(bytes: Vec<u8>, invalid: &'static str) -> Check<String>
     ensures {
         elim result [
