@@ -217,8 +217,30 @@ fn parse(bytes: &[u8]) -> Check<Patch>
     Err(INVALID)
 }
 
+type Work = (Map, Vec<Prepared>);
+
+// A single edit can carry arbitrary bytes, including non-UTF-8 data.
 #[total]
-fn plan(bytes: &[u8]) -> Check<(Map, Vec<Prepared>)>
+fn single(key: String, bytes: &[u8], put: bool) -> Work
+    ensures {
+        (result.0, specs.blobs result.1 (λ obj. (obj.id, obj.bytes))) ≡
+          specs.compile-patch [] [] [ (key, specs.content put bytes.now) ]
+    }
+{
+    let mut changes = Map::new();
+    let mut objects = Vec::new();
+    if put {
+        let item = Prepared::new(codec::blob(bytes));
+        changes.insert(key, item.id());
+        objects.push(item);
+    } else {
+        changes.insert(key, String::new());
+    }
+    (changes, objects)
+}
+
+#[total]
+fn plan(bytes: &[u8]) -> Check<Work>
     ensures {
         elim result [
           Err _ ↦ specs.patch-plan bytes.now ≡ None
@@ -246,7 +268,19 @@ impl Store {
     #[unconfined]
     pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String> {
         self.expect(name, expected)?;
-        let (changes, objects) = plan(data)?;
+        self.apply_patch(name, expected, plan(data)?)
+    }
+
+    #[unconfined]
+    pub fn change(mut self, name: &str, expected: &str, key: String, data: &[u8], put: bool)
+        -> Check<String> {
+        self.expect(name, expected)?;
+        self.apply_patch(name, expected, single(key, data, put))
+    }
+
+    #[unconfined]
+    fn apply_patch(mut self, name: &str, expected: &str, work: Work) -> Check<String> {
+        let (changes, objects) = work;
         for item in objects {
             self.stage_prepared(item, 1, 0, Vec::new())?;
         }

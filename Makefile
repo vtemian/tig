@@ -150,6 +150,14 @@ test-patch: test-merge
 	blank=$$(printf 'blob\0' | sha256sum | cut -d' ' -f1); \
 	printf '{"x":"%s","y":"%s","z":"%s"}\n' "$$binary" "$$binary" "$$blank" | cmp - <(t ls "$$mix"); \
 	printf 'blob\0a\0b' | cmp - "$$d/repo/$$binary"; printf 'blob\0' | cmp - "$$d/repo/$$blank"; \
+	t branch single "$$mix"; \
+	put=$$(printf 'a\0b' | t put single "$$mix" z); \
+	test "$$(printf '%s' '{"z":"a\u0000b"}' | t snapshot main "$$mix")" = "$$put"; \
+	zero=$$(t put single "$$put" z </dev/null); \
+	test "$$(printf '%s' '{"z":""}' | t snapshot main "$$put")" = "$$zero"; \
+	gone=$$(t rm single "$$zero" z); \
+	test "$$(printf '%s' '{"z":null}' | t snapshot main "$$zero")" = "$$gone"; \
+	test "$$gone" != "$$zero"; \
 	t recover
 
 .PHONY: test-merge

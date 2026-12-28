@@ -456,6 +456,9 @@ literal (c ∷ˢ rest) = encode (code c) ++ literal rest
 abbrev pub blobs : {A : Type 0} → List A → (A → Bytes × Bytes) → Entries
 blobs items unpack = map unpack items
 
+abbrev pub content : Bool → Bytes → Option Bytes
+content put bytes = cond put (some bytes) none
+
 -- A deletion emits no object. All strings, even empty ones, emit a tagged blob.
 abbrev pub compile-patch : Entries → Entries → Patch → Entries × Entries
 compile-patch changes objects [] = (changes, objects)
