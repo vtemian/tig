@@ -133,3 +133,16 @@ class PublicationBatch(unittest.TestCase):
         with patch.object(r.objects, "slots", intervene), self.assertRaises(Conflict):
             r.commit("main", r.genesis, {"x": b"stale"})
         self.assertEqual(r.recover(), {"main": winners[0]})
+
+    def test_only_the_proposed_snapshot_can_be_staged(self):
+        r = self.repo
+
+        def extra_snapshot():
+            r.objects.edit([r.genesis], {})
+            value = r.objects.save("blob", b"proposed")
+            return r.objects.edit([r.genesis], {"x": value})
+
+        with self.assertRaisesRegex(Damage, "unpublished snapshot"):
+            r.transaction("main", r.genesis, extra_snapshot)
+        self.assertEqual(r.db.execute("SELECT COUNT(*) FROM objects").fetchone(), (1,))
+        self.assertEqual(r.recover(), {"main": r.genesis})

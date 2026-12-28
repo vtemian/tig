@@ -98,6 +98,9 @@ class Repository:
     def _publish(self, b, rows, ref, expected, tip, require, *, genesis=False, slots=None):
         if not self.db.in_transaction:
             raise RuntimeError("publication outside transaction")
+        # Graph.Writes permits only the published tip as a staged snapshot.
+        if any(kind == "snapshot" and oid != tip for oid, kind, _ in rows):
+            raise Damage("unpublished snapshot in transaction")
         # Dispatch the unchanged Rattle operations in order. Resolve the event
         # against the same candidate bytes the object checks will authorize.
         staged, missing = self.objects.prepare(b, rows, slots)
