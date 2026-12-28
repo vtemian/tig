@@ -35,6 +35,31 @@ class Native(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected)
 
+    def test_publication(self):
+        requests, expected = bytearray(), bytearray()
+
+        def case(result, *words):
+            requests.extend(pack(2, *words))
+            expected.append(result)
+
+        case(1, 0, 0, 1, 0, 7, 3, 0, 0, 0, 1, 0, 21, 21, 0, 0, 0, 0)
+        case(0, 0, 0, 2, 0, 7, 3, 0, 0, 0, 1, 0, 21, 21, 0, 0, 0, 0)
+        for known in (0, 7):
+            case(int(known == 7), 1, 21, 2, 0, 7, 3, 0, 0, 0, 2, 21, 22, 22,
+                 0, known, 0, 0)
+        # A merge may reuse a target published on another branch.
+        good = [2, 22, 1, 7, 9, 3, 7, 8, 1, 3, 22, 23, 23, 7, 9, 8, 9]
+        case(1, *good)
+        for i in range(len(good)):
+            changed = good.copy()
+            changed[i] = 0
+            case({3: 2, 4: 3, 8: 1, 13: 2, 14: 1, 16: 1}.get(i, 0), *changed)
+        case(3, *good[:-1], 10)
+        case(0, 2**64 - 1, *good[1:])
+        result = run(requests)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
+
     def test_no_partial_output(self):
         for suffix in (b"\x00", pack(90), pack(1, 0)):
             p = run(pack(1, 1, 1, 0, 1, 1, 0, 0) + suffix)
