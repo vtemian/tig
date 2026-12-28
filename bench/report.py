@@ -5,7 +5,7 @@ import json
 import math
 from statistics import median
 
-from .common import GIT, ROOT, check, run
+from .common import GIT, ROOT, check, git, run
 from .profile_report import DATA, audit_profile, audit_sources, render_profile
 
 
@@ -76,6 +76,48 @@ def audit_cases(cases, case_revision, rounds, seen, counts=(1, 10, 100)):
     return cases
 
 
+def audit_paired(profile, arm, seen, outcomes):
+    paired = json.loads((DATA / "paired.json").read_text())
+    check(paired["profile_sha256"] == sha256((DATA / "manifest.json").read_bytes()).hexdigest(),
+          "profile identity")
+    check(paired["kernel"] == profile["measured_kernel"] and paired["runner"] == arm["runner"]
+          and paired["QEMU_CPU"] == arm["QEMU_CPU"], "paired executable")
+    revisions = profile["revisions"]
+    binaries = (profile["recheck"]["output_sha256"]["kernel"], paired["kernel"])
+    for test, kernel in zip(paired["tests"], binaries, strict=True):
+        rev = test["revision"]
+        check(test["status"] == 0 and test["kernel"] == kernel and
+              test["tree"] == git(ROOT, "rev-parse", rev + "^{tree}"), "test identity")
+        git(ROOT, "diff", "--exit-code", revisions["final"], rev, "--",
+            "src", "proofs", "specs", "tig", "tigstore")
+
+    hashes = paired["data_sha256"].copy()
+
+    def load(name):
+        check(sha256((DATA / name).read_bytes()).hexdigest() == hashes.pop(name), name)
+        return rows("profile/" + name)
+
+    results = {}
+    for stage in ("pre", "post", "final"):
+        revision = revisions["controls" if stage == "pre" else stage]
+        if stage != "pre":
+            audit_faults(load(stage + "-faults.jsonl"), revision, outcomes)
+        cases = audit_cases(load(stage + "-cases.jsonl"), revision,
+                            2 if stage == "post" else 1, seen, (10, 100))
+        if stage != "post":
+            # Separate invocations both start at trial zero. Renumber for display only.
+            reverse = audit_cases(load(stage + "-reverse.jsonl"), revision, 1, seen, (100, 10))
+            cases.extend(c | {"trial": 1} for c in reverse)
+        for case in cases:
+            check(all(case[k] == arm[k] for k in ("platform", "python", "affinity")),
+                  "paired host")
+            check(case["git"] == "git version 2.43.0" and case["sqlite"] == "3.45.1" and
+                  case["filesystem"] == "ext2/ext3", "paired environment")
+        results[stage] = cases
+    check(not hashes, "unexamined paired data")
+    return results
+
+
 def audit():
     old = json.loads((ROOT / "evidence/proof.json").read_text())
     new = json.loads((ROOT / "evidence/refinement.json").read_text())
@@ -105,7 +147,9 @@ def audit():
     audit_faults(rows("refined-faults.jsonl"), measured["revision"], outcomes)
     historical = audit_cases(rows("cases.jsonl"), earlier["revision"], 2, seen)
     live = audit_cases(rows("refined-cases.jsonl"), measured["revision"], 1, seen)
-    return historical, live, audit_profile(profile, seen)
+    controls, traces = audit_profile(profile, seen)
+    paired = audit_paired(profile, controls[0], seen, outcomes)
+    return historical, live, controls, traces, paired
 
 
 def render(cases):
@@ -121,8 +165,11 @@ def render(cases):
 
 
 if __name__ == "__main__":
-    historical, live, profile = audit()
-    render_profile(*profile)
+    historical, live, controls, traces, paired = audit()
+    render_profile(controls, traces)
+    for stage, cases in paired.items():
+        print("Paired CLI", stage)
+        render(cases)
     print("Original Rattle executable benchmark")
     render(live)
     print("Historical decision table")

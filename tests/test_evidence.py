@@ -2,10 +2,27 @@ import json
 import unittest
 
 from bench.profile_report import DATA, audit_controls, audit_edit
-from bench.report import audit_cases, audit_faults, rows
+from bench.report import audit_cases, audit_faults, audit_paired, rows
 
 
 class Evidence(unittest.TestCase):
+    def test_reverse_round_must_reproduce_every_id(self):
+        seen = {}
+        pre = rows("profile/pre-cases.jsonl")
+        reverse = rows("profile/pre-reverse.jsonl")
+        rev = pre[0]["revision"]
+        audit_cases(pre, rev, 1, seen, (10, 100))
+        audit_cases(reverse, rev, 1, seen, (100, 10))
+        reverse[0]["merges"][-1]["tip"] = "0" * 64
+        with self.assertRaisesRegex(RuntimeError, "nondeterministic IDs"):
+            audit_cases(reverse, rev, 1, seen, (100, 10))
+
+    def test_paired_runner_must_match_profile(self):
+        profile = json.loads((DATA / "manifest.json").read_text())
+        arm = rows("profile/launch.jsonl")[0]
+        with self.assertRaisesRegex(RuntimeError, "paired executable"):
+            audit_paired(profile, arm | {"runner": "0" * 64}, {}, {})
+
     def test_paired_coverage_and_order(self):
         cases = rows("refined-cases.jsonl")
         rev = cases[0]["revision"]
