@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 93 functions marked
+the executable has no undefined behavior. All 96 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -98,6 +98,13 @@ copy falls outside those rules and can pass recovery.
   ordered bucket outputs and snapshot bytes and address, or rejects an
   invalid deletion. It retains the changed buckets in memory for staging.
   The historical benchmark predates this change.
+* [Bucket validation](proofs/Slots.antt) connects the object checker to
+  the decoded path list. Given a two-digit slot and bucket bytes,
+  `validate_bucket` succeeds exactly for a valid nonempty bucket where
+  every path hashes to that numeric slot. [Slot decoding](proofs/Hash.antt)
+  recovers the first digest byte from the hex key generated for any path.
+  Snapshot decoding separately enforces lowercase spelling. Selecting the
+  right file and checking its address are caller obligations.
 * The [lookup proofs](proofs/Lib.antt) cover every query. `untouched`
   preserves an unedited path even in a changed bucket. `root-lookup`
   preserves all other slots, removes an emptied slot and installs the
@@ -194,13 +201,13 @@ make test
 
 ## Evidence
 
-[Runtime a65508e](https://github.com/vtemian/tig/tree/a65508eb0a659b2f21c724c44d6274a7f0572236)
+[Runtime 13a216c](https://github.com/vtemian/tig/tree/13a216c8b8b120de806ec3a677a496f29ebb9178)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/inv2` the extraction. The theorem used
+`inputs` the build inputs and `out/balign2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -213,7 +220,10 @@ does not rerun AnTT. Use `make proof` to rebuild and test. The tests
 exercise real processes including twelve competing writers, independent
 refs, ambiguous ancestry, invalid arguments, multi-buffer reads, a read
 error, short and failed writes, interrupted journal staging, retries with
-detached objects, missing blobs and altered seals.
+detached objects, missing blobs and altered seals. `make test-slots`
+compares a two-bucket root against independently assembled bytes, then
+recomputes the root ID and journal seal with one bucket under both slots.
+The correct use remains readable. The wrong use and recovery fail.
 The file-size limit and full output device deliberately inject host
 failures. These are experiments, outside the formal machine claim.
 
