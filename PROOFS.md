@@ -109,8 +109,11 @@ copy falls outside those rules and can pass recovery.
   and insertion of the supplied bytes from the result `Ok(false)`.
   Reuse requires both address verification and full byte equality.
   Reuse and rejection leave the map unchanged. This assumes a stable
-  directory under lock until publication. Binding the supplied object
-  to a particular edit and graph observation remains open.
+  directory under lock until publication. `stage` uses the address
+  of the supplied bytes. On success `stage_prepared` appends one graph
+  candidate with the supplied kind, slot and edges. Its prior token is
+  the key for reuse and zero on insertion. The caller must still supply
+  the correct object and edges for the intended edit.
 * [File replacement](src/staging.rt) removes the old staging name.
   Only success or ENOENT permits exclusive creation of `pending`.
   Each returning operation after open attempts close once. A rename
@@ -118,10 +121,17 @@ copy falls outside those rules and can pass recovery.
   successful file sync and close. The destination comes from the caller.
   [The trace proof](proofs/OutputIo.antt) derives these conditions for
   every successful replacement.
-* [Batch publication](src/store.rt) starts at `record` with a directory
-  descriptor, an ordered map of pending objects, the journal prefix,
-  ref, expected ID, new ID and seal. `receipt-order` proves that success
-  returns exactly the new ID. `Installed` tracks the unprocessed suffix.
+* [Batch publication](src/store.rt) starts at `Store::publish` with
+  the existing store and supplied operands. [The proof](proofs/OutputIo.antt)
+  `publish-order` derives a valid ref, target inspection and authorization
+  before installation. The target must pass address verification and
+  snapshot decoding. Its kind and bucket count are checked. The decision
+  uses the store's rows, next sequence number and candidate list. The
+  command, parent, seal and guard tokens remain existential witnesses.
+  A conflict or invalid proposal returns before installation. The exact
+  prefix, prior seal, name, expected ID and next ID determine the framed
+  journal and computed seal. `receipt-order` proves that success returns
+  exactly the new ID. `Installed` tracks the unprocessed suffix.
   Every pending object has a valid filename and is replaced with its
   supplied bytes in map order before the first directory sync. The
   journal replacement uses the exact framed update and requires that
@@ -234,9 +244,10 @@ copy falls outside those rules and can pass recovery.
    the parsed blobs and constructed objects. The proof does not cover complete
    merge path enumeration, correspondence of the ancestry folds with
    the mathematical maximal-common-ancestor relation or application of
-   every merge decision. It remains to show that `Store::publish` supplies
-   exactly the authorized batch, prefix, fields and seal to `record` and
-   that command dispatch delivers its result to the output handler.
+   every merge decision. It remains to show that the candidate list at
+   publication describes the pending objects and all required dependencies,
+   that the supplied rows and prefix represent the actual journal and
+   that command dispatch delivers the result to the output handler.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -280,13 +291,13 @@ make test
 
 ## Evidence
 
-[Runtime 7356613](https://github.com/vtemian/tig/tree/7356613e3c7f4de4d69f05c71f8e8aa1b54db0ab)
+[Runtime aa9250b](https://github.com/vtemian/tig/tree/aa9250b1c19f5acaad2dd06ef8cdc01dbeec738f)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/par3` the extraction. The theorem used
+`inputs` the build inputs and `out/permit4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -323,7 +334,9 @@ It injects ENOENT while reading and closing an existing blob and
 checks that the journal stays unchanged and no receipt is returned.
 It compares the rename destinations to independently hashed files for
 a shared blob, two buckets and one snapshot. A new ref replaces only
-the journal. A separate single-file edit checks call order and injects
+the journal. Branch attempts with an occupied ref, invalid name or
+missing target produce no rename or receipt and leave the journal
+unchanged. A separate single-file edit checks call order and injects
 EIO at six syncs, four renames and the first staging close, one failure
 per invocation. Each failure produces no receipt. Recovery sees the
 new tip after the last directory sync fails. The other cases preserve
