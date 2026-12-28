@@ -159,6 +159,78 @@ fn decide(p: Cursor, e: Entry, obs: Command, guard: u64) -> u8
     0
 }
 
+#[total]
+fn cursor(rows: &[Entry]) -> Cursor
+    ensures { result ≡ specs.cursor rows.now }
+{
+    for &e in rows { return (e.2.0, e.2.2); }
+    (0, 0)
+}
+
+#[total]
+fn head(name: u64, rows: &[Entry]) -> u64
+    ensures { result ≡ specs.head name rows.now }
+{
+    for &e in rows {
+        if name == e.0.0 { return e.0.2; }
+    }
+    0
+}
+
+#[total]
+fn seen(id: u64, rows: &[Entry]) -> u64
+    ensures { result ≡ specs.seen id rows.now }
+{
+    for &e in rows {
+        if id == e.0.2 { return id; }
+    }
+    0
+}
+
+#[total]
+fn observe(e: Entry, past: &[Entry]) -> Command
+    ensures { result ≡ specs.observe e past.now }
+{
+    (head(e.0.0, past), seen(e.0.2, past), seen(e.1.2, past))
+}
+
+#[total]
+fn audit(rows: &[Entry]) -> bool
+    ensures { result ≡ specs.audit rows.now }
+{
+    let mut remaining = rows;
+    for &e in rows {
+        let Some((_, past)) = remaining.split_first() else { return false; };
+        if decide(cursor(past), e, observe(e, past), 0) != 1 { return false; }
+        remaining = past;
+    }
+    true
+}
+
+#[total]
+fn covered(rows: &[Entry], ids: &[u64]) -> bool
+    ensures { result ≡ specs.covered rows.now ids.now }
+{
+    for &id in ids {
+        if seen(id, rows) == 0 { return false; }
+    }
+    true
+}
+
+#[total]
+fn anchored(p: Cursor, tail: Cursor) -> bool
+    ensures { result ≡ specs.anchored p tail }
+{
+    p.0 != 0 && p.0 == tail.0 && p.1 == tail.1
+}
+
+#[total]
+fn recover(tail: Cursor, rows: &[Entry], ids: &[u64]) -> bool
+    ensures { result ≡ specs.recover tail rows.now ids.now }
+{
+    anchored(cursor(rows), tail) && audit(rows) && covered(rows, ids)
+}
+
 // IPC uses fixed-width little-endian words. Fail closed on a malformed batch.
 // The transport has no functional contract. Each object and link transition
 // above is independently total over the decoded row.
@@ -194,6 +266,21 @@ impl Input {
         decide(p, self.entry(), self.triple(), self.word())
     }
 
+    fn replay(&mut self, out: &mut Vec<u8>) {
+        let tail = (self.word(), self.word());
+        let mut rows = Vec::new();
+        for _ in 0..self.word() { rows.push(self.entry()); }
+        let mut ids = Vec::new();
+        for _ in 0..self.word() { ids.push(self.word()); }
+        let ok = recover(tail, &rows, &ids);
+        out.push(if ok { 1 } else { 0 });
+        for _ in 0..self.word() {
+            let name = self.word();
+            let tip = if ok { head(name, &rows) } else { 0 };
+            out.extend_from_slice(&tip.to_le_bytes());
+        }
+    }
+
     fn check_object(&mut self) -> u8 {
         let key = self.word();
         let digest = self.word();
@@ -225,6 +312,7 @@ fn main() -> u8 {
         match input.word() {
             1 => out.push(input.check_object()),
             2 => out.push(input.append()),
+            3 => input.replay(&mut out),
             _ => return 2,
         }
     }

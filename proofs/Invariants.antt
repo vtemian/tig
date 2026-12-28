@@ -1,7 +1,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
-from Rattle.kernel.crate.given use links-given
+from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
 
@@ -9,4 +9,31 @@ abbrev pub links {𝓁} : links-given {𝓁, _}
 links = record {
   loop-edge = λ now. model.links now.kind now.slot now.edge-iterator ≡
                      model.links now.kind now.slot now.edges.now;
+}
+
+abbrev pub cursor {𝓁} : cursor-given {𝓁, _}
+cursor = record {
+  loop-e = λ now. model.cursor now.e-iterator ≡ model.cursor now.rows.now;
+}
+
+abbrev pub head {𝓁} : head-given {𝓁, _}
+head = record {
+  loop-e = λ now. model.head now.name now.e-iterator ≡ model.head now.name now.rows.now;
+}
+
+abbrev pub seen {𝓁} : seen-given {𝓁, _}
+seen = record {
+  loop-e = λ now. model.seen now.id now.e-iterator ≡ model.seen now.id now.rows.now;
+}
+
+abbrev pub audit {𝓁} : audit-given {𝓁, _}
+audit = record {
+  loop-e = λ now. (now.remaining.now ≡ now.e-iterator) ×
+    (model.audit now.e-iterator ≡ model.audit now.rows.now);
+}
+
+abbrev pub covered {𝓁} : covered-given {𝓁, _}
+covered = record {
+  loop-id = λ now. model.covered now.rows.now now.id-iterator ≡
+                   model.covered now.rows.now now.ids.now;
 }

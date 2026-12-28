@@ -145,3 +145,34 @@ precondition e obs guard =
 abbrev pub decide : Cursor → Entry → Command → ℕ → ℕ
 decide p e obs guard = cond (eqb (precondition e obs guard) 1)
   (cond (successor p e.2 && eligible e obs) 1 0) (precondition e obs guard)
+
+-- Both the physical journal and each projection are newest first.
+abbrev pub cursor : List Entry → Cursor
+cursor [] = (0, 0)
+cursor (e ∷ _) = (e.2.0, e.2.2)
+
+abbrev pub head : ℕ → List Entry → ℕ
+head name [] = 0
+head name (e ∷ rest) = cond (eqb name e.0.0) e.0.2 (head name rest)
+
+abbrev pub seen : ℕ → List Entry → ℕ
+seen id [] = 0
+seen id (e ∷ rest) = cond (eqb id e.0.2) id (seen id rest)
+
+abbrev pub observe : Entry → List Entry → Command
+observe e past = (head e.0.0 past, seen e.0.2 past, seen e.1.2 past)
+
+abbrev pub audit : List Entry → Bool
+audit [] = true
+audit (e ∷ rest) = cond (eqb (decide (cursor rest) e (observe e rest) 0) 1)
+  (audit rest) false
+
+abbrev pub covered : List Entry → List ℕ → Bool
+covered rows [] = true
+covered rows (id ∷ rest) = cond (eqb (seen id rows) 0) false (covered rows rest)
+
+abbrev pub anchored : Cursor → Cursor → Bool
+anchored p tail = not (eqb p.0 0) && (eqb p.0 tail.0 && eqb p.1 tail.1)
+
+abbrev pub recover : Cursor → List Entry → List ℕ → Bool
+recover tail rows ids = anchored (cursor rows) tail && (audit rows && covered rows ids)

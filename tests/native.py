@@ -60,6 +60,36 @@ class Native(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, expected)
 
+    def test_replay(self):
+        root = (1, 0, 7, 3, 0, 0, 0, 1, 0, 21, 21)
+        fork = (2, 0, 7, 3, 0, 0, 0, 2, 21, 22, 22)
+        edit = (2, 7, 8, 3, 7, 0, 1, 3, 22, 23, 23)
+        join = (1, 7, 9, 3, 7, 8, 2, 4, 23, 24, 24)
+        rows = [join, edit, fork, root]
+        requests, expected = bytearray(), bytearray()
+
+        def case(log, ids=(7, 8, 9), tail=(4, 24), tips=None):
+            requests.extend(pack(3, *tail, len(log)))
+            for entry in log:
+                requests.extend(pack(*entry))
+            requests.extend(pack(len(ids), *ids, 3, 1, 2, 3))
+            expected.append(int(tips is not None))
+            expected.extend(pack(*(tips or (0, 0, 0))))
+
+        case(rows, tips=(9, 8, 0))
+        case(rows[1:], (7, 8), (3, 23), (7, 8, 0))
+        case([], (), (0, 0))
+        case(rows, tail=(4, 23))
+        case(rows, ids=(7, 8, 9, 10))
+        case([join, fork, root])
+        for index, value in [(0, 3), (1, 8), (3, 2), (4, 8), (5, 9), (8, 22), (10, 23)]:
+            broken = list(join)
+            broken[index] = value
+            case([broken, edit, fork, root])
+        result = run(requests)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
+
     def test_no_partial_output(self):
         for suffix in (b"\x00", pack(90), pack(1, 0)):
             p = run(pack(1, 1, 1, 0, 1, 1, 0, 0) + suffix)
