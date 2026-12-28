@@ -420,6 +420,29 @@ impl Store {
         Ok(edges)
     }
 
+    #[unconfined]
+    fn stage_buckets(&mut self, out: Vec<Output>) -> Check<()>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
+              × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+        }
+        always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.StagedBuckets self.old.fd self.old.pending self.old.checked io.old
+                (specs.outputs out (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        for (key, map, bucket) in out {
+            self.check_blobs(&map)?;
+            self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map))?;
+        }
+        Ok(())
+    }
+
     // Empty values request deletion. Every other value names an immutable blob.
     #[unconfined]
     pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
@@ -432,10 +455,7 @@ impl Store {
         let (tree, out, snapshot) =
             assemble(root.tree, expected.to_string(), incoming.to_string(), changes, &inputs)?;
         drop(inputs);
-        for (key, map, bucket) in out {
-            self.check_blobs(&map)?;
-            self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map))?;
-        }
+        self.stage_buckets(out)?;
         let edges = self.check_tree(&tree)?;
         let next = self.stage_prepared(snapshot, 3, 0, edges)?;
         self.publish(name, expected, &next, guard)

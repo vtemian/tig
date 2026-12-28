@@ -1605,3 +1605,25 @@ pub data Children (root : Bool) (dir : ℕ) (pending entries : Entries) (before 
     Decoded dir pending id (λ b. validate-bucket b key) middle after (Ok bucket) →
     number key ≡ some tag →
     Children root dir pending entries before rest (edges ++ [ (tag, 2, tag) ]) after
+
+-- The first index is the remaining suffix. The other three track the
+-- exact state and exchanges after the consumed prefix, including reuse.
+pub data StagedBlobs (dir : ℕ) (old : Entries) (prior : List Candidate) (before : List Exchange)
+    (objects : Entries) : Entries → Entries → List Candidate → List Exchange → Type 0 where
+  no-blobs : StagedBlobs dir old prior before objects objects old prior before
+  next-blob : {rest pending new : Entries} {batch checked : List Candidate}
+    {middle after : List Exchange} → (id bytes answer : Bytes) →
+    StagedBlobs dir old prior before objects ((id, bytes) ∷ rest) pending batch middle →
+    Proposed dir pending id bytes 1 0 [] batch middle after new checked (Ok answer) →
+    StagedBlobs dir old prior before objects rest new checked after
+
+pub data StagedBuckets (dir : ℕ) (old : Entries) (prior : List Candidate) (before : List Exchange)
+    (objects : List Output) : List Output → Entries → List Candidate → List Exchange → Type 0 where
+  no-buckets : StagedBuckets dir old prior before objects objects old prior before
+  next-bucket : {rest : List Output} {pending new : Entries} {batch checked : List Candidate}
+    {middle verified after : List Exchange} →
+    (key : Bytes) (entries : Entries) (id bytes answer : Bytes) (tag : ℕ) →
+    StagedBuckets dir old prior before objects ((key, entries, id, bytes) ∷ rest) pending batch middle →
+    Children false dir pending entries middle [] [] verified → number key ≡ some tag →
+    Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Ok answer) →
+    StagedBuckets dir old prior before objects rest new checked after

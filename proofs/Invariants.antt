@@ -22,6 +22,10 @@ from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merg
 from Rattle.kernel.crate.given use tree-impl-Store-prefetch-io-given
 from Rattle.kernel.crate.given use tree-impl-Store-check_blobs-io-given
 from Rattle.kernel.crate.given use tree-impl-Store-check_tree-io-given
+from Rattle.kernel.crate.given use patch-impl-Store-stage_blobs-given
+from Rattle.kernel.crate.given use patch-impl-Store-stage_blobs-io-given
+from Rattle.kernel.crate.given use tree-impl-Store-stage_buckets-given
+from Rattle.kernel.crate.given use tree-impl-Store-stage_buckets-io-given
 from std.Bool use true, false
 from std.List use [], ◌∷◌
 from std.Option use some
@@ -306,4 +310,42 @@ tree-impl-Store-check_tree-io = record {
   loop-pair = λ n. IsExact n.pair-iterator × model.Walk n.args.self.now.fd n.io.old n.io.now ×
     model.Children true n.args.self.now.fd n.args.self.now.pending n.args.tree.now n.io.old
       n.pair-iterator.left n.edges n.io.now;
+}
+
+abbrev pub patch-impl-Store-stage_blobs {𝓁} : patch-impl-Store-stage_blobs-given {𝓁, _}
+patch-impl-Store-stage_blobs = record {
+  loop-item = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.log ≡ n.args.self.old.log) ×
+    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows);
+}
+
+abbrev pub patch-impl-Store-stage_blobs-io {𝓁} : patch-impl-Store-stage_blobs-io-given {𝓁, _}
+patch-impl-Store-stage_blobs-io = record {
+  loop-item = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.log ≡ n.args.self.old.log) ×
+    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows) ×
+    model.Walk n.args.self.old.fd n.io.old n.io.now ×
+    model.StagedBlobs n.args.self.old.fd n.args.self.old.pending n.args.self.old.checked n.io.old
+      (model.blobs n.args.objects (λ obj. (obj.id, obj.bytes)))
+      (model.blobs n.item-iterator (λ obj. (obj.id, obj.bytes)))
+      n.self.old.pending n.self.old.checked n.io.now;
+}
+
+abbrev pub tree-impl-Store-stage_buckets {𝓁} : tree-impl-Store-stage_buckets-given {𝓁, _}
+tree-impl-Store-stage_buckets = record {
+  loop-key = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.log ≡ n.args.self.old.log) ×
+    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows);
+}
+
+abbrev pub tree-impl-Store-stage_buckets-io {𝓁} : tree-impl-Store-stage_buckets-io-given {𝓁, _}
+tree-impl-Store-stage_buckets-io = record {
+  loop-key = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.log ≡ n.args.self.old.log) ×
+    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows) ×
+    model.Walk n.args.self.old.fd n.io.old n.io.now ×
+    model.StagedBuckets n.args.self.old.fd n.args.self.old.pending n.args.self.old.checked n.io.old
+      (model.outputs n.args.out (λ obj. (obj.id, obj.bytes)))
+      (model.outputs n.key-iterator (λ obj. (obj.id, obj.bytes)))
+      n.self.old.pending n.self.old.checked n.io.now;
 }
