@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 66 functions marked
+the executable has no undefined behavior. All 77 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -87,17 +87,23 @@ copy falls outside those rules and can pass recovery.
   [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
   was reviewed by inspection. SHA-256 takes fewer than 2⁶¹ whole bytes.
   The implementation and model wrap the encoded bit count modulo 2⁶⁴.
-* The [JSON reader](src/patch.rt) has contracts for hex digits and
-  surrogate pairs.
+* The [patch parser](src/patch.rt) accepts or rejects the complete byte
+  sequence according to `patch` in the [model](specs/Lib.antt). The
+  language is a flat JSON object with string keys and string or null
+  values. The proof covers UTF-8, escapes, surrogate pairs, whitespace,
+  duplicate decoded keys, delimiters and trailing bytes. Success returns
+  the exact ordered map. Deletion and an empty string are distinct.
+  Error messages are unspecified. Path validation runs separately.
 
 ## Trusted boundary
 
-1. **Bytes to observations.** Assume correct journal parsing, complete reachable enumeration, interning and selection of
-   bytes for each digest. Tokens compare complete identities, with 0 for
+1. **Bytes to observations.** Assume correct journal parsing, complete
+   reachable enumeration, interning and selection of bytes for each
+   digest. Tokens compare complete identities, with 0 for
    absence and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
-2. **Control flow.** The proof does not cover the full JSON grammar,
+2. **Control flow.** The proof does not cover staging parsed values,
    tree construction, complete path enumeration, correspondence of the
    ancestry folds with the mathematical maximal-common-ancestor relation,
    or application of each planned edit. The I/O code must apply the
@@ -140,13 +146,13 @@ make test
 
 ## Evidence
 
-[Runtime c2cab34](https://github.com/vtemian/tig/tree/c2cab347255f535509eade2098cd2d611bc0fe4e)
+[Runtime 7879c24](https://github.com/vtemian/tig/tree/7879c24e1abfb2439f46d661a15cd55ff02dcbe3)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/decode1` the extraction. The theorem used
+`inputs` the build inputs and `out/map1` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
