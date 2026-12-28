@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 88 functions marked
+the executable has no undefined behavior. All 89 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -59,6 +59,15 @@ copy falls outside those rules and can pass recovery.
 
 ### Additional executable contracts
 
+* [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
+  Given a command result and any prior exchanges, `report` writes success
+  bytes to stdout with status 0 or a newline-terminated error to stderr
+  with status 3 for conflict, 2 for usage and 1 otherwise. On a write
+  failure only a prefix may have been sent. Status 0 changes to 1 and
+  other statuses survive. The proof covers returning calls under the
+  Linux write model. Blocking calls have no termination guarantee.
+  The unrestricted entry point does not yet establish this contract
+  for the whole run or prove the supplied command result.
 * [Merging](src/merge.rt) implements the specified reverse journal folds
   for parent reachability and selection of a common tip. The checked
   path planner returns exactly the specified resolution vector or fails.
@@ -166,13 +175,13 @@ make test
 
 ## Evidence
 
-[Runtime 89aed13](https://github.com/vtemian/tig/tree/89aed1362b1f6ac6cdc92b0d38ef33e664621cb5)
+[Runtime 0f2d171](https://github.com/vtemian/tig/tree/0f2d171b9824463bc9dfc656b6f5b861409910cf)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/build4` the extraction. The theorem used
+`inputs` the build inputs and `out/report2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -183,7 +192,7 @@ snapshot check.
 `make evidence` checks hashes and revisions in a full Git clone. It
 does not rerun AnTT. Use `make proof` to rebuild and test. The tests
 exercise real processes including twelve competing writers, independent
-refs, ambiguous ancestry, a failed output write, interrupted journal
+refs, ambiguous ancestry, short and failed writes, interrupted journal
 staging, retries with detached objects, missing blobs and altered seals.
 The file-size limit and full output device deliberately inject host
 failures. These are experiments, outside the formal machine claim.
