@@ -297,3 +297,119 @@ patch-impl-Store-apply_patch-io-returns k =
     inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
       k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
       rw (f.0, f.1, f.2, f.3) at k.edit.ensures.io); }
+
+pub merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 k =
+  record { plain = grind auto; io = (still, tt); }
+
+pub merge-impl-Store-merge_changes-io-entries-left-always {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-entries-left-always-goal {𝓁}
+merge-impl-Store-merge_changes-io-entries-left-always k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
+  let a = k.entries-old.ensures.plain.value in
+  own_steps λ _ read. (read.0, joined old (rw (a.0, y.0, x.0) at read.1),
+    read.2, read.3, rw (a.0, y.0, x.0) at read.4)
+
+pub merge-impl-Store-merge_changes-io-returns-in_err-left {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-in_err-left-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns-in_err-left k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
+  let a = k.entries-old.ensures.plain.value in
+  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
+  record { plain = grind auto; io = (joined old left, tt); }
+
+pub merge-impl-Store-merge_changes-io-entries-right-always {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-entries-right-always-goal {𝓁}
+merge-impl-Store-merge_changes-io-entries-right-always k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
+  let a = k.entries-old.ensures.plain.value in
+  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
+  let b = k.entries-left.ensures.plain.value in
+  own_steps λ _ read. (read.0, joined (joined old left) (rw (b.0, a.0, y.0, x.0) at read.1),
+    read.2, read.3, rw (b.0, a.0, y.0, x.0) at read.4)
+
+pub merge-impl-Store-merge_changes-io-returns-in_err-right {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-in_err-right-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns-in_err-right k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
+  let a = k.entries-old.ensures.plain.value in
+  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
+  let b = k.entries-left.ensures.plain.value in
+  let right = rw (b.0, a.0, y.0, x.0) at k.entries-right.ensures.io.0 in
+  record { plain = grind auto; io = (joined (joined old left) right, tt); }
+
+pub merge-impl-Store-merge_changes-io-returns-in_err-changes {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-in_err-changes-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns-in_err-changes k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
+  let a = k.entries-old.ensures.plain.value in
+  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
+  let b = k.entries-left.ensures.plain.value in
+  let right = rw (b.0, a.0, y.0, x.0) at k.entries-right.ensures.io.0 in
+  record { plain = grind auto; io = (joined (joined old left) right, tt); }
+
+pub merge-impl-Store-merge_changes-io-returns {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let a = k.entries-old.ensures.plain.value in
+  let b = k.entries-left.ensures.plain.value in
+  let old = rw (k.in_ok-old.is, y.0, y.1, y.4, x.0, x.1, x.4) at k.entries-old.ensures.io in
+  let left = rw (k.in_ok-left.is, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-left.ensures.io in
+  let right = rw (k.in_ok-right.is, b.0, b.1, b.4, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-right.ensures.io in
+  let chosen = rw k.in_ok-changes.is at k.plan-changes.ensures.value in
+  record { plain = grind auto; io =
+    (joined (joined old.0 left.0) right.0,
+     (k.token-x.result, k.token-y.result, k.deref-2.result.now, k.entries-old.io, k.entries-left.io,
+      k.in_ok-old.field-0, k.in_ok-left.field-0, k.in_ok-right.field-0, grind auto,
+      old.1, left.1, right.1, chosen.0, chosen.1)); }
+
+pub merge-impl-Store-merge-io-returns-in_err-expect {𝓁} :
+  needs.merge-impl-Store-merge-io-returns-in_err-expect-goal {𝓁}
+merge-impl-Store-merge-io-returns-in_err-expect k =
+  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+
+pub merge-impl-Store-merge-io-returns-in_err-required {𝓁} :
+  needs.merge-impl-Store-merge-io-returns-in_err-required-goal {𝓁}
+merge-impl-Store-merge-io-returns-in_err-required k =
+  record { plain = tt; io = inl (k.in_err-required.field-0.now, refl, still); }
+
+pub merge-impl-Store-merge-io-edit-always {𝓁} :
+  needs.merge-impl-Store-merge-io-edit-always-goal {𝓁}
+merge-impl-Store-merge-io-edit-always k =
+  let f = k.expect.ensures.value in
+  let g = k.merge_changes-changes.ensures.plain.value in
+  let required = rw k.in_ok-required.is at k.requirement-required.ensures.value in
+  let planned = rw (k.in_ok-changes.is, f.0, f.1, f.4) at k.merge_changes-changes.ensures.io in
+  let id : k.deref.result.now ≡ k.in_ok-required.field-0 = grind auto in
+  own_steps λ _ edit.
+    inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0, planned.1,
+      rw (g.0, g.1, g.2, g.3, g.4, g.5, f.0, f.1, f.2, f.3, f.4, f.5, id, required.1)
+        at edit)
+
+pub merge-impl-Store-merge-io-returns {𝓁} :
+  needs.merge-impl-Store-merge-io-returns-goal {𝓁}
+merge-impl-Store-merge-io-returns k =
+  let f = k.expect.ensures.value in
+  let g = k.merge_changes-changes.ensures.plain.value in
+  let required = rw k.in_ok-required.is at k.requirement-required.ensures.value in
+  let planned = rw (k.in_ok-changes.is, f.0, f.1, f.4) at k.merge_changes-changes.ensures.io in
+  let id : k.deref.result.now ≡ k.in_ok-required.field-0 = grind auto in
+  record { plain = tt; io =
+    inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0, planned.1,
+      rw (g.0, g.1, g.2, g.3, g.4, g.5, f.0, f.1, f.2, f.3, f.4, f.5, id, required.1)
+        at k.edit.ensures.io); }

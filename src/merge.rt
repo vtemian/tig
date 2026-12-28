@@ -151,14 +151,42 @@ fn plan(old: &Map, left: &Map, right: &Map) -> Check<Map>
     Ok(result)
 }
 
+#[total]
+fn requirement(guard: Option<String>) -> Check<String>
+    ensures {
+        elim result [
+          Ok id ↦ (specs.valid-guard guard ≡ true) × (id ≡ specs.required-id guard)
+        | Err _ ↦ specs.valid-guard guard ≡ false
+        ]
+    }
+{
+    match guard {
+        None => Ok(String::new()),
+        Some(id) => {
+            if !codec::id(&id) { return Err("invalid required ID"); }
+            Ok(id)
+        }
+    }
+}
+
 impl Store {
     #[unconfined]
-    pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
-                 guard: Option<&str>) -> Check<String> {
-        self.expect(name, expected)?;
-        if let Some(id) = guard {
-            if !codec::id(id) { return Err("invalid required ID"); }
+    fn merge_changes(&mut self, expected: &str, incoming: &str) -> Check<Map>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
         }
+        always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok changes ↦ specs.Planned self.old.fd self.old.pending self.old.rows
+                expected.now incoming.now io.old io.new changes
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
         let x = self.token(expected);
         let y = self.token(incoming);
         let ancestor = base(x, y, &self.rows);
@@ -168,6 +196,25 @@ impl Store {
         let left = self.entries(expected)?;
         let right = self.entries(incoming)?;
         let changes = plan(&old, &left, &right)?;
-        self.edit(name, expected, incoming, guard.unwrap_or(""), changes)
+        Ok(changes)
+    }
+
+    #[unconfined]
+    pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
+                 guard: Option<String>) -> Check<String>
+        always io {
+            specs.Own (specs.Merging self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now incoming.now guard io.old) io.log
+        }
+        ensures io {
+            specs.Merged self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now incoming.now guard io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
+        self.expect(name, expected)?;
+        let required = requirement(guard)?;
+        let changes = self.merge_changes(expected, incoming)?;
+        self.edit(name, expected, incoming, &required, changes)
     }
 }

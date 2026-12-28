@@ -1790,3 +1790,39 @@ Listing dir pending rows id before after first second tree remaining acc =
 abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Entries → Type 0
 Manifest dir pending rows id before after entries =
   (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries
+
+abbrev pub required-id : Option Bytes → Bytes
+required-id none = []
+required-id (some id) = id
+
+abbrev pub valid-guard : Option Bytes → Bool
+valid-guard none = true
+valid-guard (some id) = hexword id 64
+
+-- The numeric base and the decoded ancestor name still depend on the
+-- interner. Both requested heads are read by their exact supplied IDs.
+abbrev pub Planned : ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+  Entries → Type 0
+Planned dir pending rows expected incoming before after changes =
+  (x y : ℕ) × (original : Bytes) × (ancestor ours : List Exchange) ×
+  (old left right : Entries) × (¬ (base x y rows ≡ 0)) ×
+  Manifest dir pending rows original before ancestor old ×
+  Manifest dir pending rows expected ancestor ours left ×
+  Manifest dir pending rows incoming ours after right ×
+  (merge-plan old left right ≡ some changes) × Resolved old left right changes
+
+abbrev pub Merging : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Type 0
+Merging dir pending checked rows prefix seal name expected incoming guard before now =
+  Walking dir before now ⊎
+  ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
+   Planned dir pending rows expected incoming before ready changes ×
+   Editing dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready now)
+
+abbrev pub Merged : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Merged dir pending checked rows prefix seal name expected incoming guard before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
+   Planned dir pending rows expected incoming before ready changes ×
+   Edited dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready after answer)

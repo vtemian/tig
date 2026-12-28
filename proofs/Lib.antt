@@ -38,6 +38,7 @@ from std.Logic use inl, inr, ◌⊎◌
 from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected, Resolved
 from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
 use Rattle.kernel.crate.needs
+from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
@@ -523,3 +524,30 @@ conflicting-files old left right (q, bad) =
   (q, (λ e. absurd (grind_qf only (bad, e, same-bytes (file-id old q)))),
       (λ e. absurd (grind_qf only (bad, e, keep-local (file-id old q) (file-id left q)))),
       (λ e. absurd (grind_qf only (bad, e, identical-files (file-id old q) (file-id left q)))))
+
+matched : (guard : Option Bytes) (receipt : Bytes) → valid-guard guard ≡ true →
+  ((required-id guard ≡ []) ⊎ (required-id guard ≡ receipt)) →
+  (guard ≡ none) ⊎ (guard ≡ some receipt)
+matched none _ _ _ = inl refl
+matched (some id) _ valid (inl empty) = absurd grind_qf
+matched (some id) _ _ (inr same-id) = inr (rw same-id refl)
+
+pub merge-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+  {prefix seal name expected incoming receipt : Bytes} {guard : Option Bytes}
+  {before after : List Exchange} →
+  Merged dir old prior rows prefix seal name expected incoming guard before after (Ok receipt) →
+  ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
+  (changes pending : Entries) × (checked : List Candidate) ×
+  (planned ready authorized installed : List Exchange) ×
+  Planned dir old rows expected incoming before planned changes ×
+  BuiltEdit dir old prior rows expected incoming changes planned ready pending checked receipt ×
+  Checked dir pending receipt rows checked ready authorized 1 ×
+  Installed dir pending authorized [] installed ×
+  JournalOrder dir (update prefix seal name expected receipt) installed after
+merge-order (inl (_, bad, _)) = absurd grind_qf
+merge-order {seal = seal} {incoming} {receipt} {guard}
+    (inr (valid, planned, changes, plan, edited)) =
+  let (matches, pending, checked, ready, authorized, installed, built, approval, files, trace)
+    = edit-order {seal = seal} {incoming = incoming} {guard = required-id guard} {changes = changes} edited in
+  (matched guard receipt valid matches, changes, pending, checked, planned, ready, authorized, installed,
+   plan, built, approval, files, trace)

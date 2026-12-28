@@ -386,6 +386,10 @@ test-merge: test-merge-paths
 	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
 	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
 	cp "$$d/repo/journal" "$$d/prior"; \
+	for invalid in '' abc; do \
+	  t merge main "$$left" "$$right" --require "$$invalid" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'invalid required ID\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/prior"; \
+	done; \
 	t merge main "$$left" "$$right" --require "$$left" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 3; \
 	test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/prior"; \
 	test "$$(t head main)" = "$$left"; \
