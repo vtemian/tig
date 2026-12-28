@@ -141,8 +141,10 @@ On the x86 host set the runner path to its own QEMU binary.
 # ARM64
 spark_run python3 bench/launch.py ../pre-put.json > ../arm.json
 # x86-64
-systemd-run --scope -p CPUQuota=40% -p MemoryMax=384M -p Nice=19 -p IOWeight=1 \
-  taskset -c 9 python3 bench/launch.py ../pre-put.json --native > ../x86.json
+export QEMU_CPU=max
+systemd-run --user --scope -p CPUQuota=40% -p MemoryMax=384M -p MemorySwapMax=0 \
+  -p IOWeight=1 taskset -c 9 nice -n 19 \
+  python3 bench/launch.py ../pre-put.json --native > ../x86.json
 ```
 
 In the current full clone, `make evidence` checks the recorded digests,
