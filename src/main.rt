@@ -240,6 +240,31 @@ fn preflight(p: Cursor, tail: Cursor, current: u64, expected: u64) -> u8
     1
 }
 
+// Each candidate describes one child-first read against the preceding
+// overlay. Identities are equality tokens for complete names and bytes.
+type Candidate = (Target, Cursor, Vec<(u64, u64, u64)>);
+
+#[total]
+fn candidates(next: u64, rows: &[Candidate]) -> bool
+    ensures { result ≡ specs.candidates next rows.now }
+{
+    for item in rows {
+        let (key, digest, prior, body) = item.0;
+        let (kind, slot) = item.1;
+        if kind == 3 && key != next { return false; }
+        if object(key, digest, prior, body, kind, slot, &item.2) == 0 { return false; }
+    }
+    true
+}
+
+#[total]
+fn authorize(tail: Cursor, e: Entry, past: &[Entry], guard: u64, rows: &[Candidate]) -> u8
+    ensures { result ≡ specs.authorize tail e past.now guard rows.now }
+{
+    if !candidates(e.0.2, rows) { return 0; }
+    decide(tail, e, observe(e, past), guard)
+}
+
 // IPC uses fixed-width little-endian words. Fail closed on a malformed batch.
 // The transport has no functional contract. Each object and link transition
 // above is independently total over the decoded row.

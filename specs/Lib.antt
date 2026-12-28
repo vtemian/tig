@@ -180,3 +180,18 @@ recover tail rows ids = anchored (cursor rows) tail && (audit rows && covered ro
 abbrev pub preflight : Cursor → Cursor → ℕ → ℕ → ℕ
 preflight p tail current expected =
   cond (anchored p tail) (cond (eqb current expected) 1 2) 0
+
+abbrev pub Candidate : Type 0
+Candidate = Target × Cursor × List Edge
+
+abbrev pub permitted : ℕ → Candidate → Bool
+permitted next x = cond (eqb x.1.0 3 && not (eqb x.0.0 next)) false
+  (not (eqb (row x.0.0 x.0.1 x.0.2 x.0.3 x.1.0 x.1.1 x.2) 0))
+
+abbrev pub candidates : ℕ → List Candidate → Bool
+candidates next [] = true
+candidates next (x ∷ xs) = cond (permitted next x) (candidates next xs) false
+
+abbrev pub authorize : Cursor → Entry → List Entry → ℕ → List Candidate → ℕ
+authorize tail e past guard xs = cond (candidates e.0.2 xs)
+  (decide tail e (observe e past) guard) 0

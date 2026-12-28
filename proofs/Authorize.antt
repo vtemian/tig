@@ -1,0 +1,40 @@
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Candidate, Entry, authorize, candidates
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, Writes, empty, put, edges, kind, write, target
+from Rattle.kernel.crate.proofs.Disk use Disk, Seal, Consistent, Proposal, Ready, durable, commit
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+-- A faithful observation does not presuppose a successful check.
+abbrev pub pack : Codec → Db → ℕ → ℕ → Candidate
+pack c db k b = ((k, c.0 b, db k, b), (kind c b, c.2 b), edges c db (c.4 b))
+
+pub data Prepared (c : Codec) : Db → List Candidate → Db → Type 0 where
+  done : (db : Db) → Prepared c db [] db
+  stage-row : (db : Db) (k b : ℕ) (xs : List Candidate) (new : Db) →
+    Prepared c (write c db k b) xs new → Prepared c db (pack c db k b ∷ xs) new
+
+pub gather : (c : Codec) (next : ℕ) (old db : Db) (xs : List Candidate) (new : Db) →
+  Prepared c db xs new → Writes c next old db → candidates next xs ≡ true →
+  Writes c next old new
+gather c next old _ _ _ (done db) prefix ok = prefix
+gather c next old _ _ _ (stage-row db k b xs new rest) prefix ok =
+  gather c next old (write c db k b) xs new rest
+    (put db k b prefix grind_qf (λ snap. grind_qf)) grind_qf
+
+pub proposal : (c : Codec) (hash : Seal) (d : Disk) (new : Db) (e : Entry)
+    (guard : ℕ) (xs : List Candidate) →
+  Prepared c d.0 xs new → target c new e.0.2 ≡ e.1 → e.2.3 ≡ hash e.2.1 e.0 →
+  authorize d.2 e d.1 guard xs ≡ 1 → Proposal c hash d new e guard
+proposal c hash d new e guard xs prepared bound digest ok =
+  (gather c e.0.2 d.0 d.0 xs new prepared empty grind_qf, bound, digest, grind_qf)
+
+pub transact : (c : Codec) (hash : Seal) (d : Disk) (new : Db) (e : Entry)
+    (guard : ℕ) (xs : List Candidate) →
+  Consistent c hash d → Prepared c d.0 xs new → target c new e.0.2 ≡ e.1 →
+  e.2.3 ≡ hash e.2.1 e.0 → authorize d.2 e d.1 guard xs ≡ 1 →
+  Ready c hash (durable d new e)
+transact c hash d new e guard xs good prepared bound digest ok =
+  commit c hash d new e guard good
+    (proposal c hash d new e guard xs prepared bound digest ok)
