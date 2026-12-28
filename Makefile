@@ -96,10 +96,17 @@ test-store: test-codec
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); test "$$base" = "$$(t head main)"; \
+	empty() { printf '\0%.0s' {1..8}; }; \
+	id() { printf '@\0\0\0\0\0\0\0%s' "$$1"; }; \
+	genesis() { printf '\004\0\0\0\0\0\0\0main'; empty; id "$$base"; }; \
+	seal=$$({ printf 'event\0'; empty; genesis; } | sha256sum | cut -d' ' -f1); \
+	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
 	test "$$base" = "$$(t branch worker "$$base")"; \
 	test "$$base" = "$$(t head worker)"; \
 	t branch worker "$$base" && exit 1 || test $$? = 3; \
 	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
+	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \
+	t recover && exit 1 || test $$? = 1; cp "$$d/good" "$$d/repo/journal"; \
 	truncate -s -1 "$$d/repo/journal"; t head main && exit 1 || test $$? = 1
 
 .PHONY: test-codec

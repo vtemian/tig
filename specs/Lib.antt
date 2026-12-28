@@ -23,6 +23,20 @@ surrogate high low =
 abbrev pub prefix : List ℕ → List ℕ
 prefix bytes = little_endian 8 (length bytes)
 
+abbrev pub framed : List ℕ → List ℕ → List ℕ
+framed out bytes = (out ++ prefix bytes) ++ bytes
+
+abbrev pub command : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+command out name expected next = framed (framed (framed out name) expected) next
+
+abbrev pub preimage : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+preimage prior name expected next =
+  command (framed [ 101, 118, 101, 110, 116, 0 ] prior) name expected next
+
+abbrev pub journal : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
+journal out name expected next seal =
+  framed (framed (framed (command out name expected next) seal) []) seal
+
 abbrev pub field : List ℕ → Option (List ℕ × List ℕ)
 field bytes =
   let rest = drop 8 bytes in

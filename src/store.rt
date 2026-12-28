@@ -21,10 +21,37 @@ pub struct Store {
     pending: BTreeMap<String, Vec<u8>>,
 }
 
-fn event(prior: &str, name: &str, expected: &str, next: &str) -> String {
+#[total]
+fn command(out: &mut Vec<u8>, name: &[u8], expected: &[u8], next: &[u8])
+    ensures { out.new ≡ specs.command out.old name.now expected.now next.now }
+{
+    frame(out, name);
+    frame(out, expected);
+    frame(out, next);
+}
+
+#[total]
+fn preimage(prior: &[u8], name: &[u8], expected: &[u8], next: &[u8]) -> Vec<u8>
+    ensures { result ≡ specs.preimage prior.now name.now expected.now next.now }
+{
     let mut bytes = b"event\0".to_vec();
-    for field in [prior, name, expected, next] { frame(&mut bytes, field.as_bytes()); }
-    address(&bytes)
+    frame(&mut bytes, prior);
+    command(&mut bytes, name, expected, next);
+    bytes
+}
+
+fn event(prior: &str, name: &str, expected: &str, next: &str) -> String {
+    address(&preimage(prior.as_bytes(), name.as_bytes(), expected.as_bytes(), next.as_bytes()))
+}
+
+#[total]
+fn journal(out: &mut Vec<u8>, name: &[u8], expected: &[u8], next: &[u8], seal: &[u8])
+    ensures { out.new ≡ specs.journal out.old name.now expected.now next.now seal.now }
+{
+    command(out, name, expected, next);
+    frame(out, seal);
+    frame(out, &[]);
+    frame(out, seal);
 }
 
 impl Store {
@@ -173,9 +200,7 @@ impl Store {
         }
         for (id, bytes) in &self.pending { self.replace(id, bytes)?; }
         self.lock.sync_all().map_err(|_| "object directory sync failed")?;
-        for s in [name, expected, next, seal.as_str(), "", seal.as_str()] {
-            frame(&mut self.log, s.as_bytes());
-        }
+        journal(&mut self.log, name.as_bytes(), expected.as_bytes(), next.as_bytes(), seal.as_bytes());
         self.replace("journal", &self.log)?;
         self.lock.sync_all().map_err(|_| "uncertain commit, inspect history")?;
         Ok(next.to_string())
