@@ -17,6 +17,17 @@ def pack(*words):
 
 
 class Native(unittest.TestCase):
+    def test_preflight(self):
+        requests = bytearray()
+        expected = bytearray()
+        for seq, seal, count, witness, current, expected_id in product(range(2), repeat=6):
+            requests.extend(pack(5, seq, seal, count, witness, current, expected_id))
+            anchored = seq and seq == count and seal == witness
+            expected.append((1 if current == expected_id else 2) if anchored else 0)
+        result = run(requests)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected)
+
     def test_graph(self):
         requests = bytearray()
         expected = bytearray()

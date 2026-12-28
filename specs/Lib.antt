@@ -176,3 +176,7 @@ anchored p tail = not (eqb p.0 0) && (eqb p.0 tail.0 && eqb p.1 tail.1)
 
 abbrev pub recover : Cursor → List Entry → List ℕ → Bool
 recover tail rows ids = anchored (cursor rows) tail && (audit rows && covered rows ids)
+
+abbrev pub preflight : Cursor → Cursor → ℕ → ℕ → ℕ
+preflight p tail current expected =
+  cond (anchored p tail) (cond (eqb current expected) 1 2) 0

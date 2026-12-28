@@ -1,5 +1,5 @@
 """Conservative three-way merge over immutable snapshots."""
-from . import policy
+from .kernel import Batch, Damage
 from .repo import Conflict
 from .objects import valid_id
 
@@ -26,17 +26,24 @@ def merge_base(objects, left, right):
 
 def plan(objects, base, left, right):
     old, ours, theirs = (objects.snapshot(oid)[1] for oid in (base, left, right))
-    changes, conflicts = {}, []
+    batch, paths = Batch(), []
     for slot in old.keys() | theirs.keys():
         if old.get(slot) == theirs.get(slot):
             continue
         b, x, y = (objects.bucket(tree, slot) for tree in (old, ours, theirs))
         for path in b.keys() | y.keys():
-            action = policy.resolve(b.get(path), x.get(path), y.get(path))
+            batch.words(4, batch.token(b.get(path)), batch.token(x.get(path)),
+                        batch.token(y.get(path)))
+            paths.append((path, x.get(path), y.get(path)))
+    changes, conflicts = {}, []
+    if paths:
+        for (path, left, right), action in zip(paths, batch.execute(len(paths))):
             if action == 0:
                 conflicts.append(path)
-            if action == 2 and x.get(path) != y.get(path):
-                changes[path] = y.get(path)
+            elif action == 2 and left != right:
+                changes[path] = right
+            elif action not in (1, 2):
+                raise Damage("invalid merge decision")
     return changes, sorted(conflicts)
 
 
@@ -46,11 +53,12 @@ def merge(repo, ref, expected, incoming, *, require=None):
     with repo.transaction(ref, expected):
         base = merge_base(repo.objects, expected, incoming)
         changes, conflicts = plan(repo.objects, base, expected, incoming)
-        if not policy.publish(repo.head(ref), expected, not conflicts):
+        if conflicts:
             raise Conflict(f"overlapping edits {conflicts!r}")
         for blob in set(changes.values()) - {None}:
             repo.objects.read("blob", blob)
-        tip = repo.objects.edit([expected, incoming], changes)
+        with repo.objects.batch():
+            tip = repo.objects.edit([expected, incoming], changes)
         if require is not None and tip != require:
             raise Conflict(f"merge result {tip} differs from required snapshot {require}")
         repo.append(ref, expected, tip)

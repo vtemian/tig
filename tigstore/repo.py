@@ -5,6 +5,7 @@ import re
 import sqlite3
 
 from . import policy
+from .kernel import Batch
 from .objects import Damage, Objects, address, encode, valid_id
 
 
@@ -84,10 +85,20 @@ class Repository:
     def transaction(self, ref, expected):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
-            self.check_tail()
             actual = self.head(ref)
-            if not policy.publish(actual, expected):
+            last = self.db.execute(
+                "SELECT seq,seal FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+            tail = self.db.execute("SELECT seq,seal FROM tail").fetchone()
+            if not last or not tail:
+                raise Damage("missing journal or tail")
+            b = Batch()
+            b.words(5, last[0], b.token(last[1]), tail[0], b.token(tail[1]),
+                    b.token(actual), b.token(expected))
+            status, = b.execute(1)
+            if status == 2:
                 raise Conflict(f"{ref} expected {expected}, found {actual}")
+            if status != 1:
+                raise Damage("log disagrees with durable tail")
             yield
 
     def branch(self, ref, start):

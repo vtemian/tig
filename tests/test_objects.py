@@ -2,22 +2,23 @@ from itertools import product
 import sqlite3
 import unittest
 
-from tigstore import policy
+from tigstore.kernel import Batch
 from tigstore.objects import Damage, Objects
 
 
 class Decisions(unittest.TestCase):
     def test_all_equality_patterns(self):
-        for base, left, right in product((None, "a", "b", "c"), repeat=3):
-            result = policy.resolve(base, left, right)
+        batch = Batch()
+        triples = list(product((None, "a", "b", "c"), repeat=3))
+        for values in triples:
+            batch.words(4, *map(batch.token, values))
+        for (base, left, right), result in zip(triples, batch.execute(len(triples))):
             if left == base:
                 self.assertEqual(result, 2)
             elif right in (base, left):
                 self.assertEqual(result, 1)
             else:
                 self.assertEqual(result, 0)
-            for clean in (True, False):
-                self.assertEqual(policy.publish(left, right, clean), left == right and clean)
 
 
 class Store(unittest.TestCase):
