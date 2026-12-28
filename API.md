@@ -1,6 +1,6 @@
 # Snapshot boundary for a future factory
 
-This is a local protocol proposal. Tig v0 supplies the CLI primitives. It
+This is a local protocol proposal. Tig 1 supplies the CLI primitives. It
 does not authenticate callers, run jobs, store attestations or expose an RPC
 service. Treat a repository as a single trust domain.
 
@@ -39,7 +39,7 @@ service. Treat a repository as a single trust domain.
    with those exact IDs. Tig checks both the current target T and the
    resulting snapshot M inside the transaction. Either mismatch conflicts
    and rolls back. The receipt is M. Tig does not check the external
-   evidence itself. Candidate refs persist in v0.
+   evidence itself. Candidate refs persist in Tig 1.
 
 ## Failures
 

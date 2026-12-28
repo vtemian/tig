@@ -5,25 +5,23 @@ name pointing into shared immutable history. An agent reads an exact
 snapshot, proposes edits against that ID, and gets a new ID or an explicit
 conflict. A merge can require an exact prevalidated result.
 
-**Research prototype.** The CLI runs a checked Rattle executable for object
-insertion, merge decisions, ref transactions and full journal recovery.
-AnTT proves refinement over decoded rows under an atomic commit model.
-Python handles encoding, hashing, tree construction, SQL and transport.
-These and real filesystem durability are trusted. Use disposable repositories.
+**Research prototype.** The CLI, hashing, storage, merges and recovery
+run in one Rattle binary. AnTT proves the core transitions, including
+retention of acknowledged history and recovery under the storage model.
+Parsing, tree construction, syscall ordering and physical durability
+still have [proof gaps and assumptions](PROOFS.md#trusted-boundary).
+Use disposable repositories. Tig 1 uses a directory and refuses to
+overwrite an existing database. It cannot open or migrate a v0 SQLite file.
 
-[Model](DESIGN.md) · [Proof scope and reproduction](PROOFS.md) ·
-[Paired benchmarks](BENCHMARK.md) · [Writer profiles](PROFILING.md) ·
+[Model](DESIGN.md) · [Proofs](PROOFS.md) · [Measurements](#measurements) ·
 [Factory API](API.md)
 
 ## Try it
 
-Use Python 3.11+, SQLite 3.37+ and a local Linux filesystem. First
-[build the pinned kernel](PROOFS.md#reproduce) with `make proof` on x86-64.
-The CLI looks in `bazel-bin/kernel` or uses the absolute path in
-`TIG_KERNEL`. On Linux ARM64 set `TIG_RUNNER` to an x86-64 QEMU user
-emulator and export `QEMU_CPU=max`. The kernel is required for writes
-and recovery. This example creates a temporary repository and two
-independent edits.
+On x86-64 Linux, follow the [pinned Rattle setup](PROOFS.md#reproduce)
+and run `make proof`. The `tig` symlink points at the resulting executable.
+On ARM64 use the emulator command in the proof setup before the executable.
+This example creates a temporary repository and two independent edits.
 
 ```sh
 set -eu
@@ -60,36 +58,40 @@ Check `log REF` before retrying.
   one path or multiple maximal common ancestors. It always creates a
   two-parent snapshot on success. Use `--require ID` to bind a validation.
 * `ls ID` lists the entire manifest. `cat ID PATH` writes exact bytes.
-  `recover` opens the database, verifies the event chain, tail marker,
-  parent links and every stored object, then returns the reconstructed
-  refs. Every stored snapshot must have a publication event. A failed check calls for investigation or restoration from backup.
-  Ordinary operations assume a healthy store and perform local checks.
-  Run recovery before resuming writes after suspected damage.
+  `recover` checks the journal, seal, parents and every reachable object
+  across the full history and returns reconstructed refs. Ordinary
+  operations perform local checks. Stop writes on suspected damage.
 
 ## Format and limits
 
-The database stores typed objects under
+A frame is an unsigned 64-bit little-endian byte count followed by that
+many bytes. Object filenames are the 64 lowercase hex digits of
 `SHA256(ASCII(kind) || 0x00 || payload)`. Blob payloads are raw. A bucket
-maps keys to blob IDs. Its slot is the first byte of SHA-256 of the UTF-8
-key, written as two lowercase hex digits. A snapshot is an array containing
-ordered parent IDs and a map from occupied slots to bucket IDs. Structured payloads
-use sorted, compact, ASCII-escaped Python JSON. Same parents and contents
-give the same ID across branches. No timestamp or worker identity enters it.
+contains framed path and blob ID pairs in strictly increasing UTF-8 key
+order. A snapshot contains two framed parent IDs (empty for absent)
+then ordered framed slot and bucket ID pairs. Slots are the first SHA-256
+byte of the path in lowercase hex. Identical parents and contents yield
+identical IDs across branches.
 
-SQLite serializes writers with BEGIN IMMEDIATE and commits objects, one
-sealed event and the new log tail together. A writer may wait up to the
-configured 120-second SQLite busy timeout. There is no replication, pruning,
-continuous integrity monitor, access control, working tree or Git import
-yet. Large histories can make merges and full checks expensive. This format
-is experimental and has no migration guarantee.
+The journal starts with `Tig 1\n`. Each event has four frames for ref,
+expected, next and seal. The seal is the hex SHA-256 of `event\0` followed
+by framed previous seal, ref, expected and next. Genesis has no previous
+seal. The footer has an empty frame and the last seal. Each update
+replaces this file under a directory lock. Replaying all events can take
+quadratic time. Old objects and unpublished files are retained. There is
+no replication, pruning, access control, working tree or Git import yet.
 
 ## Verify
 
-`make test` exercises the executable, CLI and Git comparisons on Linux
-with Git, GNU coreutils and procfs. `make evidence` audits the recorded
-revisions in a full Git clone. See [proof setup](PROOFS.md) for the trust
-boundary, negative control and checked source hashes.
+`make test` exercises the executable with Bash, GNU coreutils and
+util-linux. `make evidence` audits the recorded sources and revisions
+in a full Git clone. See [proof setup](PROOFS.md) for reproduction,
+compiler flags and the negative control.
 
-Next work includes verifying the byte codec and SQL adapter, testing power
-loss, reducing merge and replay costs and measuring execution roots. The
-forge remains a separate future layer.
+## Measurements
+
+`make refs` creates 1,000 lightweight branches. `make bench` drives
+1, 10 and 100 independent writers using Tig and ordinary Git worktrees.
+See [bench.mk](bench.mk) for the controls. Both targets require Linux,
+Git and GNU time. The [v0 benchmarks](BENCHMARK.md) and
+[writer profiles](PROFILING.md) refer to a retired storage format.

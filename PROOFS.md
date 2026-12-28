@@ -1,11 +1,16 @@
 # What Tig proves
 
-The [Rattle kernel](src/main.rt) checks object rows, decides publication,
-resolves individual paths and reconstructs refs from a sealed journal.
-Its total functions have [AnTT contracts](specs/Lib.antt), including loop
-[invariants](proofs/Invariants.antt) for arbitrary finite input slices.
-The proof starts at **decoded rows**. It ends at a state transition or
-recovered answer in the [reference model](DESIGN.md).
+The eight [Rattle modules](src) form one Linux executable. The last
+whole-program theorem and no-fallback verdict passed. **The CLI does
+not have an end-to-end functional proof.** Under Rattle's assumptions
+the executable has no undefined behavior. Its 45 total functions include
+43 with explicit functional postconditions. The I/O entry point has no
+functional postcondition or termination claim.
+
+[AnTT specs](specs/Lib.antt) define the checked functions. The main
+storage proof starts at decoded observations and ends at a recovered
+answer in the [reference model](DESIGN.md). The byte contracts below
+cover individual operations on either side of that boundary.
 
 ## Representation
 
@@ -17,10 +22,10 @@ recovered answer in the [reference model](DESIGN.md).
 * The global journal is ordered newest first for proof and recovery.
   Each entry contains a command `(ref, expected, next)`, an observation
   of the object at next `(kind, first, second, bucket count)` and a frame
-  `(sequence, previous seal, seal, calculated seal)`. The adapter supplies
+  `(sequence, previous seal, seal, calculated seal)`. The loader supplies
   previous from the immediately older row. The calculated seal is the
   typed digest of the canonical encoding of previous and the command.
-  A separate durable marker holds the latest sequence and seal.
+  The marker uses the decoded row count and the seal in the journal footer.
 * The model projects the journal onto any ref as pairs of expected and
   next IDs. Its replay starts from absence, checks expectations in
   chronological order and returns a tip or failure. A successful update
@@ -34,15 +39,14 @@ recovered answer in the [reference model](DESIGN.md).
 | --- | --- |
 | [Storage](proofs/Storage.antt) | A successful object check binds the key to the calculated digest and checks shape and typed links. An occupied key can only reuse the original bytes. |
 | [Graph](proofs/Graph.antt) | Resolve each decoded child address in the object map. `scan` and `rescan` relate all row checks to hash and link closure. `batch` preserves that invariant and every occupied map entry across staged writes. |
+| [Authorization](proofs/Authorize.antt) | Given faithful child-first observations, checking candidates, event and guard together implies a valid proposal. `gather` includes the case where a file has identical bytes from an interrupted attempt but no logical entry. |
 | [Journal](proofs/Journal.antt) | Check sequence and seals, CAS, required result ID, genesis and parentage. `valid` instantiates the reference event predicate with concrete target lookups. `append` preserves audit and leaves other heads unchanged. |
 | [Disk](proofs/Disk.antt) | `commit` joins batch and journal preservation. `parents` locates an introduction with every nonzero parent already published. `sound` and `restart` give both directions between successful scans and a consistent nonempty store under faithful decoding and enumeration. |
 | [Crash](proofs/Crash.antt) | `survived` proves that every finite continuation after a receipt retains its event, preserves the object map at acknowledgement, passes recovery and has a first-parent chain from the receipt to the latest tip. |
 | [Model bridge](proofs/Lib.antt) | `refinement` and `post-crash` equate recovered heads with reference replay for every ref, including absent names. `retry` rejects a competing proposal against the superseded value. Path laws cover one-sided edits, equal edits and conflicting changes. |
 
 The initial empty map and log satisfy `Consistent`. The first accepted
-proposal must create genesis. For a live writer the two indexed queries
-for head and earlier publication must equal the corresponding folds
-over the prior log. An accepted guard can be erased when replaying a
+proposal must create genesis. The writer computes head and earlier publication by scanning the prior log under lock. An accepted guard can be erased when replaying a
 durable entry. A waiting stale writer gets a conflict. No fairness or
 progress guarantee follows from these safety laws.
 
@@ -53,58 +57,45 @@ transaction can return a receipt. The induction derives receipt retention
 from these step rules. Replacing an entire database with a valid older
 copy falls outside those rules and can pass recovery.
 
+### Additional executable contracts
+
+* [Merging](src/merge.rt) implements the specified reverse journal folds
+  for parent reachability and selection of a common tip. The checked
+  path planner returns exactly the specified resolution vector or fails.
+  [Loop invariants](proofs/Invariants.antt) cover arbitrary finite slices.
+* [Encoding](src/codec.rt) checks the length and byte alphabet of IDs,
+  slots and ref names. `frame` emits a little-endian length and payload.
+  `field` agrees with the model on the bytes, remainder and truncation.
+  The [journal](src/store.rt) contracts cover the event hash input, command
+  field order, seal and footer appended to an existing prefix.
+* [SHA-256](src/hash.rt) has functional contracts for schedule expansion
+  and a compression round. The complete digest and block compressor are
+  total. The [JSON reader](src/patch.rt) has contracts for hex digits and
+  surrogate pairs.
+
 ## Trusted boundary
 
-1. **Bytes and queries.** [Python](tigstore/objects.py) decodes canonical
-   UTF-8 keys and JSON, supplies SHA-256 and slot calculations, and maps
-   addresses to rows. Assume deterministic decoding and collision-free
-   names on this workload. `Bound`, `Digests` and `Exact` express the
-   target lookup, seal oracle and complete snapshot enumeration. Recovery
-   also requires exactly one check per stored object in the same read
-   transaction. Normal writes start from a valid store. They can miss
-   unrelated pre-existing damage.
-2. **Transport.** The [adapter](tigstore/kernel.py) interns full strings
-   and typed bytes by equality for each invocation, with 0 for absence
-   and 1 for main. IDs may be renumbered between calls. Assume those
-   local names preserve identity and equality and that the adapter sends
-   the intended words and consumes the matching answers. The little-endian
-   u64 protocol, allocation, I/O, dispatch and executable selection are
-   outside the functional proof. Empty input prints the historical test
-   vector. Runtime decisions use the binary protocol. A failed process or
-   wrong output length aborts the operation.
-3. **Application.** The [writer](tigstore/repo.py) stages only blobs,
-   buckets and the proposed tip, applies exactly the checked insertions,
-   appends one event and updates the marker under BEGIN IMMEDIATE. Assume
-   correct SQL effects, serialized writers and acknowledgement only
-   after commit. [Merge](tigstore/merge.py) base selection, complete path
-   traversal, edit application, CLI output and the SQLite implementation
-   are unproved. Direct SQL or low-level object writes can violate these
-   assumptions.
-4. **Machine.** Trust the pinned research compiler, AnTT, libraries,
-   bootstrap inputs, execution platform and the upstream
+1. **Bytes to observations.** Assume correct canonical object and journal
+   parsing, complete reachable enumeration, UTF-8 conversion, interning
+   and hash calculation. Tokens compare complete identities, with 0 for
+   absence and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
+   obligations on observations. There is no proof that every actual
+   observation satisfies them. In particular we assume correct SHA-256
+   and no collisions on this workload.
+2. **Control flow.** The proof does not cover the full JSON grammar,
+   tree construction, complete path enumeration, correspondence of the
+   ancestry folds with the mathematical maximal-common-ancestor relation,
+   or application of each planned edit. The I/O code must apply the
+   authorized batch exactly and report success only after durable commit.
+   Ordinary operations assume a valid initial store. Run recovery before
+   resuming writes after suspected damage.
+3. **Machine and storage.** Trust the pinned research compiler, AnTT,
+   standard library contracts, bootstrap inputs, Linux and x86 models,
+   execution platform and any emulator. Read the upstream
    [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
-   Assume SQLite rollback journaling with synchronous EXTRA, working
-   locks and a local filesystem and device honoring flushes and barriers.
-   No theorem verifies SQLite, QEMU, hardware or power-loss durability.
-
-### Optimized writer
-
-The [profiled adapter](PROFILING.md) starts a fresh kernel before
-requesting the lock. The process waits for input. The writer reads the
-head, journal, tail and object observations in the transaction. It sends
-the preflight, child-first object checks and publication request together,
-resolving the target against the proposed rows before inserting anything.
-A stale request takes a preflight-only path. Merge planning still uses
-its own path decisions. Every successful write requires every relevant
-answer and a successful commit.
-
-Before writer admission, the adapter may compute a bucket slot from
-its bytes. It looks up addresses and kinds again inside the transaction
-and reuses the slot only for a bucket with exactly equal bytes. It never
-caches authorization. [Adapter tests](tests/test_batch.py) compare split
-and combined replies, reject extra staged snapshots and exercise failed
-children, changed bytes and superseded heads. These checks cover trusted
-Python behavior empirically. The proof boundary remains decoded rows.
+   Resource exhaustion can abort a checked program. System call semantics
+   cannot establish actual device persistence. Locks, error reporting,
+   rename atomicity and flushes are [explicit assumptions](DESIGN.md).
 
 ## Reproduce
 
@@ -134,39 +125,25 @@ make test
 
 ## Evidence
 
-[Recorded digests](evidence/refinement.json) distinguish the measured
-runtime at [100643b](https://github.com/vtemian/tig/tree/100643b283f19cef1f180c198b4dccbf2bb87e0d)
-and the additional whole-state proofs at
-[6473def](https://github.com/vtemian/tig/tree/6473def876a5920973a95dcd8bdfc863f6647107).
-The Rattle implementation, contracts and CLI match. The executables have
-different hashes. Use the corresponding run for each result.
+[Runtime e3198a2](https://github.com/vtemian/tig/tree/e3198a2bf942a8205ec4eae235a15373bc0a153d)
+has [source hashes](evidence/native/sources.sha256), [commands](evidence/native/commands.txt)
+and [compiler, logic, executable and theorem hashes](evidence/native/verification.txt).
+The recorded x86-64 run used fresh archived sources and cached compiler
+and library inputs. There was no clean bootstrap. In the commands `rt`
+denotes the pinned Rattle directory, `calls` generated call tables,
+`inputs` the build inputs and `out/ids1` the extraction. The theorem used
+`--untracked` with a fresh output directory. Verdict used `--no-fallback`.
+No foreign functions, additional axioms, holes or unproved modules were
+used. Reversing the proposed snapshot check in a separate extraction
+failed at the `candidates` contract.
 
-The proof run used `git archive` of the kernel inputs and
-[direct compiler commands](evidence/refined-commands.txt) with read-only
-cached dependencies on x86-64 Linux. In those commands `rt` denotes the
-pinned Rattle directory, `calls` the generated call table sources,
-`inputs` the cached compiler, checked logic and libraries, and
-`out/verified` the isolated extraction. Theorem used `--untracked` with
-fresh outputs and explicit source hashes. Verdict linked the library
-theorems with `--no-fallback`. There was no fresh bootstrap or clean
-Bazel build. No added axioms, foreign implementations, unproved modules,
-trial checks or proof holes were used. Inverting the first-parent
-comparison [failed at the parentage contract](evidence/refined-negative.txt).
+`make evidence` checks hashes and revisions in a full Git clone. It
+does not rerun AnTT. Use `make proof` to rebuild and test. The tests
+exercise real processes including twelve competing writers, independent
+refs, ambiguous ancestry, a failed output write, interrupted journal
+staging, retries with detached objects, missing blobs and altered seals.
+The file-size limit and full output device deliberately inject host
+failures. These are experiments, outside the formal machine claim.
 
-The [test revision](https://github.com/vtemian/tig/tree/51f1b524125d663ce34b599ae6db72eb226a9263)
-passed five executable test groups and 26 tests on ARM64 Linux through
-QEMU. These include seeded differential histories, races, resealed
-invalid journals, a killed writer with a lost reply and corruption
-checks. They provide empirical evidence. The [benchmarks](BENCHMARK.md)
-measure behavior and costs separately. The [older record](evidence/proof.json)
-documents the earlier decision-table prototype.
-
-The [profile record](evidence/profile/manifest.json) pins the timed
-executable from 6473def. All profile revisions have identical Rattle
-source, specs and proofs. A fresh native theorem and no-fallback verdict
-run on the extracted ddb5568 inputs used the same compiler and commands
-above with `out/optimized` as the output directory. It passed and produced
-a different executable digest. The final adapter and audit at
-[3abfb23](https://github.com/vtemian/tig/tree/3abfb23cd33cd4e84c8d32d2cd0be20bcf4f5f17)
-passed all five executable tests and 39 suite tests with this second
-binary on Spark. No timing comparison mixes the two binaries.
+The [historical record](https://github.com/vtemian/tig/blob/90000571468852e1ed3d8b3f05968ba6519c5ffc/PROOFS.md)
+documents the retired SQLite prototype and its separate tests.
