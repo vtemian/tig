@@ -1401,6 +1401,41 @@ abbrev pub authorize : Cursor → Entry → List Entry → ℕ → List Candidat
 authorize tail e past guard xs = cond (candidates e.0.2 xs)
   (decide tail e (observe e past) guard) 0
 
+abbrev pub update : Bytes → Bytes → Bytes → Bytes → Bytes → Bytes
+update prefix prior name expected next =
+  journal prefix name expected next (address (preimage prior name expected next))
+
+-- The checked decision uses the caller's exact history and batch. The tokens
+-- for command, frame and guard are still supplied by the interner.
+abbrev pub Checked : ℕ → Entries → Bytes → List Entry → List Candidate →
+  List Exchange → List Exchange → ℕ → Type 0
+Checked dir pending next rows batch before middle code =
+  (command : Command) × (target : Target) × (stamp : Frame) × (required : ℕ) ×
+  Targeted dir pending next before middle (Ok target) × (stamp.0 ≡ length rows + 1) ×
+  (authorize (cursor rows) (command, target, stamp) rows required batch ≡ code)
+
+abbrev pub Committing : ℕ → Entries → Bytes → Bytes → Bytes → List Entry → List Candidate →
+  List Exchange → List Exchange → Type 0
+Committing dir pending log name next rows batch before now =
+  (refname name ≡ true) ×
+  (Fetching dir pending next before now ⊎
+   ((middle : List Exchange) × Checked dir pending next rows batch before middle 1 ×
+    Persisting dir pending log middle now))
+
+abbrev rejection : ℕ → Bytes
+rejection code = cond (eqb code 2) (literal "conflict")
+  (cond (eqb code 3) (literal "conflict") (literal "invalid publication"))
+
+abbrev pub Committed : ℕ → Entries → Bytes → Bytes → Bytes → List Entry → List Candidate →
+  List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Committed dir pending log name next rows batch before after answer =
+  ((refname name ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid ref"))) ⊎
+  ((refname name ≡ true) ×
+   (((error : Bytes) × Targeted dir pending next before after (Err error) × (answer ≡ Err error)) ⊎
+    ((code : ℕ) × (middle : List Exchange) × Checked dir pending next rows batch before middle code ×
+     (((¬ (code ≡ 1)) × (after ≡ middle) × (answer ≡ Err (rejection code))) ⊎
+      ((code ≡ 1) × Recorded dir pending log next middle after answer)))))
+
 abbrev pub contains : ℕ → List ℕ → Bool
 contains id [] = false
 contains id (x ∷ xs) = cond (eqb id x) true (contains id xs)

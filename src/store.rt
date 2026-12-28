@@ -424,18 +424,49 @@ impl Store {
         Ok(id)
     }
 
-    // Consuming the locked view prevents reuse after a commit or failed sync.
     #[unconfined]
-    pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String> {
-        if !codec::reference(name) { return Err("invalid ref"); }
-        let seal = event(&self.seal, name, expected, next);
+    fn check(&mut self, name: &str, expected: &str, next: &str, guard: &str, seal: &str) -> Check<u8>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+        }
+        always io { specs.Own (specs.Fetching self.old.fd self.old.pending next.now io.old) io.log }
+        ensures io {
+            elim result [
+              Ok code ↦ specs.Checked self.old.fd self.old.pending next.now
+                self.old.rows self.old.checked io.old io.new code
+            | Err e ↦ specs.Targeted self.old.fd self.old.pending next.now io.old io.new (Err e.now)
+            ]
+        }
+    {
         let command = (self.token(name), self.token(expected), self.token(next));
         let target = self.target(next)?;
         let prior = self.seal.clone();
-        let stamp = (self.rows.len() as u64 + 1, self.token(&prior), self.token(&seal), self.token(&seal));
+        let stamp = (self.rows.len() as u64 + 1, self.token(&prior), self.token(seal), self.token(seal));
         let required = self.token(guard);
         let entry = (command, target, stamp);
-        match authorize(cursor(&self.rows), entry, &self.rows, required, &self.checked) {
+        Ok(authorize(cursor(&self.rows), entry, &self.rows, required, &self.checked))
+    }
+
+    // Consuming the locked view prevents reuse after a commit or failed sync.
+    #[unconfined]
+    pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String>
+        always io {
+            specs.Own (specs.Committing self.fd self.pending
+              (specs.update self.log self.seal name.now expected.now next.now)
+              name.now next.now self.rows self.checked io.old) io.log
+        }
+        ensures io {
+            specs.Committed self.fd self.pending
+              (specs.update self.log self.seal name.now expected.now next.now)
+              name.now next.now self.rows self.checked io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
+        if !codec::reference(name) { return Err("invalid ref"); }
+        let seal = event(&self.seal, name, expected, next);
+        match self.check(name, expected, next, guard, &seal)? {
             1 => {}
             2 | 3 => return Err("conflict"),
             _ => return Err("invalid publication"),

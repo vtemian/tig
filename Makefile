@@ -33,6 +33,12 @@ test-install-order:
 	while read -r id; do test "$$id" = "$$(sha256sum "$$d/repo/$$id" | cut -d' ' -f1)"; done <"$$d/objects"; \
 	{ cat "$$d/objects"; echo journal; } | cmp - <(targets); \
 	test "$$(traced branch fork "$$tip")" = "$$tip"; printf 'journal\n' | cmp - <(targets); \
+	cp "$$d/repo/journal" "$$d/prior"; \
+	reject() { traced branch "$$1" "$$2" >"$$d/ack" 2>"$$d/error" && exit 1 || test $$? = "$$3"; \
+	  test ! -s "$$d/ack"; printf '%s\n' "$$4" | cmp - "$$d/error"; \
+	  test -z "$$(targets)"; test ! -e "$$d/repo/pending"; cmp "$$d/prior" "$$d/repo/journal"; }; \
+	reject fork "$$base" 3 conflict; reject 'bad ref' "$$tip" 1 'invalid ref'; \
+	reject lost "$$(printf '%064d' 0)" 1 'missing object'; \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
 test-sync-errors: test-install-order test-probe-errors test-lock test-parent
