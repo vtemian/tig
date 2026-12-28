@@ -19,6 +19,10 @@ from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given
 from Rattle.core.specs.Traits.Iterator.Counted use IsExact
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
     merge-select-given, merge-plan-given
+from Rattle.kernel.crate.given use tree-impl-Store-prefetch-io-given
+from Rattle.kernel.crate.given use tree-impl-Store-check_blobs-io-given
+from Rattle.kernel.crate.given use tree-impl-Store-check_tree-io-given
+from std.Bool use true, false
 from std.List use [], ◌∷◌
 from std.Option use some
 use Rattle.kernel.specs as model
@@ -282,4 +286,24 @@ tree-impl-Store-audit_graph-io = record {
     model.Walk n.args.self.old.fd n.io.old n.io.now;
   loop-key = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
   loop-blob = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
+}
+
+abbrev pub tree-impl-Store-prefetch-io {𝓁} : tree-impl-Store-prefetch-io-given {𝓁, _}
+tree-impl-Store-prefetch-io = record {
+  loop-path = λ n. model.Walk n.args.self.now.fd n.io.old n.io.now ×
+    model.Prefetched n.args.self.now.fd n.args.self.now.pending n.io.old n.inputs n.io.now;
+}
+
+abbrev pub tree-impl-Store-check_blobs-io {𝓁} : tree-impl-Store-check_blobs-io-given {𝓁, _}
+tree-impl-Store-check_blobs-io = record {
+  loop-pair = λ n. IsExact n.pair-iterator × model.Walk n.args.self.now.fd n.io.old n.io.now ×
+    model.Children false n.args.self.now.fd n.args.self.now.pending n.args.map.now n.io.old
+      n.pair-iterator.left [] n.io.now;
+}
+
+abbrev pub tree-impl-Store-check_tree-io {𝓁} : tree-impl-Store-check_tree-io-given {𝓁, _}
+tree-impl-Store-check_tree-io = record {
+  loop-pair = λ n. IsExact n.pair-iterator × model.Walk n.args.self.now.fd n.io.old n.io.now ×
+    model.Children true n.args.self.now.fd n.args.self.now.pending n.args.tree.now n.io.old
+      n.pair-iterator.left n.edges n.io.now;
 }

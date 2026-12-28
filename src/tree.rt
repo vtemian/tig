@@ -364,6 +364,62 @@ impl Store {
         }
     }
 
+    #[unconfined]
+    fn prefetch(&self, tree: &Map, changes: &Map) -> Check<Inputs>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok inputs ↦ specs.Prefetched self.now.fd self.now.pending io.old inputs io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        let mut inputs = Inputs::new();
+        for path in changes.keys() {
+            let Some(id) = tree.get(&slot(path)) else { continue; };
+            if inputs.contains_key(id) { continue; }
+            inputs.insert(id.clone(), self.fetch(id)?);
+        }
+        Ok(inputs)
+    }
+
+    // Validate retained children of a changed bucket too.
+    #[unconfined]
+    fn check_blobs(&self, map: &Map) -> Check<()>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.Children false self.now.fd self.now.pending map.now io.old [] [] io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        for pair in map { self.blob(pair.1)?; }
+        Ok(())
+    }
+
+    #[unconfined]
+    fn check_tree(&self, tree: &Map) -> Check<Edges>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok edges ↦ specs.Children true self.now.fd self.now.pending tree.now io.old [] edges io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        let mut edges = Vec::new();
+        for pair in tree {
+            self.bucket(pair.1, pair.0)?;
+            let tag = number(pair.0)?;
+            edges.push((tag, 2, tag));
+        }
+        Ok(edges)
+    }
+
     // Empty values request deletion. Every other value names an immutable blob.
     #[unconfined]
     pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
@@ -372,26 +428,15 @@ impl Store {
         let root = self.root(expected)?;
         // The prefetch cannot silently omit edits. Assembly derives the required
         // slots again from the original changes and checks every needed input.
-        let mut inputs = Inputs::new();
-        for path in changes.keys() {
-            if let Some(id) = root.tree.get(&slot(path)) {
-                if !inputs.contains_key(id) { inputs.insert(id.clone(), self.fetch(id)?); }
-            }
-        }
+        let inputs = self.prefetch(&root.tree, &changes)?;
         let (tree, out, snapshot) =
             assemble(root.tree, expected.to_string(), incoming.to_string(), changes, &inputs)?;
         drop(inputs);
         for (key, map, bucket) in out {
-            // Validate retained children of a changed bucket too.
-            for id in map.values() { self.blob(id)?; }
+            self.check_blobs(&map)?;
             self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map))?;
         }
-        let mut edges = Vec::new();
-        for (key, child) in &tree {
-            self.bucket(child, key)?;
-            let tag = number(key)?;
-            edges.push((tag, 2, tag));
-        }
+        let edges = self.check_tree(&tree)?;
         let next = self.stage_prepared(snapshot, 3, 0, edges)?;
         self.publish(name, expected, &next, guard)
     }

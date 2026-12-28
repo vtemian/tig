@@ -1580,3 +1580,28 @@ Looked dir pending rows id path before after answer =
   ((middle : List Exchange) × (first second : Bytes) × (tree : Entries) ×
    Root dir pending rows id before middle (Ok (first, second, tree)) ×
    Searched dir pending tree path middle after answer)
+
+-- Prefetched data is untrusted. Bind every map insertion to the bytes
+-- actually returned by a probe, including hits in the pending overlay.
+pub data Prefetched (dir : ℕ) (pending : Entries) (before : List Exchange) :
+    Entries → List Exchange → Type 0 where
+  empty-cache : Prefetched dir pending before [] before
+  cached-input : {prior : Entries} {middle after : List Exchange} → (id bytes : Bytes) →
+    Prefetched dir pending before prior middle → Fetched dir pending id middle after (Ok bytes) →
+    Prefetched dir pending before (put-entry prior id bytes) after
+
+-- Consume exactly the ordered entries of a changed bucket or the final
+-- snapshot. Each bucket child contributes its validated slot to the edges.
+pub data Children (root : Bool) (dir : ℕ) (pending entries : Entries) (before : List Exchange) :
+    Entries → List Edge → List Exchange → Type 0 where
+  unvisited : Children root dir pending entries before entries [] before
+  checked-blob : {rest : Entries} {middle after : List Exchange} → (path id bytes : Bytes) →
+    root ≡ false → Children root dir pending entries before ((path, id) ∷ rest) [] middle →
+    Decoded dir pending id decode-blob middle after (Ok bytes) →
+    Children root dir pending entries before rest [] after
+  checked-bucket : {rest : Entries} {edges : List Edge} {middle after : List Exchange} →
+    (key id : Bytes) (tag : ℕ) (bucket : Entries) →
+    root ≡ true → Children root dir pending entries before ((key, id) ∷ rest) edges middle →
+    Decoded dir pending id (λ b. validate-bucket b key) middle after (Ok bucket) →
+    number key ≡ some tag →
+    Children root dir pending entries before rest (edges ++ [ (tag, 2, tag) ]) after
