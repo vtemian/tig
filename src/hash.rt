@@ -39,18 +39,21 @@ fn round(state: State, k: u32, w: u32) -> State
 }
 
 #[total]
-fn compress(initial: State, block: &[u8; 64]) -> State {
+fn compress(initial: State, block: &[u8; 64]) -> State
+    ensures { result ≡ specs.compress initial block.now }
+{
     let mut w = [0u32; 64];
-    for i in 0..16 {
-        let j = i * 4;
-        w[i] = u32::from_be_bytes([block[j], block[j+1], block[j+2], block[j+3]]);
+    for word in 0..16 {
+        let j = word * 4;
+        w[word] = u32::from_be_bytes([block[j], block[j+1], block[j+2], block[j+3]]);
     }
-    for i in 16..64 {
+    for offset in 0..48 {
+        let i = offset + 16;
         w[i] = expand(w[i-16], w[i-15], w[i-7], w[i-2]);
     }
     let mut s = initial;
-    for i in 0..64 {
-        s = round(s, K[i], w[i]);
+    for step in 0..64 {
+        s = round(s, K[step], w[step]);
     }
     (initial.0.wrapping_add(s.0), initial.1.wrapping_add(s.1),
      initial.2.wrapping_add(s.2), initial.3.wrapping_add(s.3),

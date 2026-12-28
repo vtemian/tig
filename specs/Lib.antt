@@ -1,12 +1,12 @@
-from Prim.Native.Nat use ℕ, ◌+◌
+from Prim.Native.Nat use ℕ, ◌+◌, zero, suc
 from native.Bool use eqb
-from native.List use length
+from native.List use length, get_or, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
-from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_endian
+from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_endian, of_big_endian
 from native.List use take, drop
 from native.Bool use leb
 
@@ -84,6 +84,47 @@ round s k w =
   let s1 = bit_xor (mix e 6 11) (rotate_right 32 e 25) in
   let t1 = plus32 (plus32 (plus32 (plus32 s.7 s1) choose) k) w in
   (plus32 t1 (plus32 s0 maj), a, b, c, plus32 s.3 t1, e, f, g)
+
+-- FIPS 180-4, sections 4.2.2 and 6.2.2. Use natural numbers for
+-- the specification and unsigned 32-bit words for the implementation.
+abbrev pub constants : List ℕ
+constants = [
+  1116352408, 1899447441, 3049323471, 3921009573, 961987163, 1508970993, 2453635748, 2870763221,
+  3624381080, 310598401, 607225278, 1426881987, 1925078388, 2162078206, 2614888103, 3248222580,
+  3835390401, 4022224774, 264347078, 604807628, 770255983, 1249150122, 1555081692, 1996064986,
+  2554220882, 2821834349, 2952996808, 3210313671, 3336571891, 3584528711, 113926993, 338241895,
+  666307205, 773529912, 1294757372, 1396182291, 1695183700, 1986661051, 2177026350, 2456956037,
+  2730485921, 2820302411, 3259730800, 3345764771, 3516065817, 3600352804, 4094571909, 275423344,
+  430227734, 506948616, 659060556, 883997877, 958139571, 1322822218, 1537002063, 1747873779,
+  1955562222, 2024104815, 2227730452, 2361852424, 2428436474, 2756734187, 3204031479, 3329325298 ]
+
+abbrev pub at : List ℕ → ℕ → ℕ
+at xs i = get_or xs i 0
+
+abbrev pub word : List ℕ → ℕ → ℕ
+word b i =
+  let j = i * 4 in
+  of_big_endian [ at b j, at b (j + 1), at b (j + 2), at b (j + 3) ]
+
+unfoldable pub seed : List ℕ → ℕ → List ℕ
+seed b zero = replicate 64 0
+seed b (suc i) = set (seed b i) i (word b i)
+
+unfoldable pub schedule : List ℕ → ℕ → List ℕ
+schedule b zero = seed b 16
+schedule b (suc i) =
+  let w = schedule b i in
+  set w (i + 16) (expand (at w i) (at w (i + 1)) (at w (i + 9)) (at w (i + 14)))
+
+unfoldable pub rounds : State → List ℕ → ℕ → State
+rounds h w zero = h
+rounds h w (suc i) = round (rounds h w i) (at constants i) (at w i)
+
+abbrev pub compress : State → List ℕ → State
+compress h block =
+  let s = rounds h (schedule block 48) 64 in
+  (plus32 h.0 s.0, plus32 h.1 s.1, plus32 h.2 s.2, plus32 h.3 s.3,
+   plus32 h.4 s.4, plus32 h.5 s.5, plus32 h.6 s.6, plus32 h.7 s.7)
 
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ

@@ -1,0 +1,42 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Hash ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use suc, ◌%◌, ◌+◌
+use Rattle.kernel.crate.needs
+from Rattle.kernel.specs use seed, schedule, rounds
+from RattleLanguage.Target use address_space
+from Rattle.core.specs.Lemmas.Auto use with_elements
+from std.Path use refl, ◌≡◌
+
+pub hash-compress-loop-word-init {𝓁} : needs.hash-compress-loop-word-init-goal {𝓁}
+unfolding seed
+hash-compress-loop-word-init k = refl
+
+pub hash-compress-loop-word-preserved {𝓁} : needs.hash-compress-loop-word-preserved-goal {𝓁}
+unfolding seed
+hash-compress-loop-word-preserved k =
+  let i = k.loop-word.word in
+  let next : (i + 1) % address_space k.target ≡ suc i = grind_qf in
+  rw next (grind with_elements)
+
+pub hash-compress-loop-offset-init {𝓁} : needs.hash-compress-loop-offset-init-goal {𝓁}
+unfolding schedule
+hash-compress-loop-offset-init k = grind_qf
+
+pub hash-compress-loop-offset-preserved {𝓁} : needs.hash-compress-loop-offset-preserved-goal {𝓁}
+unfolding schedule
+hash-compress-loop-offset-preserved k =
+  let i = k.loop-offset.offset in
+  let next : (i + 1) % address_space k.target ≡ suc i = grind_qf in
+  rw next (grind with_elements)
+
+pub hash-compress-loop-step-init {𝓁} : needs.hash-compress-loop-step-init-goal {𝓁}
+unfolding rounds
+hash-compress-loop-step-init k = (grind_qf, refl)
+
+pub hash-compress-loop-step-preserved {𝓁} : needs.hash-compress-loop-step-preserved-goal {𝓁}
+unfolding rounds
+hash-compress-loop-step-preserved k =
+  let i = k.loop-step.step in
+  let next : (i + 1) % address_space k.target ≡ suc i = grind_qf in
+  rw next (grind with_elements)

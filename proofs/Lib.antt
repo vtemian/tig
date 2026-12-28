@@ -7,6 +7,7 @@ pub mod Graph
 pub mod Disk
 pub mod Authorize
 pub mod Crash
+pub mod Hash
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
