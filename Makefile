@@ -150,6 +150,10 @@ test-digest:
 	done
 	test "$$(printf abc | $(TIG) sha256)" = \
 	     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+	@for n in 55 56 63 64 65 119 120 127 128 129 255 256 257; do \
+	  test "$$(printf '%0*d' $$n 7 | tr 0 x | $(TIG) sha256)" = \
+	       "$$(printf '%0*d' $$n 7 | tr 0 x | sha256sum | cut -d' ' -f1)"; \
+	done
 
 .PHONY: evidence
 evidence:
