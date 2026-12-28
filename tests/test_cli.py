@@ -41,6 +41,11 @@ class Workflow(unittest.TestCase):
         self.assertEqual(json.loads(self.tig("log", "main")), [root, start, left, end])
         self.assertEqual(json.loads(self.tig("ls", right)).keys(), {"keep"})
 
+    def test_duplicate_edit(self):
+        root = self.tig("init")
+        self.tig("snapshot", "main", root, data=b'{"x":"1","x":"2"}', status=1)
+        self.assertEqual(self.tig("head", "main"), root)
+
     def test_no_partial_publication(self):
         root = self.tig("init")
         self.tig("branch", "fork", root)

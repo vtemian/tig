@@ -33,6 +33,13 @@ def parse():
     return cli.parse_args()
 
 
+def unique_edits(pairs):
+    edits = dict(pairs)
+    if len(edits) != len(pairs):
+        raise ValueError("duplicate key in snapshot")
+    return edits
+
+
 def execute(r, a):
     op = a.command
     if op == "init":
@@ -56,7 +63,7 @@ def execute(r, a):
     if op == "recover":
         return r.recover()
     if op == "snapshot":
-        data = json.load(sys.stdin)
+        data = json.load(sys.stdin, object_pairs_hook=unique_edits)
         if not isinstance(data, dict) or any(
                 v is not None and not isinstance(v, str) for v in data.values()):
             raise ValueError("expected an object mapping keys to text or null")
