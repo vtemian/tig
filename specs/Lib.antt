@@ -137,6 +137,32 @@ strip bytes tag =
   cond (leb n (length bytes) && list_eq eqb (take n bytes) tag)
     (some (drop n bytes)) none
 
+abbrev pub eat : Bytes → Bytes → Bool × Bytes
+eat input tag = elim (strip input tag) [ none ↦ (false, input) | some rest ↦ (true, rest) ]
+
+abbrev pub spaces : Bytes → Bytes
+spaces [] = []
+spaces (x ∷ xs) =
+  let white = cond (leb 9 x && leb x 10) true (cond (eqb x 13) true (eqb x 32)) in
+  cond white (spaces xs) (x ∷ xs)
+
+abbrev pub quad : Bytes → Option (ℕ × Bytes)
+quad input =
+  cond (leb 4 (length input))
+    (elim (digit (get_or input 0 0)) [
+       none ↦ none
+     | some a ↦ elim (digit (get_or input 1 0)) [
+         none ↦ none
+       | some b ↦ elim (digit (get_or input 2 0)) [
+           none ↦ none
+         | some c ↦ elim (digit (get_or input 3 0)) [
+             none ↦ none
+           | some d ↦ some (((a * 16 + b) * 16 + c) * 16 + d, drop 4 input)
+           ]
+         ]
+       ]
+     ]) none
+
 abbrev pub decode-blob : Bytes → Option Bytes
 decode-blob bytes = strip bytes [ 98, 108, 111, 98, 0 ]
 

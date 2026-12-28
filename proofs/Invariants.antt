@@ -7,6 +7,7 @@ from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-
 from Prim.Native.Nat use ◌<◌, ◌≤◌
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
+from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given
 from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given
 from Rattle.core.specs.Traits.Iterator.Counted use IsExact
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
@@ -14,6 +15,13 @@ from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merg
 from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub patch-impl-Parser-a-spaces {𝓁} : patch-impl-Parser-a-spaces-given {𝓁, _}
+patch-impl-Parser-a-spaces = record {
+  loop-x = λ n. (n.self.old.input.now ≡ n.x-iterator) ×
+    (length n.x-iterator ≤ length n.args.self.old.input.now) ×
+    (model.spaces n.x-iterator ≡ model.spaces n.args.self.old.input.now);
+}
 
 abbrev pub hash-hex {𝓁} : hash-hex-given {𝓁, _}
 hash-hex = record {

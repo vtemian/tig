@@ -29,33 +29,65 @@ struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
-    fn byte(&mut self) -> Check<u8> {
-        let (x, rest) = self.input.split_first().ok_or(INVALID)?;
+    #[total]
+    fn byte(&mut self) -> Check<u8>
+        ensures {
+            elim result [
+              Ok x ↦ self.old.input.now ≡ x ∷ self.new.input.now
+            | Err _ ↦ (self.old.input.now ≡ []) × (self.new.input.now ≡ [])
+            ]
+        }
+    {
+        let Some((x, rest)) = self.input.split_first() else { return Err(INVALID); };
         self.input = rest;
         Ok(*x)
     }
 
-    fn take(&mut self, prefix: &[u8]) -> bool {
-        if let Some(rest) = self.input.strip_prefix(prefix) {
+    #[total]
+    fn take(&mut self, prefix: &[u8]) -> bool
+        ensures { specs.eat self.old.input.now prefix.now ≡ (result, self.new.input.now) }
+    {
+        if let Some(rest) = codec::tag::strip(self.input, prefix) {
             self.input = rest;
             return true;
         }
         false
     }
 
-    fn spaces(&mut self) {
-        while let Some((&x, rest)) = self.input.split_first() {
+    #[total]
+    fn spaces(&mut self)
+        ensures {
+            (self.new.input.now ≡ specs.spaces self.old.input.now)
+              × (length self.new.input.now ≤ length self.old.input.now)
+        }
+    {
+        for &x in self.input {
             if !matches!(x, 9 | 10 | 13 | 32) { break; }
-            self.input = rest;
+            self.input = &self.input[1..];
         }
     }
 
-    fn quad(&mut self) -> Check<u32> {
-        let mut n = 0;
-        for _ in 0..4 {
-            n = n * 16 + digit(self.byte()?).ok_or(INVALID)?;
+    #[total]
+    fn quad(&mut self) -> Check<u32>
+        ensures {
+            elim result [
+              Ok n ↦ (specs.quad self.old.input.now ≡ Some (n, self.new.input.now))
+                   × (length self.new.input.now + 4 ≡ length self.old.input.now)
+                   × (n < 65536)
+            | Err _ ↦ (specs.quad self.old.input.now ≡ None)
+                    × (self.new.input.now ≡ self.old.input.now)
+            ]
         }
-        Ok(n)
+    {
+        let Some(([a, b, c, d], rest)) = self.input.split_first_chunk::<4>() else {
+            return Err(INVALID);
+        };
+        let Some(w) = digit(*a) else { return Err(INVALID); };
+        let Some(x) = digit(*b) else { return Err(INVALID); };
+        let Some(y) = digit(*c) else { return Err(INVALID); };
+        let Some(z) = digit(*d) else { return Err(INVALID); };
+        self.input = rest;
+        Ok(((w * 16 + x) * 16 + y) * 16 + z)
     }
 
     fn string(&mut self) -> Check<String> {
