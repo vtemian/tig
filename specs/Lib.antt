@@ -40,3 +40,28 @@ advance e (some n) = cond (eqb (publish n e.0 true) 1) (some e.1) none
 abbrev pub replay : List Event → Option ℕ
 replay [] = some 0
 replay (e ∷ past) = advance e (replay past)
+
+-- Values are tokens. On conflict the slot remains unchanged.
+abbrev pub merged : ℕ → ℕ → ℕ → ℕ
+merged b x y = cond (eqb (resolve b x y) 2) y x
+
+abbrev pub installed : Bool → ℕ → ℕ → ℕ
+installed occupied old new = cond (eqb (insert occupied (eqb old new)) 2) new old
+
+abbrev pub updated : ℕ → ℕ → ℕ → Bool → ℕ
+updated current expected next clean =
+  cond (eqb (publish current expected clean) 1) next current
+
+-- Finite representatives in order of first occurrence.
+abbrev pub label : ℕ → ℕ → ℕ
+label base x = cond (eqb x base) 0 1
+
+abbrev pub third : ℕ → ℕ → ℕ → ℕ
+third b x y = cond (eqb y b) 0 (cond (eqb x b) 1 (cond (eqb x y) 1 2))
+
+-- A path through legal publication edges. The starting snapshot may be
+-- the origin of a new branch, so only subsequent edges are required.
+pub data Chain (legal : Event → Type 0) (first : ℕ) : ℕ → Type 0 where
+  origin : Chain legal first first
+  follow : (previous : ℕ) (e : Event) → previous ≡ e.0 → legal e →
+    Chain legal first previous → Chain legal first e.1

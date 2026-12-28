@@ -3,7 +3,8 @@ mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
-from Rattle.kernel.specs use Event, Valid, advance, insert, publish, replay, resolve, tip
+from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
+    merged, origin, publish, replay, resolve, third, tip, updated
 from Prim.Native.Nat use ℕ
 from std.Bool use Bool, true, false
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -63,3 +64,36 @@ occupied identical = grind_qf
 
 pub dirty : (actual expected : ℕ) → publish actual expected false ≡ 0
 dirty actual expected = grind_qf
+
+-- Renaming complete IDs to local equality classes preserves each decision.
+pub merge-labels : (b x y : ℕ) →
+  resolve b x y ≡ resolve 0 (label b x) (third b x y)
+merge-labels b x y = grind_qf
+
+pub ref-labels : (x expected : ℕ) (clean : Bool) →
+  publish x expected clean ≡ publish (label expected x) 0 clean
+ref-labels x expected clean = grind_qf
+
+pub immutable : (old new : ℕ) → installed true old new ≡ old
+immutable old new = grind_qf
+
+pub disjoint-values : (b x y : ℕ) →
+  (merged b x b ≡ x) × (merged b b y ≡ y)
+disjoint-values b x y = (grind_qf, grind_qf)
+
+-- With a fresh next snapshot the same expectation cannot win twice.
+pub competition : (old next other : ℕ) → old ≢ next →
+  (updated old old next true ≡ next) ×
+  (publish (updated old old next true) old true ≡ 0) ×
+  (updated (updated old old next true) old other true ≡ next)
+competition old next other fresh = (grind_qf, grind_qf, grind_qf)
+
+-- When legal edges enforce first parentage, every acknowledged snapshot
+-- has a first-parent path from the latest tip, including after recovery.
+pub ancestry : (legal : Event → Type 0) (past future : List Event) (ack : Event) →
+  Valid legal (future ++ (ack ∷ past)) →
+  Chain legal ack.1 (tip (future ++ (ack ∷ past)))
+ancestry legal past [] ack good = origin
+ancestry legal past (e ∷ rest) ack good =
+  follow (tip (rest ++ (ack ∷ past))) e good.0 good.1.0
+    (ancestry legal past rest ack good.1.1)
