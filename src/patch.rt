@@ -1,4 +1,5 @@
 //! The snapshot input language is a flat JSON object of strings or nulls.
+use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
 
@@ -176,37 +177,80 @@ impl<'a> Parser<'a> {
         }
         Err(INVALID)
     }
+
+    #[total]
+    fn member(&mut self, edits: &mut Patch) -> Check<()>
+        ensures {
+            elim result [
+              Ok _ ↦ (specs.member edits.old self.old.input.now ≡ Some (edits.new, self.new.input.now))
+                   × (length self.new.input.now < length self.old.input.now)
+            | Err _ ↦ specs.member edits.old self.old.input.now ≡ None
+            ]
+        }
+    {
+        let key = self.string()?;
+        if edits.contains_key(&key) { return Err("duplicate patch key"); }
+        self.spaces();
+        if !self.take(b":") { return Err(INVALID); }
+        self.spaces();
+        let value = if self.take(b"null") { None } else { Some(self.string()?) };
+        edits.insert(key, value);
+        self.spaces();
+        Ok(())
+    }
+
+    #[total]
+    fn end(mut self, edits: Patch) -> Check<Patch>
+        ensures {
+            elim result [
+              Ok m ↦ specs.end-patch edits self.input.now ≡ Some m
+            | Err _ ↦ specs.end-patch edits self.input.now ≡ None
+            ]
+        }
+    {
+        self.spaces();
+        if !self.input.is_empty() { return Err(INVALID); }
+        Ok(edits)
+    }
+}
+
+type Patch = BTreeMap<String, Option<String>>;
+
+#[total]
+fn parse(bytes: &[u8]) -> Check<Patch>
+    ensures {
+        elim result [
+          Ok m ↦ specs.patch bytes.now ≡ Some m
+        | Err _ ↦ specs.patch bytes.now ≡ None
+        ]
+    }
+{
+    let mut p = Parser { input: bytes };
+    let mut edits = Patch::new();
+    p.spaces();
+    if !p.take(b"{") { return Err(INVALID); }
+    p.spaces();
+    if p.take(b"}") { return p.end(edits); }
+    for budget in p.input {
+        p.member(&mut edits)?;
+        if p.take(b"}") { return p.end(edits); }
+        if !p.take(b",") { return Err(INVALID); }
+        p.spaces();
+    }
+    Err(INVALID)
 }
 
 impl Store {
     pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String> {
         self.expect(name, expected)?;
-        let mut p = Parser { input: data };
         let mut changes = Map::new();
-        p.spaces();
-        if !p.take(b"{") { return Err(INVALID); }
-        p.spaces();
-        if !p.take(b"}") {
-            loop {
-                let key = p.string()?;
-                if changes.contains_key(&key) { return Err("duplicate patch key"); }
-                p.spaces();
-                if !p.take(b":") { return Err(INVALID); }
-                p.spaces();
-                let id = if p.take(b"null") {
-                    String::new()
-                } else {
-                    self.stage(codec::blob(p.string()?.as_bytes()), 1, 0, Vec::new())?
-                };
-                changes.insert(key, id);
-                p.spaces();
-                if p.take(b"}") { break; }
-                if !p.take(b",") { return Err(INVALID); }
-                p.spaces();
-            }
+        for (key, value) in parse(data)? {
+            let id = match value {
+                None => String::new(),
+                Some(s) => self.stage(codec::blob(s.as_bytes()), 1, 0, Vec::new())?,
+            };
+            changes.insert(key, id);
         }
-        p.spaces();
-        if !p.input.is_empty() { return Err(INVALID); }
         self.edit(name, expected, "", "", changes)
     }
 }

@@ -13,7 +13,7 @@ from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
-from Rattle.std.specs.Collections.BTree use altered
+from Rattle.std.specs.Collections.BTree use altered, has
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -228,6 +228,52 @@ scan-string out (x ∷ xs) (_ ∷ budget) =
 abbrev pub quoted : Bytes → Option (Bytes × Bytes)
 quoted [] = none
 quoted (x ∷ xs) = cond (eqb x 34) (scan-string [] xs xs) none
+
+-- JSON patches distinguish null (delete) from an empty string (empty blob).
+abbrev pub Patch : Type 0
+Patch = List (Bytes × Option Bytes)
+
+abbrev pub member-value : Bytes → Option (Option Bytes × Bytes)
+member-value input =
+  let null = eat input [ 110, 117, 108, 108 ] in
+  cond null.0 (some (none, null.1))
+    (elim (quoted null.1) [ none ↦ none | some v ↦ some (some v.0, v.1) ])
+
+abbrev pub member : Patch → Bytes → Option (Patch × Bytes)
+member edits input =
+  elim (quoted input) [
+    none ↦ none
+  | some key ↦
+    let query = list_cmp nat_cmp key.0 in
+    let colon = eat (spaces key.1) [ 58 ] in
+    cond (not (has query edits) && colon.0)
+      (elim (member-value (spaces colon.1)) [
+         none ↦ none
+       | some v ↦ some (altered query (some (key.0, v.0)) (some v.0) edits, spaces v.1)
+       ]) none
+  ]
+
+abbrev pub end-patch : Patch → Bytes → Option Patch
+end-patch edits input = cond (eqb (length (spaces input)) 0) (some edits) none
+
+abbrev pub members : Patch → Bytes → Bytes → Option Patch
+members edits input [] = none
+members edits input (_ ∷ budget) =
+  elim (member edits input) [
+    none ↦ none
+  | some p ↦
+    let close = eat p.1 [ 125 ] in
+    let comma = eat close.1 [ 44 ] in
+    cond close.0 (end-patch p.0 close.1)
+      (cond comma.0 (members p.0 (spaces comma.1) budget) none)
+  ]
+
+abbrev pub patch : Bytes → Option Patch
+patch bytes =
+  let start = eat (spaces bytes) [ 123 ] in
+  let close = eat (spaces start.1) [ 125 ] in
+  cond start.0
+    (cond close.0 (end-patch [] close.1) (members [] close.1 close.1)) none
 
 abbrev pub decode-blob : Bytes → Option Bytes
 decode-blob bytes = strip bytes [ 98, 108, 111, 98, 0 ]

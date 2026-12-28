@@ -87,7 +87,10 @@ test-patch: test-merge
 	  printf '%b' "$$bytes" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
 	done; \
 	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
-	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; t recover
+	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; \
+	empty=$$(printf ' \t{ "dir/y" : "",\n "z":null }\r\n' | t snapshot main "$$tip"); \
+	t cat "$$empty" dir/y | cmp - /dev/null; t cat "$$empty" z && exit 1 || test $$? = 1; \
+	t recover
 
 .PHONY: test-merge
 test-merge: test-tree
