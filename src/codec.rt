@@ -1,5 +1,5 @@
 //! Canonical v1 byte strings. Lengths count bytes, never Unicode scalars.
-use std::collections::BTreeMap;
+use std::lang::rust::native::BTreeMap;
 use crate::hash::{digest, hex};
 
 pub type Check<T> = Result<T, &'static str>;
@@ -139,14 +139,20 @@ pub fn blob(data: &[u8]) -> Vec<u8>
     out
 }
 
-fn pairs(out: &mut Vec<u8>, map: &Map) {
-    for (name, value) in map {
-        frame(out, name.as_bytes());
-        frame(out, value.as_bytes());
+#[total]
+fn pairs(out: &mut Vec<u8>, map: &Map)
+    ensures { out.new ≡ specs.emit out.old map.now }
+{
+    for pair in map {
+        frame(out, pair.0.as_bytes());
+        frame(out, pair.1.as_bytes());
     }
 }
 
-pub fn bucket(map: &Map) -> Vec<u8> {
+#[total]
+pub fn bucket(map: &Map) -> Vec<u8>
+    ensures { result ≡ specs.bucket map.now }
+{
     let mut out = b"bucket\0".to_vec();
     pairs(&mut out, map);
     out
@@ -159,7 +165,10 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub fn encode(&self) -> Vec<u8> {
+    #[total]
+    pub fn encode(&self) -> Vec<u8>
+        ensures { result ≡ specs.snapshot self.now.first self.now.second self.now.tree }
+    {
         let mut out = b"snapshot\0".to_vec();
         frame(&mut out, self.first.as_bytes());
         frame(&mut out, self.second.as_bytes());

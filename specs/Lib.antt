@@ -51,6 +51,24 @@ prefix bytes = little_endian 8 (length bytes)
 abbrev pub framed : List ℕ → List ℕ → List ℕ
 framed out bytes = (out ++ prefix bytes) ++ bytes
 
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+abbrev pub Entries : Type 0
+Entries = List (Bytes × Bytes)
+
+abbrev pub emit : Bytes → Entries → Bytes
+emit out [] = out
+emit out (kv ∷ rest) = emit (framed (framed out kv.0) kv.1) rest
+
+abbrev pub bucket : Entries → Bytes
+bucket entries = emit [ 98, 117, 99, 107, 101, 116, 0 ] entries
+
+abbrev pub snapshot : Bytes → Bytes → Entries → Bytes
+snapshot first second entries =
+  let tag = [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ] in
+  emit (framed (framed tag first) second) entries
+
 abbrev pub command : List ℕ → List ℕ → List ℕ → List ℕ → List ℕ
 command out name expected next = framed (framed (framed out name) expected) next
 
