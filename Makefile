@@ -122,13 +122,18 @@ test-input:
 	  args=("$$op" main "$$base"); if test "$$op" = put; then args+=(k); fi; \
 	  t "$${args[@]}" <"$$d" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
 	  test ! -s "$$d/out"; printf 'input error\n' | cmp - "$$d/err"; \
+	  $(TIG) -d "$$d/absent" "$${args[@]}" <"$$d" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'input error\n' | cmp - "$$d/err"; test ! -e "$$d/absent"; \
 	done; \
 	test "$$(t head main)" = "$$base"; \
 	$(TIG) sha256 <"$$d" >"$$d/out" && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
 	( trap '' XFSZ; prlimit --fsize=10:10 -- $(TIG) sha256 </dev/null >"$$d/short" ) \
 	  && exit 1 || test $$? = 1; printf e3b0c44298 | cmp - "$$d/short"; \
 	{ seq 1 2500; printf '\0\xff'; } >"$$d/payload"; \
-	tip=$$(t put main "$$base" k <"$$d/payload"); t cat "$$tip" k | cmp - "$$d/payload"; \
+	tip=$$(t put main "$$base" k <"$$d/payload"); t cat "$$tip" k <"$$d" | cmp - "$$d/payload"; \
+	test "$$(t head main <"$$d")" = "$$tip"; \
+	deleted=$$(t rm main "$$tip" k <"$$d"); test "$$(t ls "$$deleted" <"$$d")" = '{}'; \
+	$(TIG) --help > /dev/full && exit 1 || test $$? = 1; \
 	test "$$($(TIG) sha256 <"$$d/payload")" = "$$(sha256sum "$$d/payload" | cut -d' ' -f1)"
 
 .PHONY: test-arguments

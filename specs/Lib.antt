@@ -846,6 +846,69 @@ decode-journal log =
   | some rest ↦ scan-journal log [] [] rest rest
   ]
 
+-- Whether a command is valid and whether it consumes stdin.
+abbrev pub mode : T.cli-Request → Bool × Bool
+mode T.Invalid = (false, false)
+mode (T.Snapshot _ _) = (true, true)
+mode (T.Edit _ _ _ put) = (true, put)
+mode _ = (true, false)
+
+abbrev pub Selected : T.cli-Invocation → T.cli-Start → Type 0
+Selected invocation (T.Ready dir cmd bytes) =
+  (invocation ≡ T.Repository dir cmd) × ((mode cmd).0 ≡ true) ×
+  (((mode cmd).1 ≡ true) ⊎ (bytes ≡ []))
+Selected invocation T.Diagnostic = invocation ≡ T.CheckCodec
+Selected _ (T.Finished _) = Unit {0}
+
+abbrev pub help : Bytes
+help =
+  literal "tig [-d DIR] COMMAND" ++ [ 10 ] ++
+  literal "  init | recover | head REF | log REF | branch REF ID" ++ [ 10 ] ++
+  literal "  put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH" ++ [ 10 ] ++
+  literal "  snapshot REF EXPECTED < patch.json" ++ [ 10 ] ++
+  literal "  merge REF EXPECTED INCOMING [--require RESULT]" ++ [ 10 ] ++
+  literal "  cat ID PATH | ls ID" ++ [ 10 ]
+
+abbrev usage-reply : ℕ × Bytes × ℕ
+usage-reply = diagnostic (literal "usage")
+abbrev input-reply : ℕ × Bytes × ℕ
+input-reply = diagnostic (literal "input error")
+
+abbrev pub Accepting : Bool × Bool → List Exchange → List Exchange → Type 0
+Accepting (false, _) before now = Writing usage-reply before now
+Accepting (true, false) _ _ = ⊥
+Accepting (true, true) before now =
+  IsReading 0 before now ⊎
+  ((e : ℕ) × (middle : List Exchange) × Consumed 0 before middle (Err e) ×
+   Writing input-reply middle now)
+
+abbrev pub Accepted : Bytes → T.cli-Request → Bool × Bool → List Exchange → List Exchange →
+  T.cli-Start → Type 0
+Accepted _ _ (false, _) before after result =
+  (status : ℕ) × Delivered usage-reply before after status × (result ≡ T.Finished status)
+Accepted dir cmd (true, false) before after result =
+  (after ≡ before) × (result ≡ T.Ready dir cmd [])
+Accepted dir cmd (true, true) before after result =
+  ((payload : Bytes) × Consumed 0 before after (Ok payload) × (result ≡ T.Ready dir cmd payload)) ⊎
+  ((e : ℕ) × (middle : List Exchange) × (status : ℕ) × Consumed 0 before middle (Err e) ×
+   Delivered input-reply middle after status × (result ≡ T.Finished status))
+
+abbrev pub Starting : T.cli-Invocation → List Exchange → List Exchange → Type 0
+Starting T.EncodingError _ _ = ⊥
+Starting T.CheckCodec _ _ = ⊥
+Starting T.Help before now = Writing (1, help, 0) before now
+Starting T.Sha256 before now = Hashing before now
+Starting (T.Repository _ cmd) before now = Accepting (mode cmd) before now
+
+abbrev pub Started : T.cli-Invocation → List Exchange → List Exchange → T.cli-Start → Type 0
+Started T.EncodingError before after result = (after ≡ before) × (result ≡ T.Finished 2)
+Started T.CheckCodec before after result = (after ≡ before) × (result ≡ T.Diagnostic)
+Started T.Help before after result =
+  (status : ℕ) × Delivered (1, help, 0) before after status × (result ≡ T.Finished status)
+Started T.Sha256 before after result =
+  (status : ℕ) × Hashed before after status × (result ≡ T.Finished status)
+Started (T.Repository dir cmd) before after result = Accepted dir cmd (mode cmd) before after result
+
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ
 resolve base ours theirs =

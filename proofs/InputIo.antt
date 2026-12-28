@@ -20,7 +20,7 @@ from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use take, length-replicate
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inr
-from Rattle.kernel.specs use address
+from Rattle.kernel.specs use address, help
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 terminated : (bs : Bytes) → alphabet false bs ≡ true → ends_at_first_zero (bs ++ [ 0 ]) ≡ true
@@ -139,3 +139,10 @@ cli-checksum-io-returns k =
   let body : k.borrow-push.new ≡ address k.in-Ok.field-0 ++ [ 10 ] = grind_qf in
   record { plain = tt; io =
     inr (k.in-Ok.field-0, k.consume-payload.io, read, rw body at k.emit.ensures.io); }
+
+pub cli-start-io-returns-in-Help {𝓁} : needs.cli-start-io-returns-in-Help-goal {𝓁}
+cli-start-io-returns-in-Help k =
+  let selected = sym k.invocation.ensures.value ∙ k.in-Help.is in
+  let body : k.to_vec.result ≡ help = grind auto in
+  record { plain = tt; io =
+    rw selected (k.report.result, rw body at k.report.ensures.io, refl); }
