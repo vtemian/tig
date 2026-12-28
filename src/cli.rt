@@ -61,47 +61,132 @@ fn json(map: &Map) -> String {
     format!("{{{}}}", parts.join(","))
 }
 
+pub enum Request {
+    Invalid,
+    Init,
+    Recover,
+    Head(String),
+    Log(String),
+    List(String),
+    Branch(String, String),
+    Snapshot(String, String),
+    Cat(String, String),
+    Edit(String, String, String, bool),
+    Merge(String, String, String, Option<String>),
+}
+
+#[total]
+fn request(cmd: &[String]) -> Request
+    ensures { result ≡ specs.request cmd.now }
+{
+    use Request::*;
+    match cmd {
+        [op] => {
+            if codec::same(op, "init") { return Init; }
+            if codec::same(op, "recover") { return Recover; }
+        }
+        [op, a] => {
+            if codec::same(op, "head") { return Head(a.clone()); }
+            if codec::same(op, "log") { return Log(a.clone()); }
+            if codec::same(op, "ls") { return List(a.clone()); }
+        }
+        [op, a, b] => {
+            if codec::same(op, "branch") { return Branch(a.clone(), b.clone()); }
+            if codec::same(op, "snapshot") { return Snapshot(a.clone(), b.clone()); }
+            if codec::same(op, "cat") { return Cat(a.clone(), b.clone()); }
+        }
+        [op, a, b, c] => {
+            if codec::same(op, "put") { return Edit(a.clone(), b.clone(), c.clone(), true); }
+            if codec::same(op, "rm") { return Edit(a.clone(), b.clone(), c.clone(), false); }
+            if codec::same(op, "merge") { return Merge(a.clone(), b.clone(), c.clone(), None); }
+        }
+        [op, a, b, c, flag, id] => {
+            if codec::same(op, "merge") && codec::same(flag, "--require") {
+                return Merge(a.clone(), b.clone(), c.clone(), Some(id.clone()));
+            }
+        }
+        _ => {}
+    }
+    Invalid
+}
+
+pub enum Invocation {
+    EncodingError,
+    Help,
+    CheckCodec,
+    Sha256,
+    Repository(String, Request),
+}
+
+#[total]
+fn choose(words: &[String]) -> Invocation
+    ensures { result ≡ specs.choose words.now }
+{
+    use Invocation::*;
+    match words {
+        [] => return Help,
+        [op] => {
+            if codec::same(op, "--help") || codec::same(op, "-h") { return Help; }
+            if codec::same(op, "check-codec") { return CheckCodec; }
+            if codec::same(op, "sha256") { return Sha256; }
+        }
+        [flag, dir, rest @ ..] => {
+            if codec::same(flag, "-d") || codec::same(flag, "--database") {
+                return Repository(dir.clone(), request(rest));
+            }
+        }
+    }
+    Repository(String::from("tig.db"), request(words))
+}
+
+#[total]
+fn invocation() -> Invocation
+    ensures { result ≡ specs.invocation (specs.env.arguments this-call.ends) }
+{
+    let Some(args) = arguments(std::env::args()) else { return Invocation::EncodingError; };
+    match args.split_first() {
+        Some((_, rest)) => choose(rest),
+        None => Invocation::Help,
+    }
+}
+
 #[unconfined]
-fn run(args: &[String]) -> Check<Vec<u8>> {
-    let (dir, cmd) = match args {
-        [flag, path, rest @ ..] if flag == "-d" || flag == "--database" => (path.as_str(), rest),
-        _ => ("tig.db", args),
+fn run(dir: &str, cmd: Request) -> Check<Vec<u8>> {
+    let data = match &cmd {
+        Request::Invalid => return Err("usage"),
+        Request::Edit(_, _, _, true) | Request::Snapshot(_, _) =>
+            consume(0).map_err(|_| "input error")?,
+        _ => Vec::new(),
     };
-    let Some(op) = cmd.first() else { return Err("usage"); };
-    let data = if (op == "put" && cmd.len() == 4) || (op == "snapshot" && cmd.len() == 3) {
-        consume(0).map_err(|_| "input error")?
-    } else { Vec::new() };
-    let mut repo = Store::open(dir, op == "init" && cmd.len() == 1)?;
+    let mut repo = Store::open(dir, matches!(cmd, Request::Init))?;
     let result = match cmd {
-        [_] if op == "init" => repo.init()?,
-        [_, name] if op == "head" => repo.current(name)?,
-        [_, name, tip] if op == "branch" => repo.publish(name, "", tip, "")?,
-        [_, name, expected] if op == "snapshot" => repo.patch(name, expected, &data)?,
-        [_, name, expected, incoming] if op == "merge" =>
-            repo.merge(name, expected, incoming, None)?,
-        [_, name, expected, incoming, flag, id] if op == "merge" && flag == "--require" =>
-            repo.merge(name, expected, incoming, Some(id))?,
-        [_, name, expected, key] if op == "put" || op == "rm" => {
-            repo.expect(name, expected)?;
-            let value = if op == "put" {
+        Request::Invalid => return Err("usage"),
+        Request::Init => repo.init()?,
+        Request::Head(name) => repo.current(&name)?,
+        Request::Branch(name, tip) => repo.publish(&name, "", &tip, "")?,
+        Request::Snapshot(name, expected) => repo.patch(&name, &expected, &data)?,
+        Request::Merge(name, expected, incoming, guard) =>
+            repo.merge(&name, &expected, &incoming, guard.as_deref())?,
+        Request::Edit(name, expected, key, put) => {
+            repo.expect(&name, &expected)?;
+            let value = if put {
                 repo.stage(codec::blob(&data), 1, 0, Vec::new())?
             } else { String::new() };
             let mut changes = Map::new();
-            changes.insert(key.clone(), value);
-            repo.edit(name, expected, "", "", changes)?
+            changes.insert(key, value);
+            repo.edit(&name, &expected, "", "", changes)?
         }
-        [_, id, path] if op == "cat" => return repo.cat(id, path),
-        [_, id] if op == "ls" => json(&repo.entries(id)?),
-        [_] if op == "recover" => json(&repo.audit_graph()?),
-        [_, name] if op == "log" => {
-            repo.current(name)?;
+        Request::Cat(id, path) => return repo.cat(&id, &path),
+        Request::List(id) => json(&repo.entries(&id)?),
+        Request::Recover => json(&repo.audit_graph()?),
+        Request::Log(name) => {
+            repo.current(&name)?;
             let mut log = Vec::new();
             for &(command, _, _) in repo.rows.iter().rev() {
                 if repo.name(command.0) == name { log.push(quote(repo.name(command.2))); }
             }
             format!("[{}]", log.join(","))
         }
-        _ => return Err("usage"),
     };
     Ok(format!("{}\n", result).into_bytes())
 }
@@ -167,23 +252,20 @@ fn checksum() -> u8
 
 #[unconfined]
 pub fn main() -> u8 {
-    let Some(args) = arguments(std::env::args()) else { return 2; };
-    let words = match args.split_first() { Some((_, rest)) => rest, None => &[] };
-    if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
-        let help = b"tig [-d DIR] COMMAND
+    match invocation() {
+        Invocation::EncodingError => 2,
+        Invocation::Help => {
+            let help = b"tig [-d DIR] COMMAND
   init | recover | head REF | log REF | branch REF ID
   put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH
   snapshot REF EXPECTED < patch.json
   merge REF EXPECTED INCOMING [--require RESULT]
   cat ID PATH | ls ID\n";
-        return report(Ok(help.to_vec()));
+            report(Ok(help.to_vec()))
+        }
+        Invocation::CheckCodec => if codec::check_codec().is_ok() { 0 } else { 1 },
+        Invocation::Sha256 => checksum(),
+        // A slow reader of stdout must never hold the repository lock.
+        Invocation::Repository(dir, cmd) => report(run(&dir, cmd)),
     }
-    if words.len() == 1 && words[0] == "check-codec" {
-        return if codec::check_codec().is_ok() { 0 } else { 1 };
-    }
-    if words.len() == 1 && words[0] == "sha256" {
-        return checksum();
-    }
-    // A slow reader of stdout must never hold the repository lock.
-    report(run(words))
 }
