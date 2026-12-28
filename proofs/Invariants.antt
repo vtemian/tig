@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
-from Rattle.kernel.crate.given use candidates-given
+from Rattle.kernel.crate.given use candidates-given, directory-clean-given
 from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-hex-given
 from Prim.Native.Nat use ◌<◌, ◌≤◌
 from native.List use length
@@ -156,6 +156,11 @@ codec-pairs = record {
 abbrev pub codec-path {𝓁} : codec-path-given {𝓁, _}
 codec-path = record {
   loop-x = λ n. model.path n.state n.x-iterator ≡ model.path 0 n.name.now;
+}
+
+abbrev pub directory-clean {𝓁} : directory-clean-given {𝓁, _}
+directory-clean = record {
+  loop-x = λ n. model.clean n.x-iterator ≡ model.clean n.bytes.now;
 }
 
 abbrev pub codec-alphabet {𝓁} : codec-alphabet-given {𝓁, _}

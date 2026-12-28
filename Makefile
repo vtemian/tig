@@ -12,7 +12,7 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-reserve test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
+test: test-directory test-reserve test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
@@ -35,7 +35,7 @@ test-install-order:
 	test "$$(traced branch fork "$$tip")" = "$$tip"; printf 'journal\n' | cmp - <(targets); \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order test-probe-errors
+test-sync-errors: test-install-order test-probe-errors test-lock
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
@@ -74,6 +74,34 @@ test-sync-errors: test-install-order test-probe-errors
 	  fi; \
 	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
 	done
+
+.PHONY: test-directory test-lock
+test-directory:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	refuse() { $(TIG) -d "$$1" "$$2" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf '%s\n' "$$3" | cmp - "$$d/err"; }; \
+	refuse "$$d/missing/subdir" init 'cannot create new repository'; test ! -e "$$d/missing"; \
+	refuse "$$(printf '%04096d' 0)" init 'invalid repository path'; \
+	printf old >"$$d/file"; refuse "$$d/file" recover 'expected a Tig 1 directory'; printf old | cmp - "$$d/file"; \
+	dir="$$d/a λ"; base=$$(umask 000; $(TIG) -d "$$dir" init); test "$$(stat -c %a "$$dir")" = 700; \
+	refuse "$$dir" init 'cannot create new repository'; \
+	ln -s "a λ" "$$d/alias"; test "$$($(TIG) -d "$$d/alias" head main)" = "$$base"
+
+test-lock:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
+	base=$$($(TIG) -d "$$dir" init); cp "$$dir/journal" "$$d/prior"; \
+	traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write -o "$$d/trace" "$$@" \
+	  $(TIG) -d "$$dir" head main >"$$d/out" 2>"$$d/err"; }; \
+	order() { awk -v dir="<$$dir>" '/^flock\(/ && index($$0,dir) && /LOCK_EX/ {printf "L"} \
+	  /^openat\(/ && index($$0,dir) && /"journal"/ {printf "J"} \
+	  /^close\(/ && index($$0,dir) {printf "C"} \
+	  /^write\([12]</ {printf "W"}' "$$d/trace"; }; \
+	traced; test "$$(order)" = LJCW; printf '%s\n' "$$base" | cmp - "$$d/out"; \
+	traced -e inject=flock:error=EIO:when=1 && exit 1 || test $$? = 1; \
+	test "$$(order)" = LCW; test ! -s "$$d/out"; grep -q 'EIO .*INJECTED' "$$d/trace"; \
+	printf 'cannot acquire repository lock\n' | cmp - "$$d/err"; cmp "$$d/prior" "$$dir/journal"; \
+	rm "$$dir/journal"; traced && exit 1 || test $$? = 1; test "$$(order)" = LJCW; \
+	test ! -s "$$d/out"; printf 'missing journal\n' | cmp - "$$d/err"
 
 .PHONY: test-reserve test-probe-errors
 test-reserve:

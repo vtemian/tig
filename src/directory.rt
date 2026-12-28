@@ -1,0 +1,110 @@
+//! Open the selected directory. Locking and parent sync precede journal access.
+#![dialect(Rust)]
+
+use std::os::linux;
+use crate::codec::Check;
+use crate::input::{answer, close};
+
+const CWD: u32 = 0xffff_ff9c; // AT_FDCWD
+
+#[total]
+fn clean(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.clean bytes.now }
+{
+    for &x in bytes {
+        if x == 0 { return false; }
+    }
+    true
+}
+
+#[total]
+fn locate(name: &str) -> Option<Vec<u8>>
+    ensures {
+        elim result [
+          None ↦ specs.usable name.now ≡ false
+        | Some path ↦ (specs.usable name.now ≡ true)
+                    × (path ≡ name.now ++ [ 0 ]) × (specs.linux.is_string path ≡ true)
+        ]
+    }
+{
+    if name.len() >= 4096 || !clean(name.as_bytes()) { return None; }
+    let mut path = name.as_bytes().to_vec();
+    path.push(0);
+    Some(path)
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn mkdir(path: &[u8]) -> Result<usize, u16>
+    requires { specs.linux.is_string path.now ≡ true }
+    always io { specs.Own (specs.linux.Appends (specs.making path.now) io.old) io.log }
+    ensures io { specs.Answered (specs.making path.now) io.old io.new result }
+{
+    answer(linux::mkdirat(CWD, path, 0o700))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn open(dir: u32, path: &[u8]) -> Result<u32, u16>
+    requires { specs.linux.is_string path.now ≡ true }
+    always io { specs.Own (specs.linux.Appends (specs.directory dir path.now) io.old) io.log }
+    ensures io { specs.Answered (specs.directory dir path.now) io.old io.new result }
+{
+    // O_CLOEXEC | O_DIRECTORY | O_NOCTTY.
+    match answer(linux::openat(dir, path, 0x90100, 0)) {
+        Ok(fd) => Ok(fd as u32),
+        Err(e) => Err(e),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn acquire(name: &str, create: bool) -> Check<u32>
+    always io { specs.Own (specs.Acquiring name.now create io.old) io.log }
+    ensures io {
+        specs.Acquired name.now create io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    let Some(path) = locate(name) else { return Err("invalid repository path"); };
+    if create {
+        if let Err(_) = mkdir(&path) { return Err("cannot create new repository"); }
+    }
+    match open(CWD, &path) {
+        Ok(fd) => Ok(fd),
+        Err(20) => Err("expected a Tig 1 directory"),
+        Err(_) => Err("cannot open repository"),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn lock(fd: u32) -> Result<usize, u16>
+    always io { specs.Own (specs.linux.Appends (specs.locking fd) io.old) io.log }
+    ensures io { specs.Answered (specs.locking fd) io.old io.new result }
+{
+    answer(linux::flock(fd, 2)) // LOCK_EX
+}
+
+// A successful caller takes responsibility for the final close.
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn enter(name: &str, create: bool) -> Check<u32>
+    always io { specs.Own (specs.Entering name.now create io.old) io.log }
+    ensures io {
+        specs.Entered name.now create io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    let fd = acquire(name, create)?;
+    match lock(fd) {
+        Ok(_) => Ok(fd),
+        Err(_) => {
+            let _ = close(fd);
+            Err("cannot acquire repository lock")
+        }
+    }
+}

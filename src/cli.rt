@@ -128,7 +128,16 @@ fn invocation() -> Invocation
 
 #[unconfined]
 fn run(dir: &str, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
-    let mut repo = Store::open(dir, matches!(cmd, Request::Init))?;
+    let fd = crate::directory::enter(dir, matches!(cmd, Request::Init))?;
+    let result = locked(dir, fd, cmd, data);
+    // Always release the lock before writing the response, even on a failed load.
+    let _ = crate::input::close(fd);
+    result
+}
+
+#[unconfined]
+fn locked(dir: &str, fd: u32, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
+    let mut repo = Store::open(dir, fd, matches!(cmd, Request::Init))?;
     let result = match cmd {
         Request::Invalid => return Err("usage"),
         Request::Init => repo.init()?,
