@@ -1,5 +1,65 @@
 # Tig 1 measurements
 
+## Patch and tree build
+
+The [driver at aca7d9a](https://github.com/vtemian/tig/tree/aca7d9a2dc56d16bf28c0a42e9c3fe37c2349ca1)
+used the [verified executable from ca6fbc4](https://github.com/vtemian/tig/blob/aca7d9a2dc56d16bf28c0a42e9c3fe37c2349ca1/evidence/current/verification.txt).
+This includes the checked patch and tree builders. It predates the
+directory-relative reader. All results apply to the specified revision.
+
+[Creating 1,000 branches](evidence/aca7d9a/branches.txt) took 36.43 s for
+Tig under QEMU and 4.19 s for native Git without worktrees. Neither added
+objects. Tig added 163,840 allocated bytes to the store and Git added
+8,224,768. The journal reached 164,371 bytes, as predicted by the
+[branch cost calculation](#branch-costs).
+
+Each row below measures one batch of independent edits. The last two
+columns show additional allocated bytes at setup and then during editing.
+Each engine added three objects per edit. At 100 agents on the 64 MiB
+fixture, the Git worktrees and refs took 6.29 GiB of extra space at setup.
+Tig's 100 refs took 16 KiB and provided no materialized worktrees. This
+comparison excludes any checkout needed for a build. On the 4 MiB fixture
+Git committed edits much faster. The two 64 MiB throughput results at 100
+agents are close enough that one batch cannot establish a speed advantage.
+
+| MiB | Agents | Engine | Setup s | Median ms | p95 ms | Edits/s | Max RSS KiB | Setup bytes | Edit bytes |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 1 | Tig | 0.03 | 53.07 | 53.07 | 18.18 | 7,380 | 0 | 32,768 |
+| 4 | 1 | Git | 0.05 | 34.20 | 34.20 | 27.72 | 5,100 | 4,337,664 | 40,960 |
+| 4 | 10 | Tig | 0.27 | 298.66 | 533.32 | 18.55 | 7,452 | 0 | 335,872 |
+| 4 | 10 | Git | 0.42 | 124.80 | 133.56 | 72.90 | 5,292 | 43,360,256 | 409,600 |
+| 4 | 100 | Tig | 2.82 | 3897.50 | 8712.28 | 10.27 | 7,772 | 16,384 | 3,330,048 |
+| 4 | 100 | Git | 4.27 | 1002.52 | 1105.10 | 86.85 | 5,216 | 433,491,968 | 4,120,576 |
+| 64 | 1 | Git | 0.16 | 154.32 | 154.32 | 6.39 | 5,948 | 67,551,232 | 102,400 |
+| 64 | 1 | Tig | 0.03 | 91.01 | 91.01 | 10.77 | 7,452 | 0 | 32,768 |
+| 64 | 10 | Git | 1.83 | 1460.20 | 1481.74 | 6.72 | 6,012 | 675,475,456 | 1,024,000 |
+| 64 | 10 | Tig | 0.34 | 498.17 | 844.70 | 11.63 | 7,452 | 0 | 335,872 |
+| 64 | 100 | Git | 20.00 | 13192.43 | 13922.21 | 7.11 | 6,044 | 6,754,713,600 | 10,240,000 |
+| 64 | 100 | Tig | 2.94 | 5847.50 | 11992.88 | 7.42 | 7,772 | 16,384 | 3,309,568 |
+
+The [4 MiB run](evidence/aca7d9a/edits.txt) and branch test used CPUs 6
+and 7, Tig first. The [64 MiB run](evidence/aca7d9a/large.txt) used CPU 6,
+Git first. All used a two-core quota and the [commands and measurement
+definitions below](#conditions-and-reproduction) at aca7d9a. The raw headers
+include the theorem digest after the executable digest. The one-minute
+load average ranged from 10.75 to 40.49 at run boundaries. CPU affinity
+did not reserve the cores. Native Git and emulated Tig ran sequentially
+on the same ARM64 host. Caches and other activity were uncontrolled.
+
+An integration suite shared CPU 6 for seven seconds of the [first large
+run](evidence/aca7d9a/overlap.txt). At 100 agents that run gave 7.08
+edits/s for Tig and 7.12 for Git. The table uses the repeat without that
+suite. All fixture and result IDs in both sizes and the repeat matched
+the historical runs below. `make evidence` checks this correspondence
+and the revision, driver, executable and theorem hashes.
+
+The [fault run](evidence/aca7d9a/probe.txt) passed the same
+[probes](#failure-probes) with fixed dates. The log retains fixture,
+conflict, interruption and integrity results. Its exit status includes
+the prerequisite Tig retry test. These are process experiments.
+
+## Initial build
+
 These runs used [e3198a2](https://github.com/vtemian/tig/tree/e3198a2bf942a8205ec4eae235a15373bc0a153d),
 before the SHA-256 streaming and text decoder changes. The executable
 hash is in each raw result. Reproduce a run at the linked driver revision.

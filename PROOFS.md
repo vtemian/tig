@@ -113,8 +113,8 @@ copy falls outside those rules and can pass recovery.
   outputs and snapshot bytes and address. The model also specifies when
   to reject, including deletion of a missing path and missing inputs.
   The implementation prefetches raw buckets, hashes changed paths twice
-  and retains raw inputs during construction. Earlier measurements
-  predate these costs.
+  and retains raw inputs during construction. The [updated measurements](MEASUREMENTS.md#patch-and-tree-build)
+  include these costs.
 * [Bucket validation](proofs/Slots.antt) connects the object checker to
   the decoded path list. Given a two-digit slot and bucket bytes,
   `validate_bucket` succeeds exactly for a valid nonempty bucket where
@@ -244,9 +244,9 @@ denotes the pinned Rattle directory, `calls` generated call tables,
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
-failed at the `hash-finish` contract. The [measured executable](evidence/native/verification.txt)
-is an earlier build. Its separate negative control reverses a proposed
-snapshot check.
+failed at the `hash-finish` contract. The [measured builds](MEASUREMENTS.md)
+precede this reader. The [initial build](evidence/native/verification.txt)
+has a separate negative control that reverses a proposed snapshot check.
 
 `make evidence` checks hashes and revisions in a full Git clone. It
 does not rerun AnTT. Use `make proof` to rebuild and test. The tests
