@@ -1,14 +1,13 @@
 """Immutable objects over a caller-owned SQLite transaction."""
 from collections import defaultdict
+from contextlib import contextmanager
 from hashlib import sha256
 import json
 import re
 
-from . import policy
+from .kernel import Batch, Damage
 
-
-class Damage(Exception):
-    pass
+KINDS = {"blob": 1, "bucket": 2, "snapshot": 3}
 
 
 def encode(value):
@@ -30,9 +29,49 @@ def valid_id(name):
     return isinstance(name, str) and re.fullmatch("[0-9a-f]{64}", name)
 
 
+def decode_snapshot(raw):
+    try:
+        parents, buckets = json.loads(raw)
+    except (ValueError, TypeError) as exc:
+        raise Damage("malformed snapshot") from exc
+    if (encode([parents, buckets]) != raw or not isinstance(parents, list)
+            or len(parents) > 2 or not all(map(valid_id, parents))
+            or not isinstance(buckets, dict)
+            or not all(re.fullmatch("[0-9a-f]{2}", k) and valid_id(v)
+                       for k, v in buckets.items())):
+        raise Damage("malformed snapshot")
+    return parents, buckets
+
+
+def decode_bucket(raw):
+    try:
+        values = json.loads(raw)
+    except ValueError as exc:
+        raise Damage("malformed bucket") from exc
+    if (not isinstance(values, dict) or encode(values) != raw
+            or not all(map(valid_id, values.values()))):
+        raise Damage("malformed bucket")
+    return values
+
+
+def links(kind, raw):
+    if kind == "blob":
+        return 0, []
+    if kind == "bucket":
+        try:
+            edges = [(int(key(k), 16), v) for k, v in decode_bucket(raw).items()]
+        except ValueError as exc:
+            raise Damage("malformed bucket key") from exc
+        return edges[0][0] if edges else 0, edges
+    if kind == "snapshot":
+        return 0, [(int(k, 16), v) for k, v in decode_snapshot(raw)[1].items()]
+    raise Damage(f"unknown object kind {kind!r}")
+
+
 class Objects:
     def __init__(self, db):
         self.db = db
+        self.pending = None
 
     def create(self):
         self.db.execute("""CREATE TABLE objects(
@@ -41,14 +80,56 @@ class Objects:
     def lookup(self, oid):
         return self.db.execute("SELECT kind, data FROM objects WHERE id=?", (oid,)).fetchone()
 
+    @contextmanager
+    def batch(self):
+        """Check child-before-parent candidates in their caller's transaction."""
+        if self.pending is not None:
+            raise RuntimeError("nested object batch")
+        self.pending = []
+        try:
+            yield
+            if self.pending:
+                self.install(self.pending)
+        finally:
+            self.pending = None
+
     def save(self, kind, data):
         oid = address(kind, data)
-        action = policy.insert(self.lookup(oid), (kind, data))
-        if action == 0:
-            raise Damage(f"object collision or corruption at {oid}")
-        if action == 2:
-            self.db.execute("INSERT INTO objects VALUES(?,?,?)", (oid, kind, data))
+        if self.pending is None:
+            self.install([(oid, kind, data)])
+        else:
+            self.pending.append((oid, kind, data))
         return oid
+
+    def install(self, rows, *, audit=False):
+        batch, staged, missing = Batch(), {}, []
+        for oid, kind, data in rows:
+            proposed = kind, data
+            prior = staged.get(oid) or self.lookup(oid)
+            slot, children = links(kind, data)
+            batch.words(1, batch.token(oid), batch.token(address(kind, data)),
+                        batch.token(prior), batch.token(proposed), KINDS[kind],
+                        slot, len(children))
+            for tag, child in children:
+                row = staged.get(child) or self.lookup(child)
+                if row is None:
+                    missing.append(("blob" if kind == "bucket" else "bucket", child))
+                    batch.words(tag, 0, 0)
+                else:
+                    child_kind, raw = row
+                    child_slot = links(child_kind, raw)[0] if child_kind == "bucket" else 0
+                    batch.words(tag, KINDS.get(child_kind, 0), child_slot)
+            staged.setdefault(oid, proposed)
+
+        actions = batch.execute(len(rows))
+        for (oid, kind, _), action in zip(rows, actions):
+            if action != 1 and (audit or action != 2):
+                if missing:
+                    kind, oid = missing[0]
+                raise Damage(f"missing or invalid {kind} {oid}")
+        if not audit:
+            self.db.executemany("INSERT INTO objects VALUES(?,?,?)",
+                                (r for r, action in zip(rows, actions) if action == 2))
 
     def read(self, kind, oid):
         row = self.lookup(oid)
@@ -57,23 +138,13 @@ class Objects:
         return row[1]
 
     def snapshot(self, oid):
-        raw = self.read("snapshot", oid)
-        parents, buckets = json.loads(raw)
-        if (encode([parents, buckets]) != raw or not isinstance(parents, list)
-                or len(parents) > 2 or not all(map(valid_id, parents))
-                or not isinstance(buckets, dict)
-                or not all(re.fullmatch("[0-9a-f]{2}", k) and valid_id(v)
-                           for k, v in buckets.items())):
-            raise Damage(f"malformed snapshot {oid}")
-        return parents, buckets
+        return decode_snapshot(self.read("snapshot", oid))
 
     def bucket(self, tree, slot):
         if slot not in tree:
             return {}
-        raw = self.read("bucket", tree[slot])
-        values = json.loads(raw)
-        if (not isinstance(values, dict) or not values or encode(values) != raw
-                or not all(key(k) == slot and valid_id(v) for k, v in values.items())):
+        values = decode_bucket(self.read("bucket", tree[slot]))
+        if not values or any(key(k) != slot for k in values):
             raise Damage(f"malformed bucket {tree[slot]}")
         return values
 

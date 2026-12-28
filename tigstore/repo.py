@@ -100,9 +100,10 @@ class Repository:
         if not valid_id(expected):
             raise ValueError("commit requires a snapshot ID")
         with self.transaction(ref, expected):
-            changes = {path: None if value is None else self.objects.save("blob", value)
-                       for path, value in edits.items()}
-            tip = self.objects.edit([expected], changes)
+            with self.objects.batch():
+                changes = {path: None if value is None else self.objects.save("blob", value)
+                           for path, value in edits.items()}
+                tip = self.objects.edit([expected], changes)
             self.append(ref, expected, tip)
         return tip
 
