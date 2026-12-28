@@ -20,6 +20,10 @@ test:
 TIG_KERNEL ?= bazel-bin/kernel
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
+.PHONY: test-codec
+test-codec: test-digest
+	$(TIG) check-codec
+
 .PHONY: test-digest
 test-digest:
 	for n in 0 1 3 55 56 63 64 65 119 120 1024 65537; do \

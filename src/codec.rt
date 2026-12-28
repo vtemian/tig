@@ -1,0 +1,157 @@
+//! Canonical v1 byte strings. Lengths count bytes, never Unicode scalars.
+use std::collections::BTreeMap;
+use crate::hash::{digest, hex};
+
+pub type Check<T> = Result<T, &'static str>;
+pub type Map = BTreeMap<String, String>;
+
+#[total]
+pub fn frame(out: &mut Vec<u8>, value: &[u8])
+    ensures { out.new ≡ (out.old ++ specs.prefix value.now) ++ value.now }
+{
+    out.extend_from_bytes(&(value.len() as u64).to_le_bytes());
+    out.extend_from_bytes(value);
+}
+
+#[total]
+fn field(input: &[u8]) -> Option<(&[u8], &[u8])>
+    ensures {
+        elim result [
+          None ↦ specs.field input.now ≡ None
+        | Some pair ↦ specs.field input.now ≡ Some (pair.0.now, pair.1.now)
+        ]
+    }
+{
+    let (header, bytes) = input.split_first_chunk::<8>()?;
+    let n = u64::from_le_bytes(*header);
+    if n > bytes.len() as u64 { return None; }
+    Some(bytes.split_at(n as usize))
+}
+
+pub struct Reader<'a> {
+    pub rest: &'a [u8],
+}
+
+impl<'a> Reader<'a> {
+    pub fn text(&mut self) -> Check<String> {
+        let (bytes, next) = field(self.rest).ok_or("truncated field")?;
+        self.rest = next;
+        String::from_utf8(bytes.to_vec()).map_err(|_| "invalid UTF-8")
+    }
+}
+
+pub fn id(name: &str) -> bool {
+    name.len() == 64 && name.bytes().all(|x| x.is_ascii_digit() || (b'a'..=b'f').contains(&x))
+}
+
+pub fn path(name: &str) -> bool {
+    !name.contains('\0') && name.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
+}
+
+pub fn reference(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 128 &&
+        name.bytes().all(|x| x.is_ascii_alphanumeric() || b"._/-".contains(&x))
+}
+
+pub fn slot(name: &str) -> String {
+    hex(&digest(name.as_bytes())[..1])
+}
+
+pub fn address(bytes: &[u8]) -> String {
+    hex(&digest(bytes))
+}
+
+pub fn blob(data: &[u8]) -> Vec<u8> {
+    let mut out = b"blob\0".to_vec();
+    out.extend_from_bytes(data);
+    out
+}
+
+fn pairs(out: &mut Vec<u8>, map: &Map) {
+    for (name, value) in map {
+        frame(out, name.as_bytes());
+        frame(out, value.as_bytes());
+    }
+}
+
+pub fn bucket(map: &Map) -> Vec<u8> {
+    let mut out = b"bucket\0".to_vec();
+    pairs(&mut out, map);
+    out
+}
+
+pub struct Snapshot {
+    pub first: String,
+    pub second: String,
+    pub tree: Map,
+}
+
+impl Snapshot {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = b"snapshot\0".to_vec();
+        frame(&mut out, self.first.as_bytes());
+        frame(&mut out, self.second.as_bytes());
+        pairs(&mut out, &self.tree);
+        out
+    }
+}
+
+fn read_pairs(input: &mut Reader, root: bool) -> Check<Map> {
+    let mut map = Map::new();
+    let mut last = String::new();
+    while !input.rest.is_empty() {
+        let key = input.text()?;
+        let value = input.text()?;
+        if key <= last || !id(&value) { return Err("invalid or unordered entry"); }
+        if root {
+            if key.len() != 2 || !key.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()) {
+                return Err("invalid bucket slot");
+            }
+        } else if !path(&key) { return Err("invalid key"); }
+        last = key.clone();
+        map.insert(key, value);
+    }
+    Ok(map)
+}
+
+pub fn read_bucket(bytes: &[u8]) -> Check<Map> {
+    let rest = bytes.strip_prefix(b"bucket\0").ok_or("expected bucket")?;
+    let map = read_pairs(&mut Reader { rest }, false)?;
+    if map.is_empty() { return Err("empty bucket"); }
+    Ok(map)
+}
+
+pub fn snapshot(bytes: &[u8]) -> Check<Snapshot> {
+    let rest = bytes.strip_prefix(b"snapshot\0").ok_or("expected snapshot")?;
+    let mut input = Reader { rest };
+    let first = input.text()?;
+    let second = input.text()?;
+    if (!first.is_empty() && !id(&first)) ||
+       (!second.is_empty() && (!id(&second) || first.is_empty())) {
+        return Err("invalid snapshot parent");
+    }
+    Ok(Snapshot { first, second, tree: read_pairs(&mut input, true)? })
+}
+
+pub fn check_codec() -> Check<()> {
+    let mut map = Map::new();
+    let data = blob(&[0, 255, 17]);
+    map.insert(String::from("a/λ"), address(&data));
+    let bytes = bucket(&map);
+    if read_bucket(&bytes)? != map { return Err("bucket roundtrip"); }
+    let mut tree = Map::new();
+    tree.insert(slot("a/λ"), address(&bytes));
+    let root = Snapshot { first: address(&bytes), second: String::new(), tree };
+    let mut encoded = root.encode();
+    if snapshot(&encoded)?.encode() != encoded { return Err("snapshot roundtrip"); }
+    encoded.push(0);
+    if snapshot(&encoded).is_ok() { return Err("trailing bytes"); }
+    for n in 0..bytes.len() {
+        if read_bucket(&bytes[..n]).is_ok() { return Err("accepted truncation"); }
+    }
+    if field(&[255; 8]).is_some() { return Err("invalid length"); }
+    let mut repeated = bytes.clone();
+    pairs(&mut repeated, &map);
+    if read_bucket(&repeated).is_ok() { return Err("accepted duplicate"); }
+    Ok(())
+}

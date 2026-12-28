@@ -6,7 +6,19 @@ from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌
-from Rattle.core.specs.Numbers.Bits use rotate_right
+from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_endian
+from native.List use take, drop
+from native.Bool use leb
+
+abbrev pub prefix : List ℕ → List ℕ
+prefix bytes = little_endian 8 (length bytes)
+
+abbrev pub field : List ℕ → Option (List ℕ × List ℕ)
+field bytes =
+  let rest = drop 8 bytes in
+  let n = of_little_endian (take 8 bytes) in
+  cond (leb 8 (length bytes) && leb n (length rest))
+    (some (take n rest, drop n rest)) none
 
 abbrev pub plus32 : ℕ → ℕ → ℕ
 plus32 x y = (x + y) % 2 ^ 32

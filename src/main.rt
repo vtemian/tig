@@ -1,6 +1,7 @@
 #![dialect(Rust)]
 
 mod hash;
+mod codec;
 
 // Each transition returns a decision and the resulting slot. An occupied
 // object is immutable. A failed merge or publication retains the old value.
@@ -345,6 +346,9 @@ impl Input {
 }
 
 fn main() -> u8 {
+    if std::env::args().nth(1).as_deref() == Some("check-codec") {
+        return if codec::check_codec().is_ok() { 0 } else { 1 };
+    }
     if std::env::args().nth(1).as_deref() == Some("sha256") {
         let mut data = Vec::new();
         if io::stdin().read_to_end(&mut data).is_err() { return 1; }
