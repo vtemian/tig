@@ -10,6 +10,21 @@ from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_e
 from native.List use take, drop
 from native.Bool use leb
 
+abbrev pub alphabet : Bool → List ℕ → Bool
+alphabet ref [] = true
+alphabet ref (x ∷ xs) =
+  let rest = alphabet ref xs in
+  cond (leb 48 x && leb x 57) rest
+    (cond (leb 97 x && leb x (cond ref 122 102)) rest
+      (ref && cond (leb 65 x && leb x 90) rest
+        (cond (leb 45 x && leb x 47) rest (eqb x 95 && rest))))
+
+abbrev pub hexword : List ℕ → ℕ → Bool
+hexword bytes width = eqb (length bytes) width && alphabet false bytes
+
+abbrev pub refname : List ℕ → Bool
+refname bytes = not (eqb (length bytes) 0) && (leb (length bytes) 128 && alphabet true bytes)
+
 abbrev pub digit : ℕ → Option ℕ
 digit x = cond (leb 48 x && leb x 57) (some (x - 48))
   (cond (leb 65 x && leb x 70) (some (x - 55))
