@@ -1,0 +1,52 @@
+#![dialect(Rust)]
+
+#[total]
+fn resolve(base: u64, ours: u64, theirs: u64) -> u8
+    ensures { result ≡ specs.resolve base ours theirs }
+{
+    if ours == base { return 2; }
+    if theirs == base { return 1; }
+    if ours == theirs { return 1; }
+    0
+}
+
+#[total]
+fn insert(occupied: bool, identical: bool) -> u8
+    ensures { result ≡ specs.insert occupied identical }
+{
+    if !occupied { return 2; }
+    if identical { return 1; }
+    0
+}
+
+#[total]
+fn publish(current: u64, expected: u64, clean: bool) -> u8
+    ensures { result ≡ specs.publish current expected clean }
+{
+    if current != expected { return 0; }
+    if clean { return 1; }
+    0
+}
+
+// Representatives for every equality pattern, including absent values.
+// Only equality matters, so the first token can always be renamed to 0.
+fn main() {
+    for ours in 0..3 {
+        for theirs in 0..3 {
+            print!("{}", resolve(0, ours, theirs));
+        }
+    }
+    println!();
+    for occupied in [false, true] {
+        for identical in [false, true] {
+            print!("{}", insert(occupied, identical));
+        }
+    }
+    println!();
+    for current in 0..2 {
+        for clean in [false, true] {
+            print!("{}", publish(current, 0, clean));
+        }
+    }
+    println!();
+}

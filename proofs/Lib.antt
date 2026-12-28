@@ -1,0 +1,65 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+from Rattle.kernel.specs use Event, Valid, advance, insert, publish, replay, resolve, tip
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool, true, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.List use Mem, mem-append_right, mem-cons_self
+from std.Logic use ◌≢◌
+from std.Option use some, none
+from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+pub stale : (actual expected : ℕ) (clean : Bool) →
+  actual ≢ expected → publish actual expected clean ≡ 0
+stale actual expected clean different = grind_qf
+
+pub overlapping : (b x y : ℕ) → x ≢ b → y ≢ b → x ≢ y → resolve b x y ≡ 0
+overlapping b x y xb yb xy = grind_qf
+
+pub independent : (b x y : ℕ) → x ≢ b →
+  (resolve b x b ≡ 1) × (resolve b b y ≡ 2)
+independent b x y xb = (grind_qf, grind_qf)
+
+-- Appending an accepted, well-formed proposal preserves the invariant.
+pub commit : (legal : Event → Type 0) (past : List Event) (e : Event) →
+  Valid legal past → legal e → publish (tip past) e.0 true ≡ 1 →
+  Valid legal (e ∷ past)
+commit legal past e good wellformed accepted = (grind_qf, (wellformed, good))
+
+-- Every possible later durable suffix, even one shortened by a crash.
+pub acknowledged : (past future : List Event) (e : Event) →
+  Mem e (future ++ (e ∷ past))
+acknowledged past future e = mem-append_right future (mem-cons_self {a = e} {l = past})
+
+step : (e : Event) (n : ℕ) → n ≡ e.0 → advance e (some n) ≡ some e.1
+step e n same = grind_qf
+
+pub recovery : (legal : Event → Type 0) (history : List Event) →
+  Valid legal history → replay history ≡ some (tip history)
+recovery legal [] good = refl
+recovery legal (e ∷ past) good =
+  ap (advance e) (recovery legal past good.1.1) ∙ step e (tip past) good.0
+
+-- Losing any unacknowledged tail cannot make an earlier prefix invalid.
+pub prefix-valid : (legal : Event → Type 0) (lost kept : List Event) →
+  Valid legal (lost ++ kept) → Valid legal kept
+prefix-valid legal [] kept good = good
+prefix-valid legal (e ∷ rest) kept good = prefix-valid legal rest kept good.1.1
+
+pub crash : (legal : Event → Type 0) (lost kept : List Event) →
+  Valid legal (lost ++ kept) → replay kept ≡ some (tip kept)
+crash legal lost kept good = recovery legal kept (prefix-valid legal lost kept good)
+
+pub reject-gap : (legal : Event → Type 0) (past : List Event) (e : Event) →
+  Valid legal past → tip past ≢ e.0 → replay (e ∷ past) ≡ none
+reject-gap legal past e good gap =
+  ap (advance e) (recovery legal past good) ∙ grind_qf
+
+pub occupied : (identical : Bool) → insert true identical ≢ 2
+occupied identical = grind_qf
+
+pub dirty : (actual expected : ℕ) → publish actual expected false ≡ 0
+dirty actual expected = grind_qf
