@@ -7,6 +7,8 @@ pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
     merged, origin, publish, replay, resolve, third, tip, updated
+from Rattle.kernel.specs use Entry, Target, Cursor, head, recover
+from Rattle.kernel.crate.proofs.Journal use Bound, Legal, checked, latest, project, valid
 from Prim.Native.Nat use ℕ
 from std.Bool use Bool, true, false
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -99,3 +101,12 @@ ancestry legal past [] ack good = origin
 ancestry legal past (e ∷ rest) ack good =
   follow (tip (rest ++ (ack ∷ past))) e good.0 good.1.0
     (ancestry legal past rest ack good.1.1)
+
+-- The checked executable answers the abstract replay query for ANY name.
+pub refinement : (table : ℕ → Target) (name : ℕ) (rows : List Entry)
+    (tail : Cursor) (ids : List ℕ) →
+  Bound table rows → recover tail rows ids ≡ true →
+  replay (project name rows) ≡ some (head name rows)
+refinement table name rows tail ids bound ok =
+  recovery (Legal table) (project name rows)
+    (valid table name rows bound (checked rows tail ids ok).0) ∙ ap some (latest name rows)
