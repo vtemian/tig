@@ -1,3 +1,6 @@
+SHELL := /bin/bash
+.SHELLFLAGS := -eo pipefail -c
+
 BAZEL ?= bazel
 BAZEL_FLAGS ?=
 
@@ -11,3 +14,7 @@ proof:
 test:
 	python3 tests/check_kernel.py < tigstore/decisions.txt
 	python3 -m unittest discover -s tests -v
+
+.PHONY: evidence
+evidence:
+	python3 -m bench.report
