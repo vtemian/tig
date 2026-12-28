@@ -1,11 +1,13 @@
 from RattleGenerated.Prelude use ThisTarget
 mod OutputIo ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌+◌
+from RattleStatements.Proofs.OwnCalls use own_steps
 from RattleGenerated.Prelude use Ok, Err, Result
 from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
 from Rattle.kernel.specs use Synced, PublishedJournal, journal-file, Entries, Installed, untouched, placed
 from Rattle.kernel.specs use Persisted, Recorded, journal
+from Rattle.kernel.specs use Checked, Committed, Entry, Candidate, refname, update, preimage, address
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
 from std.Option use some, none
@@ -154,6 +156,59 @@ pub receipt-order : {dir : ℕ} {objects : Entries} {prefix name expected next s
   JournalOrder dir (journal prefix name expected next seal) middle after
 receipt-order (persisted, same) =
   let (middle, objects, order) = persist-order persisted in (same, middle, objects, order)
+
+pub publish-order : {dir : ℕ} {pending : Entries} {prefix prior name expected next receipt : Bytes}
+  {rows : List Entry} {batch : List Candidate} {before after : List Exchange} →
+  Committed dir pending (update prefix prior name expected next) name next rows batch
+    before after (Ok receipt) →
+  (refname name ≡ true) × (receipt ≡ next) × (authorized installed : List Exchange) ×
+  Checked dir pending next rows batch before authorized 1 ×
+  Installed dir pending authorized [] installed ×
+  JournalOrder dir (update prefix prior name expected next) installed after
+publish-order (inl (_, _, bad)) = absurd grind_qf
+publish-order (inr (_, inl (_, _, bad))) = absurd grind_qf
+publish-order (inr (_, inr (_, _, _, inl (_, _, bad)))) = absurd grind_qf
+publish-order (inr (valid, inr (_, middle, checked, inr (ok, recorded)))) =
+  let (files, saved, order) = persist-order recorded.0 in
+  (valid, recorded.1, middle, files, rw ok at checked, saved, order)
+
+pub store-impl-Store-check-io-returns {𝓁} : needs.store-impl-Store-check-io-returns-goal {𝓁}
+store-impl-Store-check-io-returns k =
+  let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let pending : k.borrow-token-3.new.pending ≡ k.args.self.old.pending = grind_qf in
+  let got = rw (k.in_ok-target.is, fd, pending) at k.target-target.ensures.io in
+  record { plain = grind_qf; io =
+    ((k.token.result, k.token-2.result, k.token-3.result), k.in_ok-target.field-0,
+     (k.len.result + 1, k.token-4.result, k.token-5.result, k.token-6.result),
+     k.token-required.result, got, grind_qf, grind_qf); }
+
+pub store-impl-Store-publish-io-returns-in_default {𝓁} :
+  needs.store-impl-Store-publish-io-returns-in_default-goal {𝓁}
+store-impl-Store-publish-io-returns-in_default k =
+  let got = rw k.in_ok-check.is at k.check.ensures.io in
+  record { plain = tt; io =
+    inr (grind_qf, inr (k.in_ok-check.field-0, k.check.io, got,
+      inl (grind_qf, refl, grind_qf))); }
+
+pub store-impl-Store-publish-io-record-always {𝓁} :
+  needs.store-impl-Store-publish-io-record-always-goal {𝓁}
+store-impl-Store-publish-io-record-always k =
+  let got = rw (k.in_ok-check.is, k.in_1.is) at k.check.ensures.io in
+  let a = k.args in
+  let seal : k.deref-3.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
+    grind_qf in
+  let f = k.check.ensures.plain.value in
+  own_steps λ _ writes. (grind_qf, inr (k.check.io, got, rw (f.0, f.1, f.2, seal) at writes))
+
+pub store-impl-Store-publish-io-returns {𝓁} : needs.store-impl-Store-publish-io-returns-goal {𝓁}
+store-impl-Store-publish-io-returns k =
+  let got = rw (k.in_ok-check.is, k.in_1.is) at k.check.ensures.io in
+  let a = k.args in
+  let seal : k.deref-3.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
+    grind_qf in
+  let f = k.check.ensures.plain.value in
+  let wrote = rw (f.0, f.1, f.2, seal) at k.«record».ensures.io in
+  record { plain = tt; io = inr (grind_qf, inr (1, k.check.io, got, inr (refl, wrote))); }
 
 pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
 cli-emit-io-returns-in-Ok k =
