@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use ThisTarget
+from RattleGenerated.Prelude use ThisTarget, Ok
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Storage
@@ -34,7 +34,10 @@ from native.List use length
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
-from std.Logic use inl, inr
+from std.Logic use inl, inr, ◌⊎◌
+from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
+from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
+from Rattle.std.specs.System.Io use Exchange
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
     merged, origin, publish, replay, resolve, third, tip, updated
@@ -92,6 +95,28 @@ equal-bytes (x ∷ xs) (y ∷ ys) eq =
 same-bytes : (x : Bytes) → same x x ≡ true
 same-bytes [] = refl
 same-bytes (b ∷ rest) = grind_qf only (same-bytes rest)
+
+pub guard-matches : (guard next : Bytes) → agrees guard next ≡ true →
+  (guard ≡ []) ⊎ (guard ≡ next)
+guard-matches [] _ _ = inl refl
+guard-matches (x ∷ xs) next agreement = inr (equal-bytes (x ∷ xs) next agreement)
+
+pub edit-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+  {prefix seal name expected incoming guard receipt : Bytes} {changes : Entries}
+  {before after : List Exchange} →
+  Edited dir old prior rows prefix seal name expected incoming guard changes before after (Ok receipt) →
+  ((guard ≡ []) ⊎ (guard ≡ receipt)) ×
+  (pending : Entries) × (checked : List Candidate) × (ready authorized installed : List Exchange) ×
+  BuiltEdit dir old prior rows expected incoming changes before ready pending checked receipt ×
+  Checked dir pending receipt rows checked ready authorized 1 ×
+  Installed dir pending authorized [] installed ×
+  JournalOrder dir (update prefix seal name expected receipt) installed after
+edit-order (inl (_, bad, _)) = absurd grind_qf
+edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agreed, committed)) =
+  let (_, same-id, authorized, installed, approval, files, order)
+    = publish-order {prior = seal} {batch = checked} committed in
+  rw same-id (guard-matches guard next agreed, pending, checked, ready, authorized, installed,
+     built, approval, files, order)
 
 pub store-verify-returns-then-same {𝓁} : store-verify-returns-then-same-goal {𝓁}
 store-verify-returns-then-same k =

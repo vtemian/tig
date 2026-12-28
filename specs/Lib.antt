@@ -1627,3 +1627,40 @@ pub data StagedBuckets (dir : ℕ) (old : Entries) (prior : List Candidate) (bef
     Children false dir pending entries middle [] [] verified → number key ≡ some tag →
     Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Ok answer) →
     StagedBuckets dir old prior before objects rest new checked after
+
+-- The snapshot's bytes, object ID and edge list are computed from the
+-- same result that assembly produced for the requested changes.
+abbrev pub BuiltEdit : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Entries →
+  List Exchange → List Exchange → Entries → List Candidate → Bytes → Type 0
+BuiltEdit dir old prior rows expected incoming changes before after pending checked next =
+  (loaded fetched staged verified : List Exchange) ×
+  (first second : Bytes) × (root inputs tree : Entries) × (out : List Output) ×
+  (overlay : Entries) × (batch : List Candidate) × (edges : List Edge) ×
+  Root dir old rows expected before loaded (Ok (first, second, root)) ×
+  Prefetched dir old loaded inputs fetched × (assemble root changes inputs ≡ some (tree, out)) ×
+  StagedBuckets dir old prior fetched out [] overlay batch staged ×
+  Children true dir overlay tree staged [] edges verified ×
+  let bytes = snapshot expected incoming tree in
+  (next ≡ address bytes) ×
+  Proposed dir overlay (address bytes) bytes 3 0 edges batch verified after pending checked (Ok next)
+
+abbrev pub agrees : Bytes → Bytes → Bool
+agrees guard next = cond (same guard []) true (same guard next)
+
+abbrev pub Editing : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Type 0
+Editing dir old prior rows prefix seal name expected incoming guard changes before now =
+  Walking dir before now ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
+   (agrees guard next ≡ true) ×
+   Committing dir pending (update prefix seal name expected next) name next rows checked middle now)
+
+abbrev pub Edited : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Edited dir old prior rows prefix seal name expected incoming guard changes before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
+   (agrees guard next ≡ true) ×
+   Committed dir pending (update prefix seal name expected next) name next rows checked middle after answer)

@@ -443,11 +443,22 @@ impl Store {
         Ok(())
     }
 
-    // Empty values request deletion. Every other value names an immutable blob.
     #[unconfined]
-    pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
-                changes: Map) -> Check<String> {
-        self.expect(name, expected)?;
+    fn prepare_edit(&mut self, expected: &str, incoming: &str, changes: Map) -> Check<String>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
+              × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+        }
+        always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok next ↦ specs.BuiltEdit self.old.fd self.old.pending self.old.checked self.old.rows
+                expected.now incoming.now changes io.old io.new self.new.pending self.new.checked next
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
         let root = self.root(expected)?;
         // The prefetch cannot silently omit edits. Assembly derives the required
         // slots again from the original changes and checks every needed input.
@@ -458,6 +469,35 @@ impl Store {
         self.stage_buckets(out)?;
         let edges = self.check_tree(&tree)?;
         let next = self.stage_prepared(snapshot, 3, 0, edges)?;
+        Ok(next)
+    }
+
+    // Empty values request deletion. Every other value names an immutable blob.
+    #[unconfined]
+    pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
+                changes: Map) -> Check<String>
+        always io {
+            specs.Own (specs.Editing self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now incoming.now guard.now changes io.old) io.log
+        }
+        ensures io {
+            specs.Edited self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now incoming.now guard.now changes io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
+        self.expect(name, expected)?;
+        let next = self.prepare_edit(expected, incoming, changes)?;
+        // Bind the required result even without relying on token identity.
+        if !agrees(guard, &next) { return Err("conflict"); }
         self.publish(name, expected, &next, guard)
     }
+}
+
+#[total]
+fn agrees(guard: &str, next: &str) -> bool
+    ensures { result ≡ specs.agrees guard.now next.now }
+{
+    if codec::same(guard, "") { return true; }
+    codec::same(guard, next)
 }

@@ -385,7 +385,9 @@ test-merge: test-slots
 	other=$$(printf bad | t put rival "$$base" a); \
 	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
 	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
-	t merge main "$$left" "$$right" --require "$$left" && exit 1 || test $$? = 3; \
+	cp "$$d/repo/journal" "$$d/prior"; \
+	t merge main "$$left" "$$right" --require "$$left" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 3; \
+	test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/prior"; \
 	test "$$(t head main)" = "$$left"; \
 	test "$$(t merge main "$$left" "$$right" --require "$$approved")" = "$$approved"; \
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
