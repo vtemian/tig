@@ -41,10 +41,29 @@ from Rattle.kernel.specs use decide, observe
 from Prim.Native.Nat use ℕ
 from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
-from std.List use Mem, mem-append_right, mem-cons_self
+from std.List use Mem, mem-append_right, mem-cons_self, map-append
+from Rattle.kernel.crate.needs use tree-build-loop-step-preserved-goal
+from Rattle.kernel.specs use outputs, Output
 from std.Logic use ◌≢◌
 from std.Option use Option, some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+append-object : {A : Type 0} → (out : List (Bytes × Entries × A)) →
+    (unpack : A → Bytes × Bytes) → (s : Bytes) (m : Entries) (obj : A) →
+    outputs (out ++ [ (s, m, obj) ]) unpack ≡
+      outputs out unpack ++ [ (s, m, (unpack obj).0, (unpack obj).1) ]
+append-object out unpack s m obj =
+  map-append {B = Output} (λ p. (p.0, p.1, (unpack p.2).0, (unpack p.2).1)) out [ (s, m, obj) ]
+
+pub tree-build-loop-step-preserved {𝓁} : tree-build-loop-step-preserved-goal {𝓁}
+tree-build-loop-step-preserved k =
+  elim k.after-match-object.branch [
+    inl added ↦
+      let appended = append-object k.loop-step.out (λ obj. (obj.id, obj.bytes))
+          k.in-Some.field-0.0 k.in_ok-map.field-0.0 added.in-Some-object.field-0 in
+      grind (auto, appended)
+  | inr removed ↦ grind auto
+  ]
 
 equal-bytes : (x y : Bytes) → same x y ≡ true → x ≡ y
 equal-bytes [] [] _ = refl

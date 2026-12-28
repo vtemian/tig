@@ -86,6 +86,10 @@ test-patch: test-merge
 	for bytes in '{"k":"\300\257"}' '{"k":"\355\240\200"}' '{"k":"\001"}' '{"k":"open'; do \
 	  printf '%b' "$$bytes" | t snapshot main "$$a" && exit 1 || test $$? = 1; \
 	done; \
+	(( 0x$$(printf x | sha256sum | cut -c1-2) < 0x$$(printf missing | sha256sum | cut -c1-2) )); \
+	cp "$$d/repo/journal" "$$d/before"; \
+	printf '%s' '{"x":"transient","missing":null}' | t snapshot main "$$a" && exit 1 || test $$? = 1; \
+	cmp "$$d/before" "$$d/repo/journal"; test "$$(t head main)" = "$$a"; \
 	tip=$$(printf '%s' '{"x":null,"z":"c"}' | t snapshot main "$$a"); \
 	test "$$(t cat "$$tip" dir/y)" = λ; t cat "$$tip" x && exit 1 || test $$? = 1; \
 	empty=$$(printf ' \t{ "dir/y" : "",\n "z":null }\r\n' | t snapshot main "$$tip"); \

@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, zero, suc
 from native.Bool use eqb
 from native.List use length, get_or, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌, ◌++◌
+from std.List use List, [], ◌∷◌, ◌++◌, map
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
@@ -561,6 +561,30 @@ Revised root next key old edits m =
   (apply-edits old edits ≡ some m) × Effects old edits m ×
   (next ≡ replace-entry root key (bucket-id m)) ×
   Effects root [ (key, bucket-id m) ] next
+
+-- A step carries the slot, its loaded entries and the edits for that slot.
+abbrev pub Step : Type 0
+Step = Bytes × Entries × Entries
+
+abbrev pub Output : Type 0
+Output = Bytes × Entries × Bytes × Bytes
+
+abbrev pub outputs : {A : Type 0} →
+    List (Bytes × Entries × A) → (A → Bytes × Bytes) → List Output
+outputs items unpack =
+  map {B = Output} (λ item. (item.0, item.1, (unpack item.2).0, (unpack item.2).1)) items
+
+abbrev pub build : Entries → List Output → List Step → Option (Entries × List Output)
+build root out [] = some (root, out)
+build root out (step ∷ rest) =
+  elim (apply-edits step.1 step.2) [
+    none ↦ none
+  | some m ↦
+    let next = replace-entry root step.0 (bucket-id m) in
+    let staged = cond (eqb (length m) 0) out
+                   (out ++ [ (step.0, m, address (bucket m), bucket m) ]) in
+    build next staged rest
+  ]
 
 -- A complete proposal still needs an exact ref comparison.
 abbrev pub publish : ℕ → ℕ → Bool → ℕ

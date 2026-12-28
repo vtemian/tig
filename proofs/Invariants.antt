@@ -7,7 +7,7 @@ from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-
 from Prim.Native.Nat use ◌<◌, ◌≤◌
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
-from Rattle.kernel.crate.given use tree-apply-given, tree-group-given
+from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given
 from Rattle.kernel.crate.given use store-decode_journal-given
 from Rattle.kernel.crate.given use patch-parse-given
 from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-Parser-a-string-given
@@ -18,6 +18,12 @@ from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merg
 from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub tree-build {𝓁} : tree-build-given {𝓁, _}
+tree-build = record {
+  loop-step = λ n. model.build n.root (model.outputs n.out (λ obj. (obj.id, obj.bytes))) n.step-iterator ≡
+    model.build n.args.root [] n.args.steps;
+}
 
 abbrev pub tree-group {𝓁} : tree-group-given {𝓁, _}
 tree-group = record {

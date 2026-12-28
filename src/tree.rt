@@ -104,6 +104,34 @@ fn revise(root: &mut Map, key: String, old: Map, edits: Map) -> Check<(Map, Opti
     Ok((m, Some(object)))
 }
 
+type Step = (String, Map, Map);
+type Output = (String, Map, Prepared);
+
+#[total]
+fn build(mut root: Map, first: String, second: String, steps: Vec<Step>)
+    -> Check<(Map, Vec<Output>, Prepared)>
+    ensures {
+        elim result [
+          Err _ ↦ specs.build root [] steps ≡ None
+        | Ok plan ↦ (specs.build root [] steps ≡
+                     Some (plan.0, specs.outputs plan.1 (λ obj. (obj.id, obj.bytes))))
+                  × (plan.2.bytes ≡ specs.snapshot first second plan.0)
+                  × (plan.2.id ≡ specs.address plan.2.bytes)
+        ]
+    }
+{
+    let mut out = Vec::new();
+    for step in steps {
+        let (map, object) = revise(&mut root, step.0.clone(), step.1, step.2)?;
+        if let Some(bucket) = object {
+            out.push((step.0, map, bucket));
+        }
+    }
+    let snapshot = Snapshot { first, second, tree: root };
+    let object = Prepared::new(snapshot.encode());
+    Ok((snapshot.tree, out, object))
+}
+
 impl Store {
     pub fn root(&mut self, id: &str) -> Check<Snapshot> {
         let n = self.token(id);
@@ -190,29 +218,28 @@ impl Store {
     pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
                 changes: Map) -> Check<String> {
         self.expect(name, expected)?;
-        let mut root = self.root(expected)?;
-        root.first = expected.to_string();
-        root.second = incoming.to_string();
+        let root = self.root(expected)?;
+        let mut steps = Vec::new();
         for (key, edits) in group(changes)? {
             let old = match root.tree.get(&key) {
                 Some(id) => self.bucket(id, &key)?,
                 None => Map::new(),
             };
-            let (map, object) = revise(&mut root.tree, key.clone(), old, edits)?;
-            if let Some(bucket) = object {
-                // Every edge in a new bucket needs a typed child, including
-                // retained entries from a parent bucket that changed.
-                for id in map.values() { self.blob(id)?; }
-                self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map)?)?;
-            }
+            steps.push((key, old, edits));
+        }
+        let (tree, out, snapshot) = build(root.tree, expected.to_string(), incoming.to_string(), steps)?;
+        for (key, map, bucket) in out {
+            // Validate retained children of a changed bucket too.
+            for id in map.values() { self.blob(id)?; }
+            self.stage_prepared(bucket, 2, number(&key)?, bucket_edges(&map)?)?;
         }
         let mut edges = Vec::new();
-        for (key, child) in &root.tree {
+        for (key, child) in &tree {
             self.bucket(child, key)?;
             let tag = number(key)?;
             edges.push((tag, 2, tag));
         }
-        let next = self.stage(root.encode(), 3, 0, edges)?;
+        let next = self.stage_prepared(snapshot, 3, 0, edges)?;
         self.publish(name, expected, &next, guard)
     }
 }
