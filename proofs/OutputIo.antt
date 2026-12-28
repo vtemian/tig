@@ -4,7 +4,9 @@ mod OutputIo ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Ok, Err, Result
 from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
-from Rattle.kernel.specs use Synced, PublishedJournal, journal-file
+from Rattle.kernel.specs use Synced, PublishedJournal, journal-file, Entries, Installed, untouched, placed
+from Rattle.kernel.specs use Persisted, Recorded, journal
+from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
 from std.Option use some, none
 from std.Bool use true
@@ -14,7 +16,7 @@ from Rattle.std.specs.System.Io use Exchange, WritesOn, GivesUp, bytes_out, coun
     no_write_yet, one_more_write
 from Rattle.std.specs.Lemmas.Io use write_adds_output, append_assoc, append_nothing, take-drop
 from native.List use drop
-from std.List use List, [], ◌++◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- No restriction on the earlier exchanges. The caller can have used the filesystem.
@@ -118,6 +120,40 @@ journal-order (inr (_, _, inr (_, _, Err _, _, bad))) = absurd grind_qf
 journal-order (inr (first, synced, inr (visible, replaced, Ok n, last, _))) =
   let (middle, staged-file, count, renamed) = installed replaced in
   (first, middle, visible, synced, staged-file, count, renamed, (n, last))
+
+pub store-persist-io-loop-pair-init {𝓁} : needs.store-persist-io-loop-pair-init-goal {𝓁}
+store-persist-io-loop-pair-init k =
+  let start : k.into_iter.result.left ≡ k.args.objects.now = grind auto in
+  (grind auto, rw start untouched)
+
+pub store-persist-io-loop-pair-preserved {𝓁} : needs.store-persist-io-loop-pair-preserved-goal {𝓁}
+store-persist-io-loop-pair-preserved k =
+  let old = k.loop-pair in
+  let id = k.in-Some.field-0.0.now in
+  let bytes = k.in-Some.field-0.1.now in
+  let rest = k.borrow-next.new.left in
+  let remaining : old.pair-iterator.left ≡ (id, bytes) ∷ rest = grind auto in
+  let leaf : k.deref-2.result.now ≡ id ++ [ 0 ] = grind auto in
+  let body : k.deref-3.result.now ≡ bytes = grind auto in
+  let wrote = rw (k.in_ok-replace.is, leaf, body) at k.replace.ensures.io in
+  (grind auto, placed id bytes rest old.io k.replace.io
+    (rw remaining at old.invariant.1) (grind auto) wrote)
+
+pub persist-order : {dir : ℕ} {objects : Entries} {bytes : Bytes} {before after : List Exchange} →
+  Persisted dir objects bytes before after none →
+  (middle : List Exchange) × Installed dir objects before [] middle ×
+  JournalOrder dir bytes middle after
+persist-order (inl (_, _, _, _, _, inl (_, _, bad))) = absurd grind_qf
+persist-order (inl (_, _, _, _, _, inr (_, _, _, bad))) = absurd grind_qf
+persist-order (inr (middle, objects, journal)) = (middle, objects, journal-order journal)
+
+pub receipt-order : {dir : ℕ} {objects : Entries} {prefix name expected next seal receipt : Bytes}
+  {before after : List Exchange} →
+  Recorded dir objects (journal prefix name expected next seal) next before after (Ok receipt) →
+  (receipt ≡ next) × (middle : List Exchange) × Installed dir objects before [] middle ×
+  JournalOrder dir (journal prefix name expected next seal) middle after
+receipt-order (persisted, same) =
+  let (middle, objects, order) = persist-order persisted in (same, middle, objects, order)
 
 pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
 cli-emit-io-returns-in-Ok k =

@@ -684,6 +684,40 @@ PublishedJournal dir bytes before after failure =
      (reply : Result ℕ ℕ) × Answered (syncing dir) visible after reply ×
      (failure ≡ commit-error reply))))
 
+-- The first index is the exact suffix still waiting for installation.
+pub data Installed (dir : ℕ) (objects : Entries) (before : List Exchange) :
+    Entries → List Exchange → Type 0 where
+  untouched : Installed dir objects before objects before
+  placed : (id bytes : Bytes) (rest : Entries) (middle after : List Exchange) →
+    Installed dir objects before ((id, bytes) ∷ rest) middle →
+    hexword id 64 ≡ true → Replaced dir (id ++ [ 0 ]) bytes middle after none →
+    Installed dir objects before rest after
+
+abbrev pub Persisting : ℕ → Entries → Bytes → List Exchange → List Exchange → Type 0
+Persisting dir objects journal before now =
+  ((id bytes : Bytes) × (rest : Entries) × (middle : List Exchange) ×
+   Installed dir objects before ((id, bytes) ∷ rest) middle ×
+   (hexword id 64 ≡ true) × Replacing dir (id ++ [ 0 ]) bytes middle now) ⊎
+  ((middle : List Exchange) × Installed dir objects before [] middle ×
+   PublishingJournal dir journal middle now)
+
+abbrev pub Persisted : ℕ → Entries → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Persisted dir objects journal before after failure =
+  ((id bytes : Bytes) × (rest : Entries) × (middle : List Exchange) ×
+   Installed dir objects before ((id, bytes) ∷ rest) middle ×
+   (((hexword id 64 ≡ false) × (after ≡ middle) × (failure ≡ some (literal "invalid object ID"))) ⊎
+    ((e : Bytes) × (hexword id 64 ≡ true) × Replaced dir (id ++ [ 0 ]) bytes middle after (some e) ×
+     (failure ≡ some e)))) ⊎
+  ((middle : List Exchange) × Installed dir objects before [] middle ×
+   PublishedJournal dir journal middle after failure)
+
+abbrev pub Recorded : ℕ → Entries → Bytes → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → Type 0
+Recorded dir objects log next before after (Ok receipt) =
+  Persisted dir objects log before after none × (receipt ≡ next)
+Recorded dir objects log next before after (Err error) =
+  Persisted dir objects log before after (some error)
+
 abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes

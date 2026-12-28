@@ -19,8 +19,23 @@ TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
 
 # Optional Linux integration test. Trace only a fresh child in this fixture.
-.PHONY: test-sync-errors
-test-sync-errors:
+.PHONY: test-install-order test-sync-errors
+test-install-order:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; export LC_ALL=C; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	traced() { strace -qq -s 256 -e trace=renameat,renameat2 -o "$$d/trace" \
+	  $(TIG) -d "$$d/repo" "$$@"; }; \
+	targets() { awk -F'"' '/^renameat/ {print $$4}' "$$d/trace"; }; \
+	base=$$(t init); test "$$(printf f1 | sha256sum | cut -c1-2)" != "$$(printf f2 | sha256sum | cut -c1-2)"; \
+	tip=$$(printf '%s' '{"f1":"value","f2":"value"}' | traced snapshot main "$$base"); \
+	find "$$d/repo" -type f ! -name journal ! -name "$$base" -printf '%f\n' | sort >"$$d/objects"; \
+	test "$$(wc -l <"$$d/objects")" = 4; \
+	while read -r id; do test "$$id" = "$$(sha256sum "$$d/repo/$$id" | cut -d' ' -f1)"; done <"$$d/objects"; \
+	{ cat "$$d/objects"; echo journal; } | cmp - <(targets); \
+	test "$$(traced branch fork "$$tip")" = "$$tip"; printf 'journal\n' | cmp - <(targets); \
+	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
+
+test-sync-errors: test-install-order
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \

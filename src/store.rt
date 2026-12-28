@@ -77,7 +77,7 @@ pub struct Store {
     log: Vec<u8>,
     seal: String,
     checked: Vec<Candidate>,
-    pending: Overlay<String, Vec<u8>>,
+    pending: Pending,
 }
 
 #[total]
@@ -177,6 +177,44 @@ fn decode_journal(log: &[u8]) -> Check<WireLog>
         }
     }
     Err("missing journal footer")
+}
+
+type Pending = Overlay<String, Vec<u8>>;
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn persist(dir: u32, objects: &Pending, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.Persisting dir objects.now bytes.now io.old) io.log }
+    ensures io {
+        specs.Persisted dir objects.now bytes.now io.old io.new (specs.failure result (λ e. e.now))
+    }
+{
+    for pair in objects {
+        let Some(path) = leaf(pair.0) else { return Err("invalid object ID"); };
+        crate::staging::replace(dir, &path, pair.1)?;
+    }
+    crate::staging::publish_journal(dir, bytes)
+}
+
+// The success value is the exact ID framed in this journal update.
+#[partial]
+#[never_panics]
+#[unconfined]
+fn record(dir: u32, objects: &Pending, mut log: Vec<u8>,
+          name: &str, expected: &str, next: &str, seal: &str) -> Check<String>
+    always io {
+        specs.Own (specs.Persisting dir objects.now
+          (specs.journal log name.now expected.now next.now seal.now) io.old) io.log
+    }
+    ensures io {
+        specs.Recorded dir objects.now (specs.journal log name.now expected.now next.now seal.now)
+          next.now io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    journal(&mut log, name.as_bytes(), expected.as_bytes(), next.as_bytes(), seal.as_bytes());
+    persist(dir, objects, &log)?;
+    Ok(String::from(next))
 }
 
 impl Store {
@@ -336,13 +374,7 @@ impl Store {
             2 | 3 => return Err("conflict"),
             _ => return Err("invalid publication"),
         }
-        for (id, bytes) in &self.pending {
-            let Some(path) = leaf(id) else { return Err("invalid object ID"); };
-            crate::staging::replace(self.fd, &path, bytes)?;
-        }
-        journal(&mut self.log, name.as_bytes(), expected.as_bytes(), next.as_bytes(), seal.as_bytes());
-        crate::staging::publish_journal(self.fd, &self.log)?;
-        Ok(next.to_string())
+        record(self.fd, &self.pending, self.log, name, expected, next, &seal)
     }
 
     #[unconfined]
