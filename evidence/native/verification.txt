@@ -1,0 +1,23 @@
+revision e3198a2bf942a8205ec4eae235a15373bc0a153d
+tree 60107817fe1648012edc1c98c9181fe6c8ee83f4
+rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
+host Linux x86_64
+theorem + verdict exit 0
+Mon Dec 28 16:19:40 UTC 2026
+f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
+594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
+7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
+3db9a8b603c8a56c722a47b7279754a58461c54f6172336418e62e4d5cf1dd11  kernel
+774a1a5b5c9679c284c87c70031523af49a037c17e5ba5e0dcb5f5868da8a4b3  kernel.theorem
+
+Negative control, theorem only. In src/main.rt replace
+    if kind == 3 && key != next { return false; }
+with
+    if kind == 3 && key == next { return false; }
+6342b28fc2f043ae81db75914d6fa2dee3ce91ffec77aeea52278124e185f647  out/negative/src/main.rt
+theorem exit 1
+error: `candidates` has goals that its tactic doesn't prove
+   --> out/negative/src/main.rt:233:1
+    |
+233 | fn candidates(next: u64, rows: &[Candidate]) -> bool
+    | ^

@@ -153,6 +153,15 @@ test-digest:
 
 .PHONY: evidence
 evidence:
-	python3 -m bench.report
+	@cd evidence/native; sha256sum --check proof.sha256
+	@export LC_ALL=C; p=evidence/native; \
+	rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
+	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \
+	git diff --exit-code "$$rev" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
+	find src proofs specs -type f | sort | cmp - <(cut -c67- "$$p/sources.sha256"); \
+	sha256sum --quiet --check "$$p/sources.sha256"; \
+	sed 's/key != next/key == next/' src/main.rt | sha256sum | cut -d' ' -f1 | \
+	  cmp - <(grep '  out/negative/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes and negative control input at $$rev"
 
 include bench.mk
