@@ -8,7 +8,7 @@ from Prim.Native.Nat use ◌<◌, ◌≤◌, ◌+◌
 from Rattle.kernel.crate.given use store-impl-Store-replay-given, store-impl-Store-replay-io-given
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
-from Rattle.kernel.crate.given use tree-impl-Store-entries-io-given
+from Rattle.kernel.crate.given use tree-impl-Store-entries-io-given, tree-extend-given
 from Rattle.kernel.crate.given use tree-impl-Store-audit_graph-given, tree-impl-Store-audit_graph-io-given
 from Rattle.kernel.crate.given use tree-assemble-given
 from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given, tree-bucket_edges-given
@@ -270,8 +270,15 @@ covered = record {
 
 abbrev pub tree-impl-Store-entries-io {𝓁} : tree-impl-Store-entries-io-given {𝓁, _}
 tree-impl-Store-entries-io = record {
-  loop-key = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
-  loop-name = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
+  loop-key = λ n. IsExact n.key-iterator × model.Walk n.args.self.old.fd n.io.old n.io.now ×
+    model.Listing n.args.self.old.fd n.args.self.old.pending n.args.self.old.rows n.args.id.now
+      n.io.old n.io.now n.root.first n.root.second n.root.tree n.key-iterator.left n.entries;
+}
+
+abbrev pub tree-extend {𝓁} : tree-extend-given {𝓁, _}
+tree-extend = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.extend n.entries.old n.pair-iterator.left ≡ model.extend n.args.entries.old n.args.bucket);
 }
 
 abbrev pub tree-impl-Store-audit_graph {𝓁} : tree-impl-Store-audit_graph-given {𝓁, _}

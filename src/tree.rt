@@ -294,15 +294,20 @@ impl Store {
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
-        ensures io { specs.Walk self.old.fd io.old io.new }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok m ↦ specs.Manifest self.old.fd self.old.pending self.old.rows id.now io.old io.new m
+            | Err _ ↦ Unit {0}
+            ]
+        }
     {
         let root = self.root(id)?;
         let mut entries = Map::new();
         for (key, child) in &root.tree {
-            for (name, value) in self.bucket(child, key)? {
-                self.blob(&value)?;
-                entries.insert(name, value);
-            }
+            let bucket = self.bucket(child, key)?;
+            self.check_blobs(&bucket)?;
+            extend(&mut entries, bucket);
         }
         Ok(entries)
     }
@@ -500,4 +505,11 @@ fn agrees(guard: &str, next: &str) -> bool
 {
     if codec::same(guard, "") { return true; }
     codec::same(guard, next)
+}
+
+#[total]
+fn extend(entries: &mut Map, bucket: Map)
+    ensures { entries.new ≡ specs.extend entries.old bucket }
+{
+    for pair in bucket { entries.insert(pair.0, pair.1); }
 }

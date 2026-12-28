@@ -1764,3 +1764,29 @@ Initialized dir old prior rows prefix seal before after answer =
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
    Committed dir pending (update prefix seal name [] next) name next rows checked middle after answer)
+
+abbrev pub extend : Entries → Entries → Entries
+extend acc [] = acc
+extend acc (entry ∷ rest) = extend (put-entry acc entry.0 entry.1) rest
+
+-- Consume each slot in order. A slot contributes the complete decoded
+-- bucket, after all of its blob references have been verified.
+pub data Listed (dir : ℕ) (pending tree : Entries) (start : List Exchange) :
+    Entries → Entries → List Exchange → Type 0 where
+  no-slots : Listed dir pending tree start tree [] start
+  next-slot : {rest prior : Entries} {middle opened after : List Exchange} →
+    (key id : Bytes) (bucket : Entries) →
+    Listed dir pending tree start ((key, id) ∷ rest) prior middle →
+    Decoded dir pending id (λ b. validate-bucket b key) middle opened (Ok bucket) →
+    Children false dir pending bucket opened [] [] after →
+    Listed dir pending tree start rest (extend prior bucket) after
+
+abbrev pub Listing : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange →
+  Bytes → Bytes → Entries → Entries → Entries → Type 0
+Listing dir pending rows id before after first second tree remaining acc =
+  (opened : List Exchange) × Root dir pending rows id before opened (Ok (first, second, tree)) ×
+  Listed dir pending tree opened remaining acc after
+
+abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Entries → Type 0
+Manifest dir pending rows id before after entries =
+  (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries

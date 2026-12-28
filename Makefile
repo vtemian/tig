@@ -410,6 +410,9 @@ test-merge-paths: test-slots
 	tip=$$(t merge main "$$left" "$$right"); \
 	test "$$(t cat "$$tip" local)" = only; test "$$(t cat "$$tip" same)" = new; \
 	test "$$(t cat "$$tip" a/b)" = left; test "$$(t cat "$$tip" k157)" = right; \
+	blob_id() { printf 'blob\0%s' "$$1" | sha256sum | cut -d' ' -f1; }; \
+	printf '{"a/b":"%s","k157":"%s","local":"%s","same":"%s"}\n' \
+	  "$$(blob_id left)" "$$(blob_id right)" "$$(blob_id only)" "$$(blob_id new)" | cmp - <(t ls "$$tip"); \
 	for key in d both; do \
 	  t cat "$$tip" "$$key" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
 	  test ! -s "$$d/out"; printf 'unknown key\n' | cmp - "$$d/err"; \
