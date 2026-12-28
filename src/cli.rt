@@ -1,6 +1,7 @@
 #![dialect(Rust)]
 
 use std::io;
+use crate::input::consume;
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
 
@@ -14,31 +15,6 @@ fn arguments(mut remaining: std::env::Args) -> Option<Vec<String>>
         words.push(word);
     }
     Some(words)
-}
-
-#[partial]
-#[never_panics]
-#[unconfined]
-fn consume(fd: u32) -> Result<Vec<u8>, io::Errno>
-    always io { specs.Own (specs.IsReading fd io.old) io.log }
-    ensures io { specs.Consumed fd io.old io.new (specs.described result λ e. e.field-0) }
-{
-    let mut payload = Vec::new();
-    let mut buffer = [0; 4096];
-    loop {
-        let answer = io::read(fd, &mut buffer);
-        match answer {
-            Ok(count) => {
-                if count == 0 { return Ok(payload); }
-                payload.extend_from_bytes(buffer.split_at(count).0);
-                continue;
-            }
-            Err(error) => {
-                if error.0 == 4 { continue; } // EINTR
-                return Err(error);
-            }
-        }
-    }
 }
 
 fn quote(s: &str) -> String {

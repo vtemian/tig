@@ -12,11 +12,24 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-races test-arguments test-input
+test: test-races test-arguments test-input test-journal-open
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+.PHONY: test-journal-open
+test-journal-open:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	reject() { \
+	  t recover >"$$d/out" 2>"$$d/error" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'missing journal\n' | cmp - "$$d/error"; \
+	}; \
+	base=$$(t init); mv "$$d/repo/journal" "$$d/good"; reject; \
+	ln -s ../good "$$d/repo/journal"; reject; unlink "$$d/repo/journal"; \
+	mkdir "$$d/repo/journal"; reject; rmdir "$$d/repo/journal"; \
+	mv "$$d/good" "$$d/repo/journal"; test "$$(t head main)" = "$$base"
 
 .PHONY: test-input
 test-input:
@@ -233,6 +246,12 @@ test-tree: test-store
 	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
 	t rm main "$$one" k157 && exit 1 || test $$? = 1; test "$$(t head main)" = "$$one"; \
 	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
+	mv "$$d/repo/$$blob" "$$d/valid"; ln -s ../valid "$$d/repo/$$blob"; \
+	t cat "$$first" a/b >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'missing object\n' | cmp - "$$d/err"; \
+	t recover >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	unlink "$$d/repo/$$blob"; mv "$$d/valid" "$$d/repo/$$blob"; \
+	t cat "$$first" a/b | cmp - "$$d/data"; \
 	printf 'blob\0\000\376\n' > "$$d/repo/$$blob"; \
 	t cat "$$first" a/b >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
 	test ! -s "$$d/out"; printf 'object digest mismatch\n' | cmp - "$$d/err"; \

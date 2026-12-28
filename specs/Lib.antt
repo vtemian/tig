@@ -16,7 +16,9 @@ from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
 pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out
-pub from Rattle.std.specs.System.Io use described
+pub from Rattle.std.specs.System.Io use described, IsAnswer, decode
+pub use Rattle.std.specs.System.Linux as linux
+from RattleDenotation.Platform use SystemRequest
 pub from Rattle.std.specs.System.Descriptors use IsReading
 from Rattle.std.specs.System.Descriptors use ReadsRest
 from Rattle.std.specs.System.Io use Exchange, bytes_in
@@ -533,6 +535,66 @@ Consumed fd before after (Ok payload) =
 Consumed fd before after (Err e) =
   (prefix : Bytes) × ReadsRest fd before [] prefix (Err e) after ×
   (bytes_in fd after ≡ bytes_in fd before ++ prefix)
+
+abbrev pub opening : ℕ → Bytes → SystemRequest
+opening dir leaf = linux.request "openat" [ dir, 0xa0100, 0 ] [ leaf ]
+
+abbrev pub closing : ℕ → SystemRequest
+closing fd = linux.request "close" [ fd ] []
+
+abbrev pub Answered : SystemRequest → List Exchange → List Exchange → Result ℕ ℕ → Type 0
+Answered req before after answer =
+  (it : linux.Appends req before after) × (answer ≡ decode Ok Err it.call.result)
+
+abbrev pub finish-read : Result Bytes ℕ → Result ℕ ℕ → Result Bytes ℕ
+finish-read (Err e) _ = Err e
+finish-read (Ok _) (Err e) = Err e
+finish-read (Ok bytes) (Ok _) = Ok bytes
+
+abbrev pub Loading : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Loading dir leaf before now =
+  linux.Appends (opening dir leaf) before now ⊎
+  ((fd : ℕ) × (opened : List Exchange) × Answered (opening dir leaf) before opened (Ok fd) ×
+   (IsReading fd opened now ⊎
+    ((read : Result Bytes ℕ) × (middle : List Exchange) × Consumed fd opened middle read ×
+     linux.Appends (closing fd) middle now)))
+
+abbrev pub Loaded : ℕ → Bytes → List Exchange → List Exchange → Result Bytes ℕ → Type 0
+Loaded dir leaf before after result =
+  ((e : ℕ) × Answered (opening dir leaf) before after (Err e) × (result ≡ Err e)) ⊎
+  ((fd : ℕ) × (opened middle : List Exchange) × (read : Result Bytes ℕ) × (closed : Result ℕ ℕ) ×
+   Answered (opening dir leaf) before opened (Ok fd) × Consumed fd opened middle read ×
+   Answered (closing fd) middle after closed × (result ≡ finish-read read closed))
+
+abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
+outcome (Err e) describe = Err (describe e)
+outcome (Ok bytes) _ = Ok bytes
+
+abbrev pub Fetching : ℕ → Entries → Bytes → List Exchange → List Exchange → Type 0
+Fetching dir pending id before now =
+  (hexword id 64 ≡ true) × (lookup (list_cmp nat_cmp id) pending ≡ none) ×
+  Loading dir (id ++ [ 0 ]) before now
+
+abbrev pub Fetched : ℕ → Entries → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Fetched dir pending id before after answer =
+  ((hexword id 64 ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid object ID"))) ⊎
+  ((hexword id 64 ≡ true) ×
+    (((bytes : Bytes) × (lookup (list_cmp nat_cmp id) pending ≡ some bytes) ×
+       (after ≡ before) × (answer ≡ Ok bytes)) ⊎
+     ((lookup (list_cmp nat_cmp id) pending ≡ none) × (disk : Result Bytes ℕ) ×
+      Loaded dir (id ++ [ 0 ]) before after disk ×
+      (answer ≡ outcome disk (λ _. literal "missing object")))))
+
+abbrev pub inspected : Bytes → Result Bytes Bytes → Result Bytes Bytes
+inspected id (Err e) = Err e
+inspected id (Ok bytes) =
+  cond (same id (address bytes)) (Ok bytes) (Err (literal "object digest mismatch"))
+
+abbrev pub Inspected : ℕ → Entries → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Inspected dir pending id before after answer =
+  (raw : Result Bytes Bytes) × Fetched dir pending id before after raw ×
+  (answer ≡ inspected id raw) ×
+  elim answer [ Ok bytes ↦ id ≡ address bytes | Err _ ↦ Unit {0} ]
 
 abbrev pub diagnostic : Bytes → ℕ × Bytes × ℕ
 diagnostic reason =

@@ -1,9 +1,9 @@
 # What Tig proves
 
-The eight [Rattle modules](src) form one Linux executable. The last
+The nine [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 101 functions marked
+the executable has no undefined behavior. All 104 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -72,6 +72,19 @@ copy falls outside those rules and can pass recovery.
   interruptions, continues after positive short reads and finishes at a
   zero count from a positive-sized request. On another error it reports
   the failure and the proof accounts for the bytes read so far.
+* [File reads](src/input.rt) extend the same proof to `openat`, reads
+  and `close`. For a given directory descriptor and Linux path, failure
+  to open ends the operation. Otherwise each returning read sequence
+  makes one close attempt on the descriptor returned by the open.
+  A read error takes precedence over a close error. Success requires
+  both EOF and successful close. The open requests `O_NOFOLLOW`.
+* For [object reads](src/store.rt), `fetch` rejects malformed names
+  without I/O. It returns a staged value when present. Only a miss can
+  open the exact 64 lowercase hex digits plus the terminating zero.
+  `read` checks the resulting bytes from either source. Success implies
+  address equality. The contract specifies the errors for invalid IDs,
+  inaccessible files and mismatches. The journal uses the same reader,
+  but its caller and subsequent replay are separate proof obligations.
 * The `sha256` handler has a combined contract from stdin to exit.
   A read error yields status 1 without writing. After EOF it writes the
   lowercase hex digest of the input to stdout, followed by a newline.
@@ -185,6 +198,10 @@ copy falls outside those rules and can pass recovery.
    standard library contracts, bootstrap inputs, Linux and x86 models,
    execution platform and any emulator. Read the upstream
    [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
+   Assume a live descriptor for the locked directory, fresh descriptors
+   on successful opens and Linux descriptor lifetimes. The syscall trace
+   proof does not establish ownership or path resolution. The caller
+   still gets the directory descriptor from `File::as_raw_fd`.
    Resource exhaustion can abort a checked program. System call semantics
    cannot establish actual device persistence. Locks, error reporting,
    rename atomicity and flushes are [explicit assumptions](DESIGN.md).
@@ -217,13 +234,13 @@ make test
 
 ## Evidence
 
-[Runtime ca6fbc4](https://github.com/vtemian/tig/tree/ca6fbc47e35972a6b3b205eb0d5205e468d54728)
+[Runtime 293ef0d](https://github.com/vtemian/tig/tree/293ef0d6ce91e652d48fb6e6fbe4959b782f5e2d)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/one2` the extraction. The theorem used
+`inputs` the build inputs and `out/fobj4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -244,6 +261,8 @@ Edits encountering misplaced, mismatched and missing buckets fail without
 changing the journal. A separate test flips one bit in a valid blob.
 Equivalent single-file and JSON edits on two branches check snapshot
 ID equality for embedded zero bytes, empty contents and deletion.
+Process tests reject missing, symlinked and directory-valued journals
+and a symlink to a valid blob, then check access after restoration.
 The file-size limit and full output device deliberately inject host
 failures. These are experiments, outside the formal machine claim.
 
