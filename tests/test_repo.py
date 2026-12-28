@@ -125,3 +125,39 @@ class Publication(unittest.TestCase):
                 r.db.execute("UPDATE tail SET seq=?,seal=?", (seq, seal))
                 with self.subTest(forged=forged), self.assertRaises(Damage):
                     r.recover()
+
+    def test_tail_rewind_leaves_unpublished_snapshot(self):
+        with repository(self.path) as r:
+            r.commit("main", self.root, {"x": b"next"})
+            r.db.execute("DELETE FROM events WHERE seq=2")
+            r.db.execute("UPDATE tail SET seq=1,seal=(SELECT seal FROM events WHERE seq=1)")
+            with self.assertRaisesRegex(Damage, "unpublished"):
+                r.recover()
+
+    def test_lost_reply_and_retry(self):
+        import signal
+        import subprocess
+        import sys
+
+        # The child commits, then dies without emitting a receipt on stdout.
+        child = """
+import os, signal, sys
+from tigstore.repo import repository
+with repository(sys.argv[1]) as r:
+    r.commit("main", sys.argv[2], {"path": b"committed"})
+    os.kill(os.getpid(), signal.SIGKILL)
+"""
+        result = subprocess.run([sys.executable, "-c", child, self.path, self.root],
+                                capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, -signal.SIGKILL, result.stderr)
+        self.assertEqual(result.stdout, b"")
+        with repository(self.path) as r:
+            tip = r.recover()["main"]
+            self.assertNotEqual(tip, self.root)
+            self.assertEqual(r.objects.cat(tip, "path"), b"committed")
+            with self.assertRaises(Conflict):
+                r.commit("main", self.root, {"path": b"retry"})
+            newer = r.commit("main", tip, {"path": b"superseded"})
+            self.assertEqual(r.recover(), {"main": newer})
+            self.assertEqual(r.objects.snapshot(newer)[0], [tip])
+            self.assertEqual(r.objects.cat(tip, "path"), b"committed")

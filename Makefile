@@ -9,10 +9,11 @@ proof:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 	bazel-bin/kernel </dev/null | python3 tests/check_kernel.py
 	bazel-bin/kernel </dev/null | cmp - tigstore/decisions.txt
-	python3 tests/native.py
+	TIG_KERNEL="$(CURDIR)/bazel-bin/kernel" TIG_RUNNER= python3 tests/native.py
 
 .PHONY: test
 test:
+	python3 tests/native.py
 	python3 tests/check_kernel.py < tigstore/decisions.txt
 	python3 -m unittest discover -s tests -v
 
