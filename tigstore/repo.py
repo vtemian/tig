@@ -124,7 +124,7 @@ class Repository:
         self.db.execute("UPDATE tail SET seq=?,seal=?", (seq + 1, seal))
 
     def transaction(self, ref, expected, build, *, require=None):
-        with self.db:
+        with Batch().started() as b, self.db:
             self.db.execute("BEGIN IMMEDIATE")
             actual = self.head(ref)
             last = self.db.execute(
@@ -132,7 +132,6 @@ class Repository:
             tail = self.db.execute("SELECT seq,seal FROM tail").fetchone()
             if not last or not tail:
                 raise Damage("missing journal or tail")
-            b = Batch()
             b.words(5, last[0], b.token(last[1]), tail[0], b.token(tail[1]),
                     b.token(actual), b.token(expected))
             # A stale request must conflict even if preparing its edits would

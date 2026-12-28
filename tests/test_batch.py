@@ -61,3 +61,34 @@ class PublicationBatch(unittest.TestCase):
         with self.assertRaises(Conflict):
             r.commit("main", "0" * 64, {"missing": None})
         self.assertEqual(r.recover(), {"main": r.genesis})
+
+    def test_prelaunch_lifetime(self):
+        r = self.repo
+        observations = []
+        children = []
+        execute = Batch.execute
+        from subprocess import Popen
+
+        def spawn(*args, **kwargs):
+            observations.append(("spawn", r.db.in_transaction))
+            children.append(Popen(*args, **kwargs))
+            return children[-1]
+
+        def send(batch, size):
+            observations.append(("send", r.db.in_transaction))
+            return execute(batch, size)
+
+        with patch("tigstore.kernel.subprocess.Popen", spawn), patch.object(Batch, "execute", send):
+            with self.assertRaises(KeyError):
+                r.commit("main", r.genesis, {"missing": None})
+            r.commit("main", r.genesis, {"path": b"x"})
+        self.assertEqual(observations, [("spawn", False), ("spawn", False), ("send", True)])
+        self.assertTrue(all(child.returncode is not None for child in children))
+
+    def test_dead_child_rolls_back(self):
+        r = self.repo
+        with patch.dict("os.environ", TIG_KERNEL="/bin/false", TIG_RUNNER=""):
+            with self.assertRaises(Damage):
+                r.commit("main", r.genesis, {"path": b"x"})
+        self.assertFalse(r.db.in_transaction)
+        self.assertEqual(r.recover(), {"main": r.genesis})
