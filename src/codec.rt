@@ -8,6 +8,21 @@ pub type Check<T> = Result<T, &'static str>;
 pub type Map = BTreeMap<String, String>;
 
 #[total]
+pub fn utf8(bytes: Vec<u8>, invalid: &'static str) -> Check<String>
+    ensures {
+        elim result [
+          Ok s ↦ specs.utf8-string bytes ≡ Some s
+        | Err reason ↦ (specs.utf8-string bytes ≡ None) × (reason.now ≡ invalid.now)
+        ]
+    }
+{
+    match String::from_utf8(bytes) {
+        Ok(s) => Ok(s),
+        Err(_) => Err(invalid),
+    }
+}
+
+#[total]
 pub fn frame(out: &mut Vec<u8>, value: &[u8])
     ensures { out.new ≡ (out.old ++ specs.prefix value.now) ++ value.now }
 {

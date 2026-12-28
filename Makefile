@@ -12,11 +12,22 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-races
+test: test-races test-arguments
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+.PHONY: test-arguments
+test-arguments:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	for word in $$'\xff' $$'start\xc0\xaf' $$'\xf0\x9f'; do \
+	  $(TIG) -d "$$d/repo" init "$$word" > "$$d/out" 2> "$$d/err" && exit 1 || test $$? = 2; \
+	  test ! -s "$$d/out"; test ! -s "$$d/err"; test ! -e "$$d/repo"; \
+	done; \
+	base=$$($(TIG) --database "$$d/λ" init); \
+	tip=$$(printf ok | $(TIG) -d "$$d/λ" put main "$$base" "a 🌱"); \
+	test "$$($(TIG) -d "$$d/λ" cat "$$tip" "a 🌱")" = ok
 
 .PHONY: test-races
 test-races: test-retry

@@ -19,6 +19,14 @@ from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
 
+from Rattle.kernel.crate.given use cli-arguments-given
+
+abbrev pub cli-arguments {𝓁} : cli-arguments-given {𝓁, _}
+cli-arguments = record {
+  loop-remaining = λ n. model.arguments n.words n.remaining ≡ model.arguments [] n.args.remaining;
+  loop-remaining-measure = λ n. length n.remaining;
+}
+
 abbrev pub tree-build {𝓁} : tree-build-given {𝓁, _}
 tree-build = record {
   loop-step = λ n. model.build n.root (model.outputs n.out (λ obj. (obj.id, obj.bytes))) n.step-iterator ≡

@@ -431,6 +431,14 @@ slot bytes = hex [] (take 1 (digest bytes))
 abbrev pub same : Bytes → Bytes → Bool
 same = list_eq eqb
 
+-- Decode all words including the executable name before dropping that name.
+abbrev pub arguments : List Bytes → List Bytes → Option (List Bytes)
+arguments done [] = some done
+arguments done (x ∷ xs) = elim (utf8-string x) [
+    none ↦ none
+  | some word ↦ arguments (done ++ [ word ]) xs
+]
+
 abbrev pub diagnostic : Bytes → ℕ × Bytes × ℕ
 diagnostic reason =
   let conflict = [ 99, 111, 110, 102, 108, 105, 99, 116 ] in

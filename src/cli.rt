@@ -4,6 +4,18 @@ use std::io::{self, Read};
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
 
+#[total]
+fn arguments(mut remaining: std::env::Args) -> Option<Vec<String>>
+    ensures { specs.arguments [] remaining ≡ result }
+{
+    let mut words = Vec::new();
+    while let Some(bytes) = remaining.next_bytes() {
+        let Ok(word) = codec::utf8(bytes.to_vec(), "invalid argument") else { return None; };
+        words.push(word);
+    }
+    Some(words)
+}
+
 fn quote(s: &str) -> String {
     let mut out = String::from("\"");
     for ch in s.chars() {
@@ -118,8 +130,8 @@ fn report(answer: Check<Vec<u8>>) -> u8
 
 #[unconfined]
 pub fn main() -> u8 {
-    let Ok(args) = std::env::try_args() else { return 2; };
-    let words: Vec<String> = args.skip(1).collect();
+    let Some(args) = arguments(std::env::args()) else { return 2; };
+    let words = match args.split_first() { Some((_, rest)) => rest, None => &[] };
     if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
         let help = b"tig [-d DIR] COMMAND
   init | recover | head REF | log REF | branch REF ID
@@ -140,5 +152,5 @@ pub fn main() -> u8 {
         return report(Ok(bytes));
     }
     // A slow reader of stdout must never hold the repository lock.
-    report(run(&words))
+    report(run(words))
 }

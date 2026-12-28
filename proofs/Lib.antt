@@ -15,7 +15,7 @@ from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
 from Rattle.kernel.crate.needs use codec-impl-Reader-a-text-returns-goal
 from Rattle.kernel.crate.needs use patch-impl-Parser-a-unicode-returns-goal,
     patch-impl-Parser-a-unicode-returns-else-from_u32-goal
-from Rattle.kernel.crate.needs use patch-utf8-returns-goal
+from Rattle.kernel.crate.needs use codec-utf8-returns-goal
 from Rattle.kernel.crate.needs use codec-same-returns-goal
 from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
 from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each
@@ -168,8 +168,8 @@ pub codec-same-returns {𝓁} : codec-same-returns-goal {𝓁}
 codec-same-returns k =
   grind (auto, list_ties eqb nat_cmp (λ x y. grind_qf) k.args.left.now k.args.right.now)
 
-pub patch-utf8-returns {𝓁} : patch-utf8-returns-goal {𝓁}
-patch-utf8-returns k =
+pub codec-utf8-returns {𝓁} : codec-utf8-returns-goal {𝓁}
+codec-utf8-returns k =
   elim k.match-from_utf8.branch [
     inl ok ↦ grind (auto, test_in)
   | inr bad ↦ grind (auto, test_out k.args.bytes)
