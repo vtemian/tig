@@ -1522,3 +1522,61 @@ abbrev pub plan : List ℕ → List Command → Option (List ℕ)
 plan acc [] = some acc
 plan acc (p ∷ rest) = cond (eqb (resolve p.0 p.1 p.2) 0) none
   (plan (acc ++ [ merged p.0 p.1 p.2 ]) rest)
+
+abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
+  List Exchange → List Exchange → Result A Bytes → Type 0
+Decoded dir pending id parse before after (Ok value) =
+  (bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ some value)
+Decoded dir pending id parse before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
+
+abbrev pub Root : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange →
+  Result (Bytes × Bytes × Entries) Bytes → Type 0
+Root dir pending rows id before after answer =
+  (n : ℕ) ×
+  (((seen n rows ≡ 0) × (after ≡ before) × (answer ≡ Err (literal "unpublished snapshot"))) ⊎
+   ((¬ (seen n rows ≡ 0)) × Decoded dir pending id decode-snapshot before after answer))
+
+abbrev pub Child : ℕ → Entries → Entries → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → Type 0
+Child dir pending bucket path before after answer =
+  ((find-path path bucket ≡ none) × (after ≡ before) × (answer ≡ Err (literal "unknown key"))) ⊎
+  ((id : Bytes) × (find-path path bucket ≡ some id) ×
+   Decoded dir pending id decode-blob before after answer)
+
+abbrev pub Searching : ℕ → Entries → Entries → Bytes → List Exchange → List Exchange → Type 0
+Searching dir pending tree path before now =
+  let key = slot path in
+  (id : Bytes) × (find-path key tree ≡ some id) ×
+  (Fetching dir pending id before now ⊎
+   ((middle : List Exchange) × (bucket : Entries) ×
+    Decoded dir pending id (λ b. validate-bucket b key) before middle (Ok bucket) ×
+    (blob : Bytes) × (find-path path bucket ≡ some blob) × Fetching dir pending blob middle now))
+
+abbrev pub Searched : ℕ → Entries → Entries → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → Type 0
+Searched dir pending tree path before after answer =
+  let key = slot path in
+  ((find-path key tree ≡ none) × (after ≡ before) × (answer ≡ Err (literal "unknown key"))) ⊎
+  ((id : Bytes) × (find-path key tree ≡ some id) ×
+   (((error : Bytes) × Decoded dir pending id (λ b. validate-bucket b key) before after (Err error) ×
+     (answer ≡ Err error)) ⊎
+    ((middle : List Exchange) × (bucket : Entries) ×
+     Decoded dir pending id (λ b. validate-bucket b key) before middle (Ok bucket) ×
+     Child dir pending bucket path middle after answer)))
+
+abbrev pub Looking : ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange → Type 0
+Looking dir pending rows id path before now =
+  Fetching dir pending id before now ⊎
+  ((middle : List Exchange) × (first second : Bytes) × (tree : Entries) ×
+   Root dir pending rows id before middle (Ok (first, second, tree)) ×
+   Searching dir pending tree path middle now)
+
+abbrev pub Looked : ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → Type 0
+Looked dir pending rows id path before after answer =
+  ((error : Bytes) × Root dir pending rows id before after (Err error) × (answer ≡ Err error)) ⊎
+  ((middle : List Exchange) × (first second : Bytes) × (tree : Entries) ×
+   Root dir pending rows id before middle (Ok (first, second, tree)) ×
+   Searched dir pending tree path middle after answer)

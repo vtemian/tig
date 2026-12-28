@@ -210,28 +210,80 @@ fn assemble(root: Map, first: String, second: String, changes: Map, inputs: &Inp
 
 impl Store {
     #[unconfined]
-    pub fn root(&mut self, id: &str) -> Check<Snapshot> {
+    pub fn root(&mut self, id: &str) -> Check<Snapshot>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+        }
+        always io { specs.Own (specs.Fetching self.old.fd self.old.pending id.now io.old) io.log }
+        ensures io {
+            specs.Root self.old.fd self.old.pending self.old.rows id.now io.old io.new
+              (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ])
+        }
+    {
         let n = self.token(id);
         if seen(n, &self.rows) == 0 { return Err("unpublished snapshot"); }
         codec::snapshot(&self.read(id)?)
     }
 
     #[unconfined]
-    fn blob(&self, id: &str) -> Check<Vec<u8>> {
+    fn blob(&self, id: &str) -> Check<Vec<u8>>
+        always io { specs.Own (specs.Fetching self.now.fd self.now.pending id.now io.old) io.log }
+        ensures io {
+            specs.Decoded self.now.fd self.now.pending id.now specs.decode-blob io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
         codec::read_blob(&self.read(id)?)
     }
 
     #[unconfined]
-    fn bucket(&self, id: &str, key: &str) -> Check<Map> {
+    fn bucket(&self, id: &str, key: &str) -> Check<Map>
+        always io { specs.Own (specs.Fetching self.now.fd self.now.pending id.now io.old) io.log }
+        ensures io {
+            specs.Decoded self.now.fd self.now.pending id.now (λ b. specs.validate-bucket b key.now)
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         validate_bucket(&self.read(id)?, key)
     }
 
     #[unconfined]
-    pub fn cat(&mut self, id: &str, path: &str) -> Check<Vec<u8>> {
-        let root = self.root(id)?;
+    fn search(&self, tree: &Map, path: &str) -> Check<Vec<u8>>
+        always io {
+            specs.Own (specs.Searching self.now.fd self.now.pending tree.now path.now io.old) io.log
+        }
+        ensures io {
+            specs.Searched self.now.fd self.now.pending tree.now path.now io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
         let key = slot(path);
-        let bucket = self.bucket(root.tree.get(&key).ok_or("unknown key")?, &key)?;
-        self.blob(bucket.get(path).ok_or("unknown key")?)
+        let Some(child) = tree.get(&key) else { return Err("unknown key"); };
+        let bucket = self.bucket(child, &key)?;
+        let Some(blob) = bucket.get(path) else { return Err("unknown key"); };
+        self.blob(blob)
+    }
+
+    #[unconfined]
+    pub fn cat(&mut self, id: &str, path: &str) -> Check<Vec<u8>>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+        }
+        always io {
+            specs.Own (specs.Looking self.old.fd self.old.pending self.old.rows id.now path.now io.old)
+              io.log
+        }
+        ensures io {
+            specs.Looked self.old.fd self.old.pending self.old.rows id.now path.now io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
+        let root = self.root(id)?;
+        self.search(&root.tree, path)
     }
 
     #[unconfined]

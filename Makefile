@@ -86,17 +86,23 @@ test-replay:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	traced() { strace -qq -yy -s 256 -e trace=openat,renameat,renameat2 -o "$$d/trace" \
-	  $(TIG) -d "$$dir" head main >"$$d/out" 2>"$$d/err"; }; \
+	  $(TIG) -d "$$dir" "$$@" >"$$d/out" 2>"$$d/err"; }; \
 	files() { awk -F'"' -v dir="<$$dir>" '/^openat\(/ && index($$1,dir) {print $$2} \
 	  /^renameat/ {print "unexpected rename"}' "$$d/trace"; }; \
 	base=$$(t init); t branch fork "$$base" >/dev/null; \
 	tip=$$(printf content | t put main "$$base" k); t branch copy "$$tip" >/dev/null; \
-	cp "$$dir/journal" "$$d/prior"; traced; printf '%s\n' "$$tip" | cmp - "$$d/out"; \
+	cp "$$dir/journal" "$$d/prior"; traced head main; printf '%s\n' "$$tip" | cmp - "$$d/out"; \
 	printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); \
-	mv "$$dir/$$base" "$$d/old"; traced && exit 1 || test $$? = 1; \
+	blob=$$(printf 'blob\0content' | sha256sum | cut -d' ' -f1); \
+	bucket=$$(printf 'bucket\0\001\0\0\0\0\0\0\0k@\0\0\0\0\0\0\0%s' "$$blob" | sha256sum | cut -d' ' -f1); \
+	traced cat "$$tip" k; printf content | cmp - "$$d/out"; \
+	printf '%s\n' journal "$$base" "$$tip" "$$tip" "$$bucket" "$$blob" | cmp - <(files); \
+	traced cat "$$base" k && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	printf 'unknown key\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" "$$base" | cmp - <(files); \
+	cmp "$$dir/journal" "$$d/prior"; mv "$$dir/$$base" "$$d/old"; traced head main && exit 1 || test $$? = 1; \
 	printf '%s\n' journal "$$base" | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'missing object\n' | cmp - "$$d/err"; mv "$$d/old" "$$dir/$$base"; \
-	printf 'bad' >"$$dir/journal"; traced && exit 1 || test $$? = 1; \
+	printf 'bad' >"$$dir/journal"; traced head main && exit 1 || test $$? = 1; \
 	printf 'journal\n' | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'unknown Tig format\n' | cmp - "$$d/err"; mv "$$d/prior" "$$dir/journal"; \
 	test "$$(t head copy)" = "$$tip"; test "$$(t head fork)" = "$$base"
@@ -441,6 +447,8 @@ test-tree: test-store
 	two=$$(printf back | t put main "$$both" a/b); \
 	test "$$(t cat "$$two" k157)" = other; test "$$(t cat "$$two" a/b)" = back; \
 	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
+	t cat "$$one" k157 >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'unknown key\n' | cmp - "$$d/err"; \
 	t rm main "$$one" k157 && exit 1 || test $$? = 1; test "$$(t head main)" = "$$one"; \
 	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
 	mv "$$d/repo/$$blob" "$$d/valid"; ln -s ../valid "$$d/repo/$$blob"; \
