@@ -120,7 +120,8 @@ test-tree: test-store
 	t rm main "$$first" x && exit 1 || test $$? = 3; \
 	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
 	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
-	both=$$(printf other | t put main "$$tip" k157); \
+	both=$$(printf '%s' '{"k157":"other","a/b":"before"}' | t snapshot main "$$tip"); \
+	test "$$(t cat "$$both" k157)" = other; test "$$(t cat "$$both" a/b)" = before; \
 	two=$$(printf back | t put main "$$both" a/b); \
 	test "$$(t cat "$$two" k157)" = other; test "$$(t cat "$$two" a/b)" = back; \
 	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \

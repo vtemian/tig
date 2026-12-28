@@ -490,6 +490,36 @@ resolve base ours theirs =
 abbrev pub insert : Bool → Bool → ℕ
 insert occupied identical = cond occupied (cond identical 1 0) 2
 
+abbrev pub Groups : Type 0
+Groups = List (Bytes × Entries)
+
+abbrev pub group-at : Groups → Bytes → Entries
+group-at groups s = elim (lookup (list_cmp nat_cmp s) groups) [ none ↦ [] | some m ↦ m ]
+
+abbrev pub route : Groups → Bytes → Bytes → Groups
+route groups k v =
+  let s = slot k in
+  let m = put-entry (group-at groups s) k v in
+  altered (list_cmp nat_cmp s) (some (s, m)) (some m) groups
+
+abbrev pub group : Groups → Entries → Option Groups
+group groups [] = some groups
+group groups (e ∷ rest) =
+  cond (path 0 e.0) (group (route groups e.0 e.1) rest) none
+
+-- Observe any slot and path. Even a deletion must be present as some [].
+abbrev pub routed : Bytes → Bytes → Groups → Option Bytes
+routed s q g = lookup (list_cmp nat_cmp q) (group-at g s)
+
+abbrev pub distribute : Bytes → Bytes → Option Bytes → Entries → Option Bytes
+distribute s q prior [] = prior
+distribute s q prior (e ∷ rest) =
+  distribute s q (cond (same s (slot e.0) && same q e.0) (some e.1) prior) rest
+
+abbrev pub Routes : Groups → Entries → Groups → Type 0
+Routes old edits new =
+  (s q : Bytes) → routed s q new ≡ distribute s q (routed s q old) edits
+
 -- Empty IDs request deletion. Deleting a missing path is an error.
 abbrev pub edit-value : Bytes → Option Bytes
 edit-value v = cond (eqb (length v) 0) none (some v)

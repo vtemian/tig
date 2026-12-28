@@ -1,5 +1,6 @@
 //! A snapshot rewrites only the buckets touched by its patch.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
+use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
 use crate::store::Store;
 use crate::{cursor, head, object, preflight, seen};
@@ -14,6 +15,35 @@ fn bucket_edges(entries: &Map) -> Check<Edges> {
     let mut edges = Vec::new();
     for key in entries.keys() { edges.push((number(&slot(key))?, 1, 0)); }
     Ok(edges)
+}
+
+type Groups = BTreeMap<String, Map>;
+
+#[total]
+fn route(groups: &mut Groups, path: String, value: String)
+    ensures {
+        (groups.new ≡ specs.route groups.old path value)
+          × specs.Routes groups.old [ (path, value) ] groups.new
+    }
+{
+    groups.entry(slot(&path)).or_insert(Map::new()).insert(path, value);
+}
+
+#[total]
+fn group(changes: Map) -> Check<Groups>
+    ensures {
+        elim result [
+          Ok g ↦ (specs.group [] changes ≡ Some g) × specs.Routes [] changes g
+        | Err _ ↦ specs.group [] changes ≡ None
+        ]
+    }
+{
+    let mut groups = Groups::new();
+    for pair in changes {
+        if !codec::path(&pair.0) { return Err("invalid key"); }
+        route(&mut groups, pair.0, pair.1);
+    }
+    Ok(groups)
 }
 
 #[total]
@@ -138,12 +168,7 @@ impl Store {
         let mut root = self.root(expected)?;
         root.first = expected.to_string();
         root.second = incoming.to_string();
-        let mut groups: BTreeMap<String, Map> = BTreeMap::new();
-        for (path, value) in changes {
-            if !codec::path(&path) { return Err("invalid key"); }
-            groups.entry(slot(&path)).or_default().insert(path, value);
-        }
-        for (key, edits) in groups {
+        for (key, edits) in group(changes)? {
             let old = match root.tree.get(&key) {
                 Some(id) => self.bucket(id, &key)?,
                 None => Map::new(),

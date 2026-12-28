@@ -16,16 +16,16 @@ from Rattle.kernel.crate.needs use patch-impl-Parser-a-unicode-returns-goal,
     patch-impl-Parser-a-unicode-returns-else-from_u32-goal
 from Rattle.kernel.crate.needs use patch-utf8-returns-goal
 from Rattle.kernel.crate.needs use codec-same-returns-goal
-from Rattle.std.specs.Lemmas.Ordered use lookup-altered
+from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
 from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each
 from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total
 from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
 from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
-    effect, same, find-path
+    effect, same, find-path, group-at, put-entry, slot, Groups, routed
 from std.Path use sym
 from native.Bool use eqb
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
-from Rattle.kernel.crate.needs use tree-replace-returns-goal
+from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
@@ -37,12 +37,52 @@ use Rattle.kernel.crate.proofs.Disk as disk
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
 from Prim.Native.Nat use ℕ
-from std.Bool use Bool, true, false
+from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.List use Mem, mem-append_right, mem-cons_self
 from std.Logic use ◌≢◌
 from std.Option use Option, some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+equal-bytes : (x y : Bytes) → same x y ≡ true → x ≡ y
+equal-bytes [] [] _ = refl
+equal-bytes [] (_ ∷ _) eq = absurd grind_qf
+equal-bytes (_ ∷ _) [] eq = absurd grind_qf
+equal-bytes (x ∷ xs) (y ∷ ys) eq =
+  let tail = equal-bytes xs ys (grind_qf only eq) in
+  grind_qf only (eq, tail)
+
+read-route : (s q target path value : Bytes) (old new : Groups) (bucket : Entries) →
+  group-at new s ≡ cond (same s target) bucket (group-at old s) →
+  find-path q bucket ≡ cond (same q path) (some value) (routed target q old) →
+  routed s q new ≡ cond (same s target && same q path) (some value) (routed s q old)
+read-route s q target path value old new bucket outer inner =
+  grind_qf only (outer, inner, equal-bytes s target)
+
+pub tree-route-returns {𝓁} : tree-route-returns-goal {𝓁}
+tree-route-returns k =
+  let gives = k.or_insert.ensures.value k.slot.result k.entry.ensures.is_for in
+  (grind (auto, gives.alters.1, gives.if_present, gives.if_absent),
+   λ s q.
+    let target = k.slot.result in
+    let bucket = k.or_insert.result in
+    let prior : bucket.old ≡ group-at k.args.groups.old target =
+      grind (auto, gives.if_present, gives.if_absent) in
+    let changed : bucket.new ≡ put-entry bucket.old k.args.path k.args.value = grind auto in
+    let inner = lookup-inserted text_total k.args.path k.args.value q bucket.old
+        (k.insert.ensures.value.1.0).0.ascends in
+    let outer = lookup-inserted text_total target bucket.new s _
+        (gives.alters.0).0.ascends in
+    let selected : target ≡ slot k.args.path = grind auto in
+    let next : group-at k.args.groups.new s ≡
+          cond (same s target) bucket.new (group-at k.args.groups.old s) =
+      grind only (gives.alters.1, outer, k.entry.ensures.lends,
+        list_ties eqb nat_cmp (λ x y. grind_qf) s target) in
+    let updated : find-path q bucket.new ≡
+          cond (same q k.args.path) (some k.args.value) (routed target q k.args.groups.old) =
+      grind_qf only (prior, changed, inner, list_ties eqb nat_cmp (λ x y. grind_qf) q k.args.path) in
+    rw selected at (read-route s q target k.args.path k.args.value
+      k.args.groups.old k.args.groups.new bucket.new next updated))
 
 -- A query absent from the edit keys retains its previous value, including absence.
 abbrev Apart : Bytes → Entries → Type 0
