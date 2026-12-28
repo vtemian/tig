@@ -3,7 +3,7 @@
 The ten [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 106 functions marked
+the executable has no undefined behavior. All 107 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -83,8 +83,9 @@ copy falls outside those rules and can pass recovery.
   and `close`. For a given directory descriptor and Linux path, failure
   to open ends the operation. Otherwise each returning read sequence
   makes one close attempt on the descriptor returned by the open.
-  A read error takes precedence over a close error. Success requires
-  both EOF and successful close. The open requests `O_NOFOLLOW`.
+  A read error takes precedence over a close error. Returning bytes
+  requires both EOF and successful close. Only ENOENT on the initial
+  open returns absence. The open requests `O_NOFOLLOW`.
 * For [object reads](src/store.rt), `fetch` rejects malformed names
   without I/O. It returns a staged value when present. Only a miss can
   open the exact 64 lowercase hex digits plus the terminating zero.
@@ -92,6 +93,14 @@ copy falls outside those rules and can pass recovery.
   address equality. The contract specifies the errors for invalid IDs,
   inaccessible files and mismatches. The journal uses the same reader,
   but its caller and subsequent replay are separate proof obligations.
+* [Object reservation](src/store.rt) checks the pending map, then the
+  same descriptor-relative file as a read. [The insertion proof](proofs/InputIo.antt)
+  derives a valid ID, a pending map miss, ENOENT on the exact open
+  and insertion of the supplied bytes from the result `Ok(false)`.
+  Reuse requires both address verification and full byte equality.
+  Reuse and rejection leave the map unchanged. This assumes a stable
+  directory under lock until publication. Binding the supplied object
+  to a particular edit and graph observation remains open.
 * [File replacement](src/staging.rt) removes the old staging name.
   Only success or ENOENT permits exclusive creation of `pending`.
   Each returning operation after open attempts close once. A rename
@@ -260,13 +269,13 @@ make test
 
 ## Evidence
 
-[Runtime 1430c94](https://github.com/vtemian/tig/tree/1430c9434b2a3793b4fbe34bee50e861a5a459a2)
+[Runtime 5fa5dd8](https://github.com/vtemian/tig/tree/5fa5dd87f98d97df2f3d1f97f3eb5e1b0ed13de7)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/begin8` the extraction. The theorem used
+`inputs` the build inputs and `out/probe7` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -289,10 +298,14 @@ Equivalent single-file and JSON edits on two branches check snapshot
 ID equality for embedded zero bytes, empty contents and deletion.
 Process tests reject missing, symlinked and directory-valued journals
 and a symlink to a valid blob, then check access after restoration.
+Reservation rejects a dangling symlink, a directory and an existing
+object with altered bytes. Reusing an identical blob retains its inode.
 A file-size limit tests both a terminated writer and a failed short
 write. A full output device tests failure to deliver a receipt.
 
 `make test-sync-errors` uses Linux `strace` on disposable child processes.
+It injects ENOENT while reading and closing an existing blob and
+checks that the journal stays unchanged and no receipt is returned.
 It compares the rename destinations to independently hashed files for
 a shared blob, two buckets and one snapshot. A new ref replaces only
 the journal. A separate single-file edit checks call order and injects
