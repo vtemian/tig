@@ -12,7 +12,7 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
+test: test-reserve test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
@@ -35,7 +35,7 @@ test-install-order:
 	test "$$(traced branch fork "$$tip")" = "$$tip"; printf 'journal\n' | cmp - <(targets); \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order
+test-sync-errors: test-install-order test-probe-errors
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
@@ -73,6 +73,39 @@ test-sync-errors: test-install-order
 	    test "$$(printf data | t put main "$$base" k)" = "$$tip"; \
 	  fi; \
 	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
+	done
+
+.PHONY: test-reserve test-probe-errors
+test-reserve:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/prior"; \
+	id=$$(printf 'blob\0data' | sha256sum | cut -d' ' -f1); file="$$d/repo/$$id"; \
+	reject() { printf data | t put main "$$base" k >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf '%s\n' "$$1" | cmp - "$$d/err"; cmp "$$d/prior" "$$d/repo/journal"; }; \
+	ln -s ../absent "$$file"; reject 'missing object'; test -L "$$file"; unlink "$$file"; \
+	mkdir "$$file"; reject 'missing object'; rmdir "$$file"; \
+	printf 'blob\0bad' >"$$file"; reject 'object digest mismatch'; printf 'blob\0bad' | cmp - "$$file"; \
+	printf 'blob\0data' >"$$file"; ln "$$file" "$$d/original"; \
+	tip=$$(printf data | t put main "$$base" k); test "$$file" -ef "$$d/original"; \
+	test "$$(t cat "$$tip" k)" = data
+
+# ENOENT on a read or close must never authorize replacing an existing file.
+test-probe-errors:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	id=$$(printf 'blob\0data' | sha256sum | cut -d' ' -f1); \
+	traced() { \
+	  dir="$$d/$$1"; shift; base=$$($(TIG) -d "$$dir" init); cp "$$dir/journal" "$$d/prior"; \
+	  printf 'blob\0data' >"$$dir/$$id"; \
+	  printf data | strace -qq -yy -e trace=read,close -o "$$d/trace" "$$@" \
+	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$d/err"; \
+	}; \
+	traced control; test -s "$$d/ack"; mv "$$d/trace" "$$d/control.log"; \
+	for call in read close; do \
+	  nth=$$(awk -v call="$$call" -v id="$$id" 'index($$0,call "(")==1 {n++; if (index($$0,"/" id ">")) {print n; exit}}' "$$d/control.log"); \
+	  test -n "$$nth"; traced "$$call" -e "inject=$$call:error=ENOENT:when=$$nth" && exit 1 || test $$? = 1; \
+	  grep -F "<$$dir/$$id>" "$$d/trace" | grep -q 'ENOENT .*INJECTED'; \
+	  test ! -s "$$d/ack"; printf 'missing object\n' | cmp - "$$d/err"; cmp "$$d/prior" "$$dir/journal"; \
 	done
 
 .PHONY: test-cleanup

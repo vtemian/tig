@@ -77,17 +77,21 @@ fn finish(read: Result<Vec<u8>, io::Errno>, closed: Result<usize, u16>) -> Resul
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn read_at(dir: u32, leaf: &[u8]) -> Result<Vec<u8>, u16>
+pub fn read_at(dir: u32, leaf: &[u8]) -> Result<Option<Vec<u8>>, u16>
     requires { specs.linux.is_string leaf.now ≡ true }
     always io { specs.Own (specs.Loading dir leaf.now io.old) io.log }
     ensures io { specs.Loaded dir leaf.now io.old io.new result }
 {
     match open(dir, leaf) {
+        Err(2) => Ok(None), // Only ENOENT on open means absence.
         Err(e) => Err(e),
         Ok(fd) => {
             let read = consume(fd);
             let closed = close(fd);
-            finish(read, closed)
+            match finish(read, closed) {
+                Err(e) => Err(e),
+                Ok(bytes) => Ok(Some(bytes)),
+            }
         }
     }
 }
