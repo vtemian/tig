@@ -33,6 +33,23 @@ impl Prepared {
     }
 }
 
+// Validate both disk and staged reads with the same full-address comparison.
+#[total]
+pub fn verify(id: &str, bytes: &[u8]) -> Check<()>
+    ensures {
+        elim result [
+          Ok _ ↦ (specs.same id.now (specs.address bytes.now) ≡ true)
+               × (id.now ≡ specs.address bytes.now)
+        | Err e ↦ (specs.same id.now (specs.address bytes.now) ≡ false)
+                × (¬ (id.now ≡ specs.address bytes.now))
+                × (e.now ≡ specs.literal "object digest mismatch")
+        ]
+    }
+{
+    if codec::same(id, &address(bytes)) { return Ok(()); }
+    Err("object digest mismatch")
+}
+
 pub struct Store {
     dir: String,
     lock: File,
@@ -190,12 +207,20 @@ impl Store {
         Ok(self.name(tip).to_string())
     }
 
+    // Prefetch may supply only untrusted bytes. Verify them before interpreting them.
+    #[unconfined]
+    pub fn fetch(&self, id: &str) -> Check<Vec<u8>> {
+        if !codec::id(id) { return Err("invalid object ID"); }
+        match self.pending.get(id) {
+            Some(data) => Ok(data.clone()),
+            None => fs::read(format!("{}/{}", self.dir, id).as_str()).map_err(|_| "missing object"),
+        }
+    }
+
     #[unconfined]
     pub fn read(&self, id: &str) -> Check<Vec<u8>> {
-        if !codec::id(id) { return Err("invalid object ID"); }
-        if let Some(bytes) = self.pending.get(id) { return Ok(bytes.clone()); }
-        let bytes = fs::read(format!("{}/{}", self.dir, id).as_str()).map_err(|_| "missing object")?;
-        if address(&bytes) != id { return Err("object digest mismatch"); }
+        let bytes = self.fetch(id)?;
+        verify(id, &bytes)?;
         Ok(bytes)
     }
 

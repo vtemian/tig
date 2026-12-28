@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
-use crate::store::{Prepared, Store};
+use crate::store::{Prepared, Store, verify};
 use crate::{cursor, head, object, preflight, seen};
 
 type Edges = Vec<(u64, u64, u64)>;
@@ -169,6 +169,45 @@ fn build(mut root: Map, first: String, second: String, steps: Vec<Step>)
     Ok((snapshot.tree, out, object))
 }
 
+type Inputs = BTreeMap<String, Vec<u8>>;
+
+#[total]
+fn previous(root: &Map, key: &String, inputs: &Inputs) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ specs.previous root.now key.now inputs.now ≡ Some m
+        | Err _ ↦ specs.previous root.now key.now inputs.now ≡ None
+        ]
+    }
+{
+    let Some(id) = root.get(key) else { return Ok(Map::new()); };
+    let Some(bytes) = inputs.get(id) else { return Err("missing bucket"); };
+    verify(id, bytes)?;
+    Ok(validate_bucket(bytes, key)?)
+}
+
+#[total]
+fn assemble(root: Map, first: String, second: String, changes: Map, inputs: &Inputs)
+    -> Check<(Map, Vec<Output>, Prepared)>
+    ensures {
+        elim result [
+          Err _ ↦ specs.assemble root changes inputs.now ≡ None
+        | Ok plan ↦ (specs.assemble root changes inputs.now ≡
+                     Some (plan.0, specs.outputs plan.1 (λ obj. (obj.id, obj.bytes))))
+                  × (plan.2.bytes ≡ specs.snapshot first second plan.0)
+                  × (plan.2.id ≡ specs.address plan.2.bytes)
+        ]
+    }
+{
+    let groups = group(changes)?;
+    let mut steps = Vec::new();
+    for pair in groups {
+        let old = previous(&root, &pair.0, inputs)?;
+        steps.push((pair.0, old, pair.1));
+    }
+    build(root, first, second, steps)
+}
+
 impl Store {
     #[unconfined]
     pub fn root(&mut self, id: &str) -> Check<Snapshot> {
@@ -257,15 +296,17 @@ impl Store {
                 changes: Map) -> Check<String> {
         self.expect(name, expected)?;
         let root = self.root(expected)?;
-        let mut steps = Vec::new();
-        for (key, edits) in group(changes)? {
-            let old = match root.tree.get(&key) {
-                Some(id) => self.bucket(id, &key)?,
-                None => Map::new(),
-            };
-            steps.push((key, old, edits));
+        // The prefetch cannot silently omit edits. Assembly derives the required
+        // slots again from the original changes and checks every needed input.
+        let mut inputs = Inputs::new();
+        for path in changes.keys() {
+            if let Some(id) = root.tree.get(&slot(path)) {
+                if !inputs.contains_key(id) { inputs.insert(id.clone(), self.fetch(id)?); }
+            }
         }
-        let (tree, out, snapshot) = build(root.tree, expected.to_string(), incoming.to_string(), steps)?;
+        let (tree, out, snapshot) =
+            assemble(root.tree, expected.to_string(), incoming.to_string(), changes, &inputs)?;
+        drop(inputs);
         for (key, map, bucket) in out {
             // Validate retained children of a changed bucket too.
             for id in map.values() { self.blob(id)?; }

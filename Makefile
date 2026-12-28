@@ -190,7 +190,16 @@ test-slots: test-tree
 	test "$$(t head main)" = "$$bad"; test "$$(t cat "$$bad" k2)" = A; \
 	reject() { t "$$@" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
 	  test ! -s "$$d/out"; printf 'wrong bucket slot\n' | cmp - "$$d/err"; }; \
-	reject cat "$$bad" k7; reject ls "$$bad"; reject recover
+	reject cat "$$bad" k7; reject ls "$$bad"; reject recover; \
+	cp "$$d/repo/journal" "$$d/before"; \
+	printf C | reject put main "$$bad" k7; \
+	printf '%s' '{"k2":"C","k7":null}' | reject snapshot main "$$bad"; \
+	cp "$$d/repo/$$(bucket k7 B)" "$$d/repo/$$first"; \
+	printf C | t put main "$$bad" k2 >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'object digest mismatch\n' | cmp - "$$d/err"; \
+	rm "$$d/repo/$$first"; t rm main "$$bad" k2 >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'missing object\n' | cmp - "$$d/err"; \
+	cmp "$$d/repo/journal" "$$d/before"
 
 .PHONY: test-tree
 test-tree: test-store
@@ -211,7 +220,10 @@ test-tree: test-store
 	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
 	t rm main "$$one" k157 && exit 1 || test $$? = 1; test "$$(t head main)" = "$$one"; \
 	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
-	printf 'bad' > "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
+	printf 'blob\0\000\376\n' > "$$d/repo/$$blob"; \
+	t cat "$$first" a/b >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'object digest mismatch\n' | cmp - "$$d/err"; \
+	t recover 2>"$$d/err" && exit 1 || test $$? = 1; printf 'object digest mismatch\n' | cmp - "$$d/err"; \
 	rm "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
 	t ls "$$first" && exit 1 || test $$? = 1; \
 	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \
