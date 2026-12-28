@@ -154,3 +154,5 @@ test-digest:
 .PHONY: evidence
 evidence:
 	python3 -m bench.report
+
+include bench.mk
