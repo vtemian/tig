@@ -1,0 +1,46 @@
+{
+  "revisions": {
+    "pre": "c3e8d5a490d23a09e647770d31d4bc48764dde1c",
+    "controls": "329d5625cba463b8e331307893d24215acc09edb",
+    "fused": "0fe9e456e400d9578d2536007e325157fcfa82fc",
+    "warm": "ec85df38e9a29162d961b6c9fdfefe05f8bac884",
+    "post": "ddb5568111034275aa6d52ac30553a2e85b6fb61",
+    "final": "392aed1b4832c73ea5f2089a68a21709131c10c9"
+  },
+  "verified": "6473def876a5920973a95dcd8bdfc863f6647107",
+  "measured_kernel": "eecbad7af2168c789c75f3b387992caa0804948b9e0d9f5522407206a7986e0c",
+  "recheck": {
+    "revision": "ddb5568111034275aa6d52ac30553a2e85b6fb61",
+    "rattle": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+    "tool_sha256": {
+      "inputs/rattle": "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0",
+      "inputs/bazel/logic.hashes": "594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f",
+      "inputs/bazel/linux_logic.hashes": "7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985"
+    },
+    "output_sha256": {
+      "kernel": "f665aa6fb699e7883946eb7da22916edde565faba459893c5592bb5fd89a5435",
+      "kernel.theorem": "4ff6fa6a358ed0121af5ae01b6c347374c7087e1408e45c6c6b27f5e3ed92587"
+    },
+    "started": "Mon Dec 28 14:37:28 UTC 2026",
+    "finished": "Mon Dec 28 14:38:10 UTC 2026",
+    "status": 0
+  },
+  "source_sha256": {
+    "bench/launch.py": "21d8b41df157e3750f7957099e6e3054b9932fdf17c76883a65c77845e332e5f",
+    "bench/profile.py": "f644b643d31f77ebe28a79354a3204fecf42ccbd18cd0ecc3b2a0ee512d643cf",
+    "bench/trace.py": "3dc2043cb5e05c60669b208c269ef64b856ebd9a99d026a2f87aa9727f18dd9c",
+    "tests/test_batch.py": "6058dbe844dedcb6e733c56bb25f8e9863e7e0fff9116bafe66b7123150b453e",
+    "tests/test_profile.py": "0537472e98547048f31b5604ecd48a673fd823408f204b8c7ca8a52d1b933f24",
+    "tig": "e4ddca79bbea2f9bad0f2cccb2bbc3172d01ce149b8febc74dbe434156a8e3f3",
+    "tigstore/decisions.txt": "bf7b3f5a9f0e0dd17c3ec424f25ff19362371534523008882803934fe2e83b68",
+    "tigstore/kernel.py": "62a1af45f05c409ed0729978772f8e47d9aec181258c63833617f4196a689ad2",
+    "tigstore/merge.py": "415f163c5398587676d17bbe029999c7723183705dc8ff761e2b67e902f05ffb",
+    "tigstore/objects.py": "289f8eecd38eda0fdf515d4bd6af2d2c5a83d34757062b84359a074ac692d39d",
+    "tigstore/repo.py": "94faaeec1b06fe7df09a816d0b19089f1bbfc2fbf0a4da3cdb5b7284a49eac00"
+  },
+  "data_sha256": {
+    "trace.jsonl": "b05f1785dc5c43dba635ea180c511b6d8b918cfeda58d82ccfebb649535ccecf",
+    "put.json": "8aad43c7f778755eac45ee73ac1e5098c1036ac2b4ca498f4d4e4a310db0bf23",
+    "launch.jsonl": "1a677c21a5b3688bf3447aa01a08f37d7bcef51d2043f568e41ec835274bec23"
+  }
+}
