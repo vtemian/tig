@@ -211,7 +211,10 @@ test-tree: test-store
 	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
 	t rm main "$$one" k157 && exit 1 || test $$? = 1; test "$$(t head main)" = "$$one"; \
 	blob=$$({ printf 'blob\0'; cat "$$d/data"; } | sha256sum | cut -d' ' -f1); \
-	printf 'bad' > "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
+	printf 'blob\0\000\376\n' > "$$d/repo/$$blob"; \
+	t cat "$$first" a/b >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'object digest mismatch\n' | cmp - "$$d/err"; \
+	t recover 2>"$$d/err" && exit 1 || test $$? = 1; printf 'object digest mismatch\n' | cmp - "$$d/err"; \
 	rm "$$d/repo/$$blob"; t recover && exit 1 || test $$? = 1; \
 	t ls "$$first" && exit 1 || test $$? = 1; \
 	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \

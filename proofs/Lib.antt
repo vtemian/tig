@@ -18,7 +18,8 @@ from Rattle.kernel.crate.needs use codec-impl-Reader-a-text-returns-goal
 from Rattle.kernel.crate.needs use patch-impl-Parser-a-unicode-returns-goal,
     patch-impl-Parser-a-unicode-returns-else-from_u32-goal
 from Rattle.kernel.crate.needs use codec-utf8-returns-goal
-from Rattle.kernel.crate.needs use codec-same-returns-goal
+from Rattle.kernel.crate.needs use codec-same-returns-goal, store-verify-returns-then-same-goal,
+    store-verify-returns-goal
 from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
 from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each
 from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total
@@ -75,6 +76,17 @@ equal-bytes (_ ∷ _) [] eq = absurd grind_qf
 equal-bytes (x ∷ xs) (y ∷ ys) eq =
   let tail = equal-bytes xs ys (grind_qf only eq) in
   grind_qf only (eq, tail)
+
+same-bytes : (x : Bytes) → same x x ≡ true
+same-bytes [] = refl
+same-bytes (b ∷ rest) = grind_qf only (same-bytes rest)
+
+pub store-verify-returns-then-same {𝓁} : store-verify-returns-then-same-goal {𝓁}
+store-verify-returns-then-same k =
+  grind (auto, equal-bytes k.args.id.now (address k.args.bytes.now))
+
+pub store-verify-returns {𝓁} : store-verify-returns-goal {𝓁}
+store-verify-returns k = grind (auto, same-bytes k.args.id.now)
 
 read-route : (s q target path value : Bytes) (old new : Groups) (bucket : Entries) →
   group-at new s ≡ cond (same s target) bucket (group-at old s) →
