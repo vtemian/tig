@@ -12,7 +12,7 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-races test-arguments test-input test-journal-open test-short-stage
+test: test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
@@ -24,14 +24,16 @@ test-sync-errors:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
-	  printf data | strace -qq -yy -e trace=fsync,close -o "$$d/trace" "$$@" \
+	  printf data | strace -qq -yy -e trace=fsync,close,renameat,renameat2 -o "$$d/trace" "$$@" \
 	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$d/error"; \
 	}; \
 	dir="$$d/control"; base=$$(t init); trace_put; tip=$$(cat "$$d/ack"); \
 	test "$$(t cat "$$tip" k)" = data; test "$$(grep -c '^fsync(' "$$d/trace")" = 6; \
 	close=$$(awk '/^close\(/ {n++; if (/\/pending>/) {print n; exit}}' "$$d/trace"); \
 	test -n "$$close"; \
-	for event in fsync-1 fsync-2 fsync-3 fsync-4 fsync-5 fsync-6 close-$$close; do \
+	rename=$$(awk -F'[(]' '/^renameat2?\(/ {print $$1}' "$$d/trace" | sort -u); \
+	test "$$(grep -c "^$$rename(" "$$d/trace")" = 4; \
+	for event in fsync-1 fsync-2 fsync-3 fsync-4 fsync-5 fsync-6 close-$$close $$rename-{1..4}; do \
 	  dir="$$d/$$event"; test "$$(t init)" = "$$base"; cp "$$dir/journal" "$$d/prior"; \
 	  IFS=- read -r call nth <<< "$$event"; \
 	  trace_put -e "inject=$$call:error=EIO:when=$$nth" && exit 1 || test $$? = 1; \
@@ -41,6 +43,7 @@ test-sync-errors:
 	    fsync-4) target="$$dir"; message='object directory sync failed';; \
 	    fsync-6) target="$$dir"; message='uncertain commit, inspect history';; \
 	    close-*) message='close failed';; \
+	    renameat*) target="$$dir"; message='atomic rename failed';; \
 	  esac; \
 	  grep -F "<$$target>" "$$d/trace" | grep -q 'EIO .*INJECTED'; \
 	  printf '%s\n' "$$message" | cmp - "$$d/error"; \
@@ -52,6 +55,18 @@ test-sync-errors:
 	  fi; \
 	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
 	done
+
+.PHONY: test-cleanup
+test-cleanup:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/prior"; \
+	mkdir "$$d/repo/pending"; \
+	printf data | t put main "$$base" k >"$$d/ack" 2>"$$d/error" && exit 1 || test $$? = 1; \
+	printf 'staging cleanup failed\n' | cmp - "$$d/error"; test ! -s "$$d/ack"; \
+	cmp "$$d/prior" "$$d/repo/journal"; rmdir "$$d/repo/pending"; \
+	ln -s ../absent "$$d/repo/pending"; tip=$$(printf data | t put main "$$base" k); \
+	test ! -e "$$d/absent"; test ! -L "$$d/repo/pending"; test "$$(t cat "$$tip" k)" = data
 
 # Let write return a terminal error instead of killing the writer with SIGXFSZ.
 .PHONY: test-short-stage

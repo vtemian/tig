@@ -63,7 +63,7 @@ fn finish(wrote: Check<()>, closed: Result<usize, u16>) -> Check<()>
 #[partial]
 #[never_panics]
 #[unconfined]
-pub fn save(dir: u32, bytes: &[u8]) -> Check<()>
+fn save(dir: u32, bytes: &[u8]) -> Check<()>
     always io { specs.Own (specs.Saving dir bytes.now io.old) io.log }
     ensures io { specs.Saved dir bytes.now io.old io.new (specs.failure result (λ e. e.now)) }
 {
@@ -74,5 +74,57 @@ pub fn save(dir: u32, bytes: &[u8]) -> Check<()>
             let closed = close(fd);
             finish(wrote, closed)
         }
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn remove(dir: u32) -> Result<usize, u16>
+    always io { specs.Own (specs.linux.Appends (specs.removing dir) io.old) io.log }
+    ensures io { specs.Answered (specs.removing dir) io.old io.new result }
+{
+    answer(linux::unlinkat(dir, b"pending\0", 0))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn prepare(dir: u32, bytes: &[u8]) -> Check<()>
+    always io { specs.Own (specs.Preparing dir bytes.now io.old) io.log }
+    ensures io { specs.PreparedFile dir bytes.now io.old io.new (specs.failure result (λ e. e.now)) }
+{
+    // A previous attempt can leave a short file. Never reuse that inode.
+    match remove(dir) {
+        Ok(_) | Err(2) => save(dir, bytes), // ENOENT also leaves the name free.
+        Err(_) => Err("staging cleanup failed"),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn rename(dir: u32, leaf: &[u8]) -> Result<usize, u16>
+    requires { specs.linux.is_string leaf.now ≡ true }
+    always io { specs.Own (specs.linux.Appends (specs.renaming dir leaf.now) io.old) io.log }
+    ensures io { specs.Answered (specs.renaming dir leaf.now) io.old io.new result }
+{
+    answer(linux::renameat(dir, b"pending\0", dir, leaf))
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+pub fn replace(dir: u32, leaf: &[u8], bytes: &[u8]) -> Check<()>
+    requires { specs.linux.is_string leaf.now ≡ true }
+    always io { specs.Own (specs.Replacing dir leaf.now bytes.now io.old) io.log }
+    ensures io {
+        specs.Replaced dir leaf.now bytes.now io.old io.new (specs.failure result (λ e. e.now))
+    }
+{
+    prepare(dir, bytes)?;
+    match rename(dir, leaf) {
+        Ok(_) => Ok(()),
+        Err(_) => Err("atomic rename failed"),
     }
 }

@@ -320,17 +320,6 @@ impl Store {
         Ok(id)
     }
 
-    #[unconfined]
-    fn replace(&self, name: &str, bytes: &[u8]) -> Check<()> {
-        let tmp = format!("{}/pending", self.dir);
-        let path = format!("{}/{}", self.dir, name);
-        if fs::exists(tmp.as_str()).map_err(|_| "cannot inspect staging file")? {
-            fs::remove_file(tmp.as_str()).map_err(|_| "staging cleanup failed")?;
-        }
-        crate::staging::save(self.fd, bytes)?;
-        fs::rename(tmp.as_str(), path.as_str()).map_err(|_| "atomic rename failed")
-    }
-
     // Consuming the locked view prevents reuse after a commit or failed sync.
     #[unconfined]
     pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String> {
@@ -347,10 +336,13 @@ impl Store {
             2 | 3 => return Err("conflict"),
             _ => return Err("invalid publication"),
         }
-        for (id, bytes) in &self.pending { self.replace(id, bytes)?; }
+        for (id, bytes) in &self.pending {
+            let Some(path) = leaf(id) else { return Err("invalid object ID"); };
+            crate::staging::replace(self.fd, &path, bytes)?;
+        }
         self.lock.sync_all().map_err(|_| "object directory sync failed")?;
         journal(&mut self.log, name.as_bytes(), expected.as_bytes(), next.as_bytes(), seal.as_bytes());
-        self.replace("journal", &self.log)?;
+        crate::staging::replace(self.fd, b"journal\0", &self.log)?;
         self.lock.sync_all().map_err(|_| "uncertain commit, inspect history")?;
         Ok(next.to_string())
     }

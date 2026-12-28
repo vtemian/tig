@@ -2,9 +2,11 @@ from RattleGenerated.Prelude use ThisTarget
 mod OutputIo ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
-from RattleGenerated.Prelude use Ok, Err
+from RattleGenerated.Prelude use Ok, Err, Result
+from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
 from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
 from std.Option use some, none
+from std.Bool use true
 from std.Logic use inl, inr
 use Rattle.kernel.crate.needs
 from Rattle.std.specs.System.Io use Exchange, WritesOn, GivesUp, bytes_out, count_of,
@@ -69,6 +71,25 @@ ready (inr (_, _, _, some _, _, _, _, _, bad)) = absurd grind_qf
 ready (inr (_, _, _, none, Err _, _, _, _, bad)) = absurd grind_qf
 ready (inr (fd, opened, flushed, none, Ok n, created, writes, closed, _)) =
   (fd, opened, flushed, created, flushed-all writes, n, closed)
+
+abbrev pub Staged : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Staged dir bytes before after =
+  (middle : List Exchange) × (reply : Result ℕ ℕ) × Answered (removing dir) before middle reply ×
+  (cleared reply ≡ true) × ReadyToRename dir bytes middle after
+
+pub staged : {dir : ℕ} {bytes : Bytes} {before after : List Exchange} →
+  PreparedFile dir bytes before after none → Staged dir bytes before after
+staged (_, _, _, inl (_, _, bad)) = absurd grind_qf
+staged (middle, reply, call, inr (free, saved)) = (middle, reply, call, free, ready saved)
+
+-- This is the live rename, before any subsequent directory sync.
+pub installed : {dir : ℕ} {leaf bytes : Bytes} {before after : List Exchange} →
+  Replaced dir leaf bytes before after none →
+  (middle : List Exchange) × Staged dir bytes before middle ×
+  (n : ℕ) × Answered (renaming dir leaf) middle after (Ok n)
+installed (inl (_, _, bad)) = absurd grind_qf
+installed (inr (_, _, Err _, _, bad)) = absurd grind_qf
+installed (inr (middle, saved, Ok n, renamed, _)) = (middle, staged saved, n, renamed)
 
 pub cli-emit-io-returns-in-Ok {𝓁} : needs.cli-emit-io-returns-in-Ok-goal {𝓁}
 cli-emit-io-returns-in-Ok k =

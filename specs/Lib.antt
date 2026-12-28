@@ -616,6 +616,45 @@ Saved dir bytes before after failure =
    Answered (creating dir) before opened (Ok fd) × Flushed fd bytes opened middle error ×
    Answered (closing fd) middle after closed × (failure ≡ finish-write error closed))
 
+abbrev pub removing : ℕ → SystemRequest
+removing dir = linux.request "unlinkat" [ dir, 0 ] [ pending ]
+
+abbrev pub renaming : ℕ → Bytes → SystemRequest
+renaming dir leaf = linux.request "renameat" [ dir, dir ] [ pending, leaf ]
+
+abbrev pub cleared : Result ℕ ℕ → Bool
+cleared (Ok _) = true
+cleared (Err e) = eqb e 2
+
+abbrev pub Preparing : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Preparing dir bytes before now =
+  linux.Appends (removing dir) before now ⊎
+  ((middle : List Exchange) × (reply : Result ℕ ℕ) × Answered (removing dir) before middle reply ×
+   (cleared reply ≡ true) × Saving dir bytes middle now)
+
+abbrev pub PreparedFile : ℕ → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+PreparedFile dir bytes before after failure =
+  (middle : List Exchange) × (reply : Result ℕ ℕ) × Answered (removing dir) before middle reply ×
+  (((cleared reply ≡ false) × (after ≡ middle) × (failure ≡ some (literal "staging cleanup failed"))) ⊎
+   ((cleared reply ≡ true) × Saved dir bytes middle after failure))
+
+abbrev pub Replacing : ℕ → Bytes → Bytes → List Exchange → List Exchange → Type 0
+Replacing dir leaf bytes before now =
+  Preparing dir bytes before now ⊎
+  ((middle : List Exchange) × PreparedFile dir bytes before middle none ×
+   linux.Appends (renaming dir leaf) middle now)
+
+abbrev pub rename-error : Result ℕ ℕ → Option Bytes
+rename-error (Ok _) = none
+rename-error (Err _) = some (literal "atomic rename failed")
+
+abbrev pub Replaced : ℕ → Bytes → Bytes → List Exchange → List Exchange → Option Bytes → Type 0
+Replaced dir leaf bytes before after failure =
+  ((e : Bytes) × PreparedFile dir bytes before after (some e) × (failure ≡ some e)) ⊎
+  ((middle : List Exchange) × PreparedFile dir bytes before middle none ×
+   (reply : Result ℕ ℕ) × Answered (renaming dir leaf) middle after reply ×
+   (failure ≡ rename-error reply))
+
 abbrev pub outcome : {E : Type 0} → Result Bytes E → (E → Bytes) → Result Bytes Bytes
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes
