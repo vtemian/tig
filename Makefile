@@ -43,6 +43,13 @@ test-arguments:
 	  $(TIG) -d "$$d/repo" init "$$word" > "$$d/out" 2> "$$d/err" && exit 1 || test $$? = 2; \
 	  test ! -s "$$d/out"; test ! -s "$$d/err"; test ! -e "$$d/repo"; \
 	done; \
+	bad() { \
+	  $(TIG) -d "$$d/missing" "$$@" <"$$d" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 2; \
+	  test ! -s "$$d/out"; printf 'usage\n' | cmp - "$$d/err"; test ! -e "$$d/missing"; \
+	}; \
+	bad; bad unknown; bad init extra; bad put main id; bad snapshot main; \
+	bad merge main base tip --require; bad merge main base tip --other id; \
+	bad merge main base tip --require id extra; bad recover main; bad ls; \
 	base=$$($(TIG) --database "$$d/λ" init); \
 	tip=$$(printf ok | $(TIG) -d "$$d/λ" put main "$$base" "a 🌱"); \
 	test "$$($(TIG) -d "$$d/λ" cat "$$tip" "a 🌱")" = ok

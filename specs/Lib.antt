@@ -22,6 +22,8 @@ from Rattle.std.specs.System.Descriptors use ReadsRest
 from Rattle.std.specs.System.Io use Exchange, bytes_in
 from std.Logic use ◌⊎◌
 
+use Rattle.kernel.types as T
+
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
 alphabet ref (x ∷ xs) =
@@ -433,6 +435,28 @@ slot bytes = hex [] (take 1 (digest bytes))
 
 abbrev pub same : Bytes → Bytes → Bool
 same = list_eq eqb
+
+abbrev pub request : List Bytes → T.cli-Request
+request [ op ] =
+  cond (same op [ 105, 110, 105, 116 ]) T.Init
+  (cond (same op [ 114, 101, 99, 111, 118, 101, 114 ]) T.Recover T.Invalid)
+request [ op, a ] =
+  cond (same op [ 104, 101, 97, 100 ]) (T.Head a)
+  (cond (same op [ 108, 111, 103 ]) (T.Log a)
+  (cond (same op [ 108, 115 ]) (T.List a) T.Invalid))
+request [ op, a, b ] =
+  cond (same op [ 98, 114, 97, 110, 99, 104 ]) (T.Branch a b)
+  (cond (same op [ 115, 110, 97, 112, 115, 104, 111, 116 ]) (T.Snapshot a b)
+  (cond (same op [ 99, 97, 116 ]) (T.Cat a b) T.Invalid))
+request [ op, a, b, c ] =
+  cond (same op [ 112, 117, 116 ]) (T.Edit a b c true)
+  (cond (same op [ 114, 109 ]) (T.Edit a b c false)
+  (cond (same op [ 109, 101, 114, 103, 101 ]) (T.Merge a b c none) T.Invalid))
+request [ op, a, b, c, flag, id ] =
+  cond (same op [ 109, 101, 114, 103, 101 ] &&
+        same flag [ 45, 45, 114, 101, 113, 117, 105, 114, 101 ])
+    (T.Merge a b c (some id)) T.Invalid
+request _ = T.Invalid
 
 -- Decode all words including the executable name before dropping that name.
 abbrev pub arguments : List Bytes → List Bytes → Option (List Bytes)
