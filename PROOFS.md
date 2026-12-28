@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 96 functions marked
+the executable has no undefined behavior. All 99 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -91,20 +91,28 @@ copy falls outside those rules and can pass recovery.
   for parent reachability and selection of a common tip. The checked
   path planner returns exactly the specified resolution vector or fails.
   [Loop invariants](proofs/Invariants.antt) cover arbitrary finite slices.
-* [Tree construction](src/tree.rt) has two checked stages. `group`
-  validates paths and gives the exact edit at any queried slot and path,
-  including deletion markers. Given a root, parent IDs and a list of
-  (slot, old bucket, edits) triples, `build` returns the specified root,
-  ordered bucket outputs and snapshot bytes and address, or rejects an
-  invalid deletion. It retains the changed buckets in memory for staging.
-  The historical benchmark predates this change.
+* [Tree construction](src/tree.rt) starts at a decoded root, parent IDs,
+  a path-to-ID edit map and an untrusted ID-to-bytes map. `assemble`
+  validates and groups all edits. For each changed slot it looks up the
+  old ID in the root. Only absence in the root starts an empty bucket.
+  A referenced bucket must be supplied, match the ID and pass decoding
+  and slot validation. Success gives the exact new root, ordered bucket
+  outputs and snapshot bytes and address. The model also specifies when
+  to reject, including deletion of a missing path and missing inputs.
+  The implementation prefetches raw buckets, hashes changed paths twice
+  and retains raw inputs during construction. Earlier measurements
+  predate these costs.
 * [Bucket validation](proofs/Slots.antt) connects the object checker to
   the decoded path list. Given a two-digit slot and bucket bytes,
   `validate_bucket` succeeds exactly for a valid nonempty bucket where
   every path hashes to that numeric slot. [Slot decoding](proofs/Hash.antt)
   recovers the first digest byte from the hex key generated for any path.
-  Snapshot decoding separately enforces lowercase spelling. Selecting the
-  right file and checking its address are caller obligations.
+  Snapshot decoding separately enforces lowercase spelling.
+* [Address verification](src/store.rt) checks the entire supplied ID
+  against the calculated digest. `verify` returns success exactly on
+  equality. A mismatch returns the specified diagnostic. Both staged and
+  disk reads use this check. Connecting the filesystem call trace to
+  the bytes supplied to each check remains open.
 * The [lookup proofs](proofs/Lib.antt) cover every query. `untouched`
   preserves an unedited path even in a changed bucket. `root-lookup`
   preserves all other slots, removes an emptied slot and installs the
@@ -156,9 +164,9 @@ copy falls outside those rules and can pass recovery.
    and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
-2. **Control flow.** Assume the loader supplies exactly the grouped
-   edits with their correct old buckets, and the caller stages the parsed
-   blobs and constructed objects. The proof does not cover complete
+2. **Control flow.** Assume the caller selects the intended root, parents
+   and path-to-ID edit map, supplies the needed bucket files and stages
+   the parsed blobs and constructed objects. The proof does not cover complete
    merge path enumeration, correspondence of the ancestry folds with
    the mathematical maximal-common-ancestor relation or application of
    every merge decision. The I/O code must apply the
@@ -201,13 +209,13 @@ make test
 
 ## Evidence
 
-[Runtime 13a216c](https://github.com/vtemian/tig/tree/13a216c8b8b120de806ec3a677a496f29ebb9178)
+[Runtime 983edc3](https://github.com/vtemian/tig/tree/983edc38ef2f964c0ef4387238a775b2026ec2f5)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/balign2` the extraction. The theorem used
+`inputs` the build inputs and `out/assm2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -224,6 +232,8 @@ detached objects, missing blobs and altered seals. `make test-slots`
 compares a two-bucket root against independently assembled bytes, then
 recomputes the root ID and journal seal with one bucket under both slots.
 The correct use remains readable. The wrong use and recovery fail.
+Edits encountering misplaced, mismatched and missing buckets fail without
+changing the journal. A separate test flips one bit in a valid blob.
 The file-size limit and full output device deliberately inject host
 failures. These are experiments, outside the formal machine claim.
 
