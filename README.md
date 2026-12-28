@@ -8,7 +8,8 @@ conflict. A merge can require an exact prevalidated result.
 **Research prototype.** The CLI, hashing, storage, merges and recovery
 run in one Rattle binary. AnTT proves the core transitions, including
 retention of acknowledged history and recovery under the storage model.
-Parsing, tree construction, syscall ordering and physical durability
+The object, patch and journal decoders have exact contracts. Tree
+construction, CLI behavior, syscall ordering and physical durability
 still have [proof gaps and assumptions](PROOFS.md#trusted-boundary).
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.

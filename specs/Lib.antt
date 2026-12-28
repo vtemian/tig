@@ -424,6 +424,63 @@ address bytes = hex [] (digest bytes)
 abbrev pub slot : List ℕ → List ℕ
 slot bytes = hex [] (take 1 (digest bytes))
 
+abbrev pub same : Bytes → Bytes → Bool
+same = list_eq eqb
+
+-- Stored fields plus an independently computed seal, before interning.
+abbrev pub WireEvent : Type 0
+WireEvent = Bytes × Bytes × Bytes × Bytes × Bytes
+
+abbrev pub read-event : Bytes → Bytes → Option (Option WireEvent × Bytes)
+read-event prior input =
+  elim (text input) [
+    none ↦ none
+  | some name ↦ cond (eqb (length name.0) 0) (some (none, name.1))
+    (elim (text name.1) [
+       none ↦ none
+     | some expected ↦ elim (text expected.1) [
+         none ↦ none
+       | some next ↦ elim (text next.1) [
+           none ↦ none
+         | some seal ↦
+           let actual = address (preimage prior name.0 expected.0 next.0) in
+           let valid = cond (eqb (length expected.0) 0) true (hexword expected.0 64) in
+           cond (refname name.0 && (valid && (hexword next.0 64 &&
+                (hexword seal.0 64 && same seal.0 actual))))
+             (some (some (name.0, expected.0, next.0, seal.0, actual), seal.1)) none
+         ]
+       ]
+     ])
+  ]
+
+-- Chronological events, footer and exact prefix to keep on the next append.
+abbrev pub WireLog : Type 0
+WireLog = List WireEvent × Bytes × Bytes
+
+abbrev pub scan-journal : Bytes → Bytes → List WireEvent → Bytes → Bytes → Option WireLog
+scan-journal log prior events input [] = none
+scan-journal log prior events input (_ ∷ budget) =
+  elim (read-event prior input) [
+    none ↦ none
+  | some p ↦ elim p.0 [
+      some e ↦ scan-journal log e.3 (events ++ [ e ]) p.1 budget
+    | none ↦ elim (text p.1) [
+        none ↦ none
+      | some tail ↦
+        cond (not (eqb (length events) 0) &&
+              (eqb (length tail.1) 0 && same tail.0 prior))
+          (some (events, tail.0, take (length log - length input) log)) none
+      ]
+    ]
+  ]
+
+abbrev pub decode-journal : Bytes → Option WireLog
+decode-journal log =
+  elim (strip log [ 84, 105, 103, 32, 49, 10 ]) [
+    none ↦ none
+  | some rest ↦ scan-journal log [] [] rest rest
+  ]
+
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ
 resolve base ours theirs =
