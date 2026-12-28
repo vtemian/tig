@@ -222,15 +222,59 @@ fn read_pairs(bytes: &[u8], root: bool) -> Check<Map>
     Ok(map)
 }
 
-pub fn read_bucket(bytes: &[u8]) -> Check<Map> {
-    let rest = bytes.strip_prefix(b"bucket\0").ok_or("expected bucket")?;
+mod tag {
+    #![dialect(Rattle)]
+    #[total]
+    pub fn strip<'a>(bytes: &'a [u8], tag: &[u8]) -> Option<&'a [u8]>
+        ensures {
+            elim result [
+              Some rest ↦ specs.strip bytes.now tag.now ≡ Some rest.now
+            | None ↦ specs.strip bytes.now tag.now ≡ None
+            ]
+        }
+    {
+        bytes.strip_prefix(tag)
+    }
+}
+
+#[total]
+pub fn read_blob(bytes: &[u8]) -> Check<Vec<u8>>
+    ensures {
+        elim result [
+          Ok value ↦ specs.decode-blob bytes.now ≡ Some value
+        | Err _ ↦ specs.decode-blob bytes.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = tag::strip(bytes, b"blob\0") else { return Err("expected blob"); };
+    Ok(rest.to_vec())
+}
+
+#[total]
+pub fn read_bucket(bytes: &[u8]) -> Check<Map>
+    ensures {
+        elim result [
+          Ok tree ↦ specs.decode-bucket bytes.now ≡ Some tree
+        | Err _ ↦ specs.decode-bucket bytes.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = tag::strip(bytes, b"bucket\0") else { return Err("expected bucket"); };
     let map = read_pairs(rest, false)?;
     if map.is_empty() { return Err("empty bucket"); }
     Ok(map)
 }
 
-pub fn snapshot(bytes: &[u8]) -> Check<Snapshot> {
-    let rest = bytes.strip_prefix(b"snapshot\0").ok_or("expected snapshot")?;
+#[total]
+pub fn snapshot(bytes: &[u8]) -> Check<Snapshot>
+    ensures {
+        elim result [
+          Ok s ↦ specs.decode-snapshot bytes.now ≡ Some (s.first, s.second, s.tree)
+        | Err _ ↦ specs.decode-snapshot bytes.now ≡ None
+        ]
+    }
+{
+    let Some(rest) = tag::strip(bytes, b"snapshot\0") else { return Err("expected snapshot"); };
     let mut input = Reader { rest };
     let first = input.text()?;
     let second = input.text()?;
@@ -262,6 +306,12 @@ pub fn check_codec() -> Check<()> {
     let data = blob(&[0, 255, 17]);
     map.insert(String::from("a/λ"), address(&data));
     let bytes = bucket(&map);
+    if read_blob(&data)? != [0, 255, 17] || read_blob(&bytes).is_ok() ||
+       read_bucket(b"bucket\0").is_ok() || snapshot(&bytes).is_ok() {
+        return Err("object tag or shape");
+    }
+    let bad = Snapshot { first: String::new(), second: address(&bytes), tree: Map::new() };
+    if snapshot(&bad.encode()).is_ok() { return Err("missing first parent"); }
     if read_bucket(&bytes)? != map { return Err("bucket roundtrip"); }
     let mut tree = Map::new();
     tree.insert(slot("a/λ"), address(&bytes));

@@ -24,9 +24,7 @@ impl Store {
     }
 
     fn blob(&self, id: &str) -> Check<Vec<u8>> {
-        let raw = self.read(id)?;
-        let data = raw.strip_prefix(b"blob\0").ok_or("expected blob")?;
-        Ok(data.to_vec())
+        codec::read_blob(&self.read(id)?)
     }
 
     fn bucket(&self, id: &str, key: &str) -> Check<Map> {
