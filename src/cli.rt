@@ -127,24 +127,18 @@ fn invocation() -> Invocation
 }
 
 #[unconfined]
-fn run(dir: &str, cmd: Request) -> Check<Vec<u8>> {
-    let data = match &cmd {
-        Request::Invalid => return Err("usage"),
-        Request::Edit(_, _, _, true) | Request::Snapshot(_, _) =>
-            consume(0).map_err(|_| "input error")?,
-        _ => Vec::new(),
-    };
+fn run(dir: &str, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
     let mut repo = Store::open(dir, matches!(cmd, Request::Init))?;
     let result = match cmd {
         Request::Invalid => return Err("usage"),
         Request::Init => repo.init()?,
         Request::Head(name) => repo.current(&name)?,
         Request::Branch(name, tip) => repo.publish(&name, "", &tip, "")?,
-        Request::Snapshot(name, expected) => repo.patch(&name, &expected, &data)?,
+        Request::Snapshot(name, expected) => repo.patch(&name, &expected, data)?,
         Request::Merge(name, expected, incoming, guard) =>
             repo.merge(&name, &expected, &incoming, guard.as_deref())?,
         Request::Edit(name, expected, key, put) =>
-            repo.change(&name, &expected, key, &data, put)?,
+            repo.change(&name, &expected, key, data, put)?,
         Request::Cat(id, path) => return repo.cat(&id, &path),
         Request::List(id) => json(&repo.entries(&id)?),
         Request::Recover => json(&repo.audit_graph()?),
@@ -219,10 +213,54 @@ fn checksum() -> u8
     emit((1, bytes, 0))
 }
 
+pub enum Start {
+    Finished(u8),
+    Diagnostic,
+    Ready(String, Request, Vec<u8>),
+}
+
+#[total]
+fn mode(cmd: &Request) -> (bool, bool)
+    ensures { result ≡ specs.mode cmd.now }
+{
+    match cmd {
+        Request::Invalid => (false, false),
+        Request::Edit(_, _, _, true) | Request::Snapshot(_, _) => (true, true),
+        _ => (true, false),
+    }
+}
+
+#[partial]
+#[never_panics]
 #[unconfined]
-pub fn main() -> u8 {
+fn accept(dir: String, cmd: Request) -> Start
+    ensures { specs.Selected (types.Repository dir cmd) result }
+    always io { specs.Own (specs.Accepting (specs.mode cmd) io.old) io.log }
+    ensures io { specs.Accepted dir cmd (specs.mode cmd) io.old io.new result }
+{
+    let (valid, reads) = mode(&cmd);
+    if !valid { return Start::Finished(report(Err("usage"))); }
+    if !reads { return Start::Ready(dir, cmd, Vec::new()); }
+    match consume(0) {
+        Ok(data) => Start::Ready(dir, cmd, data),
+        Err(_) => Start::Finished(report(Err("input error"))),
+    }
+}
+
+#[partial]
+#[never_panics]
+#[unconfined]
+fn start() -> Start
+    ensures { specs.Selected (specs.invocation (specs.env.arguments this-call.ends)) result }
+    always io {
+        specs.Own (specs.Starting (specs.invocation (specs.env.arguments this-call.ends)) io.old) io.log
+    }
+    ensures io {
+        specs.Started (specs.invocation (specs.env.arguments this-call.ends)) io.old io.new result
+    }
+{
     match invocation() {
-        Invocation::EncodingError => 2,
+        Invocation::EncodingError => return Start::Finished(2),
         Invocation::Help => {
             let help = b"tig [-d DIR] COMMAND
   init | recover | head REF | log REF | branch REF ID
@@ -230,11 +268,20 @@ pub fn main() -> u8 {
   snapshot REF EXPECTED < patch.json
   merge REF EXPECTED INCOMING [--require RESULT]
   cat ID PATH | ls ID\n";
-            report(Ok(help.to_vec()))
+            return Start::Finished(report(Ok(help.to_vec())));
         }
-        Invocation::CheckCodec => if codec::check_codec().is_ok() { 0 } else { 1 },
-        Invocation::Sha256 => checksum(),
+        Invocation::CheckCodec => return Start::Diagnostic,
+        Invocation::Sha256 => return Start::Finished(checksum()),
+        Invocation::Repository(dir, cmd) => accept(dir, cmd),
+    }
+}
+
+#[unconfined]
+pub fn main() -> u8 {
+    match start() {
+        Start::Finished(code) => code,
+        Start::Diagnostic => if codec::check_codec().is_ok() { 0 } else { 1 },
         // A slow reader of stdout must never hold the repository lock.
-        Invocation::Repository(dir, cmd) => report(run(&dir, cmd)),
+        Start::Ready(dir, cmd, data) => report(run(&dir, cmd, &data)),
     }
 }
