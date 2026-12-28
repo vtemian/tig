@@ -41,7 +41,7 @@ test-install-order:
 	reject lost "$$(printf '%064d' 0)" 1 'missing object'; \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order test-probe-errors test-lock test-parent
+test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
@@ -80,6 +80,26 @@ test-sync-errors: test-install-order test-probe-errors test-lock test-parent
 	  fi; \
 	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
 	done
+
+.PHONY: test-replay
+test-replay:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
+	t() { $(TIG) -d "$$dir" "$$@"; }; \
+	traced() { strace -qq -yy -s 256 -e trace=openat,renameat,renameat2 -o "$$d/trace" \
+	  $(TIG) -d "$$dir" head main >"$$d/out" 2>"$$d/err"; }; \
+	files() { awk -F'"' -v dir="<$$dir>" '/^openat\(/ && index($$1,dir) {print $$2} \
+	  /^renameat/ {print "unexpected rename"}' "$$d/trace"; }; \
+	base=$$(t init); t branch fork "$$base" >/dev/null; \
+	tip=$$(printf content | t put main "$$base" k); t branch copy "$$tip" >/dev/null; \
+	cp "$$dir/journal" "$$d/prior"; traced; printf '%s\n' "$$tip" | cmp - "$$d/out"; \
+	printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); \
+	mv "$$dir/$$base" "$$d/old"; traced && exit 1 || test $$? = 1; \
+	printf '%s\n' journal "$$base" | cmp - <(files); test ! -s "$$d/out"; \
+	printf 'missing object\n' | cmp - "$$d/err"; mv "$$d/old" "$$dir/$$base"; \
+	printf 'bad' >"$$dir/journal"; traced && exit 1 || test $$? = 1; \
+	printf 'journal\n' | cmp - <(files); test ! -s "$$d/out"; \
+	printf 'unknown Tig format\n' | cmp - "$$d/err"; mv "$$d/prior" "$$dir/journal"; \
+	test "$$(t head copy)" = "$$tip"; test "$$(t head fork)" = "$$base"
 
 .PHONY: test-parent
 test-parent:

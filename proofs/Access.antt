@@ -1,0 +1,61 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Access ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Result, Ok, Err
+from Rattle.kernel.specs use Entries, Bytes, Target, Inspected, Targeted, Walk, still, visited, joined
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.core.specs.Lemmas.Auto use auto
+from std.List use List
+from std.Logic use inl, inr
+from std.Path use ◌≡◌
+use Rattle.kernel.crate.needs
+
+inspected : {dir : ℕ} {pending : Entries} {id : Bytes} {before after : List Exchange} →
+  {answer : Result Bytes Bytes} →
+  Inspected dir pending id before after answer → Walk dir before after
+inspected {pending = pending} {id} (_, (seen, probe, _), _, _) = visited pending id seen probe
+
+target-walk : {dir : ℕ} {pending : Entries} {id : Bytes} {before after : List Exchange} →
+  (answer : Result Target Bytes) →
+  Targeted dir pending id before after answer → Walk dir before after
+target-walk (Ok _) (_, _, _, _, read, _, _, _) = inspected read
+target-walk (Err _) (inl read) = inspected read
+target-walk (Err _) (inr (_, read, _)) = inspected read
+
+pub store-impl-Store-replay-io-loop-event-init {𝓁} :
+  needs.store-impl-Store-replay-io-loop-event-init-goal {𝓁}
+store-impl-Store-replay-io-loop-event-init k =
+  (grind_qf, grind_qf, grind_qf, grind auto, grind auto, still)
+
+pub store-impl-Store-replay-io-returns-in_err-t {𝓁} :
+  needs.store-impl-Store-replay-io-returns-in_err-t-goal {𝓁}
+store-impl-Store-replay-io-returns-in_err-t k =
+  let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let got = rw (k.in_err-t.is, fd) at k.target-t.ensures.io in
+  record { plain = grind auto; io =
+    joined k.loop-event.invariant.5 (target-walk (Err k.in_err-t.field-0.now) got); }
+
+pub store-impl-Store-replay-io-loop-event-preserved {𝓁} :
+  needs.store-impl-Store-replay-io-loop-event-preserved-goal {𝓁}
+store-impl-Store-replay-io-loop-event-preserved k =
+  let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let prior = k.loop-event.invariant.5 in
+  (grind auto, grind auto, grind auto, grind auto, grind auto,
+   elim k.match-get.branch [
+     inl hit ↦ rw hit.io-is prior
+   | inr miss ↦
+       let got = rw (miss.in_ok-t.is, fd) at miss.target-t.ensures.io in
+       rw miss.io-is (joined prior (target-walk (Ok miss.in_ok-t.field-0) got))
+   ])
+
+pub store-impl-Store-open-io-returns {𝓁} : needs.store-impl-Store-open-io-returns-goal {𝓁}
+store-impl-Store-open-io-returns k =
+  let read = rw k.in_ok-events.is at k.read_journal-events.ensures.io in
+  let facts = rw k.in_ok-replay.is at k.replay.ensures.plain.value in
+  let fd : k.borrow-token-2.new.fd ≡ k.args.fd = grind_qf in
+  let steps = rw fd at k.replay.ensures.io in
+  let log = k.in_ok-events.field-0 in
+  record { plain = grind auto; io =
+    rw k.if-create.is (k.read_journal-events.io, log.0, log.1, read, steps,
+      grind auto, grind auto, facts.3.2); }
