@@ -273,7 +273,13 @@ impl Store {
         Ok(s)
     }
 
-    pub fn token(&mut self, name: &str) -> u64 {
+    pub fn token(&mut self, name: &str) -> u64
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+        }
+    {
         if let Some(&v) = self.index.get(name) { return v; }
         let v = self.names.len() as u64;
         self.names.push(name.to_string());
@@ -285,7 +291,13 @@ impl Store {
         &self.names[n as usize]
     }
 
-    pub fn current(&mut self, name: &str) -> Check<String> {
+    pub fn current(&mut self, name: &str) -> Check<String>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+        }
+    {
         let n = self.token(name);
         let tip = head(n, &self.rows);
         if tip == 0 { return Err("unknown ref"); }
@@ -325,7 +337,18 @@ impl Store {
     }
 
     #[unconfined]
-    fn target(&mut self, tip: &str) -> Check<Target> {
+    fn target(&mut self, tip: &str) -> Check<Target>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
+              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
+              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+        }
+        always io { specs.Own (specs.Fetching self.old.fd self.old.pending tip.now io.old) io.log }
+        ensures io {
+            specs.Targeted self.old.fd self.old.pending tip.now io.old io.new
+              (specs.outcome result (λ e. e.now))
+        }
+    {
         let root = codec::snapshot(&self.read(tip)?)?;
         Ok((3, self.token(&root.first), self.token(&root.second), root.tree.len() as u64))
     }
@@ -361,13 +384,37 @@ impl Store {
 
     #[unconfined]
     pub fn stage(&mut self, bytes: Vec<u8>, kind: u64, slot: u64,
-                 edges: Vec<(u64, u64, u64)>) -> Check<String> {
+                 edges: Vec<(u64, u64, u64)>) -> Check<String>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
+              × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+        }
+        always io {
+            specs.Own (specs.Fetching self.old.fd self.old.pending (specs.address bytes) io.old) io.log
+        }
+        ensures io {
+            specs.Proposed self.old.fd self.old.pending (specs.address bytes) bytes kind slot edges
+              self.old.checked io.old io.new self.new.pending self.new.checked
+              (specs.outcome result (λ e. e.now))
+        }
+    {
         self.stage_prepared(Prepared::new(bytes), kind, slot, edges)
     }
 
     #[unconfined]
     pub fn stage_prepared(&mut self, object: Prepared, kind: u64, slot: u64,
-                          edges: Vec<(u64, u64, u64)>) -> Check<String> {
+                          edges: Vec<(u64, u64, u64)>) -> Check<String>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
+              × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+        }
+        always io { specs.Own (specs.Fetching self.old.fd self.old.pending object.id io.old) io.log }
+        ensures io {
+            specs.Proposed self.old.fd self.old.pending object.id object.bytes kind slot edges
+              self.old.checked io.old io.new self.new.pending self.new.checked
+              (specs.outcome result (λ e. e.now))
+        }
+    {
         let id = object.id();
         let key = self.token(&id);
         let exists = reserve(self.fd, &mut self.pending, object)?;

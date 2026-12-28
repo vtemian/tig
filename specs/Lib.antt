@@ -1370,6 +1370,25 @@ preflight p tail current expected =
 abbrev pub Candidate : Type 0
 Candidate = Target × Cursor × List Edge
 
+abbrev pub Proposed : ℕ → Entries → Bytes → Bytes → ℕ → ℕ → List Edge → List Candidate →
+  List Exchange → List Exchange → Entries → List Candidate → Result Bytes Bytes → Type 0
+Proposed dir old id bytes kind slot edges prior before after new checked (Ok answer) =
+  (answer ≡ id) × (reused : Bool) × Reserved dir old id bytes before after new (Ok reused) ×
+  (key : ℕ) × (checked ≡ prior ++ [ ((key, key, cond reused key 0, key), (kind, slot), edges) ])
+Proposed dir old id bytes _ _ _ prior before after new checked (Err e) =
+  Reserved dir old id bytes before after new (Err e) × (checked ≡ prior)
+
+abbrev pub Targeted : ℕ → Entries → Bytes → List Exchange → List Exchange →
+  Result Target Bytes → Type 0
+Targeted dir pending id before after (Ok target) =
+  (bytes first second : Bytes) × (tree : Entries) ×
+  Inspected dir pending id before after (Ok bytes) ×
+  (decode-snapshot bytes ≡ some (first, second, tree)) ×
+  (target.0 ≡ 3) × (target.3 ≡ length tree)
+Targeted dir pending id before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (decode-snapshot bytes ≡ none))
+
 abbrev pub permitted : ℕ → Candidate → Bool
 permitted next x = cond (eqb x.1.0 3 && not (eqb x.0.0 next)) false
   (not (eqb (row x.0.0 x.0.1 x.0.2 x.0.3 x.1.0 x.1.1 x.2) 0))

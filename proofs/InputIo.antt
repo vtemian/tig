@@ -50,6 +50,20 @@ pub store-leaf-returns {𝓁} : needs.store-leaf-returns-goal {𝓁}
 store-leaf-returns k =
   grind (auto, terminated k.args.id.now, length-append k.args.id.now [ 0 ])
 
+pub store-impl-Store-stage-io-stage_prepared-always {𝓁} :
+  needs.store-impl-Store-stage-io-stage_prepared-always-goal {𝓁}
+store-impl-Store-stage-io-stage_prepared-always k =
+  own_steps λ _ read. rw k.new.ensures.value.0 at read
+
+pub store-impl-Store-stage_prepared-io-returns {𝓁} :
+  needs.store-impl-Store-stage_prepared-io-returns-goal {𝓁}
+store-impl-Store-stage_prepared-io-returns k =
+  let frame = k.token-key.ensures.value in
+  let checked = rw (k.in_ok-exists.is, frame.0, frame.1) at k.reserve-exists.ensures.io in
+  record { plain = grind auto; io =
+    rw k.end-self (k.id-id.ensures.value, k.in_ok-exists.field-0, checked,
+      k.token-key.result, grind auto); }
+
 mod _ {𝓁} ⦃strings : string-String-read-Hidden {𝓁}⦄
     ⦃maps : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄ where
   pub store-impl-Store-read-io-returns-in_err-verify :
