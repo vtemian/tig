@@ -4,7 +4,8 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
 from Rattle.kernel.crate.given use candidates-given, directory-clean-given
 from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-hex-given
-from Prim.Native.Nat use ◌<◌, ◌≤◌
+from Prim.Native.Nat use ◌<◌, ◌≤◌, ◌+◌
+from Rattle.kernel.crate.given use store-impl-Store-replay-given, store-impl-Store-replay-io-given
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
 from Rattle.kernel.crate.given use tree-assemble-given
@@ -84,6 +85,25 @@ tree-apply = record {
     ((q : model.Bytes) →
       model.effect q (model.find-path q n.map) n.pair-iterator.left ≡
       model.effect q (model.find-path q n.args.map) n.args.edits);
+}
+
+abbrev pub store-impl-Store-replay {𝓁} : store-impl-Store-replay-given {𝓁, _}
+store-impl-Store-replay = record {
+  loop-event = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.pending ≡ n.args.self.old.pending) ×
+    (n.self.old.checked ≡ n.args.self.old.checked) ×
+    (model.last-seal n.self.old.seal n.event-iterator ≡ model.last-seal n.args.self.old.seal n.args.events) ×
+    (length n.self.old.rows + length n.event-iterator ≡ length n.args.self.old.rows + length n.args.events);
+}
+
+abbrev pub store-impl-Store-replay-io {𝓁} : store-impl-Store-replay-io-given {𝓁, _}
+store-impl-Store-replay-io = record {
+  loop-event = λ n.
+    (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.pending ≡ n.args.self.old.pending) ×
+    (n.self.old.checked ≡ n.args.self.old.checked) ×
+    (model.last-seal n.self.old.seal n.event-iterator ≡ model.last-seal n.args.self.old.seal n.args.events) ×
+    (length n.self.old.rows + length n.event-iterator ≡ length n.args.self.old.rows + length n.args.events) ×
+    model.Walk n.args.self.old.fd n.io.old n.io.now;
 }
 
 abbrev pub store-decode_journal {𝓁} : store-decode_journal-given {𝓁, _}

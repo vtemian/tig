@@ -990,6 +990,16 @@ decode-journal log =
   | some rest ↦ scan-journal log [] [] rest rest
   ]
 
+abbrev pub JournalRead : ℕ → List Exchange → List Exchange → Result WireLog Bytes → Type 0
+JournalRead dir before after (Ok decoded) =
+  (bytes : Bytes) × Loaded dir journal-file before after (Ok (some bytes)) ×
+  (decode-journal bytes ≡ some decoded)
+JournalRead dir before after (Err error) =
+  (((e : ℕ) × Loaded dir journal-file before after (Err e) × (error ≡ literal "missing journal")) ⊎
+   (Loaded dir journal-file before after (Ok none) × (error ≡ literal "missing journal"))) ⊎
+  ((bytes : Bytes) × Loaded dir journal-file before after (Ok (some bytes)) ×
+   (decode-journal bytes ≡ none))
+
 -- Whether a command is valid and whether it consumes stdin.
 abbrev pub mode : T.cli-Request → Bool × Bool
 mode T.Invalid = (false, false)
@@ -1369,6 +1379,48 @@ preflight p tail current expected =
 
 abbrev pub Candidate : Type 0
 Candidate = Target × Cursor × List Edge
+
+-- An object walk is a sequence of object probes in a single directory.
+-- A pending hit or an invalid ID contributes no system call.
+pub data Walk (dir : ℕ) : List Exchange → List Exchange → Type 0 where
+  still : {start : List Exchange} → Walk dir start start
+  visited : {start end : List Exchange} → (pending : Entries) → (id : Bytes) →
+    (answer : Result (Option Bytes) Bytes) → Probed dir pending id start end answer →
+    Walk dir start end
+  joined : {start middle end : List Exchange} →
+    Walk dir start middle → Walk dir middle end → Walk dir start end
+
+abbrev pub Walking : ℕ → List Exchange → List Exchange → Type 0
+Walking dir before now =
+  (middle : List Exchange) × Walk dir before middle ×
+  (id : Bytes) × (hexword id 64 ≡ true) × Loading dir (id ++ [ 0 ]) middle now
+
+abbrev pub last-seal : Bytes → List WireEvent → Bytes
+last-seal prior [] = prior
+last-seal _ (e ∷ rest) = last-seal e.3 rest
+
+abbrev pub AcceptedRows : List Entry → Type 0
+AcceptedRows rows =
+  (footer : ℕ) × (ids : List ℕ) × (recover (length rows, footer) rows ids ≡ true)
+
+abbrev pub StartingStore : ℕ → List Exchange → List Exchange → Type 0
+StartingStore dir before now =
+  Loading dir journal-file before now ⊎
+  ((middle : List Exchange) × (decoded : WireLog) × JournalRead dir before middle (Ok decoded) ×
+   Walking dir middle now)
+
+abbrev pub Opened : ℕ → Bool → List Exchange → List Exchange →
+  Result (List Entry × Bytes × Bytes) Bytes → Type 0
+Opened _ true before after answer =
+  (after ≡ before) × (answer ≡ Ok ([], [], literal "Tig 1" ++ [ 10 ]))
+Opened dir false before after (Ok (rows, seal, prefix)) =
+  (middle : List Exchange) × (events : List WireEvent) × (tail : Bytes) ×
+  JournalRead dir before middle (Ok (events, tail, prefix)) × Walk dir middle after ×
+  (length rows ≡ length events) × (seal ≡ last-seal [] events) × AcceptedRows rows
+Opened dir false before after (Err error) =
+  JournalRead dir before after (Err error) ⊎
+  ((middle : List Exchange) × (decoded : WireLog) × JournalRead dir before middle (Ok decoded) ×
+   Walk dir middle after)
 
 abbrev pub Proposed : ℕ → Entries → Bytes → Bytes → ℕ → ℕ → List Edge → List Candidate →
   List Exchange → List Exchange → Entries → List Candidate → Result Bytes Bytes → Type 0

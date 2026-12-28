@@ -174,6 +174,19 @@ fn decode_journal(log: &[u8]) -> Check<WireLog>
     Err("missing journal footer")
 }
 
+#[partial]
+#[never_panics]
+#[unconfined]
+fn read_journal(fd: u32) -> Check<WireLog>
+    always io { specs.Own (specs.Loading fd specs.journal-file io.old) io.log }
+    ensures io { specs.JournalRead fd io.old io.new (specs.outcome result (λ e. e.now)) }
+{
+    match crate::input::read_at(fd, b"journal\0") {
+        Ok(Some(bytes)) => decode_journal(&bytes),
+        Ok(None) | Err(_) => Err("missing journal"),
+    }
+}
+
 type Pending = Overlay<String, Vec<u8>>;
 
 #[partial]
@@ -260,7 +273,21 @@ fn reserve(dir: u32, pending: &mut Pending, object: Prepared) -> Check<bool>
 
 impl Store {
     #[unconfined]
-    pub fn open(fd: u32, create: bool) -> Check<Self> {
+    pub fn open(fd: u32, create: bool) -> Check<Self>
+        ensures {
+            elim result [
+              Ok s ↦ (s.fd ≡ fd) × (s.pending ≡ []) × (s.checked ≡ [])
+            | Err _ ↦ Unit {0}
+            ]
+        }
+        always io {
+            specs.Own (λ now. (create ≡ false) × specs.StartingStore fd io.old now) io.log
+        }
+        ensures io {
+            specs.Opened fd create io.old io.new
+              (elim result [ Ok s ↦ Ok (s.rows, s.seal, s.log) | Err e ↦ Err e.now ])
+        }
+    {
         let mut s = Self {
             fd,
             names: Vec::new(), index: BTreeMap::new(),
@@ -269,7 +296,10 @@ impl Store {
         };
         s.token("");
         s.token("main");
-        if !create { s.load()?; }
+        if create { return Ok(s); }
+        let (events, tail, prefix) = read_journal(fd)?;
+        s.replay(events, tail)?;
+        s.log = prefix;
         Ok(s)
     }
 
@@ -354,12 +384,23 @@ impl Store {
     }
 
     #[unconfined]
-    fn load(&mut self) -> Check<()> {
-        let log = crate::input::read_at(self.fd, b"journal\0")
-            .map_err(|_| "missing journal")?.ok_or("missing journal")?;
-        let (events, tail, prefix) = decode_journal(&log)?;
+    fn replay(&mut self, events: Vec<WireEvent>, tail: String) -> Check<()>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending) ×
+            (self.new.checked ≡ self.old.checked) ×
+            elim result [
+              Err _ ↦ Unit {0}
+            | Ok _ ↦ (self.new.seal ≡ specs.last-seal self.old.seal events)
+                   × (length self.new.rows ≡ length self.old.rows + length events)
+                   × specs.AcceptedRows self.new.rows
+            ]
+        }
+        always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
+        ensures io { specs.Walk self.old.fd io.old io.new }
+    {
         let mut targets = BTreeMap::new();
-        for (name, expected, next, seal, actual) in events {
+        for event in events {
+            let (name, expected, next, seal, actual) = event;
             let command = (self.token(&name), self.token(&expected), self.token(&next));
             let target = match targets.get(&command.2) {
                 Some(&prior) => prior,
@@ -378,7 +419,6 @@ impl Store {
         self.rows.reverse();
         let ids: Vec<u64> = targets.keys().copied().collect();
         if !recover(footer, &self.rows, &ids) { return Err("journal rejected"); }
-        self.log = prefix;
         Ok(())
     }
 
