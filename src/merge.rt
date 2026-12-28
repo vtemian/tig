@@ -1,4 +1,6 @@
 //! A valid journal lists each introduction before its parents in this scan.
+#![dialect(Rust)]
+
 use crate::codec::{self, Check, Map};
 use crate::store::Store;
 use crate::{Command, Entry, resolve};
@@ -95,6 +97,7 @@ fn value(map: &Map, path: &str) -> String {
 }
 
 impl Store {
+    #[unconfined]
     pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
                  guard: Option<&str>) -> Check<String> {
         self.expect(name, expected)?;

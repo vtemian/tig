@@ -1,4 +1,6 @@
 //! A snapshot rewrites only the buckets touched by its patch.
+#![dialect(Rust)]
+
 use std::collections::BTreeSet;
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
@@ -133,16 +135,19 @@ fn build(mut root: Map, first: String, second: String, steps: Vec<Step>)
 }
 
 impl Store {
+    #[unconfined]
     pub fn root(&mut self, id: &str) -> Check<Snapshot> {
         let n = self.token(id);
         if seen(n, &self.rows) == 0 { return Err("unpublished snapshot"); }
         codec::snapshot(&self.read(id)?)
     }
 
+    #[unconfined]
     fn blob(&self, id: &str) -> Check<Vec<u8>> {
         codec::read_blob(&self.read(id)?)
     }
 
+    #[unconfined]
     fn bucket(&self, id: &str, key: &str) -> Check<Map> {
         let map = codec::read_bucket(&self.read(id)?)?;
         // read checked full address equality. For this single-row rescan
@@ -153,6 +158,7 @@ impl Store {
         Ok(map)
     }
 
+    #[unconfined]
     pub fn cat(&mut self, id: &str, path: &str) -> Check<Vec<u8>> {
         let root = self.root(id)?;
         let key = slot(path);
@@ -160,6 +166,7 @@ impl Store {
         self.blob(bucket.get(path).ok_or("unknown key")?)
     }
 
+    #[unconfined]
     pub fn entries(&mut self, id: &str) -> Check<Map> {
         let root = self.root(id)?;
         let mut entries = Map::new();
@@ -172,6 +179,7 @@ impl Store {
         Ok(entries)
     }
 
+    #[unconfined]
     pub fn audit_graph(&mut self) -> Check<Map> {
         let mut refs = Map::new();
         let mut roots = BTreeSet::new();
@@ -215,6 +223,7 @@ impl Store {
     }
 
     // Empty values request deletion. Every other value names an immutable blob.
+    #[unconfined]
     pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
                 changes: Map) -> Check<String> {
         self.expect(name, expected)?;

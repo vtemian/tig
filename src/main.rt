@@ -1,4 +1,4 @@
-#![dialect(Rust)]
+// Keep the root in the Rattle dialect so unrestricted I/O requires an explicit mark.
 
 mod hash;
 mod codec;
@@ -250,6 +250,7 @@ fn authorize(tail: Cursor, e: Entry, past: &[Entry], guard: u64, rows: &[Candida
     decide(tail, e, observe(e, past), guard)
 }
 
+#[unconfined]
 fn main() -> u8 {
     cli::main()
 }

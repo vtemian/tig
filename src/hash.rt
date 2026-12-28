@@ -1,4 +1,6 @@
 // SHA-256. All words are big endian and arithmetic is modulo 2^32.
+#![dialect(Rust)]
+
 type State = (u32, u32, u32, u32, u32, u32, u32, u32);
 
 const IV: State = (0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,

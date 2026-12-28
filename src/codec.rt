@@ -1,4 +1,6 @@
 //! Canonical v1 byte strings. Lengths count bytes, never Unicode scalars.
+#![dialect(Rust)]
+
 use std::lang::rust::native::BTreeMap;
 use crate::hash::{digest, hex};
 

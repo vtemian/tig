@@ -67,8 +67,17 @@ test-retry: test-patch
 	test "$$(printf x | t put main "$$base" k)" = "$$id"; test ! -e "$$d/repo/pending"; \
 	printf y | t put main "$$id" k > /dev/full && exit 1 || test $$? = 1; \
 	tip=$$(t head main); test "$$(t cat "$$tip" k)" = y; \
+	( trap '' XFSZ; prlimit --fsize=17:17 -- $(TIG) -d "$$d/repo" head main > "$$d/short" ) \
+	  && exit 1 || test $$? = 1; \
+	printf '%.17s' "$$tip" | cmp - "$$d/short"; \
 	test "$$(t log main)" = "[\"$$base\",\"$$id\",\"$$tip\"]"; \
-	printf y | t put main "$$id" k && exit 1 || test $$? = 3; t recover
+	printf y | t put main "$$id" k > "$$d/ack" 2>"$$d/error" && exit 1 || test $$? = 3; \
+	test ! -s "$$d/ack"; printf 'conflict\n' | cmp - "$$d/error"; \
+	t rm main "$$id" k 2>/dev/full && exit 1 || test $$? = 3; \
+	t invalid 2>/dev/full && exit 1 || test $$? = 2; \
+	$(TIG) --help >/dev/full && exit 1 || test $$? = 1; \
+	$(TIG) sha256 </dev/null >/dev/full && exit 1 || test $$? = 1; \
+	t recover
 
 .PHONY: test-patch
 test-patch: test-merge
