@@ -11,6 +11,7 @@ from native.List use take, drop
 from native.Bool use leb
 from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered
 
@@ -162,6 +163,49 @@ quad input =
          ]
        ]
      ]) none
+
+-- A high surrogate must be followed by a second escaped code unit.
+abbrev pub unicode : Bytes → Option (ℕ × Bytes)
+unicode input =
+  elim (quad input) [
+    none ↦ none
+  | some hi ↦
+    cond (leb 55296 hi.0 && leb hi.0 56319)
+      (let next = eat hi.1 [ 92, 117 ] in
+       cond next.0
+         (elim (quad next.1) [
+            none ↦ none
+          | some lo ↦ elim (surrogate hi.0 lo.0) [
+              none ↦ none
+            | some c ↦ some (c, lo.1)
+            ]
+          ]) none)
+      (cond (leb 56320 hi.0 && leb hi.0 57343) none (some hi))
+  ]
+
+abbrev pub simple-escape : ℕ → Option ℕ
+simple-escape x =
+  cond (eqb x 98) (some 8)
+    (cond (eqb x 102) (some 12)
+    (cond (eqb x 110) (some 10)
+    (cond (eqb x 114) (some 13)
+    (cond (eqb x 116) (some 9)
+    (cond (eqb x 34) (some x)
+    (cond (eqb x 47) (some x)
+    (cond (eqb x 92) (some x) none)))))))
+
+abbrev pub escape : Bytes → Bytes → Option (Bytes × Bytes)
+escape out [] = none
+escape out (x ∷ xs) =
+  cond (eqb x 117)
+    (elim (unicode xs) [
+       none ↦ none
+     | some u ↦ some (out ++ encode u.0, u.1)
+     ])
+    (elim (simple-escape x) [
+       none ↦ none
+     | some b ↦ some (out ++ [ b ], xs)
+     ])
 
 abbrev pub decode-blob : Bytes → Option Bytes
 decode-blob bytes = strip bytes [ 98, 108, 111, 98, 0 ]
