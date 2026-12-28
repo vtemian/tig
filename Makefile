@@ -12,11 +12,40 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-retry
+test: test-races
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+.PHONY: test-races
+test-races: test-retry
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); winner=; \
+	for i in {1..12}; do \
+	  t branch "w$$i" "$$base" >/dev/null; \
+	  printf 'writer-%s' "$$i" > "$$d/input$$i"; \
+	done; \
+	for i in {1..12}; do \
+	  t put main "$$base" k < "$$d/input$$i" > "$$d/out$$i" & pid[i]=$$!; \
+	done; \
+	for i in {1..12}; do \
+	  if wait "$${pid[i]}"; then test -z "$$winner"; winner=$$i; \
+	  else test $$? = 3; test ! -s "$$d/out$$i"; fi; \
+	done; \
+	test -n "$$winner"; tip=$$(cat "$$d/out$$winner"); \
+	test "$$(t head main)" = "$$tip"; t cat "$$tip" k | cmp - "$$d/input$$winner"; \
+	test "$$(t log main)" = "[\"$$base\",\"$$tip\"]"; \
+	for i in {1..12}; do \
+	  t put "w$$i" "$$base" k < "$$d/input$$i" > "$$d/out$$i" & pid[i]=$$!; \
+	done; \
+	for i in {1..12}; do wait "$${pid[i]}"; done; \
+	t recover > "$$d/refs"; test "$$(t head main)" = "$$tip"; \
+	for i in {1..12}; do \
+	  id=$$(cat "$$d/out$$i"); test "$$(t head "w$$i")" = "$$id"; \
+	  grep -Fq "\"w$$i\":\"$$id\"" "$$d/refs"; t cat "$$id" k | cmp - "$$d/input$$i"; \
+	done; echo 'Same parent: 1 commit, 11 conflicts. Independent refs: 12 commits.'
 
 # All new objects fit under 256 bytes. The next journal cannot fit.
 .PHONY: test-retry
