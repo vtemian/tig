@@ -50,14 +50,14 @@ def plan(objects, base, left, right):
 def merge(repo, ref, expected, incoming, *, require=None):
     if not valid_id(expected) or not valid_id(incoming):
         raise ValueError("merge requires two snapshot IDs")
-    with repo.transaction(ref, expected):
+
+    def build():
         base = merge_base(repo.objects, expected, incoming)
         changes, conflicts = plan(repo.objects, base, expected, incoming)
         if conflicts:
             raise Conflict(f"overlapping edits {conflicts!r}")
         for blob in set(changes.values()) - {None}:
             repo.objects.read("blob", blob)
-        with repo.objects.batch():
-            tip = repo.objects.edit([expected, incoming], changes)
-        repo.append(ref, expected, tip, require=require)
-    return tip
+        return repo.objects.edit([expected, incoming], changes)
+
+    return repo.transaction(ref, expected, build, require=require)

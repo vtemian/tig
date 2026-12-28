@@ -81,17 +81,22 @@ class Objects:
         return self.db.execute("SELECT kind, data FROM objects WHERE id=?", (oid,)).fetchone()
 
     @contextmanager
-    def batch(self):
-        """Check child-before-parent candidates in their caller's transaction."""
+    def collect(self):
+        """Collect child-before-parent candidates without making them visible."""
         if self.pending is not None:
             raise RuntimeError("nested object batch")
         self.pending = []
         try:
-            yield
-            if self.pending:
-                self.install(self.pending)
+            yield self.pending
         finally:
             self.pending = None
+
+    @contextmanager
+    def batch(self):
+        with self.collect() as rows:
+            yield
+        if rows:
+            self.install(rows)
 
     def save(self, kind, data):
         oid = address(kind, data)
@@ -101,8 +106,8 @@ class Objects:
             self.pending.append((oid, kind, data))
         return oid
 
-    def install(self, rows, *, audit=False):
-        batch, staged, missing = Batch(), {}, []
+    def prepare(self, batch, rows):
+        staged, missing = {}, []
         for oid, kind, data in rows:
             proposed = kind, data
             prior = staged.get(oid) or self.lookup(oid)
@@ -121,15 +126,22 @@ class Objects:
                     batch.words(tag, KINDS.get(child_kind, 0), child_slot)
             staged.setdefault(oid, proposed)
 
-        actions = batch.execute(len(rows))
-        for (oid, kind, _), action in zip(rows, actions):
+        return staged, missing
+
+    def apply(self, rows, actions, missing, *, audit=False):
+        for (oid, kind, _), action in zip(rows, actions, strict=True):
             if action != 1 and (audit or action != 2):
                 if missing:
                     kind, oid = missing[0]
                 raise Damage(f"missing or invalid {kind} {oid}")
-        if not audit:
+        if rows and not audit:
             self.db.executemany("INSERT INTO objects VALUES(?,?,?)",
                                 (r for r, action in zip(rows, actions) if action == 2))
+
+    def install(self, rows, *, audit=False):
+        batch = Batch()
+        _, missing = self.prepare(batch, rows)
+        self.apply(rows, batch.execute(len(rows)), missing, audit=audit)
 
     def read(self, kind, oid):
         row = self.lookup(oid)
