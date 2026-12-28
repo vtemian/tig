@@ -6,6 +6,7 @@ import math
 from statistics import median
 
 from .common import GIT, ROOT, check, run
+from .profile_report import DATA, audit_profile, audit_sources, render_profile
 
 
 def rows(name):
@@ -18,7 +19,8 @@ def audit_proofs(manifest, current):
         for path, digest in proof["source_sha256"].items():
             data = run(ROOT, [*GIT, "show", proof["revision"] + ":" + path])
             check(sha256(data).hexdigest() == digest, (path, "historical digest"))
-            if proof == current:
+            # The optimized adapter has its own revision and digest check.
+            if proof == current and not path.startswith("tigstore/"):
                 check(sha256((ROOT / path).read_bytes()).hexdigest() == digest,
                       (path, "current proof inputs differ"))
         check(proof["stdout"].encode() == (ROOT / "tigstore/decisions.txt").read_bytes(),
@@ -59,6 +61,8 @@ def audit():
     old = json.loads((ROOT / "evidence/proof.json").read_text())
     new = json.loads((ROOT / "evidence/refinement.json").read_text())
     measured, current = new["runs"]
+    profile = json.loads((DATA / "manifest.json").read_text())
+    audit_sources(profile, current, new["rattle"])
     check(old["rattle"] == new["rattle"], "toolchain revision")
     audit_proofs(old, None)
     audit_proofs(new, current)
@@ -80,7 +84,7 @@ def audit():
     earlier, later = old["runs"]
     historical = audit_cases("", earlier["revision"], later["revision"], 2, seen)
     live = audit_cases("refined-", measured["revision"], measured["revision"], 1, seen)
-    return historical, live
+    return historical, live, audit_profile(profile, seen)
 
 
 def render(cases):
@@ -96,8 +100,9 @@ def render(cases):
 
 
 if __name__ == "__main__":
-    historical, live = audit()
-    print("Rattle executable")
+    historical, live, profile = audit()
+    render_profile(*profile)
+    print("Original Rattle executable benchmark")
     render(live)
     print("Historical decision table")
     render(historical)
