@@ -1,0 +1,49 @@
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Edge, link, links, row, shape, stage
+from native.Bool use eqb
+from native.List use length
+from std.Bool use true, false, cond
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+-- These predicates describe the rows observed at the exact child IDs.
+abbrev pub Bucket : ℕ → List Edge → Type 0
+Bucket slot [] = Unit
+Bucket slot (e ∷ rest) = (e.0 ≡ slot) × (e.1 ≡ 1) × Bucket slot rest
+
+abbrev pub Tree : List Edge → Type 0
+Tree [] = Unit
+Tree (e ∷ rest) = (e.1 ≡ 2) × (e.0 ≡ e.2) × Tree rest
+
+pub bucket : (slot : ℕ) (xs : List Edge) → links 2 slot xs ≡ true → Bucket slot xs
+bucket slot [] ok = tt
+bucket slot (e ∷ rest) ok = (grind_qf, grind_qf, bucket slot rest grind_qf)
+
+pub tree : (slot : ℕ) (xs : List Edge) → links 3 slot xs ≡ true → Tree xs
+tree slot [] ok = tt
+tree slot (e ∷ rest) ok = (grind_qf, grind_qf, tree slot rest grind_qf)
+
+pub accepted : (k hash old body kind slot : ℕ) (xs : List Edge) →
+  row k hash old body kind slot xs ≢ 0 →
+  (k ≡ hash) × (k ≢ 0) × (body ≢ 0) × (shape kind (length xs) ≡ true) ×
+  (links kind slot xs ≡ true) × (stage k hash old body ≢ 0)
+accepted k hash old body kind slot xs ok =
+  (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf)
+
+-- The concrete SQLite index is a partial map with zero for a missing key.
+abbrev pub install : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ → ℕ
+install db k hash body i =
+  cond (eqb (stage k hash (db k) body) 2) (cond (eqb i k) body (db i)) (db i)
+
+pub lookup : (db : ℕ → ℕ) (k hash body : ℕ) →
+  stage k hash (db k) body ≢ 0 → install db k hash body k ≡ body
+lookup db k hash body ok = grind_qf
+
+pub preserves : (db : ℕ → ℕ) (k hash body i : ℕ) →
+  db i ≢ 0 → install db k hash body i ≡ db i
+preserves db k hash body i exists = grind_qf
+
+pub other : (db : ℕ → ℕ) (k hash body i : ℕ) →
+  i ≢ k → install db k hash body i ≡ db i
+other db k hash body i different = grind_qf

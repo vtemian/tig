@@ -1,6 +1,7 @@
 from Prim.Native.Nat use ℕ
 from native.Bool use eqb
-from std.Bool use Bool, cond, true
+from native.List use length
+from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
@@ -65,3 +66,37 @@ pub data Chain (legal : Event → Type 0) (first : ℕ) : ℕ → Type 0 where
   origin : Chain legal first first
   follow : (previous : ℕ) (e : Event) → previous ≡ e.0 → legal e →
     Chain legal first previous → Chain legal first e.1
+
+-- Typed links in the persisted object graph. An edge observes its parent's
+-- path hash slot or bucket key, and the kind and slot at the referenced ID.
+-- Kinds 0..3 are missing, blob, bucket and snapshot.
+
+abbrev pub Edge : Type 0
+Edge = ℕ × ℕ × ℕ
+
+abbrev pub link : ℕ → ℕ → Edge → Bool
+link kind slot e =
+  cond (eqb kind 2) (eqb e.0 slot && eqb e.1 1)
+    (eqb kind 3 && (eqb e.1 2 && eqb e.0 e.2))
+
+abbrev pub links : ℕ → ℕ → List Edge → Bool
+links kind slot [] = true
+links kind slot (e ∷ rest) = cond (link kind slot e) (links kind slot rest) false
+
+-- Tokens for both addresses and typed payloads are injective, reserving 0
+-- for absence. calculated is the digest of proposed in the address space.
+abbrev pub stage : ℕ → ℕ → ℕ → ℕ → ℕ
+stage key calculated prior proposed =
+  cond (eqb key 0) 0 (cond (eqb proposed 0) 0 (cond (eqb key calculated)
+    (cond (eqb prior 0) 2 (cond (eqb prior proposed) 1 0)) 0))
+
+-- Blob = no children. A bucket has at least one path. A snapshot may
+-- have zero buckets. Parent edges are checked at publication.
+abbrev pub shape : ℕ → ℕ → Bool
+shape kind count = cond (eqb kind 1) (eqb count 0)
+  (cond (eqb kind 2) (not (eqb count 0)) (eqb kind 3))
+
+abbrev pub row : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → List Edge → ℕ
+row key calculated prior proposed kind slot edges =
+  cond (shape kind (length edges))
+    (cond (links kind slot edges) (stage key calculated prior proposed) 0) 0

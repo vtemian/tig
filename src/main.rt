@@ -41,7 +41,7 @@ fn publish(current: u64, expected: u64, next: u64, clean: bool) -> (u8, u64)
 
 // Representatives for every equality pattern, including absent values.
 // Only equality matters, so the first token can always be renamed to 0.
-fn main() {
+fn tables() {
     for ours in 0..3 {
         for theirs in 0..3 {
             print!("{}", resolve(0, ours, theirs).0);
@@ -60,4 +60,106 @@ fn main() {
         }
     }
     println!();
+}
+
+#[total]
+fn stage(key: u64, calculated: u64, prior: u64, proposed: u64) -> u8
+    ensures { result ≡ specs.stage key calculated prior proposed }
+{
+    if key == 0 { return 0; }
+    if key != calculated { return 0; }
+    if proposed == 0 { return 0; }
+    insert(prior != 0, prior, proposed).0
+}
+
+#[total]
+fn link(kind: u64, slot: u64, edge: (u64, u64, u64)) -> bool
+    ensures { result ≡ specs.link kind slot edge }
+{
+    if kind == 2 { return edge.0 == slot && edge.1 == 1; }
+    kind == 3 && edge.1 == 2 && edge.0 == edge.2
+}
+
+#[total]
+fn links(kind: u64, slot: u64, edges: &[(u64, u64, u64)]) -> bool
+    ensures { result ≡ specs.links kind slot edges.now }
+{
+    for &edge in edges {
+        if !link(kind, slot, edge) { return false; }
+    }
+    true
+}
+
+#[total]
+fn shape(kind: u64, count: usize) -> bool
+    ensures { result ≡ specs.shape kind count }
+{
+    if kind == 1 { return count == 0; }
+    if kind == 2 { return count != 0; }
+    kind == 3
+}
+
+#[total]
+fn object(key: u64, calculated: u64, prior: u64, proposed: u64,
+          kind: u64, slot: u64, edges: &[(u64, u64, u64)]) -> u8
+    ensures { result ≡ specs.row key calculated prior proposed kind slot edges.now }
+{
+    if !shape(kind, edges.len()) { return 0; }
+    if !links(kind, slot, edges) { return 0; }
+    stage(key, calculated, prior, proposed)
+}
+
+// IPC uses fixed-width little-endian words. Fail closed on a malformed batch.
+// The transport has no functional contract. Each object and link transition
+// above is independently total over the decoded row.
+use std::io::{self, Read};
+
+struct Input {
+    data: Vec<u8>,
+    pos: usize,
+}
+
+impl Input {
+    fn word(&mut self) -> u64 {
+        let start = self.pos;
+        self.pos += 8;
+        let b = &self.data[start..self.pos];
+        u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]])
+    }
+
+    fn check_object(&mut self) -> u8 {
+        let key = self.word();
+        let digest = self.word();
+        let prior = self.word();
+        let proposed = self.word();
+        let kind = self.word();
+        let slot = self.word();
+        let n = self.word();
+        let mut edges = Vec::new();
+        for _ in 0..n {
+            let path = self.word();
+            let child = self.word();
+            let bucket = self.word();
+            edges.push((path, child, bucket));
+        }
+        object(key, digest, prior, proposed, kind, slot, &edges)
+    }
+}
+
+fn main() -> u8 {
+    let mut input = Input { data: Vec::new(), pos: 0 };
+    if io::stdin().read_to_end(&mut input.data).is_err() { return 1; }
+    if input.data.is_empty() {
+        tables();
+        return 0;
+    }
+    let mut out = Vec::new();
+    while input.pos < input.data.len() {
+        match input.word() {
+            1 => out.push(input.check_object()),
+            _ => return 2,
+        }
+    }
+    if io::write_all(1, &out).is_err() { return 1; }
+    0
 }

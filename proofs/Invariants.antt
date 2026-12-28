@@ -1,0 +1,12 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.crate.given use links-given
+use Rattle.kernel.specs as model
+from std.Path use ◌≡◌
+
+abbrev pub links {𝓁} : links-given {𝓁, _}
+links = record {
+  loop-edge = λ now. model.links now.kind now.slot now.edge-iterator ≡
+                     model.links now.kind now.slot now.edges.now;
+}
