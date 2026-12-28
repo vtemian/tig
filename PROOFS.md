@@ -3,7 +3,7 @@
 The ten [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 105 functions marked
+the executable has no undefined behavior. All 106 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -65,8 +65,15 @@ copy falls outside those rules and can pass recovery.
   checksum and codec checks, and selects the exact repository directory
   and typed request. The [model](specs/Lib.antt) specifies command names,
   arities, operand order, `-d`, `--database`, `--require` and invalid syntax.
-  Command syntax is checked before stdin or storage access in `run`.
-  Process tests check the resulting usage errors.
+  The `start` contract follows this choice through help, checksum,
+  usage errors and the handoff to storage. Only a valid repository
+  request can return `Ready`. Its directory and operands equal the
+  parsed ones. For `put` and `snapshot`, success supplies exactly the
+  bytes read from stdin through EOF. A read error returns a diagnostic
+  instead. Other valid commands reach the handoff with empty input and
+  no I/O. Only `check-codec` selects the internal self-test. The trace
+  ends at the return from `start`. The match in `main` and the self-test
+  itself are outside this proof.
 * The [input proof](proofs/InputIo.antt) connects the bytes returned by
   `consume` to successive reads on one descriptor. The loop retries
   interruptions, continues after positive short reads and finishes at a
@@ -107,8 +114,8 @@ copy falls outside those rules and can pass recovery.
   A read error yields status 1 without writing. After EOF it writes the
   lowercase hex digest of the input to stdout, followed by a newline.
   Success yields status 0. A failed write can leave a prefix and yields
-  status 1. This claim begins at the handler. The connection from
-  the selected invocation to the handler in `main` remains open.
+  status 1. The `start` proof includes this trace and the resulting
+  status for the checksum invocation.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -253,13 +260,13 @@ make test
 
 ## Evidence
 
-[Runtime 3eb0af4](https://github.com/vtemian/tig/tree/3eb0af4678466dba37edc82e1a7fecb6e29703ce)
+[Runtime 1430c94](https://github.com/vtemian/tig/tree/1430c9434b2a3793b4fbe34bee50e861a5a459a2)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/batch4` the extraction. The theorem used
+`inputs` the build inputs and `out/begin8` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
