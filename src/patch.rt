@@ -266,14 +266,34 @@ fn plan(bytes: &[u8]) -> Check<Work>
 
 impl Store {
     #[unconfined]
-    pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String> {
+    pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String>
+        always io {
+            specs.Own (specs.Patching self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.patch-plan data.now) io.old) io.log
+        }
+        ensures io {
+            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.patch-plan data.now)
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         self.expect(name, expected)?;
         self.apply_patch(name, expected, plan(data)?)
     }
 
     #[unconfined]
     pub fn change(mut self, name: &str, expected: &str, key: String, data: &[u8], put: bool)
-        -> Check<String> {
+        -> Check<String>
+        always io {
+            specs.Own (specs.Patching self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.single-plan key data.now put) io.old) io.log
+        }
+        ensures io {
+            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.single-plan key data.now put)
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         self.expect(name, expected)?;
         self.apply_patch(name, expected, single(key, data, put))
     }
@@ -301,7 +321,17 @@ impl Store {
     }
 
     #[unconfined]
-    fn apply_patch(mut self, name: &str, expected: &str, work: Work) -> Check<String> {
+    fn apply_patch(mut self, name: &str, expected: &str, work: Work) -> Check<String>
+        always io {
+            specs.Own (specs.Patching self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))) io.old) io.log
+        }
+        ensures io {
+            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes))))
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         let (changes, objects) = work;
         self.stage_blobs(objects)?;
         self.edit(name, expected, "", "", changes)

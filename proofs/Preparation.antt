@@ -8,7 +8,7 @@ from Rattle.kernel.specs use Proposed, no-blobs, no-buckets, next-blob, next-buc
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.crate.proofs.Access use root-walk
-from Rattle.kernel.specs use outputs
+from Rattle.kernel.specs use outputs, blobs
 from std.Logic use inl, inr
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌, refl
@@ -262,3 +262,38 @@ tree-impl-Store-edit-io-returns k =
       k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
       grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
       rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at k.publish.ensures.io); }
+
+pub patch-impl-Store-patch-io-returns-in_err-expect {𝓁} :
+  needs.patch-impl-Store-patch-io-returns-in_err-expect-goal {𝓁}
+patch-impl-Store-patch-io-returns-in_err-expect k =
+  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+
+pub patch-impl-Store-patch-io-returns-in_err-plan {𝓁} :
+  needs.patch-impl-Store-patch-io-returns-in_err-plan-goal {𝓁}
+patch-impl-Store-patch-io-returns-in_err-plan k =
+  record { plain = tt; io = inl (k.in_err-plan.field-0.now, refl, still); }
+
+pub patch-impl-Store-change-io-returns-in_err-expect {𝓁} :
+  needs.patch-impl-Store-change-io-returns-in_err-expect-goal {𝓁}
+patch-impl-Store-change-io-returns-in_err-expect k =
+  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+
+pub patch-impl-Store-apply_patch-io-edit-always {𝓁} :
+  needs.patch-impl-Store-apply_patch-io-edit-always-goal {𝓁}
+patch-impl-Store-apply_patch-io-edit-always k =
+  let f = k.stage_blobs.ensures.plain.value in
+  let staged = rw k.in_ok-stage_blobs.is at k.stage_blobs.ensures.io in
+  own_steps λ _ editing.
+    inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
+      k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
+      rw (f.0, f.1, f.2, f.3) at editing)
+
+pub patch-impl-Store-apply_patch-io-returns {𝓁} :
+  needs.patch-impl-Store-apply_patch-io-returns-goal {𝓁}
+patch-impl-Store-apply_patch-io-returns k =
+  let f = k.stage_blobs.ensures.plain.value in
+  let staged = rw k.in_ok-stage_blobs.is at k.stage_blobs.ensures.io in
+  record { plain = tt; io =
+    inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
+      k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
+      rw (f.0, f.1, f.2, f.3) at k.edit.ensures.io); }

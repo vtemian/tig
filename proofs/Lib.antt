@@ -1,4 +1,4 @@
-from RattleGenerated.Prelude use ThisTarget, Ok
+from RattleGenerated.Prelude use ThisTarget, Ok, Err, Result
 mod proofs ⦃this_target : ThisTarget⦄ where
 
 pub mod Storage
@@ -35,6 +35,7 @@ from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr, ◌⊎◌
+from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
 from Rattle.std.specs.System.Io use Exchange
@@ -117,6 +118,33 @@ edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agr
     = publish-order {prior = seal} {batch = checked} committed in
   rw same-id (guard-matches guard next agreed, pending, checked, ready, authorized, installed,
      built, approval, files, order)
+
+-- The receipt names the staged snapshot from the exact patch plan.
+pub patch-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+  {prefix seal name expected receipt : Bytes} {work : Option (Entries × Entries)}
+  {before after : List Exchange} →
+  Patched dir old prior rows prefix seal name expected work before after (Ok receipt) →
+  (changes objects : Entries) × (work ≡ some (changes, objects)) ×
+  (overlay pending : Entries) × (blobs checked : List Candidate) ×
+  (staged ready authorized installed : List Exchange) ×
+  StagedBlobs dir old prior before objects [] overlay blobs staged ×
+  BuiltEdit dir overlay blobs rows expected [] changes staged ready pending checked receipt ×
+  Checked dir pending receipt rows checked ready authorized 1 ×
+  Installed dir pending authorized [] installed ×
+  JournalOrder dir (update prefix seal name expected receipt) installed after
+patch-order (inl (_, bad, _)) = absurd grind_qf
+patch-order {seal = seal} (inr (changes, objects, plan, staged, overlay, batch, prepared, edited)) =
+  let (_, pending, checked, ready, authorized, installed, built, approval, files, order)
+    = edit-order {seal = seal} {incoming = []} {guard = []} {changes = changes} edited in
+  (changes, objects, plan, overlay, pending, batch, checked, staged, ready, authorized, installed,
+   prepared, built, approval, files, order)
+
+pub invalid-plan : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+  {prefix seal name expected : Bytes} {before after : List Exchange} {answer : Result Bytes Bytes} →
+  Patched dir old prior rows prefix seal name expected none before after answer →
+  (error : Bytes) × (answer ≡ Err error) × Walk dir before after
+invalid-plan (inl stopped) = stopped
+invalid-plan (inr (_, _, bad, _, _, _, _, _)) = absurd grind_qf
 
 pub store-verify-returns-then-same {𝓁} : store-verify-returns-then-same-goal {𝓁}
 store-verify-returns-then-same k =

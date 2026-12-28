@@ -1664,3 +1664,26 @@ Edited dir old prior rows prefix seal name expected incoming guard changes befor
    BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
    (agrees guard next ≡ true) ×
    Committed dir pending (update prefix seal name expected next) name next rows checked middle after answer)
+
+abbrev pub single-plan : Bytes → Bytes → Bool → Option (Entries × Entries)
+single-plan key bytes put = some (compile-patch [] [] [ (key, content put bytes) ])
+
+-- Only a successfully compiled plan may reach edit. The staging trace
+-- consumes its entire blob list and edit receives exactly its change map.
+abbrev pub Patching : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Type 0
+Patching dir old prior rows prefix seal name expected work before now =
+  Walking dir before now ⊎
+  ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
+   (pending : Entries) × (checked : List Candidate) ×
+   StagedBlobs dir old prior before objects [] pending checked middle ×
+   Editing dir pending checked rows prefix seal name expected [] [] changes middle now)
+
+abbrev pub Patched : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Patched dir old prior rows prefix seal name expected work before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
+   (pending : Entries) × (checked : List Candidate) ×
+   StagedBlobs dir old prior before objects [] pending checked middle ×
+   Edited dir pending checked rows prefix seal name expected [] [] changes middle after answer)
