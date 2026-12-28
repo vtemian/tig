@@ -7,6 +7,7 @@ from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-
 from Prim.Native.Nat use ◌<◌, ◌≤◌
 from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
+from Rattle.kernel.crate.given use tree-apply-given
 from Rattle.kernel.crate.given use store-decode_journal-given
 from Rattle.kernel.crate.given use patch-parse-given
 from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-Parser-a-string-given
@@ -17,6 +18,12 @@ from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merg
 from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub tree-apply {𝓁} : tree-apply-given {𝓁, _}
+tree-apply = record {
+  loop-pair = λ n. IsExact n.pair-iterator ×
+    (model.apply-edits n.map n.pair-iterator.left ≡ model.apply-edits n.args.map n.args.edits);
+}
 
 abbrev pub store-decode_journal {𝓁} : store-decode_journal-given {𝓁, _}
 store-decode_journal = record {

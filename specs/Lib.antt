@@ -13,7 +13,7 @@ from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
-from Rattle.std.specs.Collections.BTree use altered, has
+from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -489,6 +489,24 @@ resolve base ours theirs =
 -- Inserting at an occupied name can only reuse the original bytes.
 abbrev pub insert : Bool → Bool → ℕ
 insert occupied identical = cond occupied (cond identical 1 0) 2
+
+-- Empty IDs request deletion. Deleting a missing path is an error.
+abbrev pub edit-value : Bytes → Option Bytes
+edit-value v = cond (eqb (length v) 0) none (some v)
+
+abbrev pub change-entry : Entries → Bytes → Option Bytes → Entries
+change-entry m k value = altered (list_cmp nat_cmp k) (keyed k value) value m
+
+abbrev pub replace-entry : Entries → Bytes → Bytes → Entries
+replace-entry m k v = change-entry m k (edit-value v)
+
+abbrev pub editable : Entries → Bytes → Bytes → Bool
+editable m k v = cond (eqb (length v) 0) (has (list_cmp nat_cmp k) m) true
+
+abbrev pub apply-edits : Entries → Entries → Option Entries
+apply-edits m [] = some m
+apply-edits m (e ∷ rest) =
+  cond (editable m e.0 e.1) (apply-edits (replace-entry m e.0 e.1) rest) none
 
 -- A complete proposal still needs an exact ref comparison.
 abbrev pub publish : ℕ → ℕ → Bool → ℕ

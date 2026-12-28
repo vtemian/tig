@@ -16,6 +16,38 @@ fn bucket_edges(entries: &Map) -> Check<Edges> {
     Ok(edges)
 }
 
+#[total]
+fn replace(map: &mut Map, key: String, value: String) -> bool
+    ensures {
+        (map.new ≡ specs.replace-entry map.old key value)
+          × (result ≡ specs.editable map.old key value)
+    }
+{
+    if value.is_empty() {
+        match map.remove(&key) {
+            Some(_) => return true,
+            None => return false,
+        }
+    }
+    map.insert(key, value);
+    true
+}
+
+#[total]
+fn apply(mut map: Map, edits: Map) -> Check<Map>
+    ensures {
+        elim result [
+          Ok m ↦ specs.apply-edits map edits ≡ Some m
+        | Err _ ↦ specs.apply-edits map edits ≡ None
+        ]
+    }
+{
+    for pair in edits {
+        if !replace(&mut map, pair.0, pair.1) { return Err("unknown key"); }
+    }
+    Ok(map)
+}
+
 impl Store {
     pub fn root(&mut self, id: &str) -> Check<Snapshot> {
         let n = self.token(id);
@@ -111,17 +143,11 @@ impl Store {
             groups.entry(slot(&path)).or_default().insert(path, value);
         }
         for (key, edits) in groups {
-            let mut map = match root.tree.get(&key) {
+            let old = match root.tree.get(&key) {
                 Some(id) => self.bucket(id, &key)?,
                 None => Map::new(),
             };
-            for (path, value) in edits {
-                if value.is_empty() {
-                    if map.remove(&path).is_none() { return Err("unknown key"); }
-                } else {
-                    map.insert(path, value);
-                }
-            }
+            let map = apply(old, edits)?;
             if map.is_empty() {
                 root.tree.remove(&key);
             } else {

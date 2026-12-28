@@ -18,7 +18,10 @@ from Rattle.kernel.crate.needs use patch-utf8-returns-goal
 from Rattle.kernel.crate.needs use codec-same-returns-goal
 from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties
 from Rattle.core.specs.Traits.Cmp use nat_cmp
+from Rattle.kernel.specs use edit-value, change-entry
+from std.Path use sym
 from native.Bool use eqb
+from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from std.Logic use inl, inr
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
@@ -36,6 +39,18 @@ from std.List use Mem, mem-append_right, mem-cons_self
 from std.Logic use ◌≢◌
 from std.Option use some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+pub tree-replace-returns-in-Some {𝓁} : tree-replace-returns-in-Some-goal {𝓁}
+tree-replace-returns-in-Some k =
+  let deletion : edit-value k.args.value ≡ none = grind (auto) in
+  (k.remove.ensures.removes.1.1 ∙ sym (ap (change-entry k.args.map.old k.args.key) deletion),
+   grind (auto))
+
+pub tree-replace-returns-in-None {𝓁} : tree-replace-returns-in-None-goal {𝓁}
+tree-replace-returns-in-None k =
+  let deletion : edit-value k.args.value ≡ none = grind (auto) in
+  (k.remove.ensures.removes.1.1 ∙ sym (ap (change-entry k.args.map.old k.args.key) deletion),
+   grind (auto))
 
 pub codec-same-returns {𝓁} : codec-same-returns-goal {𝓁}
 codec-same-returns k =
