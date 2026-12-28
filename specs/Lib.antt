@@ -5,6 +5,7 @@ from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌, map
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
+from RattleGenerated.Prelude use Result, Ok, Err
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
 from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_endian, of_big_endian
 from native.List use take, drop
@@ -435,6 +436,13 @@ diagnostic reason =
   let conflict = [ 99, 111, 110, 102, 108, 105, 99, 116 ] in
   let usage = [ 117, 115, 97, 103, 101 ] in
   (2, reason ++ [ 10 ], cond (same reason conflict) 3 (cond (same reason usage) 2 1))
+
+abbrev pub response : {E : Type 0} → Result Bytes E → (E → Bytes) → ℕ × Bytes × ℕ
+response (Ok bytes) _ = (1, bytes, 0)
+response (Err error) reason = diagnostic (reason error)
+
+abbrev pub Writing : (ℕ × Bytes × ℕ) → List Exchange → List Exchange → Type 0
+Writing reply before calls = (left : Bytes) × WritesOn reply.0 reply.1 before calls left
 
 -- A failed write of a normal result changes success to failure. A failed
 -- diagnostic preserves the original error status, including a conflict.
