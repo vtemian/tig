@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 77 functions marked
+the executable has no undefined behavior. All 80 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -77,7 +77,13 @@ copy falls outside those rules and can pass recovery.
   open. Current round-trip examples are tests.
 * The [journal](src/store.rt) contracts specify the exact hash of the
   supplied event fields and the command, seal and footer bytes appended
-  to an existing prefix.
+  to an existing prefix. `decode_journal` returns the exact chronological
+  event list, terminal seal and byte prefix for the next append, or
+  rejects the input according to `decode-journal`. This checks the
+  header, UTF-8 frames, ref and ID syntax, each chained seal, nonempty
+  history, footer equality and absence of trailing data. The decoder
+  holds all events in memory before interning and checking parentage.
+  The historical benchmark predates this change.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -97,10 +103,10 @@ copy falls outside those rules and can pass recovery.
 
 ## Trusted boundary
 
-1. **Bytes to observations.** Assume correct journal parsing, complete
-   reachable enumeration, interning and selection of bytes for each
-   digest. Tokens compare complete identities, with 0 for
-   absence and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
+1. **Bytes to observations.** Assume complete reachable enumeration,
+   faithful interning of decoded fields and selection of the correct bytes
+   for each digest. Tokens compare complete identities, with 0 for absence
+   and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
 2. **Control flow.** The proof does not cover staging parsed values,
@@ -146,13 +152,13 @@ make test
 
 ## Evidence
 
-[Runtime 7879c24](https://github.com/vtemian/tig/tree/7879c24e1abfb2439f46d661a15cd55ff02dcbe3)
+[Runtime d58466b](https://github.com/vtemian/tig/tree/d58466b2ccedd68a14483ab492c348995c9561ef)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/map1` the extraction. The theorem used
+`inputs` the build inputs and `out/log1` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
