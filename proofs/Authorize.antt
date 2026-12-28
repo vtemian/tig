@@ -18,10 +18,17 @@ detached k x ok = grind_qf
 abbrev pub pack : Codec → Db → ℕ → ℕ → Candidate
 pack c db k b = ((k, c.0 b, db k, b), (kind c b, c.2 b), edges c db (c.4 b))
 
+-- A physically present, byte-identical file can be absent logically.
+abbrev pub reused : Codec → Db → ℕ → ℕ → Candidate
+reused c db k b = ((k, c.0 b, b, b), (kind c b, c.2 b), edges c db (c.4 b))
+
 pub data Prepared (c : Codec) : Db → List Candidate → Db → Type 0 where
   done : (db : Db) → Prepared c db [] db
   stage-row : (db : Db) (k b : ℕ) (xs : List Candidate) (new : Db) →
     Prepared c (write c db k b) xs new → Prepared c db (pack c db k b ∷ xs) new
+  reuse : (db : Db) (k b : ℕ) (xs : List Candidate) (new : Db) →
+    db k ≡ 0 → Prepared c (write c db k b) xs new →
+    Prepared c db (reused c db k b ∷ xs) new
 
 pub gather : (c : Codec) (next : ℕ) (old db : Db) (xs : List Candidate) (new : Db) →
   Prepared c db xs new → Writes c next old db → candidates next xs ≡ true →
@@ -30,6 +37,10 @@ gather c next old _ _ _ (done db) prefix ok = prefix
 gather c next old _ _ _ (stage-row db k b xs new rest) prefix ok =
   gather c next old (write c db k b) xs new rest
     (put db k b prefix grind_qf (λ snap. grind_qf)) grind_qf
+gather c next old _ _ _ (reuse db k b xs new absent rest) prefix ok =
+  gather c next old (write c db k b) xs new rest
+    (put db k b prefix (grind_qf (detached k (reused c db k b) grind_qf))
+      (λ snap. grind_qf)) grind_qf
 
 pub proposal : (c : Codec) (hash : Seal) (d : Disk) (new : Db) (e : Entry)
     (guard : ℕ) (xs : List Candidate) →

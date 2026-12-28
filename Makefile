@@ -12,11 +12,34 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-patch
+test: test-retry
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
 TIG := $(TIG_RUNNER) $(TIG_KERNEL)
+
+# All new objects fit under 256 bytes. The next journal cannot fit.
+.PHONY: test-retry
+test-retry: test-patch
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; ulimit -c 0; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	base=$$(t init); cp "$$d/repo/journal" "$$d/old"; \
+	if printf x | prlimit --fsize=256:256 -- $(TIG) -d "$$d/repo" put main "$$base" k > "$$d/ack"; then exit 1; fi; \
+	test ! -s "$$d/ack"; cmp "$$d/old" "$$d/repo/journal"; \
+	test "$$(stat -c %s "$$d/repo/pending")" = 256; \
+	test "$$(t recover)" = "{\"main\":\"$$base\"}"; \
+	root=$$(grep -al '^snapshot' "$$d/repo"/[0-9a-f]* | grep -v "/$$base$$"); \
+	test -f "$$root"; id=$$(basename "$$root"); \
+	t cat "$$id" k && exit 1 || test $$? = 1; \
+	t branch leak "$$id" && exit 1 || test $$? = 1; \
+	mv "$$d/repo/$$id" "$$d/root"; printf bad > "$$d/repo/$$id"; \
+	printf x | t put main "$$base" k && exit 1 || test $$? = 1; \
+	cmp "$$d/old" "$$d/repo/journal"; mv "$$d/root" "$$d/repo/$$id"; \
+	test "$$(printf x | t put main "$$base" k)" = "$$id"; test ! -e "$$d/repo/pending"; \
+	printf y | t put main "$$id" k > /dev/full && exit 1 || test $$? = 1; \
+	tip=$$(t head main); test "$$(t cat "$$tip" k)" = y; \
+	test "$$(t log main)" = "[\"$$base\",\"$$id\",\"$$tip\"]"; \
+	printf y | t put main "$$id" k && exit 1 || test $$? = 3; t recover
 
 .PHONY: test-patch
 test-patch: test-merge
