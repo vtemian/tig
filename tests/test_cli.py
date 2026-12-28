@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from tigstore.merge import merge
-from tigstore.repo import Conflict, repository
+from tigstore.repo import Conflict, Damage, repository
 
 CLI = Path(__file__).resolve().parents[1] / "tig"
 
@@ -52,6 +52,15 @@ class Workflow(unittest.TestCase):
         self.assertEqual(self.tig("cat", left, "x"), b"L")
         self.tig("cat", left, "extra", status=1)
         self.assertEqual(self.tig("cat", right, "extra"), b"!")
+
+    def test_missing_incoming_blob_rejects_merge(self):
+        with repository(self.db, create=True) as r:
+            r.branch("fork", r.genesis)
+            right = r.commit("fork", r.genesis, {"x": b"R"})
+            r.db.execute("DELETE FROM objects WHERE kind='blob'")
+            with self.assertRaises(Damage):
+                merge(r, "main", r.genesis, right)
+            self.assertEqual(r.head("main"), r.genesis)
 
     def test_criss_cross_and_equal_edits(self):
         with repository(self.db, create=True) as r:

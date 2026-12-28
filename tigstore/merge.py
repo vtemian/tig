@@ -48,6 +48,8 @@ def merge(repo, ref, expected, incoming):
         changes, conflicts = plan(repo.objects, base, expected, incoming)
         if not policy.publish(repo.head(ref), expected, not conflicts):
             raise Conflict(f"overlapping edits {conflicts!r}")
+        for blob in set(changes.values()) - {None}:
+            repo.objects.read("blob", blob)
         tip = repo.objects.edit([expected, incoming], changes)
         repo.append(ref, expected, tip)
     return tip
