@@ -23,6 +23,9 @@ from Rattle.std.specs.System.Io use Exchange, bytes_in
 from std.Logic use ◌⊎◌
 
 use Rattle.kernel.types as T
+pub use Rattle.std.specs.System.Env as env
+from Prim.Native.Char use code
+from Prim.Native.String use String, [] as []ˢ, ◌∷◌ as ◌∷ˢ◌
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -436,25 +439,29 @@ slot bytes = hex [] (take 1 (digest bytes))
 abbrev pub same : Bytes → Bytes → Bool
 same = list_eq eqb
 
+abbrev pub literal : String → Bytes
+literal []ˢ = []
+literal (c ∷ˢ rest) = encode (code c) ++ literal rest
+
 abbrev pub request : List Bytes → T.cli-Request
 request [ op ] =
-  cond (same op [ 105, 110, 105, 116 ]) T.Init
-  (cond (same op [ 114, 101, 99, 111, 118, 101, 114 ]) T.Recover T.Invalid)
+  cond (same op (literal "init")) T.Init
+  (cond (same op (literal "recover")) T.Recover T.Invalid)
 request [ op, a ] =
-  cond (same op [ 104, 101, 97, 100 ]) (T.Head a)
-  (cond (same op [ 108, 111, 103 ]) (T.Log a)
-  (cond (same op [ 108, 115 ]) (T.List a) T.Invalid))
+  cond (same op (literal "head")) (T.Head a)
+  (cond (same op (literal "log")) (T.Log a)
+  (cond (same op (literal "ls")) (T.List a) T.Invalid))
 request [ op, a, b ] =
-  cond (same op [ 98, 114, 97, 110, 99, 104 ]) (T.Branch a b)
-  (cond (same op [ 115, 110, 97, 112, 115, 104, 111, 116 ]) (T.Snapshot a b)
-  (cond (same op [ 99, 97, 116 ]) (T.Cat a b) T.Invalid))
+  cond (same op (literal "branch")) (T.Branch a b)
+  (cond (same op (literal "snapshot")) (T.Snapshot a b)
+  (cond (same op (literal "cat")) (T.Cat a b) T.Invalid))
 request [ op, a, b, c ] =
-  cond (same op [ 112, 117, 116 ]) (T.Edit a b c true)
-  (cond (same op [ 114, 109 ]) (T.Edit a b c false)
-  (cond (same op [ 109, 101, 114, 103, 101 ]) (T.Merge a b c none) T.Invalid))
+  cond (same op (literal "put")) (T.Edit a b c true)
+  (cond (same op (literal "rm")) (T.Edit a b c false)
+  (cond (same op (literal "merge")) (T.Merge a b c none) T.Invalid))
 request [ op, a, b, c, flag, id ] =
-  cond (same op [ 109, 101, 114, 103, 101 ] &&
-        same flag [ 45, 45, 114, 101, 113, 117, 105, 114, 101 ])
+  cond (same op (literal "merge") &&
+        same flag (literal "--require"))
     (T.Merge a b c (some id)) T.Invalid
 request _ = T.Invalid
 
@@ -464,6 +471,25 @@ arguments done [] = some done
 arguments done (x ∷ xs) = elim (utf8-string x) [
     none ↦ none
   | some word ↦ arguments (done ++ [ word ]) xs
+]
+
+abbrev pub choose : List Bytes → T.cli-Invocation
+choose [] = T.Help
+choose [ op ] =
+  cond (same op (literal "--help")) T.Help
+  (cond (same op (literal "-h")) T.Help
+  (cond (same op (literal "check-codec")) T.CheckCodec
+  (cond (same op (literal "sha256")) T.Sha256
+    (T.Repository (literal "tig.db") (request [ op ])))))
+choose (flag ∷ dir ∷ rest) =
+  cond (same flag (literal "-d")) (T.Repository dir (request rest))
+  (cond (same flag (literal "--database")) (T.Repository dir (request rest))
+    (T.Repository (literal "tig.db") (request (flag ∷ dir ∷ rest))))
+
+abbrev pub invocation : List Bytes → T.cli-Invocation
+invocation given = elim (arguments [] given) [
+    none ↦ T.EncodingError
+  | some words ↦ choose (drop 1 words)
 ]
 
 -- Only a positive-size read returning zero can complete a successful input.

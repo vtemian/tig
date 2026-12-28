@@ -110,13 +110,48 @@ fn request(cmd: &[String]) -> Request
     Invalid
 }
 
+pub enum Invocation {
+    EncodingError,
+    Help,
+    CheckCodec,
+    Sha256,
+    Repository(String, Request),
+}
+
+#[total]
+fn choose(words: &[String]) -> Invocation
+    ensures { result ≡ specs.choose words.now }
+{
+    use Invocation::*;
+    match words {
+        [] => return Help,
+        [op] => {
+            if codec::same(op, "--help") || codec::same(op, "-h") { return Help; }
+            if codec::same(op, "check-codec") { return CheckCodec; }
+            if codec::same(op, "sha256") { return Sha256; }
+        }
+        [flag, dir, rest @ ..] => {
+            if codec::same(flag, "-d") || codec::same(flag, "--database") {
+                return Repository(dir.clone(), request(rest));
+            }
+        }
+    }
+    Repository(String::from("tig.db"), request(words))
+}
+
+#[total]
+fn invocation() -> Invocation
+    ensures { result ≡ specs.invocation (specs.env.arguments this-call.ends) }
+{
+    let Some(args) = arguments(std::env::args()) else { return Invocation::EncodingError; };
+    match args.split_first() {
+        Some((_, rest)) => choose(rest),
+        None => Invocation::Help,
+    }
+}
+
 #[unconfined]
-fn run(args: &[String]) -> Check<Vec<u8>> {
-    let (dir, cmd) = match args {
-        [flag, path, rest @ ..] if flag == "-d" || flag == "--database" => (path.as_str(), rest),
-        _ => ("tig.db", args),
-    };
-    let cmd = request(cmd);
+fn run(dir: &str, cmd: Request) -> Check<Vec<u8>> {
     let data = match &cmd {
         Request::Invalid => return Err("usage"),
         Request::Edit(_, _, _, true) | Request::Snapshot(_, _) =>
@@ -217,23 +252,20 @@ fn checksum() -> u8
 
 #[unconfined]
 pub fn main() -> u8 {
-    let Some(args) = arguments(std::env::args()) else { return 2; };
-    let words = match args.split_first() { Some((_, rest)) => rest, None => &[] };
-    if words.is_empty() || (words.len() == 1 && (words[0] == "--help" || words[0] == "-h")) {
-        let help = b"tig [-d DIR] COMMAND
+    match invocation() {
+        Invocation::EncodingError => 2,
+        Invocation::Help => {
+            let help = b"tig [-d DIR] COMMAND
   init | recover | head REF | log REF | branch REF ID
   put REF EXPECTED PATH < bytes | rm REF EXPECTED PATH
   snapshot REF EXPECTED < patch.json
   merge REF EXPECTED INCOMING [--require RESULT]
   cat ID PATH | ls ID\n";
-        return report(Ok(help.to_vec()));
+            report(Ok(help.to_vec()))
+        }
+        Invocation::CheckCodec => if codec::check_codec().is_ok() { 0 } else { 1 },
+        Invocation::Sha256 => checksum(),
+        // A slow reader of stdout must never hold the repository lock.
+        Invocation::Repository(dir, cmd) => report(run(&dir, cmd)),
     }
-    if words.len() == 1 && words[0] == "check-codec" {
-        return if codec::check_codec().is_ok() { 0 } else { 1 };
-    }
-    if words.len() == 1 && words[0] == "sha256" {
-        return checksum();
-    }
-    // A slow reader of stdout must never hold the repository lock.
-    report(run(words))
 }
