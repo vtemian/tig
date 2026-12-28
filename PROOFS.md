@@ -3,7 +3,7 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 80 functions marked
+the executable has no undefined behavior. All 88 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -63,6 +63,18 @@ copy falls outside those rules and can pass recovery.
   for parent reachability and selection of a common tip. The checked
   path planner returns exactly the specified resolution vector or fails.
   [Loop invariants](proofs/Invariants.antt) cover arbitrary finite slices.
+* [Tree construction](src/tree.rt) has two checked stages. `group`
+  validates paths and gives the exact edit at any queried slot and path,
+  including deletion markers. Given a root, parent IDs and a list of
+  (slot, old bucket, edits) triples, `build` returns the specified root,
+  ordered bucket outputs and snapshot bytes and address, or rejects an
+  invalid deletion. It retains the changed buckets in memory for staging.
+  The historical benchmark predates this change.
+* The [lookup proofs](proofs/Lib.antt) cover every query. `untouched`
+  preserves an unedited path even in a changed bucket. `root-lookup`
+  preserves all other slots, removes an emptied slot and installs the
+  hash of a nonempty bucket. `address-size` separates every 64-byte
+  address from the empty deletion marker.
 * [Encoding](src/codec.rt) checks the length and byte alphabet of IDs,
   slots and ref names. Path validation tracks empty, dot, dot-dot and
   ordinary components. `frame` emits a little-endian length and payload.
@@ -109,10 +121,12 @@ copy falls outside those rules and can pass recovery.
    and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
-2. **Control flow.** The proof does not cover staging parsed values,
-   tree construction, complete path enumeration, correspondence of the
-   ancestry folds with the mathematical maximal-common-ancestor relation,
-   or application of each planned edit. The I/O code must apply the
+2. **Control flow.** Assume the loader supplies exactly the grouped
+   edits with their correct old buckets, and the caller stages the parsed
+   blobs and constructed objects. The proof does not cover complete
+   merge path enumeration, correspondence of the ancestry folds with
+   the mathematical maximal-common-ancestor relation or application of
+   every merge decision. The I/O code must apply the
    authorized batch exactly and report success only after durable commit.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -152,13 +166,13 @@ make test
 
 ## Evidence
 
-[Runtime d58466b](https://github.com/vtemian/tig/tree/d58466b2ccedd68a14483ab492c348995c9561ef)
+[Runtime 89aed13](https://github.com/vtemian/tig/tree/89aed1362b1f6ac6cdc92b0d38ef33e664621cb5)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/log1` the extraction. The theorem used
+`inputs` the build inputs and `out/build4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
