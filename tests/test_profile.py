@@ -25,3 +25,13 @@ class Profiling(unittest.TestCase):
         marks = dict(entered=1, opening=2, begin=3, acquired=4, commit=5, released=6, finished=7)
         with self.assertRaises(RuntimeError):
             breakdown(dict(marks=marks, calls=[], cost=dict(sql=1, links=1)), 0, 8)
+
+    def test_replay_checks_all_replies(self):
+        from bench.launch import measure
+
+        frames = [(b"a", b"a"), (b"b", b"b")]
+        wall, cpu = measure(["/bin/cat"], frames)
+        self.assertGreater(wall, 0)
+        self.assertGreaterEqual(cpu, 0)
+        with self.assertRaises(RuntimeError):
+            measure(["/bin/cat"], frames + [(b"c", b"wrong")])
