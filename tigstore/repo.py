@@ -28,8 +28,8 @@ def repository(path, *, create=False):
             raise Damage("expected SQLite rollback journal")
         repo = Repository(db)
         if create:
-            repo.initialize()
-        if db.execute("PRAGMA application_id").fetchone() != (0x54494701,):
+            repo.genesis = repo.initialize()
+        if db.execute("PRAGMA application_id").fetchone() != (0x54494702,):
             raise Damage("unknown repository format")
         yield repo
     finally:
@@ -46,13 +46,19 @@ class Repository:
             self.db.execute("BEGIN IMMEDIATE")
             if self.db.execute("SELECT 1 FROM sqlite_schema").fetchone():
                 raise ValueError("database is not empty")
-            self.db.execute("PRAGMA application_id=0x54494701")
+            self.db.execute("PRAGMA application_id=0x54494702")
             self.objects.create()
             self.db.execute("""CREATE TABLE events(
                 seq INTEGER PRIMARY KEY, ref TEXT NOT NULL, expected TEXT,
                 tip TEXT NOT NULL, seal TEXT NOT NULL) STRICT""")
             self.db.execute("CREATE INDEX by_ref ON events(ref,seq)")
-            self.append("main", None, self.objects.edit([], {}))
+            self.db.execute("""CREATE TABLE tail(
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                seq INTEGER NOT NULL, seal TEXT) STRICT""")
+            self.db.execute("INSERT INTO tail VALUES(1,0,NULL)")
+            root = self.objects.edit([], {})
+            self.append("main", None, root)
+        return root
 
     def head(self, ref):
         check_ref(ref)
@@ -61,16 +67,24 @@ class Repository:
         ).fetchone()
         return row[0] if row else None
 
+    def check_tail(self):
+        tail = self.db.execute("SELECT seq,seal FROM tail").fetchone()
+        last = self.db.execute("SELECT seq,seal FROM events ORDER BY seq DESC LIMIT 1").fetchone()
+        if last is None or last != tail:
+            raise Damage("log disagrees with durable tail")
+
     def append(self, ref, expected, tip):
-        prior = self.db.execute("SELECT seal FROM events ORDER BY seq DESC LIMIT 1").fetchone()
-        seal = address("event", encode([prior[0] if prior else None, ref, expected, tip]))
-        self.db.execute("INSERT INTO events(ref,expected,tip,seal) VALUES(?,?,?,?)",
-                        (ref, expected, tip, seal))
+        seq, prior = self.db.execute("SELECT seq,seal FROM tail").fetchone()
+        seal = address("event", encode([prior, ref, expected, tip]))
+        self.db.execute("INSERT INTO events VALUES(?,?,?,?,?)",
+                        (seq + 1, ref, expected, tip, seal))
+        self.db.execute("UPDATE tail SET seq=?,seal=?", (seq + 1, seal))
 
     @contextmanager
     def transaction(self, ref, expected):
         with self.db:
             self.db.execute("BEGIN IMMEDIATE")
+            self.check_tail()
             actual = self.head(ref)
             if not policy.publish(actual, expected):
                 raise Conflict(f"{ref} expected {expected}, found {actual}")
@@ -98,6 +112,7 @@ class Repository:
             self.db.execute("BEGIN")
             if list(self.db.execute("PRAGMA integrity_check")) != [("ok",)]:
                 raise Damage("SQLite integrity check failed")
+            self.check_tail()
             refs, known, buckets, blobs = {}, set(), set(), set()
             previous = None
             rows = self.db.execute("SELECT seq,ref,expected,tip,seal FROM events ORDER BY seq")

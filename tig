@@ -36,7 +36,7 @@ def parse():
 def execute(r, a):
     op = a.command
     if op == "init":
-        return r.head("main")
+        return r.genesis
     if op in ("head", "log"):
         tip = r.head(a.ref)
         if tip is None:

@@ -50,6 +50,15 @@ class Publication(unittest.TestCase):
             self.assertEqual(winners, [r.recover()["main"]])
             self.assertEqual(r.db.execute("SELECT count(*) FROM events").fetchone(), (2,))
 
+    def test_tail_loss_blocks_recovery_and_further_publication(self):
+        with repository(self.path) as r:
+            r.branch("fork", self.root)
+            r.db.execute("DELETE FROM events WHERE seq=2")
+            with self.assertRaises(Damage):
+                r.recover()
+            with self.assertRaises(Damage):
+                r.commit("main", self.root, {"x": b"next"})
+
     def test_damage(self):
         with repository(self.path) as r:
             first = r.commit("main", self.root, {"x": b"old"})
@@ -57,6 +66,8 @@ class Publication(unittest.TestCase):
         for sql in ("UPDATE objects SET data=x'00' WHERE kind='blob'",
                     "DELETE FROM objects WHERE kind='bucket'",
                     "DELETE FROM events WHERE seq=2",
+                    "DELETE FROM events WHERE seq=3",
+                    "DELETE FROM tail",
                     "UPDATE events SET ref='other' WHERE seq=3"):
             with self.subTest(sql=sql):
                 copy = self.path.with_suffix(".copy")
