@@ -224,7 +224,10 @@ abbrev pub merge-collect {𝓁} : merge-collect-given {𝓁, _}
 merge-collect = record {
   loop-pair = λ n. IsExact n.pair-iterator ×
     (model.collect n.old.now n.left.now n.right.now n.changes n.pair-iterator.left ≡
-     model.collect n.old.now n.left.now n.right.now n.args.changes n.args.paths.now);
+     model.collect n.old.now n.left.now n.right.now n.args.changes n.args.paths.now) ×
+    ((q : model.Bytes) →
+      model.queried n.old.now n.left.now n.right.now n.changes n.pair-iterator.left q ≡
+      model.queried n.old.now n.left.now n.right.now n.args.changes n.args.paths.now q);
 }
 
 abbrev pub links {𝓁} : links-given {𝓁, _}

@@ -99,10 +99,23 @@ fn choose(base: &str, ours: &str, theirs: &str) -> u8
 }
 
 #[total]
+fn save(changes: &mut Map, key: &String, value: String, code: u8)
+    ensures {
+        (changes.new ≡ specs.save-change changes.old key.now value code) ×
+        ((q : specs.Bytes) → specs.find-path q changes.new ≡
+          specs.saved-value q key.now value code changes.old)
+    }
+{
+    if code != 2 { return; }
+    changes.insert(key.clone(), value);
+}
+
+#[total]
 fn collect(old: &Map, left: &Map, right: &Map, mut changes: Map, paths: &Map) -> Check<Map>
     ensures {
         elim result [
-          Ok m ↦ specs.collect old.now left.now right.now changes paths.now ≡ Some m
+          Ok m ↦ (specs.collect old.now left.now right.now changes paths.now ≡ Some m)
+               × specs.Collected old.now left.now right.now changes paths.now m
         | Err e ↦ (specs.collect old.now left.now right.now changes paths.now ≡ None)
                  × (e.now ≡ specs.literal "conflict")
         ]
@@ -115,7 +128,7 @@ fn collect(old: &Map, left: &Map, right: &Map, mut changes: Map, paths: &Map) ->
         let theirs = value(right, path);
         let code = choose(&base, &ours, &theirs);
         if code == 0 { return Err("conflict"); }
-        if code == 2 { changes.insert(path.clone(), theirs); }
+        save(&mut changes, path, theirs, code);
     }
     Ok(changes)
 }
@@ -126,14 +139,16 @@ fn collect(old: &Map, left: &Map, right: &Map, mut changes: Map, paths: &Map) ->
 fn plan(old: &Map, left: &Map, right: &Map) -> Check<Map>
     ensures {
         elim result [
-          Ok m ↦ specs.merge-plan old.now left.now right.now ≡ Some m
+          Ok m ↦ (specs.merge-plan old.now left.now right.now ≡ Some m)
+               × specs.Resolved old.now left.now right.now m
         | Err e ↦ (specs.merge-plan old.now left.now right.now ≡ None)
                  × (e.now ≡ specs.literal "conflict")
         ]
     }
 {
     let changes = collect(old, left, right, Map::new(), old)?;
-    collect(old, left, right, changes, right)
+    let result = collect(old, left, right, changes, right)?;
+    Ok(result)
 }
 
 impl Store {

@@ -1531,13 +1531,44 @@ choose-file base ours theirs = cond (same ours theirs) 1
 abbrev pub decision : Entries → Entries → Entries → Bytes → ℕ
 decision old left right key = choose-file (file-id old key) (file-id left key) (file-id right key)
 
+-- Predict a single query without constructing any map. The outer none
+-- is a conflict. An inner none means the edit map omits the path.
+abbrev pub mentions : Bytes → Entries → Bool
+mentions q [] = false
+mentions q (p ∷ rest) = cond (same q p.0) true (mentions q rest)
+
+abbrev pub selected-file : Entries → Entries → Entries → Bytes → Option Bytes → Option (Option Bytes)
+selected-file old left right q prior =
+  let code = decision old left right q in
+  cond (eqb code 0) none (some (cond (eqb code 2) (some (file-id right q)) prior))
+
+abbrev pub queried : Entries → Entries → Entries → Entries → Entries → Bytes → Option (Option Bytes)
+queried old left right changes paths q =
+  let prior = find-path q changes in
+  cond (mentions q paths) (selected-file old left right q prior) (some prior)
+
+abbrev pub Collected : Entries → Entries → Entries → Entries → Entries → Entries → Type 0
+Collected old left right changes paths result =
+  (q : Bytes) → some (find-path q result) ≡ queried old left right changes paths q
+
+abbrev pub Resolved : Entries → Entries → Entries → Entries → Type 0
+Resolved old left right result =
+  (q : Bytes) → some (find-path q result) ≡ selected-file old left right q none
+
+abbrev pub save-change : Entries → Bytes → Bytes → ℕ → Entries
+save-change changes key value code = cond (eqb code 2) (put-entry changes key value) changes
+
+abbrev pub saved-value : Bytes → Bytes → Bytes → ℕ → Entries → Option Bytes
+saved-value q key value code changes =
+  cond (same q key && eqb code 2) (some value) (find-path q changes)
+
 abbrev pub collect : Entries → Entries → Entries → Entries → Entries → Option Entries
 collect old left right changes [] = some changes
 collect old left right changes (p ∷ rest) =
   let code = decision old left right p.0 in
   cond (eqb code 0) none
     (collect old left right
-      (cond (eqb code 2) (put-entry changes p.0 (file-id right p.0)) changes) rest)
+      (save-change changes p.0 (file-id right p.0) code) rest)
 
 abbrev pub merge-plan : Entries → Entries → Entries → Option Entries
 merge-plan old left right = elim (collect old left right [] old) [
