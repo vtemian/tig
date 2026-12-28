@@ -10,6 +10,7 @@ from Rattle.core.specs.Numbers.Bits use rotate_right, little_endian, of_little_e
 from native.List use take, drop
 from native.Bool use leb
 from Rattle.core.specs.Numbers.Bits use big_endian
+from Rattle.core.specs.Text.Str use is_utf8
 
 abbrev pub alphabet : Bool → List ℕ → Bool
 alphabet ref [] = true
@@ -25,6 +26,14 @@ hexword bytes width = eqb (length bytes) width && alphabet false bytes
 
 abbrev pub refname : List ℕ → Bool
 refname bytes = not (eqb (length bytes) 0) && (leb (length bytes) 128 && alphabet true bytes)
+
+-- A component is empty, ".", ".." or ordinary (states 0, 1, 2, 3).
+abbrev pub path : ℕ → List ℕ → Bool
+path state [] = eqb state 3
+path state (x ∷ xs) =
+  cond (eqb x 0) false
+    (cond (eqb x 47) (eqb state 3 && path 0 xs)
+      (path (cond (eqb x 46 && leb state 1) (state + 1) 3) xs))
 
 abbrev pub digit : ℕ → Option ℕ
 digit x = cond (leb 48 x && leb x 57) (some (x - 48))
@@ -59,6 +68,13 @@ field bytes =
   let n = of_little_endian (take 8 bytes) in
   cond (leb 8 (length bytes) && leb n (length rest))
     (some (take n rest, drop n rest)) none
+
+abbrev pub text : List ℕ → Option (List ℕ × List ℕ)
+text bytes =
+  elim (field bytes) [
+    none ↦ none
+  | some pair ↦ cond (is_utf8 pair.0) (some pair) none
+  ]
 
 abbrev pub plus32 : ℕ → ℕ → ℕ
 plus32 x y = (x + y) % 2 ^ 32

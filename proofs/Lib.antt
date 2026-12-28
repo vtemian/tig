@@ -9,6 +9,10 @@ pub mod Authorize
 pub mod Crash
 pub mod Hash
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out
+from Rattle.kernel.crate.needs use codec-impl-Reader-a-text-returns-goal
+from std.Logic use inl, inr
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
     merged, origin, publish, replay, resolve, third, tip, updated
@@ -25,6 +29,13 @@ from std.List use Mem, mem-append_right, mem-cons_self
 from std.Logic use ◌≢◌
 from std.Option use some, none
 from std.Path use refl, ap, ◌∙◌, ◌≡◌
+
+pub codec-impl-Reader-a-text-returns {𝓁} : codec-impl-Reader-a-text-returns-goal {𝓁}
+codec-impl-Reader-a-text-returns k =
+  elim k.match-from_utf8.branch [
+    inl ok ↦ grind (auto, test_in)
+  | inr bad ↦ grind (auto, test_out k.to_vec.result)
+  ]
 
 pub stale : (actual expected : ℕ) (clean : Bool) →
   actual ≢ expected → publish actual expected clean ≡ 0
