@@ -87,6 +87,25 @@ copy falls outside those rules and can pass recovery.
    locks and a local filesystem and device honoring flushes and barriers.
    No theorem verifies SQLite, QEMU, hardware or power-loss durability.
 
+### Optimized writer
+
+The [profiled adapter](PROFILING.md) starts a fresh kernel before
+requesting the lock. The process waits for input. The writer reads the
+head, journal, tail and object observations in the transaction. It sends
+the preflight, child-first object checks and publication request together,
+resolving the target against the proposed rows before inserting anything.
+A stale request takes a preflight-only path. Merge planning still uses
+its own path decisions. Every successful write requires every relevant
+answer and a successful commit.
+
+Before writer admission, the adapter may compute a bucket slot from
+its bytes. It looks up addresses and kinds again inside the transaction
+and reuses the slot only for a bucket with exactly equal bytes. It never
+caches authorization. [Adapter tests](tests/test_batch.py) compare split
+and combined replies, reject extra staged snapshots and exercise failed
+children, changed bytes and superseded heads. These checks cover trusted
+Python behavior empirically. The proof boundary remains decoded rows.
+
 ## Reproduce
 
 Use x86-64 Linux with AVX2, GCC, rustup and Bazelisk available as bazel.
@@ -141,3 +160,13 @@ invalid journals, a killed writer with a lost reply and corruption
 checks. They provide empirical evidence. The [benchmarks](BENCHMARK.md)
 measure behavior and costs separately. The [older record](evidence/proof.json)
 documents the earlier decision-table prototype.
+
+The [profile record](evidence/profile/manifest.json) pins the timed
+executable from 6473def. All profile revisions have identical Rattle
+source, specs and proofs. A fresh native theorem and no-fallback verdict
+run on the extracted ddb5568 inputs used the same compiler and commands
+above with `out/optimized` as the output directory. It passed and produced
+a different executable digest. The final adapter and audit at
+[3abfb23](https://github.com/vtemian/tig/tree/3abfb23cd33cd4e84c8d32d2cd0be20bcf4f5f17)
+passed all five executable tests and 39 suite tests with this second
+binary on Spark. No timing comparison mixes the two binaries.
