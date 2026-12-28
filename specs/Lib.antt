@@ -161,6 +161,19 @@ serialize h =
 abbrev pub digest : List ℕ → List ℕ
 digest message = serialize (finish (absorb (iv, empty-block, 0) message) (length message))
 
+abbrev pub nibble : ℕ → ℕ
+nibble x = cond (leb x 9) (48 + x) (87 + x)
+
+abbrev pub hex : List ℕ → List ℕ → List ℕ
+hex out [] = out
+hex out (x ∷ xs) = hex ((out ++ [ nibble (x / 16) ]) ++ [ nibble (x % 16) ]) xs
+
+abbrev pub address : List ℕ → List ℕ
+address bytes = hex [] (digest bytes)
+
+abbrev pub slot : List ℕ → List ℕ
+slot bytes = hex [] (take 1 (digest bytes))
+
 -- 0 conflicts, 1 retains the current value, 2 takes the incoming value.
 abbrev pub resolve : ℕ → ℕ → ℕ → ℕ
 resolve base ours theirs =

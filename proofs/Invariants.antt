@@ -3,7 +3,7 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
 from Rattle.kernel.crate.given use candidates-given
-from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given
+from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-hex-given
 from Prim.Native.Nat use ◌<◌
 from Rattle.kernel.crate.given use codec-alphabet-given
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
@@ -11,6 +11,11 @@ from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merg
 from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub hash-hex {𝓁} : hash-hex-given {𝓁, _}
+hash-hex = record {
+  loop-byte = λ n. model.hex n.out n.byte-iterator ≡ model.hex [] n.bytes.now;
+}
 
 abbrev pub hash-digest {𝓁} : hash-digest-given {𝓁, _}
 hash-digest = record {

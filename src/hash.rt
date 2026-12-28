@@ -111,12 +111,23 @@ pub fn digest(data: &[u8]) -> [u8; 32]
     serialize(finish(s, block, used, data.len()))
 }
 
-pub fn hex(bytes: &[u8]) -> String {
-    let alphabet = b"0123456789abcdef";
+#[total]
+fn nibble(x: u8) -> char
+    requires { x < 16 }
+    ensures { result ≡ specs.nibble x }
+    ensures ascii { result < 128 }
+{
+    if x < 10 { (b'0' + x) as char } else { (b'a' + (x - 10)) as char }
+}
+
+#[total]
+pub fn hex(bytes: &[u8]) -> String
+    ensures { result ≡ specs.hex [] bytes.now }
+{
     let mut out = String::new();
     for &byte in bytes {
-        out.push(alphabet[(byte >> 4) as usize] as char);
-        out.push(alphabet[(byte & 15) as usize] as char);
+        out.push(nibble(byte / 16));
+        out.push(nibble(byte % 16));
     }
     out
 }

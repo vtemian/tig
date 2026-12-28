@@ -40,7 +40,10 @@ fn preimage(prior: &[u8], name: &[u8], expected: &[u8], next: &[u8]) -> Vec<u8>
     bytes
 }
 
-fn event(prior: &str, name: &str, expected: &str, next: &str) -> String {
+#[total]
+fn event(prior: &str, name: &str, expected: &str, next: &str) -> String
+    ensures { result ≡ specs.address (specs.preimage prior.now name.now expected.now next.now) }
+{
     address(&preimage(prior.as_bytes(), name.as_bytes(), expected.as_bytes(), next.as_bytes()))
 }
 

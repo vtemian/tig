@@ -68,7 +68,10 @@ fn refname(bytes: &[u8]) -> bool
     !bytes.is_empty() && bytes.len() <= 128 && alphabet(true, bytes)
 }
 
-pub fn id(name: &str) -> bool {
+#[total]
+pub fn id(name: &str) -> bool
+    ensures { result ≡ specs.hexword name.now 64 }
+{
     hexword(name.as_bytes(), 64)
 }
 
@@ -76,19 +79,31 @@ pub fn path(name: &str) -> bool {
     !name.contains('\0') && name.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
-pub fn reference(name: &str) -> bool {
+#[total]
+pub fn reference(name: &str) -> bool
+    ensures { result ≡ specs.refname name.now }
+{
     refname(name.as_bytes())
 }
 
-pub fn slot(name: &str) -> String {
+#[total]
+pub fn slot(name: &str) -> String
+    ensures { result ≡ specs.slot name.now }
+{
     hex(&digest(name.as_bytes())[..1])
 }
 
-pub fn address(bytes: &[u8]) -> String {
+#[total]
+pub fn address(bytes: &[u8]) -> String
+    ensures { result ≡ specs.address bytes.now }
+{
     hex(&digest(bytes))
 }
 
-pub fn blob(data: &[u8]) -> Vec<u8> {
+#[total]
+pub fn blob(data: &[u8]) -> Vec<u8>
+    ensures { result ≡ [ 98, 108, 111, 98, 0 ] ++ data.now }
+{
     let mut out = b"blob\0".to_vec();
     out.extend_from_bytes(data);
     out
