@@ -28,28 +28,47 @@ def audit_proofs(manifest, current):
         check(proof["status"] == 0, "proof status")
 
 
-def audit_cases(prefix, case_revision, fault_revision, rounds, seen):
-    engines = ["tig", "git"]
-    faults = rows(prefix + "faults.jsonl")
+def audit_faults(faults, revision, outcomes):
     scenarios = ["overlap", "before", "after", "corrupt", "missing"]
-    check(sorted((d["engine"], d["fault"]) for d in faults) == sorted(product(engines, scenarios)),
-          "fault coverage")
-    for d in faults:
-        check(d["revision"] == fault_revision, "fault revision")
-        if "head" in d:
-            check((d["head"] == d["base"]) == (d["fault"] == "before"), "restart head")
+    keys = [(d["engine"], d["fault"]) for d in faults]
+    check(sorted(keys) == sorted(product(("tig", "git"), scenarios)), "fault coverage")
+    for (engine, fault), d in zip(keys, faults):
+        check(d["revision"] == revision, "fault revision")
+        if fault in ("before", "after"):
+            check((d["head"] == d["base"]) == (fault == "before"), "restart head")
+            check(d["restart_check_ns"] > 0, "restart duration")
+            blocked = engine == "git" and fault == "before"
+            expected = ("lock-blocked", 2) if blocked else ("published", 0)
+            check((d["resume"], d["locks"]) == expected, "restart publication")
+        elif fault == "overlap":
+            check(d["conflict"] and len({d["base"], d["unchanged"], d["incoming"]}) == 3,
+                  "competing edits")
         else:
-            check(d.get("conflict") or d.get("detected"), "fault went unnoticed")
-    cases = rows(prefix + "cases.jsonl")
-    check(sorted((c["trial"], c["agents"], c["engine"]) for c in cases) ==
-          sorted(product(range(rounds), [1, 10, 100], engines)), "benchmark coverage")
+            check(d["detected"], "fault went unnoticed")
+        result = {k: v for k, v in d.items() if k not in ("revision", "restart_check_ns")}
+        check(outcomes.setdefault((engine, fault), result) == result, "fault outcomes changed")
+
+
+def audit_cases(cases, case_revision, rounds, seen, counts=(1, 10, 100)):
+    order = []
+    for trial in range(rounds):
+        for i, count in enumerate(counts):
+            engines = ("git", "tig") if (trial + i) % 2 else ("tig", "git")
+            order.extend((trial, count, engine) for engine in engines)
+    check([(c["trial"], c["agents"], c["engine"]) for c in cases] == order,
+          "benchmark coverage or order")
     for c in cases:
         check(c["verified"] and c["revision"] == case_revision, "case revision")
         n, stages = c["agents"], c["stages"]
         check(n == len(c["edits"]) == len(c["merges"]), "incomplete sample")
         check((c["refs"], c["files"], c["size"]) == (1000, 4096, 16384), "dimensions")
-        check(stages["seed"]["objects"] == stages["refs"]["objects"], "ref objects")
-        check(stages["merged"]["objects"]["blob"] == n + c["files"], "blob reuse")
+        check(stages["seed"]["objects"] == stages["refs"]["objects"] ==
+              stages["checkout"]["objects"], "ref or checkout objects")
+        check(stages["edits"]["objects"]["blob"] == stages["merged"]["objects"]["blob"] ==
+              n + c["files"], "blob reuse")
+        if c["engine"] == "tig":
+            check(stages["checkout"]["allocated"] == stages["refs"]["allocated"],
+                  "unexpected checkout")
         end = max(row["start_ns"] + row["latency_ns"] for row in c["edits"])
         check(end == c["wall_ns"] and math.isclose(c["rate"], n * 1e9 / end), "rate")
         ids = [c["base"]] + [row["tip"] for row in c["edits"] + c["merges"]]
@@ -80,10 +99,12 @@ def audit():
     check(tests["kernel"] == current["output_sha256"]["kernel"], "test executable")
 
     # Compare every seed, independent edit and ordered merge across revisions.
-    seen = {}
+    seen, outcomes = {}, {}
     earlier, later = old["runs"]
-    historical = audit_cases("", earlier["revision"], later["revision"], 2, seen)
-    live = audit_cases("refined-", measured["revision"], measured["revision"], 1, seen)
+    audit_faults(rows("faults.jsonl"), later["revision"], outcomes)
+    audit_faults(rows("refined-faults.jsonl"), measured["revision"], outcomes)
+    historical = audit_cases(rows("cases.jsonl"), earlier["revision"], 2, seen)
+    live = audit_cases(rows("refined-cases.jsonl"), measured["revision"], 1, seen)
     return historical, live, audit_profile(profile, seen)
 
 
