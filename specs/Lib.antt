@@ -729,6 +729,111 @@ abbrev pub outcome : {A E : Type 0} → Result A E → (E → Bytes) → Result 
 outcome (Err e) describe = Err (describe e)
 outcome (Ok bytes) _ = Ok bytes
 
+abbrev pub clean : Bytes → Bool
+clean [] = true
+clean (x ∷ xs) = not (eqb x 0) && clean xs
+
+abbrev pub usable : Bytes → Bool
+usable name = leb (length name) 4095 && clean name
+
+abbrev pub making : Bytes → SystemRequest
+making path = linux.request "mkdirat" [ 0xffffff9c, 448 ] [ path ]
+
+abbrev pub directory : ℕ → Bytes → SystemRequest
+directory dir path = linux.request "openat" [ dir, 0x90100, 0 ] [ path ]
+
+abbrev Created : Bytes → Bool → List Exchange → List Exchange → Type 0
+Created _ false before middle = middle ≡ before
+Created path true before middle = (n : ℕ) × Answered (making path) before middle (Ok n)
+
+abbrev pub Acquiring : Bytes → Bool → List Exchange → List Exchange → Type 0
+Acquiring name create before now =
+  let path = name ++ [ 0 ] in
+  (usable name ≡ true) ×
+  (((create ≡ true) × linux.Appends (making path) before now) ⊎
+   ((middle : List Exchange) × Created path create before middle ×
+    linux.Appends (directory 0xffffff9c path) middle now))
+
+abbrev open-result : Result ℕ ℕ → Result ℕ Bytes
+open-result (Ok fd) = Ok fd
+open-result (Err e) = Err (cond (eqb e 20) (literal "expected a Tig 1 directory")
+  (literal "cannot open repository"))
+
+abbrev pub Acquired : Bytes → Bool → List Exchange → List Exchange → Result ℕ Bytes → Type 0
+Acquired name create before after answer =
+  let path = name ++ [ 0 ] in
+  ((usable name ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid repository path"))) ⊎
+  ((usable name ≡ true) ×
+   (((create ≡ true) × (e : ℕ) × Answered (making path) before after (Err e) ×
+     (answer ≡ Err (literal "cannot create new repository"))) ⊎
+    ((middle : List Exchange) × Created path create before middle ×
+     (raw : Result ℕ ℕ) × Answered (directory 0xffffff9c path) middle after raw ×
+     (answer ≡ open-result raw))))
+
+abbrev pub locking : ℕ → SystemRequest
+locking fd = linux.request "flock" [ fd, 2 ] []
+
+abbrev pub Entering : Bytes → Bool → List Exchange → List Exchange → Type 0
+Entering name create before now =
+  Acquiring name create before now ⊎
+  ((fd : ℕ) × (opened : List Exchange) × Acquired name create before opened (Ok fd) ×
+   (linux.Appends (locking fd) opened now ⊎
+    ((e : ℕ) × (middle : List Exchange) × Answered (locking fd) opened middle (Err e) ×
+     linux.Appends (closing fd) middle now)))
+
+abbrev pub Entered : Bytes → Bool → List Exchange → List Exchange → Result ℕ Bytes → Type 0
+Entered name create before after (Ok fd) =
+  (opened : List Exchange) × Acquired name create before opened (Ok fd) ×
+  (n : ℕ) × Answered (locking fd) opened after (Ok n)
+Entered name create before after (Err error) =
+  Acquired name create before after (Err error) ⊎
+  ((fd e : ℕ) × (opened middle : List Exchange) × (closed : Result ℕ ℕ) ×
+   Acquired name create before opened (Ok fd) × Answered (locking fd) opened middle (Err e) ×
+   Answered (closing fd) middle after closed × (error ≡ literal "cannot acquire repository lock"))
+
+abbrev parent-open : ℕ → SystemRequest
+parent-open fd = directory fd [ 46, 46, 0 ]
+
+abbrev pub SyncingParent : ℕ → List Exchange → List Exchange → Type 0
+SyncingParent fd before now =
+  linux.Appends (parent-open fd) before now ⊎
+  ((dir : ℕ) × (opened : List Exchange) × Answered (parent-open fd) before opened (Ok dir) ×
+   (linux.Appends (syncing dir) opened now ⊎
+    ((synced : Result ℕ ℕ) × (middle : List Exchange) × Answered (syncing dir) opened middle synced ×
+     linux.Appends (closing dir) middle now)))
+
+abbrev parent-error : Option Bytes
+parent-error = some (literal "parent directory sync failed")
+
+abbrev parent-status : Result ℕ ℕ → Result ℕ ℕ → Option Bytes
+parent-status (Ok _) (Ok _) = none
+parent-status _ _ = parent-error
+
+abbrev pub Parent : ℕ → List Exchange → List Exchange → Option Bytes → Type 0
+Parent fd before after failure =
+  ((e : ℕ) × Answered (parent-open fd) before after (Err e) × (failure ≡ parent-error)) ⊎
+  ((dir : ℕ) × (opened middle : List Exchange) × (synced closed : Result ℕ ℕ) ×
+   Answered (parent-open fd) before opened (Ok dir) × Answered (syncing dir) opened middle synced ×
+   Answered (closing dir) middle after closed × (failure ≡ parent-status synced closed))
+
+abbrev pub Attaching : Bytes → Bool → List Exchange → List Exchange → Type 0
+Attaching name create before now =
+  Entering name create before now ⊎
+  ((create ≡ true) × (fd : ℕ) × (locked : List Exchange) × Entered name true before locked (Ok fd) ×
+   (SyncingParent fd locked now ⊎
+    ((error : Bytes) × (middle : List Exchange) × Parent fd locked middle (some error) ×
+     linux.Appends (closing fd) middle now)))
+
+abbrev pub Attached : Bytes → Bool → List Exchange → List Exchange → Result ℕ Bytes → Type 0
+Attached name false before after answer = Entered name false before after answer
+Attached name true before after (Ok fd) =
+  (locked : List Exchange) × Entered name true before locked (Ok fd) × Parent fd locked after none
+Attached name true before after (Err error) =
+  Entered name true before after (Err error) ⊎
+  ((fd : ℕ) × (locked middle : List Exchange) × (closed : Result ℕ ℕ) ×
+   Entered name true before locked (Ok fd) × Parent fd locked middle (some error) ×
+   Answered (closing fd) middle after closed)
+
 abbrev pub Fetching : ℕ → Entries → Bytes → List Exchange → List Exchange → Type 0
 Fetching dir pending id before now =
   (hexword id 64 ≡ true) × (lookup (list_cmp nat_cmp id) pending ≡ none) ×

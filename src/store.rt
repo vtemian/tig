@@ -3,9 +3,6 @@
 
 use std::collections::BTreeMap;
 use std::lang::rust::native::BTreeMap as Overlay;
-use std::fs::{DirBuilder, File};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::DirBuilderExt;
 
 use crate::codec::{self, Check, Reader, Snapshot, address, frame};
 use crate::{Candidate, Entry, Target, authorize, cursor, head, recover};
@@ -68,7 +65,6 @@ fn leaf(id: &str) -> Option<Vec<u8>>
 }
 
 pub struct Store {
-    _lock: File,
     fd: u32,
     names: Vec<String>,
     index: BTreeMap<String, u64>,
@@ -264,29 +260,16 @@ fn reserve(dir: u32, pending: &mut Pending, object: Prepared) -> Check<bool>
 
 impl Store {
     #[unconfined]
-    pub fn open(dir: &str, create: bool) -> Check<Self> {
-        if create {
-            DirBuilder::new().mode(0o700).create(dir).map_err(|_| "cannot create new repository")?;
-        }
-        let lock = File::open(dir).map_err(|_| "cannot open repository")?;
-        if !lock.metadata().map_err(|_| "cannot stat repository")?.is_dir() {
-            return Err("expected a Tig 1 directory");
-        }
-        lock.lock().map_err(|_| "cannot acquire repository lock")?;
+    pub fn open(fd: u32, create: bool) -> Check<Self> {
         let mut s = Self {
-            fd: lock.as_raw_fd() as u32, _lock: lock,
+            fd,
             names: Vec::new(), index: BTreeMap::new(),
             rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
             checked: Vec::new(), pending: Overlay::new(),
         };
         s.token("");
         s.token("main");
-        if create {
-            File::open(format!("{dir}/..").as_str()).and_then(|d| d.sync_all())
-                .map_err(|_| "parent directory sync failed")?;
-        } else {
-            s.load()?;
-        }
+        if !create { s.load()?; }
         Ok(s)
     }
 

@@ -24,7 +24,7 @@ fn create(dir: u32) -> Result<u32, u16>
 #[partial]
 #[never_panics]
 #[unconfined]
-fn sync(fd: u32) -> Result<usize, u16>
+pub fn sync(fd: u32) -> Result<usize, u16>
     always io { specs.Own (specs.linux.Appends (specs.syncing fd) io.old) io.log }
     ensures io { specs.Answered (specs.syncing fd) io.old io.new result }
 {

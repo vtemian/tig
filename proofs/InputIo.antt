@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod InputIo ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ, zero, suc
-from Rattle.kernel.specs use alphabet, Bytes
+from Rattle.kernel.specs use alphabet, Bytes, clean
 from Rattle.std.specs.System.Linux use ends_at_first_zero
 from native.List use length-append
 from Rattle.core.specs.Lemmas.Auto use auto
@@ -25,6 +25,22 @@ from Rattle.kernel.specs use Entries, Loaded, Reserved, Answered, opening, hexwo
 from Rattle.kernel.specs use address, help
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
+terminated-directory : (bs : Bytes) → clean bs ≡ true → ends_at_first_zero (bs ++ [ 0 ]) ≡ true
+terminated-directory [] _ = refl
+terminated-directory (zero ∷ _) valid = absurd grind_qf
+terminated-directory (suc _ ∷ rest) valid = terminated-directory rest (grind_qf only valid)
+
+pub directory-locate-returns {𝓁} : needs.directory-locate-returns-goal {𝓁}
+directory-locate-returns k =
+  grind (auto, terminated-directory k.args.name.now, length-append k.args.name.now [ 0 ])
+
+pub directory-attach-io-close-always {𝓁} : needs.directory-attach-io-close-always-goal {𝓁}
+directory-attach-io-close-always k =
+  let locked = rw (k.in_ok-fd.is, k.if-create.is) at k.enter-fd.ensures.io in
+  let failed = rw k.in-Err.is at k.parent.ensures.io in
+  own_steps λ _ closed. inr (k.if-create.is, k.in_ok-fd.field-0, k.enter-fd.io, locked,
+    inr (k.in-Err.field-0.now, k.parent.io, failed, closed))
+
 terminated : (bs : Bytes) → alphabet false bs ≡ true → ends_at_first_zero (bs ++ [ 0 ]) ≡ true
 terminated [] _ = refl
 terminated (zero ∷ _) valid = absurd grind_qf
@@ -38,12 +54,12 @@ mod _ {𝓁} ⦃strings : string-String-read-Hidden {𝓁}⦄
     ⦃maps : collections-btree_map-BTreeMap-read-Hidden {𝓁}⦄ where
   pub store-impl-Store-read-io-returns-in_err-verify :
       needs.store-impl-Store-read-io-returns-in_err-verify-goal {𝓁}
-  store-impl-Store-read-io-returns-in_err-verify generics k =
+  store-impl-Store-read-io-returns-in_err-verify k =
     let got = rw k.in_ok-bytes.is at k.fetch-bytes.ensures.io in
     record { plain = tt; io = (Ok k.in_ok-bytes.field-0, got, grind auto, tt); }
 
   pub store-impl-Store-read-io-returns : needs.store-impl-Store-read-io-returns-goal {𝓁}
-  store-impl-Store-read-io-returns generics k =
+  store-impl-Store-read-io-returns k =
     let got = rw k.in_ok-bytes.is at k.fetch-bytes.ensures.io in
     record { plain = tt; io = (Ok k.in_ok-bytes.field-0, got, grind auto, grind auto); }
 

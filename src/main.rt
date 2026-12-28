@@ -4,6 +4,7 @@ mod hash;
 mod codec;
 mod input;
 mod staging;
+mod directory;
 mod store;
 mod tree;
 mod merge;

@@ -1,9 +1,9 @@
 # What Tig proves
 
-The ten [Rattle modules](src) form one Linux executable. The last
+The eleven [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 107 functions marked
+the executable has no undefined behavior. All 109 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -79,6 +79,16 @@ copy falls outside those rules and can pass recovery.
   interruptions, continues after positive short reads and finishes at a
   zero count from a positive-sized request. On another error it reports
   the failure and the proof accounts for the bytes read so far.
+* [Directory access](src/directory.rt) takes the selected path and a
+  creation flag. `attach` rejects embedded zeroes and names over 4095
+  bytes before I/O. It appends one zero, requires successful `mkdirat`
+  with mode 0700 for creation and requests a read-only directory from
+  `openat`. Success requires an exclusive `flock` on the descriptor it
+  returns. Creation also requires opening `..` relative to that descriptor,
+  syncing the parent and closing it successfully. If parent sync fails
+  the code still attempts parent close. Lock or parent failure makes
+  one close attempt on the repository descriptor. After success the
+  caller owns that descriptor. The proof ends at the return from `attach`.
 * [File reads](src/input.rt) extend the same proof to `openat`, reads
   and `close`. For a given directory descriptor and Linux path, failure
   to open ends the operation. Otherwise each returning read sequence
@@ -233,10 +243,11 @@ copy falls outside those rules and can pass recovery.
    standard library contracts, bootstrap inputs, Linux and x86 models,
    execution platform and any emulator. Read the upstream
    [threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
-   Assume a live descriptor for the locked directory, fresh descriptors
-   on successful opens and Linux descriptor lifetimes. The syscall trace
-   proof does not establish ownership or path resolution. The caller
-   still gets the directory descriptor from `File::as_raw_fd`.
+   Assume fresh descriptors on successful opens, Linux descriptor
+   lifetimes and release of the lock on final close. The caller ignores
+   the repository close result. The syscall proofs do not establish
+   ownership or path resolution. The repository path can follow symlinks.
+   Object files and the journal are opened with `O_NOFOLLOW`.
    Resource exhaustion can abort a checked program. System call semantics
    cannot establish actual device persistence. Locks, error reporting,
    rename atomicity and flushes are [explicit assumptions](DESIGN.md).
@@ -269,13 +280,13 @@ make test
 
 ## Evidence
 
-[Runtime 5fa5dd8](https://github.com/vtemian/tig/tree/5fa5dd87f98d97df2f3d1f97f3eb5e1b0ed13de7)
+[Runtime 7356613](https://github.com/vtemian/tig/tree/7356613e3c7f4de4d69f05c71f8e8aa1b54db0ab)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/probe7` the extraction. The theorem used
+`inputs` the build inputs and `out/par3` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -304,6 +315,10 @@ A file-size limit tests both a terminated writer and a failed short
 write. A full output device tests failure to deliver a receipt.
 
 `make test-sync-errors` uses Linux `strace` on disposable child processes.
+It checks that a failed lock closes the descriptor without opening
+the journal, and that close precedes output on success and a load
+error. It injects failures at parent open, sync and close and checks
+that creation leaves an empty directory without returning a receipt.
 It injects ENOENT while reading and closing an existing blob and
 checks that the journal stays unchanged and no receipt is returned.
 It compares the rename destinations to independently hashed files for
