@@ -1580,3 +1580,110 @@ Looked dir pending rows id path before after answer =
   ((middle : List Exchange) × (first second : Bytes) × (tree : Entries) ×
    Root dir pending rows id before middle (Ok (first, second, tree)) ×
    Searched dir pending tree path middle after answer)
+
+-- Prefetched data is untrusted. Bind every map insertion to the bytes
+-- actually returned by a probe, including hits in the pending overlay.
+pub data Prefetched (dir : ℕ) (pending : Entries) (before : List Exchange) :
+    Entries → List Exchange → Type 0 where
+  empty-cache : Prefetched dir pending before [] before
+  cached-input : {prior : Entries} {middle after : List Exchange} → (id bytes : Bytes) →
+    Prefetched dir pending before prior middle → Fetched dir pending id middle after (Ok bytes) →
+    Prefetched dir pending before (put-entry prior id bytes) after
+
+-- Consume exactly the ordered entries of a changed bucket or the final
+-- snapshot. Each bucket child contributes its validated slot to the edges.
+pub data Children (root : Bool) (dir : ℕ) (pending entries : Entries) (before : List Exchange) :
+    Entries → List Edge → List Exchange → Type 0 where
+  unvisited : Children root dir pending entries before entries [] before
+  checked-blob : {rest : Entries} {middle after : List Exchange} → (path id bytes : Bytes) →
+    root ≡ false → Children root dir pending entries before ((path, id) ∷ rest) [] middle →
+    Decoded dir pending id decode-blob middle after (Ok bytes) →
+    Children root dir pending entries before rest [] after
+  checked-bucket : {rest : Entries} {edges : List Edge} {middle after : List Exchange} →
+    (key id : Bytes) (tag : ℕ) (bucket : Entries) →
+    root ≡ true → Children root dir pending entries before ((key, id) ∷ rest) edges middle →
+    Decoded dir pending id (λ b. validate-bucket b key) middle after (Ok bucket) →
+    number key ≡ some tag →
+    Children root dir pending entries before rest (edges ++ [ (tag, 2, tag) ]) after
+
+-- The first index is the remaining suffix. The other three track the
+-- exact state and exchanges after the consumed prefix, including reuse.
+pub data StagedBlobs (dir : ℕ) (old : Entries) (prior : List Candidate) (before : List Exchange)
+    (objects : Entries) : Entries → Entries → List Candidate → List Exchange → Type 0 where
+  no-blobs : StagedBlobs dir old prior before objects objects old prior before
+  next-blob : {rest pending new : Entries} {batch checked : List Candidate}
+    {middle after : List Exchange} → (id bytes answer : Bytes) →
+    StagedBlobs dir old prior before objects ((id, bytes) ∷ rest) pending batch middle →
+    Proposed dir pending id bytes 1 0 [] batch middle after new checked (Ok answer) →
+    StagedBlobs dir old prior before objects rest new checked after
+
+pub data StagedBuckets (dir : ℕ) (old : Entries) (prior : List Candidate) (before : List Exchange)
+    (objects : List Output) : List Output → Entries → List Candidate → List Exchange → Type 0 where
+  no-buckets : StagedBuckets dir old prior before objects objects old prior before
+  next-bucket : {rest : List Output} {pending new : Entries} {batch checked : List Candidate}
+    {middle verified after : List Exchange} →
+    (key : Bytes) (entries : Entries) (id bytes answer : Bytes) (tag : ℕ) →
+    StagedBuckets dir old prior before objects ((key, entries, id, bytes) ∷ rest) pending batch middle →
+    Children false dir pending entries middle [] [] verified → number key ≡ some tag →
+    Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Ok answer) →
+    StagedBuckets dir old prior before objects rest new checked after
+
+-- The snapshot's bytes, object ID and edge list are computed from the
+-- same result that assembly produced for the requested changes.
+abbrev pub BuiltEdit : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Entries →
+  List Exchange → List Exchange → Entries → List Candidate → Bytes → Type 0
+BuiltEdit dir old prior rows expected incoming changes before after pending checked next =
+  (loaded fetched staged verified : List Exchange) ×
+  (first second : Bytes) × (root inputs tree : Entries) × (out : List Output) ×
+  (overlay : Entries) × (batch : List Candidate) × (edges : List Edge) ×
+  Root dir old rows expected before loaded (Ok (first, second, root)) ×
+  Prefetched dir old loaded inputs fetched × (assemble root changes inputs ≡ some (tree, out)) ×
+  StagedBuckets dir old prior fetched out [] overlay batch staged ×
+  Children true dir overlay tree staged [] edges verified ×
+  let bytes = snapshot expected incoming tree in
+  (next ≡ address bytes) ×
+  Proposed dir overlay (address bytes) bytes 3 0 edges batch verified after pending checked (Ok next)
+
+abbrev pub agrees : Bytes → Bytes → Bool
+agrees guard next = cond (same guard []) true (same guard next)
+
+abbrev pub Editing : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Type 0
+Editing dir old prior rows prefix seal name expected incoming guard changes before now =
+  Walking dir before now ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
+   (agrees guard next ≡ true) ×
+   Committing dir pending (update prefix seal name expected next) name next rows checked middle now)
+
+abbrev pub Edited : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Edited dir old prior rows prefix seal name expected incoming guard changes before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+   BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
+   (agrees guard next ≡ true) ×
+   Committed dir pending (update prefix seal name expected next) name next rows checked middle after answer)
+
+abbrev pub single-plan : Bytes → Bytes → Bool → Option (Entries × Entries)
+single-plan key bytes put = some (compile-patch [] [] [ (key, content put bytes) ])
+
+-- Only a successfully compiled plan may reach edit. The staging trace
+-- consumes its entire blob list and edit receives exactly its change map.
+abbrev pub Patching : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Type 0
+Patching dir old prior rows prefix seal name expected work before now =
+  Walking dir before now ⊎
+  ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
+   (pending : Entries) × (checked : List Candidate) ×
+   StagedBlobs dir old prior before objects [] pending checked middle ×
+   Editing dir pending checked rows prefix seal name expected [] [] changes middle now)
+
+abbrev pub Patched : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Patched dir old prior rows prefix seal name expected work before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
+   (pending : Entries) × (checked : List Candidate) ×
+   StagedBlobs dir old prior before objects [] pending checked middle ×
+   Edited dir pending checked rows prefix seal name expected [] [] changes middle after answer)

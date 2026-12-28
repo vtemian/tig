@@ -8,12 +8,12 @@ conflict. A merge can require an exact prevalidated result.
 **Research prototype.** The CLI, hashing, storage, merges and recovery
 run in one Rattle binary. AnTT proves the core transitions, including
 retention of acknowledged history and recovery under the storage model.
-The decoders and CLI argument parser have exact contracts. The tree
-builder checks the required bucket bytes against a supplied root, applies
-edits and constructs the snapshot. Given a pending batch and journal
-update, a successful storage receipt requires every object install and
-a journal rename between directory syncs. Loading, dispatch, authorization
-of the supplied batch and physical durability still have
+The decoders and CLI argument parser have exact contracts. For a patch
+or a single-file edit, a successful storage receipt binds the input
+bytes and parent ID to the staged snapshot. It requires authorization,
+installation of all pending objects and a journal rename between
+directory syncs. Loading, dispatch, token identity, merge planning
+and physical durability still have
 [proof gaps and assumptions](PROOFS.md#trusted-boundary).
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.

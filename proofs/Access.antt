@@ -6,7 +6,9 @@ from RattleGenerated.Prelude use Result, Ok, Err
 from Rattle.kernel.specs use Entries, Bytes, Target, Inspected, Targeted, Walk, still, visited, joined
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
-from std.List use List
+from Rattle.kernel.specs use unvisited, checked-blob, checked-bucket, empty-cache, cached-input
+from Rattle.kernel.specs use put-entry
+from std.List use List, [], ◌∷◌
 from std.Option use Option, some
 from Rattle.kernel.specs use Root, Decoded, Child, Searched, Looked, Entry
 from Rattle.kernel.specs use address, slot, find-path, decode-snapshot, validate-bucket, decode-blob
@@ -319,3 +321,76 @@ pub tree-impl-Store-audit_graph-io-returns {𝓁} :
   needs.tree-impl-Store-audit_graph-io-returns-goal {𝓁}
 tree-impl-Store-audit_graph-io-returns k =
   record { plain = grind auto; io = k.loop-id.invariant.6; }
+
+pub tree-impl-Store-check_blobs-io-loop-pair-init {𝓁} :
+  needs.tree-impl-Store-check_blobs-io-loop-pair-init-goal {𝓁}
+tree-impl-Store-check_blobs-io-loop-pair-init k =
+  let start : k.into_iter.result.left ≡ k.args.map.now = grind auto in
+  (grind auto, still, rw start unvisited)
+
+pub tree-impl-Store-check_blobs-io-returns-in_err-blob {𝓁} :
+  needs.tree-impl-Store-check_blobs-io-returns-in_err-blob-goal {𝓁}
+tree-impl-Store-check_blobs-io-returns-in_err-blob k =
+  let read = rw k.in_err-blob.is at k.blob.ensures.io in
+  record { plain = tt; io =
+    (joined k.loop-pair.invariant.1 (decoded-walk (Err k.in_err-blob.field-0.now) read), tt); }
+
+pub tree-impl-Store-check_blobs-io-loop-pair-preserved {𝓁} :
+  needs.tree-impl-Store-check_blobs-io-loop-pair-preserved-goal {𝓁}
+tree-impl-Store-check_blobs-io-loop-pair-preserved k =
+  let old = k.loop-pair in
+  let key = k.in-Some.field-0.0.now in
+  let id = k.in-Some.field-0.1.now in
+  let step : old.pair-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
+  let read = rw (k.in_ok-blob.is, k.deref.ensures.value) at k.blob.ensures.io in
+  (grind auto, joined old.invariant.1 (decoded-walk (Ok k.in_ok-blob.field-0) read),
+   checked-blob key id k.in_ok-blob.field-0 refl (rw step at old.invariant.2) read)
+
+pub tree-impl-Store-check_tree-io-loop-pair-init {𝓁} :
+  needs.tree-impl-Store-check_tree-io-loop-pair-init-goal {𝓁}
+tree-impl-Store-check_tree-io-loop-pair-init k =
+  let start : k.into_iter.result.left ≡ k.args.tree.now = grind auto in
+  (grind auto, still, rw (start, k.new-edges.ensures.value) unvisited)
+
+pub tree-impl-Store-check_tree-io-returns-in_err-bucket {𝓁} :
+  needs.tree-impl-Store-check_tree-io-returns-in_err-bucket-goal {𝓁}
+tree-impl-Store-check_tree-io-returns-in_err-bucket k =
+  let read = rw k.in_err-bucket.is at k.bucket.ensures.io in
+  record { plain = tt; io =
+    (joined k.loop-pair.invariant.1 (decoded-walk (Err k.in_err-bucket.field-0.now) read), tt); }
+
+pub tree-impl-Store-check_tree-io-loop-pair-preserved {𝓁} :
+  needs.tree-impl-Store-check_tree-io-loop-pair-preserved-goal {𝓁}
+tree-impl-Store-check_tree-io-loop-pair-preserved k =
+  let old = k.loop-pair in
+  let key = k.in-Some.field-0.0.now in
+  let id = k.in-Some.field-0.1.now in
+  let step : old.pair-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
+  let read = rw (k.in_ok-bucket.is, k.deref.ensures.value, k.deref-2.ensures.value) at k.bucket.ensures.io in
+  (grind auto, joined old.invariant.1 (decoded-walk (Ok k.in_ok-bucket.field-0) read),
+   rw k.push.ensures.value (checked-bucket key id k.in_ok-tag.field-0 k.in_ok-bucket.field-0 refl
+     (rw step at old.invariant.2) read (grind auto)))
+
+pub tree-impl-Store-prefetch-io-loop-path-init {𝓁} :
+  needs.tree-impl-Store-prefetch-io-loop-path-init-goal {𝓁}
+tree-impl-Store-prefetch-io-loop-path-init k =
+  let start : k.new-inputs.result ≡ [] = grind auto in
+  (still, rw start empty-cache)
+
+pub tree-impl-Store-prefetch-io-returns-in_err-fetch {𝓁} :
+  needs.tree-impl-Store-prefetch-io-returns-in_err-fetch-goal {𝓁}
+tree-impl-Store-prefetch-io-returns-in_err-fetch k =
+  let got = k.fetch.ensures.io in
+  record { plain = tt; io =
+    (joined k.loop-path.invariant.0 (visited k.args.self.now.pending k.deref-2.result.now got.0 got.1), tt); }
+
+pub tree-impl-Store-prefetch-io-loop-path-preserved-3 {𝓁} :
+  needs.tree-impl-Store-prefetch-io-loop-path-preserved-3-goal {𝓁}
+tree-impl-Store-prefetch-io-loop-path-preserved-3 k =
+  let old = k.loop-path in
+  let id = k.deref-2.result.now in
+  let bytes = k.in_ok-fetch.field-0 in
+  let inserted : k.borrow-insert.new ≡ put-entry old.inputs id bytes = grind auto in
+  let got = rw k.in_ok-fetch.is at k.fetch.ensures.io in
+  (joined old.invariant.0 (visited k.args.self.now.pending id got.0 got.1),
+   rw inserted (cached-input id bytes old.invariant.1 got))

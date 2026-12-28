@@ -266,24 +266,74 @@ fn plan(bytes: &[u8]) -> Check<Work>
 
 impl Store {
     #[unconfined]
-    pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String> {
+    pub fn patch(mut self, name: &str, expected: &str, data: &[u8]) -> Check<String>
+        always io {
+            specs.Own (specs.Patching self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.patch-plan data.now) io.old) io.log
+        }
+        ensures io {
+            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.patch-plan data.now)
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         self.expect(name, expected)?;
         self.apply_patch(name, expected, plan(data)?)
     }
 
     #[unconfined]
     pub fn change(mut self, name: &str, expected: &str, key: String, data: &[u8], put: bool)
-        -> Check<String> {
+        -> Check<String>
+        always io {
+            specs.Own (specs.Patching self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.single-plan key data.now put) io.old) io.log
+        }
+        ensures io {
+            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (specs.single-plan key data.now put)
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
         self.expect(name, expected)?;
         self.apply_patch(name, expected, single(key, data, put))
     }
 
     #[unconfined]
-    fn apply_patch(mut self, name: &str, expected: &str, work: Work) -> Check<String> {
-        let (changes, objects) = work;
+    fn stage_blobs(&mut self, objects: Vec<Prepared>) -> Check<()>
+        ensures {
+            (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
+              × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+        }
+        always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.StagedBlobs self.old.fd self.old.pending self.old.checked io.old
+                (specs.blobs objects (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
         for item in objects {
             self.stage_prepared(item, 1, 0, Vec::new())?;
         }
+        Ok(())
+    }
+
+    #[unconfined]
+    fn apply_patch(mut self, name: &str, expected: &str, work: Work) -> Check<String>
+        always io {
+            specs.Own (specs.Patching self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))) io.old) io.log
+        }
+        ensures io {
+            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes))))
+              io.old io.new (specs.outcome result (λ e. e.now))
+        }
+    {
+        let (changes, objects) = work;
+        self.stage_blobs(objects)?;
         self.edit(name, expected, "", "", changes)
     }
 }

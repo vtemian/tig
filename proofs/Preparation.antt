@@ -1,0 +1,299 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Preparation ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Result, Ok, Err
+from Rattle.kernel.specs use Entries, Bytes, Candidate, Edge, Walk, still, visited, joined
+from Rattle.kernel.specs use Proposed, no-blobs, no-buckets, next-blob, next-bucket
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.kernel.crate.proofs.Access use root-walk
+from Rattle.kernel.specs use outputs, blobs
+from std.Logic use inl, inr
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌, refl
+from RattleStatements.Proofs.OwnCalls use own_steps
+use Rattle.kernel.crate.needs
+
+pub proposed-walk : {dir : ℕ} {old new : Entries} {id bytes : Bytes} {kind tag : ℕ}
+  {edges : List Edge} {prior checked : List Candidate} {before after : List Exchange} →
+  (answer : Result Bytes Bytes) →
+  Proposed dir old id bytes kind tag edges prior before after new checked answer → Walk dir before after
+proposed-walk {old = old} {id} (Ok _) (_, _, (seen, probe, _), _, _) = visited old id seen probe
+proposed-walk {old = old} {id} (Err _) ((seen, probe, _), _) = visited old id seen probe
+
+pub tree-impl-Store-stage_buckets-io-loop-key-init {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-loop-key-init-goal {𝓁}
+tree-impl-Store-stage_buckets-io-loop-key-init k =
+  let start : k.into_iter.result ≡ k.args.out = grind auto in
+  (refl, refl, refl, refl, still, rw start no-buckets)
+
+pub tree-impl-Store-stage_buckets-io-check_blobs-always {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-check_blobs-always-goal {𝓁}
+tree-impl-Store-stage_buckets-io-check_blobs-always k =
+  let prior = k.loop-key.invariant in
+  own_steps λ _ read. (read.0, joined prior.4 (rw prior.0 at read.1), read.2, read.3, rw prior.0 at read.4)
+
+pub tree-impl-Store-stage_buckets-io-returns-in_err-check_blobs {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-returns-in_err-check_blobs-goal {𝓁}
+tree-impl-Store-stage_buckets-io-returns-in_err-check_blobs k =
+  let prior = k.loop-key.invariant in
+  let checked = rw prior.0 at k.check_blobs.ensures.io in
+  record { plain = grind auto; io = (joined prior.4 checked.0, tt); }
+
+pub tree-impl-Store-stage_buckets-io-returns-in_err-number {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-returns-in_err-number-goal {𝓁}
+tree-impl-Store-stage_buckets-io-returns-in_err-number k =
+  let prior = k.loop-key.invariant in
+  let checked = rw prior.0 at k.check_blobs.ensures.io in
+  record { plain = grind auto; io = (joined prior.4 checked.0, tt); }
+
+pub tree-impl-Store-stage_buckets-io-stage_prepared-always {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-stage_prepared-always-goal {𝓁}
+tree-impl-Store-stage_buckets-io-stage_prepared-always k =
+  let prior = k.loop-key.invariant in
+  let checked = rw prior.0 at k.check_blobs.ensures.io in
+  own_steps λ _ read.
+    (k.check_blobs.io, joined prior.4 checked.0, k.in-Some.field-0.2.id, read.0, rw prior.0 at read.2)
+
+pub tree-impl-Store-stage_buckets-io-returns-in_err-stage_prepared {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-returns-in_err-stage_prepared-goal {𝓁}
+tree-impl-Store-stage_buckets-io-returns-in_err-stage_prepared k =
+  let prior = k.loop-key.invariant in
+  let checked = rw prior.0 at k.check_blobs.ensures.io in
+  let failed = rw (k.in_err-stage_prepared.is, prior.0) at k.stage_prepared.ensures.io in
+  record { plain = grind auto; io =
+    (joined (joined prior.4 checked.0)
+       (visited k.loop-key.self.pending k.in-Some.field-0.2.id failed.0.0 failed.0.1), tt); }
+
+pub tree-impl-Store-stage_buckets-io-loop-key-preserved {𝓁} :
+  needs.tree-impl-Store-stage_buckets-io-loop-key-preserved-goal {𝓁}
+tree-impl-Store-stage_buckets-io-loop-key-preserved k =
+  let prior = k.loop-key.invariant in
+  let item = k.in-Some.field-0 in
+  let step : k.loop-key.key-iterator ≡ item ∷ k.borrow-next.new = grind auto in
+  let checked = rw (k.in_ok-check_blobs.is, prior.0) at k.check_blobs.ensures.io in
+  let proposed = rw (k.in_ok-stage_prepared.is, prior.0, k.bucket_edges.ensures.value)
+    at k.stage_prepared.ensures.io in
+  let answer = k.in_ok-stage_prepared.field-0 in
+  (grind auto, grind auto, grind auto, grind auto,
+   joined (joined prior.4 checked.0) (proposed-walk (Ok answer) proposed),
+   next-bucket item.0 item.1 item.2.id item.2.bytes answer k.in_ok-number.field-0
+     (rw step at prior.5) checked.1 (grind auto) proposed)
+
+pub patch-impl-Store-stage_blobs-io-loop-item-init {𝓁} :
+  needs.patch-impl-Store-stage_blobs-io-loop-item-init-goal {𝓁}
+patch-impl-Store-stage_blobs-io-loop-item-init k =
+  let start : k.into_iter.result ≡ k.args.objects = grind auto in
+  (refl, refl, refl, refl, still, rw start no-blobs)
+
+pub patch-impl-Store-stage_blobs-io-returns-in_err-stage_prepared {𝓁} :
+  needs.patch-impl-Store-stage_blobs-io-returns-in_err-stage_prepared-goal {𝓁}
+patch-impl-Store-stage_blobs-io-returns-in_err-stage_prepared k =
+  let prior = k.loop-item.invariant in
+  let failed = rw (k.in_err-stage_prepared.is, prior.0) at k.stage_prepared.ensures.io in
+  record { plain = grind auto; io =
+    (joined prior.4
+       (visited k.loop-item.self.pending k.in-Some.field-0.id failed.0.0 failed.0.1), tt); }
+
+pub patch-impl-Store-stage_blobs-io-loop-item-preserved {𝓁} :
+  needs.patch-impl-Store-stage_blobs-io-loop-item-preserved-goal {𝓁}
+patch-impl-Store-stage_blobs-io-loop-item-preserved k =
+  let prior = k.loop-item.invariant in
+  let item = k.in-Some.field-0 in
+  let step : k.loop-item.item-iterator ≡ item ∷ k.borrow-next.new = grind auto in
+  let proposed = rw (k.in_ok-stage_prepared.is, prior.0, k.new.ensures.value)
+    at k.stage_prepared.ensures.io in
+  let answer = k.in_ok-stage_prepared.field-0 in
+  (grind auto, grind auto, grind auto, grind auto,
+   joined prior.4 (proposed-walk (Ok answer) proposed),
+   next-blob item.id item.bytes answer (rw step at prior.5) proposed)
+
+pub tree-impl-Store-prepare_edit-io-root-root-always {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-root-root-always-goal {𝓁}
+tree-impl-Store-prepare_edit-io-root-root-always k =
+  own_steps λ _ read. (k.io.old, still, k.args.expected.now, read.0, read.2)
+
+pub tree-impl-Store-prepare_edit-io-returns-in_err-root {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-in_err-root-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns-in_err-root k =
+  record { plain = grind auto; io = (root-walk k.root-root.ensures.io, tt); }
+
+pub tree-impl-Store-prepare_edit-io-prefetch-inputs-always {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-prefetch-inputs-always-goal {𝓁}
+tree-impl-Store-prepare_edit-io-prefetch-inputs-always k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  own_steps λ _ read.
+    (read.0, joined loaded (rw f.0 at read.1), read.2, read.3, rw f.0 at read.4)
+
+pub tree-impl-Store-prepare_edit-io-returns-in_err-inputs {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-in_err-inputs-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns-in_err-inputs k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  record { plain = grind auto; io = (fetched, tt); }
+
+pub tree-impl-Store-prepare_edit-io-returns-in_err-tree {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-in_err-tree-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns-in_err-tree k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  record { plain = grind auto; io = (fetched, tt); }
+
+pub tree-impl-Store-prepare_edit-io-stage_buckets-always {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-stage_buckets-always-goal {𝓁}
+tree-impl-Store-prepare_edit-io-stage_buckets-always k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  own_steps λ _ read.
+    (read.0, joined fetched (rw f.0 at read.1), read.2, read.3, rw f.0 at read.4)
+
+pub tree-impl-Store-prepare_edit-io-returns-in_err-stage_buckets {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-in_err-stage_buckets-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns-in_err-stage_buckets k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
+  record { plain = grind auto; io = (staged, tt); }
+
+pub tree-impl-Store-prepare_edit-io-check_tree-edges-always {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-check_tree-edges-always-goal {𝓁}
+tree-impl-Store-prepare_edit-io-check_tree-edges-always k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
+  let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
+  own_steps λ _ read.
+    (read.0, joined staged (rw fd at read.1), read.2, read.3, rw fd at read.4)
+
+pub tree-impl-Store-prepare_edit-io-returns-in_err-edges {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-in_err-edges-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns-in_err-edges k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
+  let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let verified = joined staged (rw fd at k.check_tree-edges.ensures.io.0) in
+  record { plain = grind auto; io = (verified, tt); }
+
+pub tree-impl-Store-prepare_edit-io-stage_prepared-next-always {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-stage_prepared-next-always-goal {𝓁}
+tree-impl-Store-prepare_edit-io-stage_prepared-next-always k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
+  let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let verified = joined staged (rw fd at k.check_tree-edges.ensures.io.0) in
+  own_steps λ _ read.
+    (k.check_tree-edges.io, verified, k.in_ok-tree.field-0.2.id, read.0, rw fd at read.2)
+
+pub tree-impl-Store-prepare_edit-io-returns-in_err-next {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-in_err-next-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns-in_err-next k =
+  let f = k.root-root.ensures.plain.value in
+  let loaded = root-walk k.root-root.ensures.io in
+  let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
+  let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
+  let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let verified = joined staged (rw fd at k.check_tree-edges.ensures.io.0) in
+  let failed = rw (k.in_err-next.is, fd) at k.stage_prepared-next.ensures.io in
+  record { plain = grind auto; io = (joined verified
+    (visited k.borrow-stage_buckets.new.pending k.in_ok-tree.field-0.2.id failed.0.0 failed.0.1), tt); }
+
+pub tree-impl-Store-prepare_edit-io-returns {𝓁} :
+  needs.tree-impl-Store-prepare_edit-io-returns-goal {𝓁}
+tree-impl-Store-prepare_edit-io-returns k =
+  let f = k.root-root.ensures.plain.value in
+  let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
+  let root = k.in_ok-root.field-0 in
+  let plan = k.in_ok-tree.field-0 in
+  let loaded = rw k.in_ok-root.is at k.root-root.ensures.io in
+  let fetched = rw (k.in_ok-inputs.is, f.0, f.1) at k.prefetch-inputs.ensures.io in
+  let a : k.to_string.result ≡ k.args.expected.now = grind auto in
+  let b : k.to_string-2.result ≡ k.args.incoming.now = grind auto in
+  let built = rw (k.in_ok-tree.is, a, b) at k.assemble-tree.ensures.value in
+  let staged = rw (k.in_ok-stage_buckets.is, f.0, f.1, f.5) at k.stage_buckets.ensures.io in
+  let verified = rw (k.in_ok-edges.is, fd) at k.check_tree-edges.ensures.io in
+  let proposed = rw (k.in_ok-next.is, fd, built.2, built.1) at k.stage_prepared-next.ensures.io in
+  let checks = joined (joined (root-walk loaded) fetched.0) (joined staged.0 verified.0) in
+  record { plain = grind auto; io =
+    (joined checks (proposed-walk (Ok k.in_ok-next.field-0) proposed),
+     (k.root-root.io, k.prefetch-inputs.io, k.stage_buckets.io, k.check_tree-edges.io,
+     root.first, root.second, root.tree, k.in_ok-inputs.field-0, plan.0,
+     outputs plan.1 (λ obj. (obj.id, obj.bytes)), k.borrow-stage_buckets.new.pending,
+     k.borrow-stage_buckets.new.checked, k.in_ok-edges.field-0,
+     loaded, fetched.1, built.0, staged.1, verified.1, (proposed.0, proposed))); }
+
+pub tree-impl-Store-edit-io-returns-in_err-expect {𝓁} :
+  needs.tree-impl-Store-edit-io-returns-in_err-expect-goal {𝓁}
+tree-impl-Store-edit-io-returns-in_err-expect k =
+  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+
+pub tree-impl-Store-edit-io-publish-always {𝓁} :
+  needs.tree-impl-Store-edit-io-publish-always-goal {𝓁}
+tree-impl-Store-edit-io-publish-always k =
+  let f = k.expect.ensures.value in
+  let g = k.prepare_edit-next.ensures.plain.value in
+  let ready = rw (k.in_ok-next.is, f.0, f.1, f.4, f.5) at k.prepare_edit-next.ensures.io in
+  let next : k.deref-2.result.now ≡ k.in_ok-next.field-0 = grind auto in
+  own_steps λ _ commit.
+    inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
+      k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
+      grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
+      rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at commit)
+
+pub tree-impl-Store-edit-io-returns {𝓁} :
+  needs.tree-impl-Store-edit-io-returns-goal {𝓁}
+tree-impl-Store-edit-io-returns k =
+  let f = k.expect.ensures.value in
+  let g = k.prepare_edit-next.ensures.plain.value in
+  let ready = rw (k.in_ok-next.is, f.0, f.1, f.4, f.5) at k.prepare_edit-next.ensures.io in
+  let next : k.deref-2.result.now ≡ k.in_ok-next.field-0 = grind auto in
+  record { plain = tt; io =
+    inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
+      k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
+      grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
+      rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at k.publish.ensures.io); }
+
+pub patch-impl-Store-patch-io-returns-in_err-expect {𝓁} :
+  needs.patch-impl-Store-patch-io-returns-in_err-expect-goal {𝓁}
+patch-impl-Store-patch-io-returns-in_err-expect k =
+  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+
+pub patch-impl-Store-patch-io-returns-in_err-plan {𝓁} :
+  needs.patch-impl-Store-patch-io-returns-in_err-plan-goal {𝓁}
+patch-impl-Store-patch-io-returns-in_err-plan k =
+  record { plain = tt; io = inl (k.in_err-plan.field-0.now, refl, still); }
+
+pub patch-impl-Store-change-io-returns-in_err-expect {𝓁} :
+  needs.patch-impl-Store-change-io-returns-in_err-expect-goal {𝓁}
+patch-impl-Store-change-io-returns-in_err-expect k =
+  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+
+pub patch-impl-Store-apply_patch-io-edit-always {𝓁} :
+  needs.patch-impl-Store-apply_patch-io-edit-always-goal {𝓁}
+patch-impl-Store-apply_patch-io-edit-always k =
+  let f = k.stage_blobs.ensures.plain.value in
+  let staged = rw k.in_ok-stage_blobs.is at k.stage_blobs.ensures.io in
+  own_steps λ _ editing.
+    inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
+      k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
+      rw (f.0, f.1, f.2, f.3) at editing)
+
+pub patch-impl-Store-apply_patch-io-returns {𝓁} :
+  needs.patch-impl-Store-apply_patch-io-returns-goal {𝓁}
+patch-impl-Store-apply_patch-io-returns k =
+  let f = k.stage_blobs.ensures.plain.value in
+  let staged = rw k.in_ok-stage_blobs.is at k.stage_blobs.ensures.io in
+  record { plain = tt; io =
+    inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
+      k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
+      rw (f.0, f.1, f.2, f.3) at k.edit.ensures.io); }

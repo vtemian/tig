@@ -385,7 +385,9 @@ test-merge: test-slots
 	other=$$(printf bad | t put rival "$$base" a); \
 	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
 	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
-	t merge main "$$left" "$$right" --require "$$left" && exit 1 || test $$? = 3; \
+	cp "$$d/repo/journal" "$$d/prior"; \
+	t merge main "$$left" "$$right" --require "$$left" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 3; \
+	test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; cmp "$$d/repo/journal" "$$d/prior"; \
 	test "$$(t head main)" = "$$left"; \
 	test "$$(t merge main "$$left" "$$right" --require "$$approved")" = "$$approved"; \
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
@@ -444,6 +446,13 @@ test-tree: test-store
 	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
 	both=$$(printf '%s' '{"k157":"other","a/b":"before"}' | t snapshot main "$$tip"); \
 	test "$$(t cat "$$both" k157)" = other; test "$$(t cat "$$both" a/b)" = before; \
+	other=$$(printf 'blob\0other' | sha256sum | cut -d' ' -f1); \
+	back=$$(printf 'blob\0back' | sha256sum | cut -d' ' -f1); \
+	mv "$$d/repo/$$other" "$$d/retained"; cp "$$d/repo/journal" "$$d/before"; \
+	printf back | t put main "$$both" a/b >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	test ! -s "$$d/out"; printf 'missing object\n' | cmp - "$$d/err"; \
+	test ! -e "$$d/repo/$$back"; cmp "$$d/repo/journal" "$$d/before"; \
+	mv "$$d/retained" "$$d/repo/$$other"; \
 	two=$$(printf back | t put main "$$both" a/b); \
 	test "$$(t cat "$$two" k157)" = other; test "$$(t cat "$$two" a/b)" = back; \
 	one=$$(t rm main "$$two" k157); test "$$(t cat "$$one" a/b)" = back; \
