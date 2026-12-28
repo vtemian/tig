@@ -33,10 +33,25 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    pub fn text(&mut self) -> Check<String> {
-        let (bytes, next) = field(self.rest).ok_or("truncated field")?;
-        self.rest = next;
-        String::from_utf8(bytes.to_vec()).map_err(|_| "invalid UTF-8")
+    #[total]
+    pub fn text(&mut self) -> Check<String>
+        ensures {
+            elim result [
+              Ok s ↦ (specs.text self.old.rest.now ≡ Some (s, self.new.rest.now))
+                  × (length self.new.rest.now < length self.old.rest.now)
+            | Err _ ↦ (specs.text self.old.rest.now ≡ None)
+                  × (self.new.rest.now ≡ self.old.rest.now)
+            ]
+        }
+    {
+        let Some((bytes, next)) = field(self.rest) else { return Err("truncated field"); };
+        match String::from_utf8(bytes.to_vec()) {
+            Ok(s) => {
+                self.rest = next;
+                Ok(s)
+            }
+            Err(_) => Err("invalid UTF-8"),
+        }
     }
 }
 
@@ -68,27 +83,57 @@ fn refname(bytes: &[u8]) -> bool
     !bytes.is_empty() && bytes.len() <= 128 && alphabet(true, bytes)
 }
 
-pub fn id(name: &str) -> bool {
+#[total]
+pub fn id(name: &str) -> bool
+    ensures { result ≡ specs.hexword name.now 64 }
+{
     hexword(name.as_bytes(), 64)
 }
 
-pub fn path(name: &str) -> bool {
-    !name.contains('\0') && name.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
+#[total]
+pub fn path(name: &str) -> bool
+    ensures { result ≡ specs.path 0 name.now }
+{
+    let mut state = 0u8;
+    for &x in name.as_bytes() {
+        if x == 0 { return false; }
+        if x == b'/' {
+            if state != 3 { return false; }
+            state = 0;
+        } else if x == b'.' && state < 2 {
+            state += 1;
+        } else {
+            state = 3;
+        }
+    }
+    state == 3
 }
 
-pub fn reference(name: &str) -> bool {
+#[total]
+pub fn reference(name: &str) -> bool
+    ensures { result ≡ specs.refname name.now }
+{
     refname(name.as_bytes())
 }
 
-pub fn slot(name: &str) -> String {
+#[total]
+pub fn slot(name: &str) -> String
+    ensures { result ≡ specs.slot name.now }
+{
     hex(&digest(name.as_bytes())[..1])
 }
 
-pub fn address(bytes: &[u8]) -> String {
+#[total]
+pub fn address(bytes: &[u8]) -> String
+    ensures { result ≡ specs.address bytes.now }
+{
     hex(&digest(bytes))
 }
 
-pub fn blob(data: &[u8]) -> Vec<u8> {
+#[total]
+pub fn blob(data: &[u8]) -> Vec<u8>
+    ensures { result ≡ [ 98, 108, 111, 98, 0 ] ++ data.now }
+{
     let mut out = b"blob\0".to_vec();
     out.extend_from_bytes(data);
     out
@@ -161,6 +206,16 @@ pub fn snapshot(bytes: &[u8]) -> Check<Snapshot> {
 }
 
 pub fn check_codec() -> Check<()> {
+    for bad in ["", "/", "/x", "x/", "a//b", ".", "..", "a/../b", "a/.", "a\0b"] {
+        if path(bad) { return Err("accepted invalid path"); }
+    }
+    if !path(".../.a/λ./..b") { return Err("rejected valid path"); }
+    let mut invalid = Vec::new();
+    frame(&mut invalid, &[0xc0, 0x80]);
+    let mut reader = Reader { rest: &invalid };
+    if reader.text().is_ok() || reader.rest != invalid.as_slice() {
+        return Err("accepted or consumed overlong UTF-8");
+    }
     if !reference("a/Z_0.-") || reference("") || reference("a b") ||
        reference("zλ") || !refname(&[b'x'; 128]) || refname(&[b'x'; 129]) ||
        !hexword(b"0f", 2) || hexword(b"0F", 2) || hexword(b"00", 64) ||

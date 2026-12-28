@@ -39,18 +39,21 @@ fn round(state: State, k: u32, w: u32) -> State
 }
 
 #[total]
-fn compress(initial: State, block: &[u8; 64]) -> State {
+fn compress(initial: State, block: &[u8; 64]) -> State
+    ensures { result ≡ specs.compress initial block.now }
+{
     let mut w = [0u32; 64];
-    for i in 0..16 {
-        let j = i * 4;
-        w[i] = u32::from_be_bytes([block[j], block[j+1], block[j+2], block[j+3]]);
+    for word in 0..16 {
+        let j = word * 4;
+        w[word] = u32::from_be_bytes([block[j], block[j+1], block[j+2], block[j+3]]);
     }
-    for i in 16..64 {
+    for offset in 0..48 {
+        let i = offset + 16;
         w[i] = expand(w[i-16], w[i-15], w[i-7], w[i-2]);
     }
     let mut s = initial;
-    for i in 0..64 {
-        s = round(s, K[i], w[i]);
+    for step in 0..64 {
+        s = round(s, K[step], w[step]);
     }
     (initial.0.wrapping_add(s.0), initial.1.wrapping_add(s.1),
      initial.2.wrapping_add(s.2), initial.3.wrapping_add(s.3),
@@ -59,38 +62,72 @@ fn compress(initial: State, block: &[u8; 64]) -> State {
 }
 
 #[total]
-pub fn digest(data: &[u8]) -> [u8; 32] {
-    let mut s = IV;
-    let mut block = [0u8; 64];
-    for i in 0..data.len() {
-        block[i % 64] = data[i];
-        if i % 64 == 63 { s = compress(s, &block); }
-    }
-    let used = data.len() % 64;
+fn serialize(s: State) -> [u8; 32]
+    ensures { result ≡ specs.serialize s }
+{
+    let [a0, a1, a2, a3] = s.0.to_be_bytes();
+    let [b0, b1, b2, b3] = s.1.to_be_bytes();
+    let [c0, c1, c2, c3] = s.2.to_be_bytes();
+    let [d0, d1, d2, d3] = s.3.to_be_bytes();
+    let [e0, e1, e2, e3] = s.4.to_be_bytes();
+    let [f0, f1, f2, f3] = s.5.to_be_bytes();
+    let [g0, g1, g2, g3] = s.6.to_be_bytes();
+    let [h0, h1, h2, h3] = s.7.to_be_bytes();
+    [a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3, d0, d1, d2, d3,
+     e0, e1, e2, e3, f0, f1, f2, f3, g0, g1, g2, g3, h0, h1, h2, h3]
+}
+
+#[total]
+fn finish(mut s: State, mut block: [u8; 64], used: usize, bytes: usize) -> State
+    requires { used < 64 }
+    ensures { result ≡ specs.finish (s, block, used) bytes }
+{
     block[used] = 128;
-    for i in used+1..64 { block[i] = 0; }
     if used >= 56 {
         s = compress(s, &block);
         block = [0; 64];
     }
-    let bits = (data.len() as u64).wrapping_mul(8).to_be_bytes();
-    for i in 0..8 { block[56+i] = bits[i]; }
-    s = compress(s, &block);
-    let words = [s.0, s.1, s.2, s.3, s.4, s.5, s.6, s.7];
-    let mut out = [0u8; 32];
-    for i in 0..8 {
-        let bytes = words[i].to_be_bytes();
-        for j in 0..4 { out[4*i+j] = bytes[j]; }
-    }
-    out
+    block[56..].copy_from_slice(&(bytes as u64).wrapping_mul(8).to_be_bytes());
+    compress(s, &block)
 }
 
-pub fn hex(bytes: &[u8]) -> String {
-    let alphabet = b"0123456789abcdef";
+#[total]
+pub fn digest(data: &[u8]) -> [u8; 32]
+    ensures { result ≡ specs.digest data.now }
+{
+    let mut s = IV;
+    let mut block = [0u8; 64];
+    let mut used = 0;
+    for &byte in data {
+        block[used] = byte;
+        if used == 63 {
+            s = compress(s, &block);
+            block = [0; 64];
+            used = 0;
+        } else {
+            used += 1;
+        }
+    }
+    serialize(finish(s, block, used, data.len()))
+}
+
+#[total]
+fn nibble(x: u8) -> char
+    requires { x < 16 }
+    ensures { result ≡ specs.nibble x }
+    ensures ascii { result < 128 }
+{
+    if x < 10 { (b'0' + x) as char } else { (b'a' + (x - 10)) as char }
+}
+
+#[total]
+pub fn hex(bytes: &[u8]) -> String
+    ensures { result ≡ specs.hex [] bytes.now }
+{
     let mut out = String::new();
     for &byte in bytes {
-        out.push(alphabet[(byte >> 4) as usize] as char);
-        out.push(alphabet[(byte & 15) as usize] as char);
+        out.push(nibble(byte / 16));
+        out.push(nibble(byte % 16));
     }
     out
 }

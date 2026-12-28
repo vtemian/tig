@@ -1,5 +1,9 @@
 # Tig 1 measurements
 
+These runs used [e3198a2](https://github.com/vtemian/tig/tree/e3198a2bf942a8205ec4eae235a15373bc0a153d),
+before the SHA-256 streaming and text decoder changes. The executable
+hash is in each raw result. Reproduce a run at the linked driver revision.
+
 Tig shared all objects across 1,000 virtual branches. Creating them took
 40.45 s under QEMU. Native Git created the same number of branches without
 worktrees in 5.61 s. The edit comparison below separately charges Git for

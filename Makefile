@@ -150,19 +150,34 @@ test-digest:
 	done
 	test "$$(printf abc | $(TIG) sha256)" = \
 	     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+	@for n in 55 56 63 64 65 119 120 127 128 129 255 256 257; do \
+	  test "$$(printf '%0*d' $$n 7 | tr 0 x | $(TIG) sha256)" = \
+	       "$$(printf '%0*d' $$n 7 | tr 0 x | sha256sum | cut -d' ' -f1)"; \
+	done
 
 .PHONY: evidence
 evidence:
-	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
-	@export LC_ALL=C; p=evidence/native; \
+	@cd evidence/current; sha256sum --check proof.sha256
+	@export LC_ALL=C; p=evidence/current; \
 	rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \
 	git diff --exit-code "$$rev" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
 	find src proofs specs -type f | sort | cmp - <(cut -c67- "$$p/sources.sha256"); \
 	sha256sum --quiet --check "$$p/sources.sha256"; \
-	sed 's/key != next/key == next/' src/main.rt | sha256sum | cut -d' ' -f1 | \
+	neg=$$(sed -n 's/^Negative control, theorem only at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$neg:src/hash.rt" | sed 's/used >= 56/used > 56/' | sha256sum | cut -d' ' -f1 | \
+	  cmp - <(grep '  out/padbad/src/hash.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and negative control input at $$neg"
+	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
+	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
+	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \
+	d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	git archive "$$rev" src specs proofs | tar -xf - -C "$$d"; \
+	(cd "$$d"; find src proofs specs -type f | sort) | cmp - <(cut -c67- "$$p/sources.sha256"); \
+	(cd "$$d"; sha256sum --quiet --check "$$OLDPWD/$$p/sources.sha256"); \
+	sed 's/key != next/key == next/' "$$d/src/main.rt" | sha256sum | cut -d' ' -f1 | \
 	  cmp - <(grep '  out/negative/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes and negative control input at $$rev"
+	echo "Verified historical benchmark sources and negative control input at $$rev"
 	@p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	for f in "$$p"/{branches,edits,large,probe}.txt; do \
 	  run=$$(sed -n '2p' "$$f"); test "$$(git rev-parse "$$run^{tree}")" = "$$(head -1 "$$f")"; \

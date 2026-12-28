@@ -3,8 +3,8 @@
 The eight [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. Its 45 total functions include
-43 with explicit functional postconditions. The I/O entry point has no
+the executable has no undefined behavior. All 57 functions marked
+`#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
@@ -64,24 +64,34 @@ copy falls outside those rules and can pass recovery.
   path planner returns exactly the specified resolution vector or fails.
   [Loop invariants](proofs/Invariants.antt) cover arbitrary finite slices.
 * [Encoding](src/codec.rt) checks the length and byte alphabet of IDs,
-  slots and ref names. `frame` emits a little-endian length and payload.
+  slots and ref names. Path validation tracks empty, dot, dot-dot and
+  ordinary components. `frame` emits a little-endian length and payload.
   `field` agrees with the model on the bytes, remainder and truncation.
-  The [journal](src/store.rt) contracts cover the event hash input, command
-  field order, seal and footer appended to an existing prefix.
-* [SHA-256](src/hash.rt) has functional contracts for schedule expansion
-  and a compression round. The complete digest and block compressor are
-  total. The [JSON reader](src/patch.rt) has contracts for hex digits and
+  `Reader::text` accepts exactly a framed UTF-8 field, consumes the field
+  on success and preserves its cursor on truncation or invalid encoding.
+  The [journal](src/store.rt) contracts specify the exact hash of the
+  supplied event fields and the command, seal and footer bytes appended
+  to an existing prefix.
+* [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
+  The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
+  cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
+  full message blocks, both padding cases, bit length, output byte order
+  and lowercase hex. Object addresses and the first-byte slot function
+  use that model. Correspondence between this specification and
+  [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
+  was reviewed by inspection. SHA-256 takes fewer than 2⁶¹ whole bytes.
+  The implementation and model wrap the encoded bit count modulo 2⁶⁴.
+* The [JSON reader](src/patch.rt) has contracts for hex digits and
   surrogate pairs.
 
 ## Trusted boundary
 
 1. **Bytes to observations.** Assume correct canonical object and journal
-   parsing, complete reachable enumeration, UTF-8 conversion, interning
-   and hash calculation. Tokens compare complete identities, with 0 for
+   parsing, complete reachable enumeration, interning and selection of
+   bytes for each digest. Tokens compare complete identities, with 0 for
    absence and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
-   observation satisfies them. In particular we assume correct SHA-256
-   and no collisions on this workload.
+   observation satisfies them. We assume no collisions on this workload.
 2. **Control flow.** The proof does not cover the full JSON grammar,
    tree construction, complete path enumeration, correspondence of the
    ancestry folds with the mathematical maximal-common-ancestor relation,
@@ -125,17 +135,19 @@ make test
 
 ## Evidence
 
-[Runtime e3198a2](https://github.com/vtemian/tig/tree/e3198a2bf942a8205ec4eae235a15373bc0a153d)
-has [source hashes](evidence/native/sources.sha256), [commands](evidence/native/commands.txt)
-and [compiler, logic, executable and theorem hashes](evidence/native/verification.txt).
+[Runtime bfc5994](https://github.com/vtemian/tig/tree/bfc5994c8a47b84c47f4149d7b2a37a3cfaded98)
+has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
+and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/ids1` the extraction. The theorem used
+`inputs` the build inputs and `out/text4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
-used. Reversing the proposed snapshot check in a separate extraction
-failed at the `candidates` contract.
+used. Changing `used >= 56` to `used > 56` in a separate extraction
+failed at the `hash-finish` contract. The [measured executable](evidence/native/verification.txt)
+is an earlier build. Its separate negative control reverses a proposed
+snapshot check.
 
 `make evidence` checks hashes and revisions in a full Git clone. It
 does not rerun AnTT. Use `make proof` to rebuild and test. The tests

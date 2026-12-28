@@ -3,12 +3,39 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Rattle.kernel.crate.given use links-given, cursor-given, head-given, seen-given, audit-given, covered-given
 from Rattle.kernel.crate.given use candidates-given
-from Rattle.kernel.crate.given use codec-alphabet-given
+from Rattle.kernel.crate.given use hash-compress-given, hash-digest-given, hash-hex-given
+from Prim.Native.Nat use ◌<◌
+from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
     merge-select-given, merge-plan-given
 from std.List use [], ◌∷◌
 use Rattle.kernel.specs as model
 from std.Path use ◌≡◌
+
+abbrev pub hash-hex {𝓁} : hash-hex-given {𝓁, _}
+hash-hex = record {
+  loop-byte = λ n. model.hex n.out n.byte-iterator ≡ model.hex [] n.bytes.now;
+}
+
+abbrev pub hash-digest {𝓁} : hash-digest-given {𝓁, _}
+hash-digest = record {
+  loop-byte = λ n. (n.used < 64) ×
+    (model.absorb (n.s, n.block, n.used) n.byte-iterator ≡
+     model.absorb (model.iv, model.empty-block, 0) n.data.now);
+}
+
+abbrev pub hash-compress {𝓁} : hash-compress-given {𝓁, _}
+hash-compress = record {
+  loop-word = λ n. n.w ≡ model.seed n.block.now n.word;
+  loop-offset = λ n. n.w ≡ model.schedule n.block.now n.offset;
+  loop-step = λ n. (n.w ≡ model.schedule n.block.now 48)
+    × (n.s ≡ model.rounds n.initial n.w n.step);
+}
+
+abbrev pub codec-path {𝓁} : codec-path-given {𝓁, _}
+codec-path = record {
+  loop-x = λ n. model.path n.state n.x-iterator ≡ model.path 0 n.name.now;
+}
 
 abbrev pub codec-alphabet {𝓁} : codec-alphabet-given {𝓁, _}
 codec-alphabet = record {
