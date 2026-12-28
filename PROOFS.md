@@ -3,7 +3,7 @@
 The eleven [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 109 functions marked
+the executable has no undefined behavior. All 110 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -200,8 +200,8 @@ copy falls outside those rules and can pass recovery.
   against the calculated digest. `verify` returns success exactly on
   equality. A mismatch returns the specified diagnostic. Both staged and
   disk reads use this check. The object reader links the bytes checked to
-  the probe result. A prefetch for an edit still needs to connect each
-  supplied bucket to its file read.
+  the probe result. Every insertion into the prefetch map for an edit
+  uses the bytes returned by a probe for that exact key.
 * The [lookup proofs](proofs/Lib.antt) cover every query. `untouched`
   preserves an unedited path even in a changed bucket. `root-lookup`
   preserves all other slots, removes an emptied slot and installs the
@@ -250,8 +250,27 @@ copy falls outside those rules and can pass recovery.
   address. Null records a deletion and emits no object. The `single`
   contract for `put` and `rm` uses that same rule on one entry and allows
   arbitrary binary content. The whole list is prepared before staging,
-  even when multiple entries contain identical bytes. The call chain
-  from these results through staging and publication remains open.
+  even when multiple entries contain identical bytes.
+* [Edit staging](proofs/Preparation.antt) consumes all prepared blobs
+  in order and threads the pending map and candidate list through
+  every reservation. The expected ID selects the snapshot to decode.
+  Assembly uses the prefetched inputs and the supplied changes.
+  For each emitted bucket, every blob must pass an address and decoding
+  check before reservation of that bucket. The final tree walk visits
+  every slot, validates the referenced bucket there and produces the
+  ordered edges used to stage the snapshot. It does not recursively
+  check every blob inside unchanged buckets.
+* [Edit receipts](proofs/Lib.antt) follow the same state through
+  publication. `edit-order` binds a successful receipt to the exact
+  snapshot bytes with the requested parents, authorization of the
+  resulting batch, installation of all pending objects and the journal
+  update between directory syncs. A nonempty guard supplied to `edit`
+  must equal that receipt byte for byte. `patch-order` extends the
+  result to `Store::patch` and `Store::change` using the exact compiled
+  input and the expected ID as sole parent. `invalid-plan` proves that
+  a plan rejected by the parser can only return an error and perform
+  object probes. These are normal-return properties. They do not prove
+  that every valid edit succeeds or that every rejection is necessary.
 
 ## Trusted boundary
 
@@ -261,15 +280,14 @@ copy falls outside those rules and can pass recovery.
    and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
-2. **Control flow.** Assume the caller selects the intended root, parents
-   and path-to-ID edit map, supplies the needed bucket files and stages
-   the parsed blobs and constructed objects. The proof does not cover complete
+2. **Control flow.** Assume command dispatch supplies the intended
+   operands and input bytes to each storage method and delivers the
+   result to the output handler. The proof does not cover complete
    merge path enumeration, correspondence of the ancestry folds with
    the mathematical maximal-common-ancestor relation or application of
-   every merge decision. It remains to show that the candidate list at
-   publication describes the pending objects and all required dependencies,
-   that each supplied row represents the corresponding journal event and
-   that command dispatch delivers the result to the output handler.
+   every merge decision. It remains to show that the candidate and
+   event tokens represent the actual object graph and journal fields
+   used in the abstract storage and recovery laws.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -313,13 +331,13 @@ make test
 
 ## Evidence
 
-[Runtime 6f82edf](https://github.com/vtemian/tig/tree/6f82edfe5d61a41601ab32730ec4d651dc504a10)
+[Runtime 1079229](https://github.com/vtemian/tig/tree/107922943451a628ddd8510926ff849382afdb0f)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/walk5` the extraction. The theorem used
+`inputs` the build inputs and `out/patchcall4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -344,6 +362,9 @@ Process tests reject missing, symlinked and directory-valued journals
 and a symlink to a valid blob, then check access after restoration.
 Reservation rejects a dangling symlink, a directory and an existing
 object with altered bytes. Reusing an identical blob retains its inode.
+Removing a retained blob from a changed bucket prevents publication
+and leaves the journal unchanged. A rejected merge guard yields an empty
+stdout, a conflict diagnostic and the old journal.
 A file-size limit tests both a terminated writer and a failed short
 write. A full output device tests failure to deliver a receipt.
 
