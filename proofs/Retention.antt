@@ -1,0 +1,91 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Retention ⦃this_target : ThisTarget⦄ where
+
+from native.Bool use eqb
+from native.List use length
+from std.List use List, [], ◌∷◌, ◌++◌, map, map-append, append_assoc, append-nil
+from std.Option use some, none
+from std.Path use ◌≡◌, refl, ◌∙◌
+from Rattle.kernel.specs use Bytes, Entries, Output, Step, Groups, address, bucket, find-path
+from Rattle.kernel.specs use replace-entry, edit-value, apply-edits, previous, build, prepare, group, assemble
+from Rattle.kernel.crate.proofs.Recovery use Sorted, earlier, sorted-alter
+from Rattle.kernel.crate.proofs.PathEffects use one-edit, routing
+from Rattle.kernel.crate.proofs.TreeOrigin use maps
+from Rattle.kernel.crate.proofs.LogCodec use cases, same-self
+from Rattle.std.specs.Collections.BTree use Each
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties
+from Rattle.core.specs.Traits.Cmp use nat_cmp
+
+-- Keep the output's key, map, address and encoded bytes together.
+-- The property refers to the finished tree, even for early writes.
+abbrev pub Retained : Entries → Output → Type 0
+Retained tree x = (x.3 ≡ bucket x.1) × (x.2 ≡ address x.3) × (find-path x.0 tree ≡ some x.2)
+
+snoc : (tree : Entries) (out : List Output) (x : Output) →
+  Each (Retained tree) out → Retained tree x → Each (Retained tree) (out ++ [ x ])
+snoc _ [] _ _ one = (one, tt)
+snoc tree (_ ∷ xs) x (first, rest) one = (first, snoc tree xs x rest one)
+
+abbrev edits : Step → Bytes × Entries
+edits s = (s.0, s.2)
+
+abbrev planned : List Step → Groups
+planned plan = map edits plan
+
+skip : (root : Entries) (s : Step) (rest : List Step) (id : Bytes) → Sorted root →
+  (q : Bytes) → earlier q (planned (s ∷ rest)) →
+  find-path q (replace-entry root s.0 id) ≡ find-path q root
+skip root s rest id sorted q before =
+  grind_qf only (before.0, list_ties eqb nat_cmp (λ x y. grind_qf) q s.0,
+    one-edit root (replace-entry root s.0 id) s.0 id sorted refl q)
+
+-- The suffix only touches later keys. A nonempty bucket's entry
+-- therefore survives all later replacements and deletions.
+steps : (root : Entries) (out : List Output) (plan : List Step)
+    (tree : Entries) (objects : List Output) →
+  Sorted root → Sorted (planned plan) → build root out plan ≡ some (tree, objects) →
+  ((q : Bytes) → earlier q (planned plan) → find-path q tree ≡ find-path q root) ×
+  (Each (Retained tree) out → Each (Retained tree) objects)
+steps root out [] tree objects _ _ ok =
+  let eq : out ≡ objects = grind_qf only ok in
+  (λ _ _. grind_qf only ok, λ facts. rw eq at facts)
+steps root out (s ∷ rest) tree objects sorted ordered ok =
+  maps (apply-edits s.1 s.2) (λ bad. absurd (grind_qf only (ok, bad)))
+    (λ empty.
+      let tail = steps (replace-entry root s.0 []) out rest tree objects
+        (sorted-alter s.0 none root sorted) ordered.1 (grind_qf only (ok, empty)) in
+      (λ q lt. tail.0 q lt.1 ∙ skip root s rest [] sorted q lt, tail.1))
+    (λ x xs made.
+      let m = x ∷ xs in
+      let id = address (bucket m) in
+      let item : Output = (s.0, m, id, bucket m) in
+      let next = replace-entry root s.0 id in
+      let tail = steps next (out ++ [ item ]) rest tree objects
+        (sorted-alter s.0 (edit-value id) root sorted) ordered.1 (grind_qf only (ok, made)) in
+      let width : length id ≡ 64 = refl in
+      let hit : find-path s.0 next ≡ some id =
+        grind_qf only (one-edit root next s.0 id sorted refl s.0, same-self s.0, width) in
+      (λ q lt. tail.0 q lt.1 ∙ skip root s rest id sorted q lt,
+       λ facts. tail.1 (snoc tree out item facts (refl, refl, tail.0 s.0 ordered.0 ∙ hit))))
+
+-- Forgetting the loaded old bucket recovers exactly the sorted groups.
+prepared : (root inputs : Entries) (plan : List Step) (groups : Groups)
+    (tree : Entries) (objects : List Output) →
+  Sorted root → Sorted (planned plan ++ groups) →
+  prepare root inputs plan groups ≡ some (tree, objects) → Each (Retained tree) objects
+prepared root inputs plan [] tree objects sorted ordered ok =
+  (steps root [] plan tree objects sorted (rw (append-nil (planned plan)) at ordered) ok).1 tt
+prepared root inputs plan (g ∷ rest) tree objects sorted ordered ok =
+  cases (previous root g.0 inputs) (λ bad. absurd (grind_qf only (ok, bad))) λ old good.
+    let s : Step = (g.0, old, g.1) in
+    let eq : planned (plan ++ [ s ]) ++ rest ≡ planned plan ++ (g ∷ rest) =
+      rw (map-append edits plan [ s ], append_assoc (planned plan) [ g ] rest) refl in
+    prepared root inputs (plan ++ [ s ]) rest tree objects sorted (rw eq ordered)
+      (grind_qf only (ok, good))
+
+pub retained : (root changes inputs tree : Entries) (objects : List Output) →
+  Sorted root → assemble root changes inputs ≡ some (tree, objects) → Each (Retained tree) objects
+retained root changes inputs tree objects sorted ok =
+  cases (group [] changes) (λ bad. absurd (grind_qf only (ok, bad))) λ groups made.
+    prepared root inputs [] groups tree objects sorted (routing changes groups made).0
+      (grind_qf only (ok, made))

@@ -39,6 +39,7 @@ pub mod Namespace
 pub mod Layers
 pub mod Realize
 pub mod Reservation
+pub mod Retention
 pub mod InputIo
 pub mod OutputIo
 pub mod Visibility
