@@ -196,7 +196,7 @@ pub merged : {dir : ℕ} {before after : Trace} {source : Dictionary} {events : 
   Merged source dir [] [] rows prefix seal name expected incoming guard before after result →
   Effect dir before after events prefix seal name expected source rows (some result)
 merged _ _ _ _ _ _ _ (_, _, inl (e, _, same, failed)) = inl ((e, failed), rw same still)
-merged _ _ _ _ _ _ _ (_, _, inr (_, inl (e, failed, walk))) = inl ((e, failed), walk)
+merged _ _ _ _ _ _ _ (_, _, inr (_, inl (e, failed, walk, _))) = inl ((e, failed), walk)
 merged prefix seal name expected incoming guard opened (_, tested, inr (pass,
     inr (_, _, changes, plan, _, growth, tried))) =
   edited {prior = []} prefix seal name expected incoming (required-id guard) changes

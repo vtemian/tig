@@ -623,7 +623,7 @@ pub merge-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Lis
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
 merge-order (_, _, inl (_, _, _, bad)) = absurd grind_qf
-merge-order (_, _, inr (_, inl (_, bad, _))) = absurd grind_qf
+merge-order (_, _, inr (_, inl (_, bad, _, _))) = absurd grind_qf
 merge-order {seal = seal} {incoming} {receipt} {guard}
     (tested, first, inr (pass, inr (valid, planned, changes, plan, start, middle, edited))) =
   let (matches, pending, checked, ready, authorized, installed, built, (initial, final, approval), files, trace, named)
