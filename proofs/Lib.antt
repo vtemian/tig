@@ -22,6 +22,7 @@ pub mod Preparation
 pub mod Immutability
 pub mod Reachable
 pub mod TreeOrigin
+pub mod Query
 pub mod Links
 pub mod Closure
 pub mod Continuity
