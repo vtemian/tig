@@ -23,6 +23,7 @@ pub mod Immutability
 pub mod Reachable
 pub mod TreeOrigin
 pub mod Query
+pub mod Contents
 pub mod Links
 pub mod Assembly
 pub mod Closure
@@ -78,6 +79,7 @@ use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
 use Rattle.kernel.crate.proofs.Flatten as listing
+use Rattle.kernel.crate.proofs.Contents as contents
 use Rattle.kernel.crate.proofs.ThreeWay as three
 use Rattle.kernel.crate.proofs.InFlight as flight
 use Rattle.kernel.crate.proofs.Durability as power
@@ -903,6 +905,7 @@ pub cli-cat : {path id key : Bytes} {start end : List Exchange} →
   (id ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
   (find-path (slot key) tree ≡ some (address child)) × (validate-bucket child (slot key) ≡ some bucket) ×
   (find-path key bucket ≡ some (address blob)) × (decode-blob blob ≡ some payload) ×
+  ((disk : FileMap) → Stable fd loaded done disk → contents.read-file disk id key ≡ some (some payload)) ×
   WritesOn 1 payload closed end [] × (bytes_out 1 end ≡ bytes_out 1 closed ++ payload)
 cli-cat {path} {id} {key} success =
   let (fd, _, acquired, journal-end, loaded, done, closed, status, _, bytes, events, tail, _, prefix, rows, _, _, _, _,
@@ -915,7 +918,34 @@ cli-cat {path} {id} {key} success =
    recorded-in {id = id} {payload = bytes} seed fields.0 known,
    raw, first, second, tree, child, bucket, blob, bytes,
    cat-walk {dir = fd} {pending = []} {rows = rows} {id = id} {path = key} {before = loaded} {after = done}
-     {answer = Ok bytes} read, close, root, decoded, slot-id, valid, found, body, wrote, out)
+     {answer = Ok bytes} read, close, root, decoded, slot-id, valid, found, body,
+   contents.observed {rows = rows} id key bytes read, wrote, out)
+
+-- An actual later cat of this ID must return the same payload.
+-- A verified absence precludes status zero on such a read.
+abbrev pub Readback : FileMap → Bytes → Bytes → Option Bytes → Type 0
+Readback disk id q value =
+  (contents.read-file disk id q ≡ some value) ×
+  ((path : Bytes) (start end : List Exchange) →
+   Exited (T.Repository path (T.Cat id q)) start end 0 →
+   (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+   (events : List WireEvent) × (tail prefix payload : Bytes) × Attached path false start acquired (Ok fd) ×
+   JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded × Walk fd loaded done ×
+   Answered (closing fd) done closed status × WritesOn 1 payload closed end [] ×
+   (bytes_out 1 end ≡ bytes_out 1 closed ++ payload) ×
+   ((final : FileMap) → ExtendsFiles disk final → Stable fd loaded done final → value ≡ some payload))
+
+pub readback : (disk : FileMap) (id q : Bytes) → reachable.Snapshot disk id →
+  (value : Option Bytes) × Readback disk id q value
+readback disk id q snapshot =
+  let (value, at, later) = contents.retained disk id q snapshot in
+  (value, (at, λ path start end success.
+    let (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
+         attached, journal, replay, _, _, _, _, _, _, _, _, payload, walked, close,
+         _, _, _, _, _, _, actual, wrote, out) = cli-cat {path = path} {id = id} {key = q} success in
+    (fd, acquired, read, loaded, done, closed, status, events, tail, prefix, payload, attached,
+     journal, replay, walked, close, wrote, out,
+     λ final growth stable. grind_qf only (later final growth, actual final stable))))
 
 pub cli-list : {path id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.List id)) start end 0 →
