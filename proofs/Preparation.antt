@@ -250,6 +250,7 @@ tree-impl-Store-edit-io-publish-always k =
     inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
       k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
       grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
+      (k.borrow-prepare_edit.new.names, k.borrow-prepare_edit.new.index), grow-both f.6 g.4,
       rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at commit)
 
 pub tree-impl-Store-edit-io-returns {𝓁} :
@@ -298,6 +299,7 @@ patch-impl-Store-apply_patch-io-edit-always k =
   own_steps λ _ editing.
     inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
       k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
+      (k.borrow-stage_blobs.new.names, k.borrow-stage_blobs.new.index), f.4,
       rw (f.0, f.1, f.2, f.3) at editing)
 
 pub patch-impl-Store-apply_patch-io-returns {𝓁} :
@@ -442,6 +444,14 @@ merge-impl-Store-merge-io-returns-in_err-required k =
     ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
      inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-required.field-0.now, refl, still))); }
 
+pub merge-impl-Store-merge-io-merge_changes-changes-always {𝓁} :
+  needs.merge-impl-Store-merge-io-merge_changes-changes-always-goal {𝓁}
+merge-impl-Store-merge-io-merge_changes-changes-always k =
+  let f = k.expect.ensures.value in
+  own_steps λ _ walk.
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6, rw k.in_ok-expect.is at f.7,
+     inl (rw f.0 at walk))
+
 pub merge-impl-Store-merge-io-edit-always {𝓁} :
   needs.merge-impl-Store-merge-io-edit-always-goal {𝓁}
 merge-impl-Store-merge-io-edit-always k =
@@ -451,10 +461,11 @@ merge-impl-Store-merge-io-edit-always k =
   let planned = rw (k.in_ok-changes.is, f.0, f.1, f.4) at k.merge_changes-changes.ensures.io in
   let id : k.deref.result.now ≡ k.in_ok-required.field-0 = grind auto in
   own_steps λ _ edit.
-    inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0,
-      (k.borrow-expect.new.names, k.borrow-expect.new.index), planned.1,
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6, rw k.in_ok-expect.is at f.7,
+     inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0, planned.1,
+      (k.borrow-merge_changes.new.names, k.borrow-merge_changes.new.index), g.6,
       rw (g.0, g.1, g.2, g.3, g.4, g.5, f.0, f.1, f.2, f.3, f.4, f.5, id, required.1)
-        at edit)
+        at edit))
 
 pub merge-impl-Store-merge-io-returns {𝓁} :
   needs.merge-impl-Store-merge-io-returns-goal {𝓁}

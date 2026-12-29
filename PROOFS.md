@@ -290,6 +290,16 @@ copy falls outside those rules and can pass recovery.
   with stable reads from dispatch through authorization. The old-journal
   case assumes the remaining scratch operations and failed calls do not
   remove or overwrite installed files.
+* [InFlight](proofs/InFlight.antt) and [`cli-writing`](proofs/Lib.antt)
+  cover the same six writers at every exchange in `Executing`.
+  They distinguish startup, attach, loading, dispatch, repository
+  close and response output. During dispatch, the opening dictionary
+  grows through preflight and staging to the actual authorization
+  table. The `Effect` proof needs no return value. A journal rename
+  that succeeded during this call already exposes a complete extension,
+  even if sync and output have yet to run. The proof ends the locked
+  interval before close and allows another process to publish while
+  this caller writes its response.
 * After a successful rename, `after-rename` distinguishes failed sync
   from failed receipt delivery. Failed sync gives status 1 and attempts
   to write `uncertain commit, inspect history` to stderr. After successful
@@ -517,8 +527,9 @@ copy falls outside those rules and can pass recovery.
   receipt and each first-parent link to the current tip exist in the
   final directory. `reloaded` gives this path and the acknowledged
   prefix to a reader of those journal bytes. These are conditions on
-  finite histories. Relating all interrupted calls to these cases
-  still requires a proof.
+  finite histories. The exchange classification determines the live
+  publication point. Relating successive calls and power losses to
+  one durable history still requires a proof.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -577,9 +588,9 @@ copy falls outside those rules and can pass recovery.
    reachability. It still needs to connect per-path effects to the
    installed bytes across the complete CLI. The stored history proof
    covers normal writer exits and modeled crash outcomes. Interrupted
-   persistence has a local classification. Connecting it through
-   the entire in-flight CLI still requires carrying the opening
-   dictionary to authorization. The separate numeric model still needs the
+   writers have a CLI-level visibility proof. A successful rename
+   alone does not establish durability across successive calls.
+   The separate numeric model still needs the
    link from candidate tokens to its graph and storage premises.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -624,13 +635,13 @@ make test
 
 ## Evidence
 
-[Runtime 4ca6123](https://github.com/vtemian/tig/tree/4ca6123d57eb551790e96e2d175a5814ab5b2476)
+[Runtime ae717ef](https://github.com/vtemian/tig/tree/ae717efe03e76e531022184dec8e4513c7d9279b)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/returned4` the extraction. The theorem used
+`inputs` the build inputs and `out/executing2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction

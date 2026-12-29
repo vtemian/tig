@@ -588,7 +588,7 @@ impl Store {
     pub fn edit(mut self, name: &str, expected: &str, incoming: &str, guard: &str,
                 changes: Map) -> Check<String>
         always io {
-            specs.Own (specs.Editing self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Own (specs.Editing (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now incoming.now guard.now changes io.old) io.log
         }
         ensures io {

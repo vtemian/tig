@@ -204,7 +204,7 @@ impl Store {
     pub fn merge(mut self, name: &str, expected: &str, incoming: &str,
                  guard: Option<String>) -> Check<String>
         always io {
-            specs.Own (specs.Merging self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Own (specs.Merging (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now incoming.now guard io.old) io.log
         }
         ensures io {

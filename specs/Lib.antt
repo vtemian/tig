@@ -1693,12 +1693,12 @@ abbrev pub Authorized : ℕ → Entries → Dictionary → Bytes → Bytes → B
 Authorized dir pending initial prior name expected next guard =
   Checked dir pending initial prior name expected next guard (address (preimage prior name expected next))
 
-abbrev pub Committing : ℕ → Entries → Bytes → Bytes → Bytes → Bytes → Bytes → Bytes →
+abbrev pub Committing : ℕ → Entries → Dictionary → Bytes → Bytes → Bytes → Bytes → Bytes → Bytes →
   List Entry → List Candidate → List Exchange → List Exchange → Type 0
-Committing dir pending prefix prior name expected next guard rows batch before now =
+Committing dir pending initial prefix prior name expected next guard rows batch before now =
   (refname name ≡ true) ×
   (Fetching dir pending next before now ⊎
-   ((middle : List Exchange) × (initial : Dictionary) ×
+   ((middle : List Exchange) ×
     Authorized dir pending initial prior name expected next guard rows batch before middle 1 ×
     Persisting dir pending (update prefix prior name expected next) middle now))
 
@@ -1989,14 +1989,15 @@ BuiltEdit dir old prior rows expected incoming changes before after pending chec
 abbrev pub agrees : Bytes → Bytes → Bool
 agrees guard next = cond (same guard []) true (same guard next)
 
-abbrev pub Editing : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Editing : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Type 0
-Editing dir old prior rows prefix seal name expected incoming guard changes before now =
+Editing source dir old prior rows prefix seal name expected incoming guard changes before now =
   Walking dir before now ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
    (agrees guard next ≡ true) ×
-   Committing dir pending prefix seal name expected next guard rows checked middle now)
+   (initial : Dictionary) × Preserves source initial ×
+   Committing dir pending initial prefix seal name expected next guard rows checked middle now)
 
 abbrev pub Edited : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -2013,14 +2014,21 @@ single-plan key bytes put = some (compile-patch [] [] [ (key, content put bytes)
 
 -- Only a successfully compiled plan may reach edit. The staging trace
 -- consumes its entire blob list and edit receives exactly its change map.
-abbrev pub Patching : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Applying : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Type 0
-Patching dir old prior rows prefix seal name expected work before now =
+Applying source dir old prior rows prefix seal name expected work before now =
   Walking dir before now ⊎
   ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
-   Editing dir pending checked rows prefix seal name expected [] [] changes middle now)
+   (start : Dictionary) × Preserves source start ×
+   Editing start dir pending checked rows prefix seal name expected [] [] changes middle now)
+
+abbrev pub Patching : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Type 0
+Patching source dir old prior rows prefix seal name expected work before now =
+  (table : Dictionary) × Preserves source table × Expected table.1 rows name expected none ×
+  Applying table dir old prior rows prefix seal name expected work before now
 
 abbrev pub Applied : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -2041,15 +2049,16 @@ Patched source dir old prior rows prefix seal name expected work before after an
 abbrev pub genesis : Bytes
 genesis = snapshot [] [] []
 
-abbrev pub Initializing : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Initializing : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   List Exchange → List Exchange → Type 0
-Initializing dir old prior rows prefix seal before now =
+Initializing source dir old prior rows prefix seal before now =
   let name = literal "main" in
   let id = address genesis in
   Fetching dir old id before now ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
-   Committing dir pending prefix seal name [] next [] rows checked middle now)
+   (initial : Dictionary) × Preserves source initial ×
+   Committing dir pending initial prefix seal name [] next [] rows checked middle now)
 
 abbrev pub Initialized : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -2117,13 +2126,15 @@ Planned source dir pending rows expected incoming before after changes =
   Manifest dir pending rows incoming ours after right ×
   (merge-plan old left right ≡ some changes) × Resolved old left right changes
 
-abbrev pub Merging : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Merging : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Type 0
-Merging dir pending checked rows prefix seal name expected incoming guard before now =
-  Walking dir before now ⊎
-  ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
-   (source : Dictionary) × Planned source dir pending rows expected incoming before ready changes ×
-   Editing dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready now)
+Merging source dir pending checked rows prefix seal name expected incoming guard before now =
+  (table : Dictionary) × Preserves source table × Expected table.1 rows name expected none ×
+  (Walking dir before now ⊎
+   ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
+    Planned table dir pending rows expected incoming before ready changes ×
+    (start : Dictionary) × Preserves table start ×
+    Editing start dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready now))
 
 abbrev pub Merged : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -2138,20 +2149,21 @@ Merged source dir pending checked rows prefix seal name expected incoming guard 
 -- Repository commands start after Store::open. Read-only commands cannot
 -- call the installation or publication routines.
 abbrev pub Dispatching : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
-  T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
-Dispatching dir pending batch rows prefix seal T.Init _ = Initializing dir pending batch rows prefix seal
-Dispatching dir pending batch rows prefix seal (T.Branch name id) _ =
-  Committing dir pending prefix seal name [] id [] rows batch
-Dispatching dir pending batch rows prefix seal (T.Snapshot name expected) payload =
-  Patching dir pending batch rows prefix seal name expected (patch-plan payload)
-Dispatching dir pending batch rows prefix seal (T.Edit name expected key put) payload =
-  Patching dir pending batch rows prefix seal name expected (single-plan key payload put)
-Dispatching dir pending batch rows prefix seal (T.Merge name expected incoming guard) _ =
-  Merging dir pending batch rows prefix seal name expected incoming guard
-Dispatching dir pending _ rows _ _ (T.Cat id path) _ = Looking dir pending rows id path
-Dispatching dir _ _ _ _ _ (T.List _) _ = Walking dir
-Dispatching dir _ _ _ _ _ T.Recover _ = Walking dir
-Dispatching _ _ _ _ _ _ _ _ = λ _ _. ⊥
+  List Bytes → Index → T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
+Dispatching dir pending batch rows prefix seal names table T.Init _ =
+  Initializing (names, table) dir pending batch rows prefix seal
+Dispatching dir pending batch rows prefix seal names table (T.Branch name id) _ =
+  Committing dir pending (names, table) prefix seal name [] id [] rows batch
+Dispatching dir pending batch rows prefix seal names table (T.Snapshot name expected) payload =
+  Patching (names, table) dir pending batch rows prefix seal name expected (patch-plan payload)
+Dispatching dir pending batch rows prefix seal names table (T.Edit name expected key put) payload =
+  Patching (names, table) dir pending batch rows prefix seal name expected (single-plan key payload put)
+Dispatching dir pending batch rows prefix seal names table (T.Merge name expected incoming guard) _ =
+  Merging (names, table) dir pending batch rows prefix seal name expected incoming guard
+Dispatching dir pending _ rows _ _ _ _ (T.Cat id path) _ = Looking dir pending rows id path
+Dispatching dir _ _ _ _ _ _ _ (T.List _) _ = Walking dir
+Dispatching dir _ _ _ _ _ _ _ T.Recover _ = Walking dir
+Dispatching _ _ _ _ _ _ _ _ _ _ = λ _ _. ⊥
 
 abbrev pub lined : Result Bytes Bytes → Result Bytes Bytes
 lined (Ok id) = Ok (id ++ [ 10 ])
@@ -2202,7 +2214,7 @@ UnderLock dir cmd payload start now =
   ((loaded : List Exchange) × (rows : List Entry) × (seal prefix : Bytes) ×
    (names : List Bytes) × (table : Index) ×
    Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix, names, table)) ×
-   Dispatching dir [] [] rows prefix seal cmd payload loaded now)
+   Dispatching dir [] [] rows prefix seal names table cmd payload loaded now)
 
 abbrev pub Locked : ℕ → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
 Locked dir cmd payload start end answer =
