@@ -1,7 +1,6 @@
 //! The journal rename publishes the previously synchronized immutable graph.
 #![dialect(Rust)]
 
-use std::collections::BTreeMap;
 use std::lang::rust::native::BTreeMap as Overlay;
 
 use crate::codec::{self, Check, Reader, Snapshot, address, frame};
@@ -402,7 +401,7 @@ impl Store {
         }
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending tip.now io.old) io.log }
         ensures io {
-            specs.Targeted self.old.fd self.old.pending tip.now io.old io.new
+            specs.Targeted self.old.fd self.old.pending tip.now self.new.index io.old io.new
               (specs.outcome result (λ e. e.now))
         }
     {
@@ -426,12 +425,14 @@ impl Store {
         ensures io {
             specs.Walk self.old.fd io.old io.new × elim result [
               Err _ ↦ Unit {0}
-            | Ok _ ↦ specs.Replayed events self.old.rows self.old.seal tail self.old.names self.old.index
-                       self.new.names self.new.index self.new.rows self.new.seal
+            | Ok _ ↦ specs.Reconstructed self.old.fd self.old.pending io.old io.new events self.old.rows
+                       self.old.seal tail self.old.names self.old.index self.new.names self.new.index
+                       self.new.rows self.new.seal
             ]
         }
     {
-        let mut targets = BTreeMap::new();
+        let mut targets = Overlay::new();
+        let mut ids = Vec::new();
         for event in events {
             let (name, expected, next, seal, actual) = event;
             let command = (self.token(&name), self.token(&expected), self.token(&next));
@@ -440,6 +441,7 @@ impl Store {
                 None => {
                     let t = self.target(&next)?;
                     targets.insert(command.2, t);
+                    ids.push(command.2);
                     t
                 }
             };
@@ -450,7 +452,6 @@ impl Store {
         }
         let footer = (self.rows.len() as u64, self.token(&tail));
         self.rows.reverse();
-        let ids: Vec<u64> = targets.keys().copied().collect();
         if !recover(footer, &self.rows, &ids) { return Err("journal rejected"); }
         Ok(())
     }
@@ -509,7 +510,7 @@ impl Store {
             elim result [
               Ok code ↦ specs.Checked self.old.fd self.old.pending next.now
                 self.old.rows self.old.checked io.old io.new code
-            | Err e ↦ specs.Targeted self.old.fd self.old.pending next.now io.old io.new (Err e.now)
+            | Err e ↦ specs.Targeted self.old.fd self.old.pending next.now [] io.old io.new (Err e.now)
             ]
         }
     {

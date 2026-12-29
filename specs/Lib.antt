@@ -14,7 +14,7 @@ from Rattle.core.specs.Numbers.Bits use big_endian
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
-from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
+from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed, Ascends
 pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out, all_calls
 pub from Rattle.std.specs.System.Io use described, IsAnswer, decode
 pub use Rattle.std.specs.System.Linux as linux
@@ -1544,6 +1544,50 @@ Replayed events prior first tail names table next updated rows seal =
   (footer : ℕ) × (ids : List ℕ) × (token updated tail ≡ some footer) ×
   (recover (length ordered, footer) rows ids ≡ true)
 
+abbrev pub Targeted : ℕ → Entries → Bytes → Index → List Exchange → List Exchange →
+  Result Target Bytes → Type 0
+Targeted dir pending id table before after (Ok target) =
+  (bytes first second : Bytes) × (tree : Entries) ×
+  Inspected dir pending id before after (Ok bytes) ×
+  (decode-snapshot bytes ≡ some (first, second, tree)) ×
+  (target.0 ≡ 3) × (target.3 ≡ length tree) ×
+  (token table first ≡ some target.1) × (token table second ≡ some target.2)
+Targeted dir pending id _ before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (decode-snapshot bytes ≡ none))
+
+abbrev pub Targets : Type 0
+Targets = List (ℕ × Target)
+
+-- The cache starts empty. A hit must return the observation already
+-- stored under the row's next ID. Only a miss can inspect another snapshot.
+pub data Cached (dir : ℕ) (pending : Entries) (start : List Exchange) (initial : List Entry)
+    (table : Index) : List Entry → Targets → List ℕ → List Exchange → Type 0 where
+  cold : Cached dir pending start initial table initial [] [] start
+  hit-target : {rows : List Entry} {cache : Targets} {ids : List ℕ} {now : List Exchange} →
+    (row : Entry) → Cached dir pending start initial table rows cache ids now →
+    lookup (nat_cmp row.0.2) cache ≡ some row.1 →
+    Cached dir pending start initial table (rows ++ [ row ]) cache ids now
+  read-target : {rows : List Entry} {cache : Targets} {ids : List ℕ} {now end : List Exchange} →
+    (row : Entry) (id : Bytes) → Cached dir pending start initial table rows cache ids now →
+    Ascends nat_cmp cache → lookup (nat_cmp row.0.2) cache ≡ none →
+    token table id ≡ some row.0.2 → Targeted dir pending id table now end (Ok row.1) →
+    Cached dir pending start initial table (rows ++ [ row ])
+      (altered (nat_cmp row.0.2) (some (row.0.2, row.1)) (some row.1) cache)
+      (ids ++ [ row.0.2 ]) end
+
+abbrev pub Caching : ℕ → Entries → List Exchange → List Entry → Index →
+  List Entry → Targets → List ℕ → List Exchange → Type 0
+Caching dir pending start initial current rows cache ids now = (later : Index) → Keeps current later →
+  Cached dir pending start initial later rows cache ids now
+
+abbrev pub Reconstructed : ℕ → Entries → List Exchange → List Exchange →
+  List WireEvent → List Entry → Bytes → Bytes → List Bytes → Index →
+  List Bytes → Index → List Entry → Bytes → Type 0
+Reconstructed dir pending start end events prior first tail names table next updated rows seal =
+  (fields : Replayed events prior first tail names table next updated rows seal) ×
+  (cache : Targets) × Cached dir pending start prior updated fields.1 cache fields.5 end
+
 abbrev pub AcceptedRows : List Entry → Type 0
 AcceptedRows rows =
   (footer : ℕ) × (ids : List ℕ) × (recover (length rows, footer) rows ids ≡ true)
@@ -1565,7 +1609,7 @@ Opened dir false before after (Ok (rows, seal, prefix, names, table)) =
   JournalRead dir before middle (Ok (events, tail, prefix)) × Walk dir middle after ×
   (length rows ≡ length events) × (seal ≡ last-seal [] events) × AcceptedRows rows ×
   Seeded names table × (original : List Bytes) × (seed : Index) × Seeded original seed ×
-  Replayed events [] [] tail original seed names table rows seal
+  Reconstructed dir [] middle after events [] [] tail original seed names table rows seal
 Opened dir false before after (Err error) =
   JournalRead dir before after (Err error) ⊎
   ((middle : List Exchange) × (decoded : WireLog) × JournalRead dir before middle (Ok decoded) ×
@@ -1578,17 +1622,6 @@ Proposed dir old id bytes kind slot edges prior before after new checked (Ok ans
   (key : ℕ) × (checked ≡ prior ++ [ ((key, key, cond reused key 0, key), (kind, slot), edges) ])
 Proposed dir old id bytes _ _ _ prior before after new checked (Err e) =
   Reserved dir old id bytes before after new (Err e) × (checked ≡ prior)
-
-abbrev pub Targeted : ℕ → Entries → Bytes → List Exchange → List Exchange →
-  Result Target Bytes → Type 0
-Targeted dir pending id before after (Ok target) =
-  (bytes first second : Bytes) × (tree : Entries) ×
-  Inspected dir pending id before after (Ok bytes) ×
-  (decode-snapshot bytes ≡ some (first, second, tree)) ×
-  (target.0 ≡ 3) × (target.3 ≡ length tree)
-Targeted dir pending id before after (Err error) =
-  Inspected dir pending id before after (Err error) ⊎
-  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (decode-snapshot bytes ≡ none))
 
 abbrev pub permitted : ℕ → Candidate → Bool
 permitted next x = cond (eqb x.1.0 3 && not (eqb x.0.0 next)) false
@@ -1612,7 +1645,7 @@ abbrev pub Checked : ℕ → Entries → Bytes → List Entry → List Candidate
   List Exchange → List Exchange → ℕ → Type 0
 Checked dir pending next rows batch before middle code =
   (command : Command) × (target : Target) × (stamp : Frame) × (required : ℕ) ×
-  Targeted dir pending next before middle (Ok target) × (stamp.0 ≡ length rows + 1) ×
+  (table : Index) × Targeted dir pending next table before middle (Ok target) × (stamp.0 ≡ length rows + 1) ×
   (authorize (cursor rows) (command, target, stamp) rows required batch ≡ code)
 
 abbrev pub Committing : ℕ → Entries → Bytes → Bytes → Bytes → List Entry → List Candidate →
@@ -1632,7 +1665,7 @@ abbrev pub Committed : ℕ → Entries → Bytes → Bytes → Bytes → List En
 Committed dir pending log name next rows batch before after answer =
   ((refname name ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid ref"))) ⊎
   ((refname name ≡ true) ×
-   (((error : Bytes) × Targeted dir pending next before after (Err error) × (answer ≡ Err error)) ⊎
+   (((error : Bytes) × Targeted dir pending next [] before after (Err error) × (answer ≡ Err error)) ⊎
     ((code : ℕ) × (middle : List Exchange) × Checked dir pending next rows batch before middle code ×
      (((¬ (code ≡ 1)) × (after ≡ middle) × (answer ≡ Err (rejection code))) ⊎
       ((code ≡ 1) × Recorded dir pending log next middle after answer)))))

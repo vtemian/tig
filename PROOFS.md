@@ -147,7 +147,18 @@ copy falls outside those rules and can pass recovery.
   next ID, sequence, previous seal, supplied seal and calculated seal
   against that final table, even when a target is reused. `Replayed`
   reverses the rows and ties the footer token used in recovery to the
-  decoded footer. Correct target caching and ID enumeration remain open.
+  decoded footer.
+* [Replay](proofs/Lib.antt) constructs a target cache and an ID vector
+  together. `Reconstructed` ties both to the same chronological rows,
+  replay trace, final name table and recovery check. `cache-source`
+  locates a checked snapshot read in that trace for every cached
+  observation. The ID and both decoded parents resolve to the recorded
+  tokens. The target also has snapshot kind and the decoded slot count.
+  `cached-ids` and `unique-ids` give exactly the journal's next IDs,
+  once each. Their order follows first use. `cache-bound` binds every
+  row to the final cache and `replay-checked` applies the reference
+  replay theorem for every numeric ref. The syscall test revisits
+  two targets in nonadjacent events and checks the exact open sequence.
 * [Object reservation](src/store.rt) checks the pending map, then the
   same descriptor-relative file as a read. [The insertion proof](proofs/InputIo.antt)
   derives a valid ID, a pending map miss, ENOENT on the exact open
@@ -177,7 +188,9 @@ copy falls outside those rules and can pass recovery.
   before installation. The target must pass address verification and
   snapshot decoding. Its kind and bucket count are checked. The decision
   uses the store's rows, next sequence number and candidate list. The
-  command, parent, seal and guard tokens remain existential witnesses.
+  parent tokens name the decoded parents in a table whose relation to
+  earlier rows remains open during publication. The command, seal and
+  guard tokens remain existential witnesses.
   A conflict or invalid proposal returns before installation. The exact
   prefix, prior seal, name, expected ID and next ID determine the framed
   journal and computed seal. `receipt-order` proves that success returns
@@ -224,7 +237,9 @@ copy falls outside those rules and can pass recovery.
   built from the chronological events. `refs-sorted` proves that its
   keys strictly ascend. `refs-latest` shows that looking up any key
   with any default value gives the same answer as folding all events
-  in time order from that default, including absent keys. The executable
+  in time order from that default, including absent keys. `map-replay`
+  relates those lookups to reference replay through the final table.
+  An unknown name maps to the absence token. The executable
   scans newest first and keeps only the first tip per ref. The race
   test compares the entire reply for main and twelve concurrent branches.
   These results concern the output written after the close attempt.
@@ -348,10 +363,11 @@ copy falls outside those rules and can pass recovery.
 
 ## Trusted boundary
 
-1. **Bytes to observations.** Assume complete reachable enumeration,
-   correct snapshot target caching and selection of the bytes for each
-   digest. Tokens compare complete identities, with 0 for absence
-   and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
+1. **Bytes to observations.** Replay enumerates the distinct journal
+   targets. Complete enumeration of reachable buckets and blobs and a
+   stable mapping from every digest to its bytes remain assumptions.
+   Tokens compare complete identities, with 0 for absence and 1 for main.
+   `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
@@ -403,13 +419,13 @@ make test
 
 ## Evidence
 
-[Runtime a0965ea](https://github.com/vtemian/tig/tree/a0965eaac2b89a10b764604cb030b1b3f806f41d)
+[Runtime 4e96e36](https://github.com/vtemian/tig/tree/4e96e36714cb730b18cff5682cfc9baac507a86f)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/maprefs5` the extraction. The theorem used
+`inputs` the build inputs and `out/cache11` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
