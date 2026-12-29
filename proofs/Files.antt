@@ -1,0 +1,160 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Files ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Result, Ok, Err
+from Rattle.kernel.specs use Bytes, Entries, hexword, same, address, put-entry, find-path
+from Rattle.kernel.specs use Walk, joined, still, Loaded, Inspected, Reserved, Probed
+from Rattle.kernel.specs use Installed, untouched, placed
+from Rattle.kernel.crate.proofs.Recovery use Trace, sorted-put, equal-bytes
+from Rattle.kernel.crate.proofs.LogCodec use same-self
+from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
+from Rattle.std.specs.Collections.BTree use Ascends, Each
+from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, list_ties, by_ordering
+from Rattle.core.specs.Traits.Cmp use list_cmp, nat_cmp, Less
+from std.List use [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Path use ◌≡◌, refl, ap, ◌∙◌
+from std.Option use Option, some, none
+from std.Bool use Bool, cond, true
+from native.Bool use eqb
+
+-- Object filenames only. Journal and scratch files are outside this map.
+abbrev pub Files : Type 0
+Files = Bytes → Option Bytes
+
+-- Successful file observations within one locked read phase agree
+-- with the same map. ENOENT on open observes absence.
+abbrev pub Stable : ℕ → Trace → Trace → Files → Type 0
+Stable dir start end disk =
+  (id : Bytes) (value : Option Bytes) (left right : Trace) →
+  Walk dir start left → hexword id 64 ≡ true →
+  Loaded dir (id ++ [ 0 ]) left right (Ok value) → Walk dir right end →
+  disk id ≡ value
+
+pub between : {dir : ℕ} {start left right end : Trace} {disk : Files} →
+  Stable dir start end disk → Walk dir start left → Walk dir right end →
+  Stable dir left right disk
+between stable before after id value a b prior valid loaded later =
+  stable id value a b (joined before prior) valid loaded (joined later after)
+
+abbrev prefer : Option Bytes → Option Bytes → Option Bytes
+prefer none prior = prior
+prefer (some raw) _ = some raw
+
+abbrev pub view : Files → Entries → Files
+view disk pending q = prefer (find-path q pending) (disk q)
+
+abbrev pub Extends : Files → Files → Type 0
+Extends old new = (id raw : Bytes) → old id ≡ some raw → new id ≡ some raw
+
+pub transitive : {a b c : Files} → Extends a b → Extends b c → Extends a c
+transitive first second id raw exists = second id raw (first id raw exists)
+
+-- An overlay is sorted and never shadows an existing disk object.
+abbrev pub Fresh : Files → Entries → Type 0
+Fresh disk pending = Ascends (list_cmp nat_cmp) pending ×
+  ((id : Bytes) → disk id ≢ none → find-path id pending ≡ none)
+
+pub fresh : (disk : Files) → Fresh disk []
+fresh disk = (tt, λ _ _. refl)
+
+pub preserves : {disk : Files} {pending : Entries} →
+  Fresh disk pending → Extends disk (view disk pending)
+preserves valid id raw found = rw (valid.1 id (λ empty. absurd grind_qf)) found
+
+pub probe : {dir : ℕ} {start end : Trace} {disk : Files} →
+  (pending : Entries) (id : Bytes) (value : Option Bytes) →
+  Stable dir start end disk → Probed dir pending id start end (Ok value) →
+  view disk pending id ≡ value
+probe _ _ _ _ (inl (_, _, bad)) = absurd grind_qf
+probe _ _ _ _ (inr (_, inl (_, hit, _, ok))) = grind_qf only (hit, ok)
+probe pending id value stable (inr (valid, inr (miss, disk, loaded, reply))) =
+  let exact : disk ≡ Ok value = grind_qf only reply in
+  rw miss (stable id value _ _ still valid (rw exact at loaded) still)
+
+pub inspect : {dir : ℕ} {start end : Trace} {disk : Files} →
+  (pending : Entries) (id raw : Bytes) → Stable dir start end disk →
+  Inspected dir pending id start end (Ok raw) →
+  (view disk pending id ≡ some raw) × (id ≡ address raw)
+inspect pending id raw stable (_, (_, got, req), checked, hash) =
+  (probe pending id (some raw) stable (grind_qf only (got, req, checked)), hash)
+
+abbrev pub Added : Files → Entries → Entries → Bytes → Bytes → Type 0
+Added disk old new id raw = Fresh disk new × Extends (view disk old) (view disk new) ×
+  (view disk new id ≡ some raw)
+
+insert : (disk : Files) (old : Entries) (id raw : Bytes) →
+  Fresh disk old → view disk old id ≡ none → Added disk old (put-entry old id raw) id raw
+insert disk old id raw valid free =
+  let step : (q : Bytes) → find-path q (put-entry old id raw) ≡
+      cond (same q id) (some raw) (find-path q old) =
+    λ q. grind_qf only (lookup-inserted text_total id raw q old valid.0,
+      list_ties eqb nat_cmp (λ x y. grind_qf) q id) in
+  ((sorted-put id raw old valid.0, λ q exists.
+      grind_qf only (step q, valid.1 q exists, equal-bytes q id, exists, free)),
+   λ q bytes prior. grind_qf only (step q, equal-bytes q id, prior, free),
+   grind_qf only (step id, same-self id))
+
+pub reserve : {dir : ℕ} {start end : Trace} {disk : Files} {old new : Entries} {reused : Bool} →
+  (id raw : Bytes) → Stable dir start end disk → Fresh disk old →
+  Reserved dir old id raw start end new (Ok reused) → Added disk old new id raw
+reserve _ _ _ _ (Err _, _, (_, bad)) = absurd grind_qf
+reserve {disk = disk} {old} id raw stable valid (Ok none, read, (next, _)) =
+  rw next (insert disk old id raw valid (probe old id none stable read))
+reserve {old = old} id raw stable valid (Ok (some prev), read, (next, (_, _, same))) =
+  rw next (valid, (λ _ _ h. h), rw same at (probe old id (some prev) stable read))
+
+-- Interpret each successful staged replacement as one change of
+-- filename. These are assumptions on this trace's actual rename calls.
+abbrev pub Honors : {dir : ℕ} {objects : Entries} {start : Trace} {rest : Entries} {end : Trace} →
+  (Trace → Files) → Installed dir objects start rest end → Type 0
+Honors image untouched = Unit
+Honors image (placed id raw rest middle after prior _ _) =
+  Honors image prior ×
+  ((q : Bytes) → image after q ≡ cond (same q id) (some raw) (image middle q))
+
+abbrev written : Bytes → Option Bytes → Entries → Option Bytes
+written q prior [] = prior
+written q prior (p ∷ rest) =
+  written q (cond (same q p.0) (some p.1) prior) rest
+
+through : {dir : ℕ} {objects : Entries} {start : Trace} {rest : Entries} {end : Trace} →
+  (image : Trace → Files) (trace : Installed dir objects start rest end) →
+  Honors image trace → (q : Bytes) →
+  written q (image end q) rest ≡ written q (image start q) objects
+through image untouched _ q = refl
+through image (placed id raw rest middle after prior _ _) steps q =
+  ap (λ value. written q value rest) (steps.1 q) ∙ through image prior steps.0 q
+
+-- With strictly ordered filenames no later rename can shadow a hit.
+skip : (q key : Bytes) (prior : Option Bytes) (rest : Entries) →
+  ((k : Bytes) → list_cmp nat_cmp key k ≡ Less → list_cmp nat_cmp q k ≡ Less) →
+  Each (λ (p : Bytes × Bytes). list_cmp nat_cmp key p.0 ≡ Less) rest →
+  written q prior rest ≡ prior
+skip _ _ _ [] _ _ = refl
+skip q key prior (p ∷ rest) before later =
+  grind_qf only (before p.0 later.0, list_ties eqb nat_cmp (λ x y. grind_qf) q p.0,
+    skip q key prior rest before later.1)
+
+ordered : (q : Bytes) (prior : Option Bytes) (objects : Entries) →
+  Ascends (list_cmp nat_cmp) objects →
+  written q prior objects ≡ prefer (find-path q objects) prior
+ordered q prior [] _ = refl
+ordered q prior (p ∷ rest) sorted =
+  let ties = list_ties eqb nat_cmp (λ x y. grind_qf) q p.0 in
+  by_ordering (list_cmp nat_cmp q p.0)
+    (λ lt. grind_qf only (ties, lt, skip q p.0 prior rest
+      (λ k. text_total.trans q p.0 k lt) sorted.0))
+    (λ eq.
+      let same = equal-bytes q p.0 (grind_qf only (eq, ties)) in
+      grind_qf only (ties, eq, same, skip p.0 p.0 (some p.1) rest (λ _ h. h) sorted.0))
+    (λ gt. grind_qf only (ties, gt, ordered q prior rest sorted.1))
+
+pub installed : {dir : ℕ} {objects : Entries} {start end : Trace} →
+  (image : Trace → Files) (trace : Installed dir objects start [] end) →
+  Honors image trace → Fresh (image start) objects →
+  ((q : Bytes) → image end q ≡ view (image start) objects q) × Extends (image start) (image end)
+installed {objects = objects} {start} image trace steps valid =
+  let eq = λ (q : Bytes). through image trace steps q ∙ ordered q (image start q) objects valid.0 in
+  (eq, λ id raw found. eq id ∙ preserves valid id raw found)

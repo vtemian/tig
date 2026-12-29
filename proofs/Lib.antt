@@ -16,6 +16,7 @@ pub mod Recovery
 pub mod LogCodec
 pub mod Extension
 pub mod Restart
+pub mod Files
 pub mod Preparation
 pub mod InputIo
 pub mod OutputIo
