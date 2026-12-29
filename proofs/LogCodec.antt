@@ -27,6 +27,9 @@ alphabet-text ref (x ∷ xs) good =
 pub id-text : (id : Bytes) → hexword id 64 ≡ true → StringField id
 id-text id good = (grind_qf, alphabet-text false id grind_qf)
 
+pub slot-text : (key : Bytes) → hexword key 2 ≡ true → StringField key
+slot-text key good = (grind_qf, alphabet-text false key grind_qf)
+
 pub name-text : (name : Bytes) → refname name ≡ true → StringField name
 name-text name good = (grind_qf, alphabet-text true name grind_qf)
 

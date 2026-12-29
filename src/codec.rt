@@ -319,51 +319,92 @@ pub fn snapshot(bytes: &[u8]) -> Check<Snapshot>
     Ok(Snapshot { first, second, tree: read_pairs(input.rest, true)? })
 }
 
-pub fn check_codec() -> Check<()> {
-    for bad in ["", "/", "/x", "x/", "a//b", ".", "..", "a/../b", "a/.", "a\0b"] {
-        if path(bad) { return Err("accepted invalid path"); }
+#[total]
+fn same_bytes(left: &[u8], right: &[u8]) -> bool
+    ensures { result ≡ specs.same left.now right.now }
+{
+    std::lang::rust::native::PartialEq::eq(left, right)
+}
+
+#[total]
+fn check_labels() -> Check<()>
+    ensures { elim result [ Ok _ ↦ Unit {0} | Err _ ↦ ⊥ ] }
+{
+    if path("") || path("/") || path("/x") || path("x/") || path("a//b") ||
+       path(".") || path("..") || path("a/../b") || path("a/.") || path("a\0b") {
+        return Err("accepted invalid path");
     }
     if !path(".../.a/λ./..b") { return Err("rejected valid path"); }
-    let mut invalid = Vec::new();
-    frame(&mut invalid, &[0xc0, 0x80]);
-    let mut reader = Reader { rest: &invalid };
-    if reader.text().is_ok() || reader.rest != invalid.as_slice() {
-        return Err("accepted or consumed overlong UTF-8");
-    }
     if !reference("a/Z_0.-") || reference("") || reference("a b") ||
        reference("zλ") || !refname(&[b'x'; 128]) || refname(&[b'x'; 129]) ||
        !hexword(b"0f", 2) || hexword(b"0F", 2) || hexword(b"00", 64) ||
        hexword(&[b'/'; 64], 64) || hexword(&[b'g'; 64], 64) {
         return Err("invalid identifier check");
     }
+    Ok(())
+}
+
+#[total]
+fn check_bucket(id: String) -> Check<Vec<u8>>
+    requires { specs.hexword id 64 ≡ true }
+    ensures {
+        elim result [
+          Ok bytes ↦ bytes ≡ specs.bucket [ (specs.literal "a/λ", id) ]
+        | Err _ ↦ ⊥
+        ]
+    }
+{
     let mut map = Map::new();
-    let data = blob(&[0, 255, 17]);
-    map.insert(String::from("a/λ"), address(&data));
+    map.insert(String::from("a/λ"), id.clone());
     let bytes = bucket(&map);
-    if read_blob(&data)? != [0, 255, 17] || read_blob(&bytes).is_ok() ||
-       read_bucket(b"bucket\0").is_ok() || snapshot(&bytes).is_ok() {
+    if read_blob(&bytes).is_ok() || read_bucket(b"bucket\0").is_ok() || snapshot(&bytes).is_ok() {
         return Err("object tag or shape");
     }
-    let bad = Snapshot { first: String::new(), second: address(&bytes), tree: Map::new() };
-    if snapshot(&bad.encode()).is_ok() { return Err("missing first parent"); }
-    if read_bucket(&bytes)? != map { return Err("bucket roundtrip"); }
-    let mut tree = Map::new();
-    tree.insert(slot("a/λ"), address(&bytes));
-    let root = Snapshot { first: address(&bytes), second: String::new(), tree };
-    let mut encoded = root.encode();
-    if snapshot(&encoded)?.encode() != encoded { return Err("snapshot roundtrip"); }
-    encoded.push(0);
-    if snapshot(&encoded).is_ok() { return Err("trailing bytes"); }
+    if !same_bytes(&bucket(&read_bucket(&bytes)?), &bytes) { return Err("bucket roundtrip"); }
     for n in 0..bytes.len() {
         if read_bucket(&bytes[..n]).is_ok() { return Err("accepted truncation"); }
     }
-    if field(&[255; 8]).is_some() { return Err("invalid length"); }
     let mut repeated = bytes.clone();
     pairs(&mut repeated, &map);
     if read_bucket(&repeated).is_ok() { return Err("accepted duplicate"); }
     let mut unordered = bytes.clone();
     frame(&mut unordered, b"a");
-    frame(&mut unordered, address(&data).as_bytes());
+    frame(&mut unordered, id.as_bytes());
     if read_bucket(&unordered).is_ok() { return Err("accepted decreasing key"); }
+    Ok(bytes)
+}
+
+#[total]
+fn check_root(key: String, id: String) -> Check<()>
+    requires { (specs.hexword key 2 ≡ true) × (specs.hexword id 64 ≡ true) }
+    ensures { elim result [ Ok _ ↦ Unit {0} | Err _ ↦ ⊥ ] }
+{
+    let bad = Snapshot { first: String::new(), second: id.clone(), tree: Map::new() };
+    if snapshot(&bad.encode()).is_ok() { return Err("missing first parent"); }
+    let mut tree = Map::new();
+    tree.insert(key, id.clone());
+    let root = Snapshot { first: id, second: String::new(), tree };
+    let mut encoded = root.encode();
+    if !same_bytes(&snapshot(&encoded)?.encode(), &encoded) { return Err("snapshot roundtrip"); }
+    encoded.push(0);
+    if snapshot(&encoded).is_ok() { return Err("trailing bytes"); }
     Ok(())
+}
+
+#[total]
+pub fn check_codec() -> Check<()>
+    ensures { elim result [ Ok _ ↦ Unit {0} | Err _ ↦ ⊥ ] }
+{
+    check_labels()?;
+    let mut invalid = Vec::new();
+    frame(&mut invalid, &[0xc0, 0x80]);
+    let mut reader = Reader { rest: &invalid };
+    if reader.text().is_ok() || !same_bytes(reader.rest, &invalid) {
+        return Err("accepted or consumed overlong UTF-8");
+    }
+    if field(&[255; 8]).is_some() { return Err("invalid length"); }
+    let data = blob(&[0, 255, 17]);
+    if !same_bytes(&read_blob(&data)?, &[0, 255, 17]) { return Err("blob roundtrip"); }
+    let bytes = check_bucket(address(&data))?;
+    check_root(slot("a/λ"), address(&bytes))
 }

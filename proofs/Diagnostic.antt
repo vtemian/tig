@@ -1,0 +1,132 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Diagnostic ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌/◌, ◌%◌
+from native.List use take, length
+from std.List use [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl
+from std.Option use some, none
+from std.Bool use true, false
+from Rattle.kernel.specs use Bytes, literal, slot, slot-index, hexword, nibble, follows
+from Rattle.kernel.specs use bucket, snapshot, decode-bucket, decode-snapshot
+from Rattle.kernel.crate.proofs.RoundTrip use StringField, Valid, bucket-roundtrip, snapshot-roundtrip
+from Rattle.kernel.crate.proofs.LogCodec use id-text, slot-text, same-self, address-id
+from Rattle.kernel.crate.proofs.Rejection use trailing, truncated, unordered
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.specs use Exited
+from std.Logic use inl, inr
+use Rattle.kernel.types as T
+from Rattle.core.specs.Lemmas.Auto use auto
+use Rattle.kernel.crate.needs
+
+slot-hex : (x : ℕ) → x < 256 → hexword [ nibble (x / 16), nibble (x % 16) ] 2 ≡ true
+slot-hex x bound = grind_qf
+
+routed : (path : Bytes) → hexword (slot path) 2 ≡ true
+routed path = slot-hex (slot-index path) omega
+
+nonempty : (key : Bytes) → hexword key 2 ≡ true → follows key [] ≡ true
+nonempty [] bad = absurd grind_qf
+nonempty (_ ∷ _) _ = refl
+
+abbrev name : Bytes
+name = literal "a/λ"
+
+text : StringField name
+text = (grind_qf, refl)
+
+valid : (id : Bytes) → hexword id 64 ≡ true → Valid false [] [ (name, id) ]
+valid id ok = (text, id-text id ok, refl, refl, ok, tt)
+
+round-bucket : (id : Bytes) → hexword id 64 ≡ true →
+  decode-bucket (bucket [ (name, id) ]) ≡ some [ (name, id) ]
+round-bucket id ok = bucket-roundtrip [ (name, id) ] (valid id ok) grind_qf
+
+round-root : (key id : Bytes) → hexword key 2 ≡ true → hexword id 64 ≡ true →
+  decode-snapshot (snapshot id [] [ (key, id) ]) ≡ some (id, [], [ (key, id) ])
+round-root key id fits ok =
+  snapshot-roundtrip id [] [ (key, id) ] (id-text id ok) (grind_qf, refl) (grind_qf only ok)
+    (slot-text key fits, id-text id ok, nonempty key fits, fits, ok, tt)
+
+pub codec-check_bucket-returns-in_err-read_bucket {𝓁} :
+  needs.codec-check_bucket-returns-in_err-read_bucket-goal {𝓁}
+codec-check_bucket-returns-in_err-read_bucket k =
+  grind (auto, round-bucket k.args.id k.requires)
+
+pub codec-check_bucket-returns-then-not-same_bytes {𝓁} :
+  needs.codec-check_bucket-returns-then-not-same_bytes-goal {𝓁}
+codec-check_bucket-returns-then-not-same_bytes k =
+  grind (auto, round-bucket k.args.id k.requires, same-self k.bucket-bytes.result)
+
+pub codec-check_bucket-returns-then-is_ok-2 {𝓁} :
+  needs.codec-check_bucket-returns-then-is_ok-2-goal {𝓁}
+codec-check_bucket-returns-then-is_ok-2 k =
+  let id = k.args.id in
+  let small : k.loop-n.n < length (bucket [ (name, id) ]) = grind auto in
+  grind (auto, truncated (name, id) k.loop-n.n (valid id k.requires) small)
+
+pub codec-check_bucket-returns-then-is_ok-3 {𝓁} :
+  needs.codec-check_bucket-returns-then-is_ok-3-goal {𝓁}
+codec-check_bucket-returns-then-is_ok-3 k =
+  let id = k.args.id in
+  let field = id-text id k.requires in
+  let m : k.borrow-insert.new ≡ [ (name, id) ] = grind auto in
+  let copy : k.clone-repeated.result ≡ bucket [ (name, id) ] = grind (auto, m) in
+  let step = rw (m, copy) at k.pairs.ensures.value in
+  let wire : k.deref-6.result.now ≡ bucket [ (name, id), (name, id) ] =
+    grind_qf only (k.deref-6.ensures.value, step) in
+  let bad : decode-bucket k.deref-6.result.now ≡ none =
+    rw wire (unordered name id name id text field text field refl) in
+  grind_qf only (bad, k.read_bucket-4.ensures.value, k.is_ok-3.ensures.value, k.if-is_ok-3.is)
+
+pub codec-check_bucket-returns-then-is_ok-4 {𝓁} :
+  needs.codec-check_bucket-returns-then-is_ok-4-goal {𝓁}
+codec-check_bucket-returns-then-is_ok-4 k =
+  let id = k.args.id in
+  let field = id-text id k.requires in
+  let m : k.borrow-insert.new ≡ [ (name, id) ] =
+    grind_qf only (k.new-map.ensures.value, k.insert.ensures.value, k.from.ensures.value, k.clone.ensures.value) in
+  let same : k.clone-unordered.result ≡ k.bucket-bytes.result =
+    grind only (auto, k.clone-unordered.ensures.value) in
+  let copy : k.clone-unordered.result ≡ bucket [ (name, id) ] =
+    grind_qf only (m, k.bucket-bytes.ensures.value, same) in
+  let step = rw (k.frame.ensures.value, copy, k.as_bytes.ensures.same) at k.frame-2.ensures.value in
+  let wire : k.deref-7.result.now ≡ bucket [ (name, id), ([ 97 ], id) ] =
+    grind_qf only (k.deref-7.ensures.value, step) in
+  let bad : decode-bucket k.deref-7.result.now ≡ none =
+    rw wire (unordered name id [ 97 ] id text field (grind_qf, refl) field refl) in
+  grind_qf only (bad, k.read_bucket-5.ensures.value, k.is_ok-4.ensures.value, k.if-is_ok-4.is)
+
+pub codec-check_root-returns-in_err-snapshot {𝓁} :
+  needs.codec-check_root-returns-in_err-snapshot-goal {𝓁}
+codec-check_root-returns-in_err-snapshot k =
+  grind (auto, round-root k.args.key k.args.id k.requires.0 k.requires.1)
+
+pub codec-check_root-returns-then-not-same_bytes {𝓁} :
+  needs.codec-check_root-returns-then-not-same_bytes-goal {𝓁}
+codec-check_root-returns-then-not-same_bytes k =
+  grind (auto, round-root k.args.key k.args.id k.requires.0 k.requires.1, same-self k.encode-encoded.result)
+
+pub codec-check_root-returns-then-is_ok-2 {𝓁} :
+  needs.codec-check_root-returns-then-is_ok-2-goal {𝓁}
+codec-check_root-returns-then-is_ok-2 k =
+  let field = id-text k.args.id k.requires.1 in
+  let key = slot-text k.args.key k.requires.0 in
+  grind (auto, trailing k.args.id [] k.args.key k.args.id field (grind_qf, refl) key field)
+
+pub codec-check_codec-check_bucket-bytes-requires {𝓁} :
+  needs.codec-check_codec-check_bucket-bytes-requires-goal {𝓁}
+codec-check_codec-check_bucket-bytes-requires k =
+  rw k.address.ensures.value (address-id k.deref-4.result.now)
+
+pub codec-check_codec-check_root-requires {𝓁} :
+  needs.codec-check_codec-check_root-requires-goal {𝓁}
+codec-check_codec-check_root-requires k =
+  (rw k.slot.ensures.value (routed name),
+   rw k.address-2.ensures.value (address-id k.deref-5.result.now))
+
+pub cli-codec : {start end : Trace} {status : ℕ} → Exited T.CheckCodec start end status →
+  (status ≡ 0) × (end ≡ start)
+cli-codec (inl (_, bad)) = absurd grind_qf
+cli-codec (inr (inl ((silent, _), ok))) = (ok, silent)
+cli-codec (inr (inr (_, _, _, _, _, _, (_, bad), _, _))) = absurd grind_qf
