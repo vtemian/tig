@@ -432,6 +432,24 @@ abbrev pub hex : List ℕ → List ℕ → List ℕ
 hex out [] = out
 hex out (x ∷ xs) = hex ((out ++ [ nibble (x / 16) ]) ++ [ nibble (x % 16) ]) xs
 
+abbrev pub escaped : Bytes → ℕ → Bytes
+escaped out b = cond (eqb b 34) ((out ++ [ 92 ]) ++ [ b ])
+  (cond (eqb b 92) ((out ++ [ 92 ]) ++ [ b ])
+    (cond (leb b 31) ((out ++ [ 92, 117, 48, 48 ]) ++ hex [] [ b ]) (out ++ [ b ])))
+
+abbrev pub string-tail : Bytes → Bytes → Bytes
+string-tail out [] = out ++ [ 34 ]
+string-tail out (b ∷ rest) = string-tail (escaped out b) rest
+
+abbrev pub quote : Bytes → Bytes → Bytes
+quote out bytes = string-tail (out ++ [ 34 ]) bytes
+
+abbrev pub json : Bytes → Bool → Entries → Bytes
+json out first [] = out ++ [ 125 ]
+json out first (pair ∷ rest) =
+  let key = quote (cond first out (out ++ [ 44 ])) pair.0 in
+  json (quote (key ++ [ 58 ]) pair.1) false rest
+
 abbrev pub address : List ℕ → List ℕ
 address bytes = hex [] (digest bytes)
 

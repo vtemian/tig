@@ -17,24 +17,53 @@ fn arguments(mut remaining: std::env::Args) -> Option<Vec<String>>
     Some(words)
 }
 
-fn quote(s: &str) -> String {
-    let mut out = String::from("\"");
-    for ch in s.chars() {
-        match ch {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", ch as u32)),
-            _ => out.push(ch),
-        }
+#[total]
+fn escaped(out: &mut Vec<u8>, byte: u8)
+    ensures { out.new ≡ specs.escaped out.old byte }
+{
+    if byte == b'"' || byte == b'\\' {
+        out.push(b'\\');
+        out.push(byte);
+    } else if byte < 32 {
+        out.extend_from_bytes(b"\\u00");
+        out.extend_from_bytes(crate::hash::hex(&[byte]).as_bytes());
+    } else {
+        out.push(byte);
     }
-    out.push('"');
+}
+
+#[total]
+fn quote(out: &mut Vec<u8>, s: &str)
+    ensures { out.new ≡ specs.quote out.old s.now }
+{
+    out.push(b'"');
+    for &byte in s.as_bytes() { escaped(out, byte); }
+    out.push(b'"');
+}
+
+#[total]
+fn json(map: &Map) -> Vec<u8>
+    ensures { result ≡ specs.json [ 123 ] true map.now }
+{
+    let mut out = b"{".to_vec();
+    let mut first = true;
+    for pair in map {
+        if !first { out.push(b','); }
+        first = false;
+        quote(&mut out, pair.0);
+        out.push(b':');
+        quote(&mut out, pair.1);
+    }
+    out.push(b'}');
     out
 }
 
-fn json(map: &Map) -> String {
-    let mut parts = Vec::new();
-    for (key, value) in map { parts.push(format!("{}:{}", quote(key), quote(value))); }
-    format!("{{{}}}", parts.join(","))
+#[total]
+fn line(mut bytes: Vec<u8>) -> Vec<u8>
+    ensures { result ≡ bytes ++ [ 10 ] }
+{
+    bytes.push(b'\n');
+    bytes
 }
 
 pub enum Request {
@@ -140,27 +169,33 @@ fn locked(fd: u32, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
     let mut repo = Store::open(fd, matches!(cmd, Request::Init))?;
     let result = match cmd {
         Request::Invalid => return Err("usage"),
-        Request::Init => repo.init()?,
-        Request::Head(name) => repo.current(&name)?,
-        Request::Branch(name, tip) => repo.publish(&name, "", &tip, "")?,
-        Request::Snapshot(name, expected) => repo.patch(&name, &expected, data)?,
+        Request::Init => repo.init()?.into_bytes(),
+        Request::Head(name) => repo.current(&name)?.into_bytes(),
+        Request::Branch(name, tip) => repo.publish(&name, "", &tip, "")?.into_bytes(),
+        Request::Snapshot(name, expected) => repo.patch(&name, &expected, data)?.into_bytes(),
         Request::Merge(name, expected, incoming, guard) =>
-            repo.merge(&name, &expected, &incoming, guard)?,
+            repo.merge(&name, &expected, &incoming, guard)?.into_bytes(),
         Request::Edit(name, expected, key, put) =>
-            repo.change(&name, &expected, key, data, put)?,
+            repo.change(&name, &expected, key, data, put)?.into_bytes(),
         Request::Cat(id, path) => return repo.cat(&id, &path),
         Request::List(id) => json(&repo.entries(&id)?),
         Request::Recover => json(&repo.audit_graph()?),
         Request::Log(name) => {
             repo.current(&name)?;
-            let mut log = Vec::new();
+            let mut log = b"[".to_vec();
+            let mut first = true;
             for &(command, _, _) in repo.rows.iter().rev() {
-                if repo.name(command.0) == name { log.push(quote(repo.name(command.2))); }
+                if codec::same(repo.name(command.0), &name) {
+                    if !first { log.push(b','); }
+                    first = false;
+                    quote(&mut log, repo.name(command.2));
+                }
             }
-            format!("[{}]", log.join(","))
+            log.push(b']');
+            log
         }
     };
-    Ok(format!("{}\n", result).into_bytes())
+    Ok(line(result))
 }
 
 type Reply = (u32, Vec<u8>, u8);

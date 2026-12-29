@@ -471,6 +471,10 @@ test-tree: test-store
 	test "$$(t log main)" = "[\"$$base\",\"$$first\",\"$$tip\"]"; \
 	t rm main "$$first" x && exit 1 || test $$? = 3; \
 	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
+	t branch escape "$$base" >/dev/null; key=$$(printf '"\\\001\037\nλ'); \
+	escaped=$$(printf abc | t put escape "$$base" "$$key"); t ls "$$escaped" >"$$d/list"; \
+	value=$$(printf 'blob\0abc' | sha256sum | cut -d' ' -f1); \
+	printf '{"%s":"%s"}\n' '\"\\\u0001\u001f\u000aλ' "$$value" | cmp - "$$d/list"; \
 	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
 	both=$$(printf '%s' '{"k157":"other","a/b":"before"}' | t snapshot main "$$tip"); \
 	test "$$(t cat "$$both" k157)" = other; test "$$(t cat "$$both" a/b)" = before; \
