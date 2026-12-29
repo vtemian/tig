@@ -272,7 +272,7 @@ impl Store {
               name.now expected.now (specs.patch-plan data.now) io.old) io.log
         }
         ensures io {
-            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Patched (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now (specs.patch-plan data.now)
               io.old io.new (specs.outcome result (λ e. e.now))
         }
@@ -289,7 +289,7 @@ impl Store {
               name.now expected.now (specs.single-plan key data.now put) io.old) io.log
         }
         ensures io {
-            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Patched (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now (specs.single-plan key data.now put)
               io.old io.new (specs.outcome result (λ e. e.now))
         }
@@ -328,7 +328,7 @@ impl Store {
               name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))) io.old) io.log
         }
         ensures io {
-            specs.Patched self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Applied (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes))))
               io.old io.new (specs.outcome result (λ e. e.now))
         }

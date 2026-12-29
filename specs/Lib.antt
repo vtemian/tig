@@ -1650,6 +1650,18 @@ update prefix prior name expected next =
 abbrev pub Dictionary : Type 0
 Dictionary = List Bytes × Index
 
+abbrev pub Preserves : Dictionary → Dictionary → Type 0
+Preserves old next = Grows old.0 old.1 next.0 next.1
+
+-- The first comparison takes place before any patch parsing, merge
+-- planning or staging. A failed comparison performs no further calls.
+abbrev pub Prechecked : Dictionary → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → (Dictionary → Type 0) → Type 0
+Prechecked source rows name expected before after answer proceed =
+  (table : Dictionary) × Preserves source table ×
+  (((e : Bytes) × Expected table.1 rows name expected (some e) × (after ≡ before) × (answer ≡ Err e)) ⊎
+   (Expected table.1 rows name expected none × proceed table))
+
 -- The same extension of the input name table interprets both parents,
 -- all journal fields and the optional guard. The seal argument to check
 -- is instantiated with the digest computed by publish.
@@ -1915,14 +1927,14 @@ Editing dir old prior rows prefix seal name expected incoming guard changes befo
    (agrees guard next ≡ true) ×
    Committing dir pending prefix seal name expected next guard rows checked middle now)
 
-abbrev pub Edited : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Edited : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Edited dir old prior rows prefix seal name expected incoming guard changes before after answer =
+Edited source dir old prior rows prefix seal name expected incoming guard changes before after answer =
   ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
    (agrees guard next ≡ true) ×
-   (initial : Dictionary) ×
+   (initial : Dictionary) × Preserves source initial ×
    Committed dir pending initial prefix seal name expected next guard rows checked middle after answer)
 
 abbrev pub single-plan : Bytes → Bytes → Bool → Option (Entries × Entries)
@@ -1939,14 +1951,21 @@ Patching dir old prior rows prefix seal name expected work before now =
    StagedBlobs dir old prior before objects [] pending checked middle ×
    Editing dir pending checked rows prefix seal name expected [] [] changes middle now)
 
-abbrev pub Patched : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Applied : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Patched dir old prior rows prefix seal name expected work before after answer =
+Applied source dir old prior rows prefix seal name expected work before after answer =
   ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
   ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
-   Edited dir pending checked rows prefix seal name expected [] [] changes middle after answer)
+   (start : Dictionary) × Preserves source start ×
+   Edited start dir pending checked rows prefix seal name expected [] [] changes middle after answer)
+
+abbrev pub Patched : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Patched source dir old prior rows prefix seal name expected work before after answer =
+  Prechecked source rows name expected before after answer λ table.
+    Applied table dir old prior rows prefix seal name expected work before after answer
 
 abbrev pub genesis : Bytes
 genesis = snapshot [] [] []
@@ -2027,13 +2046,15 @@ Merging dir pending checked rows prefix seal name expected incoming guard before
    Planned dir pending rows expected incoming before ready changes ×
    Editing dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready now)
 
-abbrev pub Merged : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Merged : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Merged dir pending checked rows prefix seal name expected incoming guard before after answer =
+Merged source dir pending checked rows prefix seal name expected incoming guard before after answer =
+  Prechecked source rows name expected before after answer λ table.
   ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
   ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
    Planned dir pending rows expected incoming before ready changes ×
-   Edited dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready after answer)
+   (start : Dictionary) × Preserves table start ×
+   Edited start dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready after answer)
 
 -- Repository commands start after Store::open. Read-only commands cannot
 -- call the installation or publication routines.
@@ -2070,12 +2091,12 @@ Dispatched dir pending batch rows prefix seal _ _ T.Init _ start end =
   Replied (Initialized dir pending batch rows prefix seal start end)
 Dispatched dir pending batch rows prefix seal names table (T.Branch name id) _ start end =
   Replied (Committed dir pending (names, table) prefix seal name [] id [] rows batch start end)
-Dispatched dir pending batch rows prefix seal _ _ (T.Snapshot name expected) payload start end =
-  Replied (Patched dir pending batch rows prefix seal name expected (patch-plan payload) start end)
-Dispatched dir pending batch rows prefix seal _ _ (T.Edit name expected key put) payload start end =
-  Replied (Patched dir pending batch rows prefix seal name expected (single-plan key payload put) start end)
-Dispatched dir pending batch rows prefix seal _ _ (T.Merge name expected incoming guard) _ start end =
-  Replied (Merged dir pending batch rows prefix seal name expected incoming guard start end)
+Dispatched dir pending batch rows prefix seal names table (T.Snapshot name expected) payload start end =
+  Replied (Patched (names, table) dir pending batch rows prefix seal name expected (patch-plan payload) start end)
+Dispatched dir pending batch rows prefix seal names table (T.Edit name expected key put) payload start end =
+  Replied (Patched (names, table) dir pending batch rows prefix seal name expected (single-plan key payload put) start end)
+Dispatched dir pending batch rows prefix seal names table (T.Merge name expected incoming guard) _ start end =
+  Replied (Merged (names, table) dir pending batch rows prefix seal name expected incoming guard start end)
 Dispatched dir pending _ rows _ _ _ _ (T.Cat id path) _ start end = Looked dir pending rows id path start end
 Dispatched dir pending _ rows _ _ _ _ (T.List id) _ start end =
   λ answer. Walk dir start end × MapReply (Manifest dir pending rows id start end) answer

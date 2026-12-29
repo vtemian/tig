@@ -263,23 +263,32 @@ tree-impl-Store-edit-io-returns k =
     inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
       k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
       grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
-      (k.borrow-prepare_edit.new.names, k.borrow-prepare_edit.new.index),
+      (k.borrow-prepare_edit.new.names, k.borrow-prepare_edit.new.index), grow-both f.6 g.4,
       rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at k.publish.ensures.io); }
 
 pub patch-impl-Store-patch-io-returns-in_err-expect {𝓁} :
   needs.patch-impl-Store-patch-io-returns-in_err-expect-goal {𝓁}
 patch-impl-Store-patch-io-returns-in_err-expect k =
-  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+  let f = k.expect.ensures.value in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inl (k.in_err-expect.field-0.now, rw k.in_err-expect.is at f.7, refl, refl)); }
 
 pub patch-impl-Store-patch-io-returns-in_err-plan {𝓁} :
   needs.patch-impl-Store-patch-io-returns-in_err-plan-goal {𝓁}
 patch-impl-Store-patch-io-returns-in_err-plan k =
-  record { plain = tt; io = inl (k.in_err-plan.field-0.now, refl, still); }
+  let f = k.expect.ensures.value in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-plan.field-0.now, refl, still))); }
 
 pub patch-impl-Store-change-io-returns-in_err-expect {𝓁} :
   needs.patch-impl-Store-change-io-returns-in_err-expect-goal {𝓁}
 patch-impl-Store-change-io-returns-in_err-expect k =
-  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+  let f = k.expect.ensures.value in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inl (k.in_err-expect.field-0.now, rw k.in_err-expect.is at f.7, refl, refl)); }
 
 pub patch-impl-Store-apply_patch-io-edit-always {𝓁} :
   needs.patch-impl-Store-apply_patch-io-edit-always-goal {𝓁}
@@ -299,6 +308,7 @@ patch-impl-Store-apply_patch-io-returns k =
   record { plain = tt; io =
     inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
       k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1,
+      (k.borrow-stage_blobs.new.names, k.borrow-stage_blobs.new.index), f.4,
       rw (f.0, f.1, f.2, f.3) at k.edit.ensures.io); }
 
 pub merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 {𝓁} :
@@ -405,12 +415,18 @@ merge-impl-Store-merge_changes-io-returns k =
 pub merge-impl-Store-merge-io-returns-in_err-expect {𝓁} :
   needs.merge-impl-Store-merge-io-returns-in_err-expect-goal {𝓁}
 merge-impl-Store-merge-io-returns-in_err-expect k =
-  record { plain = tt; io = inl (k.in_err-expect.field-0.now, refl, still); }
+  let f = k.expect.ensures.value in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inl (k.in_err-expect.field-0.now, rw k.in_err-expect.is at f.7, refl, refl)); }
 
 pub merge-impl-Store-merge-io-returns-in_err-required {𝓁} :
   needs.merge-impl-Store-merge-io-returns-in_err-required-goal {𝓁}
 merge-impl-Store-merge-io-returns-in_err-required k =
-  record { plain = tt; io = inl (k.in_err-required.field-0.now, refl, still); }
+  let f = k.expect.ensures.value in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-required.field-0.now, refl, still))); }
 
 pub merge-impl-Store-merge-io-edit-always {𝓁} :
   needs.merge-impl-Store-merge-io-edit-always-goal {𝓁}
@@ -434,6 +450,18 @@ merge-impl-Store-merge-io-returns k =
   let planned = rw (k.in_ok-changes.is, f.0, f.1, f.4) at k.merge_changes-changes.ensures.io in
   let id : k.deref.result.now ≡ k.in_ok-required.field-0 = grind auto in
   record { plain = tt; io =
-    inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0, planned.1,
-      rw (g.0, g.1, g.2, g.3, g.4, g.5, f.0, f.1, f.2, f.3, f.4, f.5, id, required.1)
-        at k.edit.ensures.io); }
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inr (rw k.in_ok-expect.is at f.7,
+       inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0, planned.1,
+         (k.borrow-merge_changes.new.names, k.borrow-merge_changes.new.index), g.6,
+         rw (g.0, g.1, g.2, g.3, g.4, g.5, f.0, f.1, f.2, f.3, f.4, f.5, id, required.1)
+           at k.edit.ensures.io))); }
+
+pub merge-impl-Store-merge-io-returns-in_err-changes {𝓁} :
+  needs.merge-impl-Store-merge-io-returns-in_err-changes-goal {𝓁}
+merge-impl-Store-merge-io-returns-in_err-changes k =
+  let f = k.expect.ensures.value in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inr (rw k.in_ok-expect.is at f.7,
+       inl (k.in_err-changes.field-0.now, refl, rw f.0 at k.merge_changes-changes.ensures.io.0))); }

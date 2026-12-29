@@ -208,7 +208,7 @@ impl Store {
               name.now expected.now incoming.now guard io.old) io.log
         }
         ensures io {
-            specs.Merged self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Merged (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now incoming.now guard io.old io.new
               (specs.outcome result (λ e. e.now))
         }
