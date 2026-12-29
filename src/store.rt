@@ -508,7 +508,8 @@ impl Store {
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending next.now io.old) io.log }
         ensures io {
             elim result [
-              Ok code ↦ specs.Checked self.old.fd self.old.pending next.now
+              Ok code ↦ specs.Checked self.old.fd self.old.pending (self.old.names, self.old.index)
+                self.old.seal name.now expected.now next.now guard.now seal.now
                 self.old.rows self.old.checked io.old io.new code
             | Err e ↦ specs.Targeted self.old.fd self.old.pending next.now [] io.old io.new (Err e.now)
             ]
@@ -527,14 +528,12 @@ impl Store {
     #[unconfined]
     pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String>
         always io {
-            specs.Own (specs.Committing self.fd self.pending
-              (specs.update self.log self.seal name.now expected.now next.now)
-              name.now next.now self.rows self.checked io.old) io.log
+            specs.Own (specs.Committing self.fd self.pending self.log self.seal
+              name.now expected.now next.now guard.now self.rows self.checked io.old) io.log
         }
         ensures io {
-            specs.Committed self.fd self.pending
-              (specs.update self.log self.seal name.now expected.now next.now)
-              name.now next.now self.rows self.checked io.old io.new
+            specs.Committed self.fd self.pending (self.names, self.index) self.log self.seal
+              name.now expected.now next.now guard.now self.rows self.checked io.old io.new
               (specs.outcome result (λ e. e.now))
         }
     {

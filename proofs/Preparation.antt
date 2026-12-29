@@ -261,6 +261,7 @@ tree-impl-Store-edit-io-returns k =
     inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
       k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
       grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
+      (k.borrow-prepare_edit.new.names, k.borrow-prepare_edit.new.index),
       rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at k.publish.ensures.io); }
 
 pub patch-impl-Store-patch-io-returns-in_err-expect {𝓁} :

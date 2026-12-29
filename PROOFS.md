@@ -188,9 +188,10 @@ copy falls outside those rules and can pass recovery.
   before installation. The target must pass address verification and
   snapshot decoding. Its kind and bucket count are checked. The decision
   uses the store's rows, next sequence number and candidate list. The
-  parent tokens name the decoded parents in a table whose relation to
-  earlier rows remains open during publication. The command, seal and
-  guard tokens remain existential witnesses.
+  `Authorized` contract binds the ref, expected ID, next ID, guard,
+  both decoded parents, prior seal and both copies of the computed
+  event digest in a single extension of the table at publication.
+  Every old mapping survives. A faithful table stays faithful.
   A conflict or invalid proposal returns before installation. The exact
   prefix, prior seal, name, expected ID and next ID determine the framed
   journal and computed seal. `receipt-order` proves that success returns
@@ -243,6 +244,21 @@ copy falls outside those rules and can pass recovery.
   scans newest first and keeps only the first tip per ref. The race
   test compares the entire reply for main and twelve concurrent branches.
   These results concern the output written after the close attempt.
+* [Write commands](proofs/Lib.antt) specialize `Exited` at status 0.
+  Each result gives the exact journal replacement between syncs, the
+  close attempt and the receipt ID plus LF written to stdout.
+  `cli-init` starts with directory creation and publishes the empty
+  snapshot on main. `cli-branch` uses the replayed table directly.
+  It proves the name was absent from the recovered map and the target
+  occurred as the next ID of an earlier event. `cli-snapshot` and
+  `cli-edit` prove `PatchReceipt` from the exact patch or single-entry
+  plan through blob staging, tree construction, authorization and
+  installation. Snapshot and put consume stdin through EOF. Remove
+  supplies an empty input without reading. `cli-merge` binds the
+  three-manifest plan, both supplied parents and any result guard to
+  the receipt. The choice of ancestor is still open. For initialization,
+  edits and merges, the dictionary supplied to publication is still
+  existential. The proof does not yet track the table through preparation.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -373,9 +389,10 @@ copy falls outside those rules and can pass recovery.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    It remains to connect the ancestry folds to the mathematical
    maximal-common-ancestor relation and show that the name table
-   supplies the right ancestor. It remains to show that the candidate and
-   new event tokens represent the actual object graph and journal fields
-   used in the abstract storage and recovery laws.
+   supplies the right ancestor. It remains to connect candidate tokens
+   to the actual object graph, carry the dictionary through preparation,
+   and derive the abstract storage and recovery premises from a
+   successful publication on a stable store.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -419,13 +436,13 @@ make test
 
 ## Evidence
 
-[Runtime 4e96e36](https://github.com/vtemian/tig/tree/4e96e36714cb730b18cff5682cfc9baac507a86f)
+[Runtime 10673c9](https://github.com/vtemian/tig/tree/10673c9a919dd53efef405bc247c5807e9847ac2)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/cache11` the extraction. The theorem used
+`inputs` the build inputs and `out/cliwrites6` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction

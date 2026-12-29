@@ -40,14 +40,14 @@ target-walk (Ok _) (_, _, _, _, read, _, _, _, _, _) = inspected read
 target-walk (Err _) (inl read) = inspected read
 target-walk (Err _) (inr (_, read, _)) = inspected read
 
-extend-index : {old new : Index} {before after : List Bytes} {key : Bytes} {i : ℕ} →
+pub extend-index : {old new : Index} {before after : List Bytes} {key : Bytes} {i : ℕ} →
   Interned before old key i after new → Grows before old after new
 extend-index step = (step.2, step.3)
 
-keep-both : {old middle new : Index} → Keeps old middle → Keeps middle new → Keeps old new
+pub keep-both : {old middle new : Index} → Keeps old middle → Keeps middle new → Keeps old new
 keep-both first second q i found = second q i (first q i found)
 
-grow-both : {old middle new : Index} {a b c : List Bytes} →
+pub grow-both : {old middle new : Index} {a b c : List Bytes} →
   Grows a old b middle → Grows b middle c new → Grows a old c new
 grow-both first second =
   (keep-both first.0 second.0, λ valid. second.1 (first.1 valid))
