@@ -1,0 +1,136 @@
+from RattleGenerated.Prelude use ThisTarget
+mod TreeBatch ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from std.List use List, [], ◌∷◌, ◌++◌, map, append_assoc, append-nil
+from std.Option use some
+from std.Path use ◌≡◌, refl, ◌∙◌
+from std.Logic use inl, inr
+from std.Bool use true
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Index, Edge, BuiltEdit, Root
+from Rattle.kernel.specs use Children, unvisited, checked-blob, checked-bucket, still, joined
+from Rattle.kernel.specs use address, snapshot, decode-snapshot, token, keys, bucket-ids
+from Rattle.kernel.crate.proofs.Recovery use Trace, All, Sorted
+from Rattle.kernel.crate.proofs.Files use Files, Stable, view, Fresh, between, reserve, Extends, transitive
+from Rattle.kernel.crate.proofs.Files use inspect, preserves
+from Rattle.kernel.crate.proofs.Immutability use buckets, children, prefetch
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Access use root-walk
+from Rattle.kernel.crate.proofs.Query use root-shape
+from Rattle.kernel.crate.proofs.Projection use Space, Respects, codec, children as references, slot
+from Rattle.kernel.crate.proofs.Namespace use Branch, Root as NamedRoot
+from Rattle.kernel.crate.proofs.Layers use index, keep-parts
+from Rattle.kernel.crate.proofs.Graph use Db, Extends as Preserved, write, edges
+from Rattle.kernel.crate.proofs.BatchKeys use built
+from Rattle.kernel.crate.proofs.Realize use branch
+from Rattle.kernel.crate.proofs.Links use Bounded
+from Rattle.kernel.crate.proofs.Reachable use every
+from Rattle.kernel.crate.proofs.RoundTrip use snapshot-exact
+from Rattle.kernel.crate.proofs.Retention use retained
+from Rattle.kernel.crate.proofs.TreeOrigin use assembled
+from Rattle.kernel.crate.proofs.Batch use Prefix, advance
+from Rattle.kernel.crate.proofs.BucketBatch use Present, staged-slots
+
+-- Resolve the original root through the pending overlay. A blob
+-- reservation cannot shadow a published snapshot.
+original : {fd : ℕ} {a b : Trace} {pending : Entries} {rows : List Entry}
+    {first second : Bytes} {root : Entries} →
+  (s : Space) (old : Files) (id : Bytes) →
+  Root fd pending rows id a b (Ok (first, second, root)) →
+  Stable fd a b old → Fresh old pending → NamedRoot s old id →
+  Sorted root × All (Branch s old) root
+original _ _ _ (_, inl (_, _, bad)) _ _ _ = absurd grind_qf
+original {pending = pending} {first = first} {second} {root} s old id (_, inr (_, (raw, read, ok)))
+    stable valid (_, bytes, _, _, tree, obj, parsed, links) =
+  let loaded = (inspect pending id raw stable read).0 in
+  let eq : root ≡ tree = grind_qf only (ok, parsed, loaded, preserves valid id bytes obj.0) in
+  ((root-shape raw first second root ok).0, rw eq links)
+
+result : (s : Space) (image : Files) (id first second : Bytes) (tree : Entries) →
+  NamedRoot s image id → Bounded image → image id ≡ some (snapshot first second tree) →
+  (decode-snapshot (snapshot first second tree) ≡ some (first, second, tree)) × All (Branch s image) tree
+result s image id first second tree (_, bytes, a, b, slots, obj, decoded, complete) bounded stored =
+  let raw = snapshot first second tree in
+  let parsed : decode-snapshot raw ≡ some (a, b, slots) = grind_qf only (obj.0, stored, decoded) in
+  let exact = snapshot-exact first second tree a b slots (bounded id raw stored) parsed in
+  (grind_qf only (parsed, exact.1, exact.2, exact.3), rw exact.3 at complete)
+
+-- Old slots are already present in the base index. The earlier writes
+-- in the same batch preserve their entries.
+inherited : (s : Space) (old image : Files) (rows : List Entry) (db : Db) →
+  Extends old image → s.1 0 ≡ [] → Preserved (index s old (codec s image) rows) db →
+  (key id : Bytes) → Branch s old key id → Present s db key id
+inherited s old image rows db grow absent kept key id valid =
+  let c = codec s image in
+  let i = s.0 id in
+  let hit = branch s old image grow absent key id valid in
+  let prior = keep-parts s old c rows i (rw hit.0 hit.1) ∙ hit.0 in
+  kept i (rw prior hit.1) ∙ prior
+
+-- Account for the exact order in which the snapshot loop appends
+-- bucket observations, including inherited and rebuilt slots.
+walk : {fd : ℕ} {pending tree : Entries} {a : Trace} {rest : Entries} {acc : List Edge} {b : Trace} →
+  (s : Space) (image : Files) (db : Db) →
+  Children true fd pending tree a rest acc b → s.1 0 ≡ [] →
+  All (Present s db) tree → All (Branch s image) tree →
+  All (Present s db) rest × All (Branch s image) rest ×
+  (edges (codec s image) db (references slot s tree) ≡ acc ++ edges (codec s image) db (references slot s rest))
+walk _ _ _ unvisited _ hits complete = (hits, complete, refl)
+walk _ _ _ (checked-blob _ _ _ bad _ _) _ _ _ = absurd grind_qf
+walk {rest = rest} s image db (checked-bucket {edges = prior} key id tag _ _ earlier _ number)
+    absent hits complete =
+  let facts = walk s image db earlier absent hits complete in
+  let c = codec s image in
+  let info = branch s image image (λ _ _ h. h) absent key id facts.1.0 in
+  let actual : slot key ≡ tag = rw number refl in
+  let suffix = edges c db (references slot s rest) in
+  (facts.0.1, facts.1.1, grind_qf only (facts.2, facts.0.0, info.2, info.3, actual,
+    append_assoc prior [ (tag, 2, tag) ] suffix))
+
+pub edit : {fd : ℕ} {initial pending : Entries} {prior checked : List Candidate} {a b : Trace} →
+  (s : Space) (old image : Files) (rows : List Entry) (table : Index) (front : List Bytes)
+  (expected incoming : Bytes) (changes : Entries) (next : Bytes) →
+  (tree : BuiltEdit fd initial prior rows expected incoming changes a b pending checked next) →
+  keys checked ≡ map (token table) (front ++ (bucket-ids tree.9 ++ [ next ])) →
+  Respects table s → s.1 0 ≡ [] → NamedRoot s old expected → NamedRoot s image next →
+  Stable fd a b old → Fresh old initial → Extends (view old pending) image → Bounded image →
+  let c = codec s image in
+  let base = index s old c rows in
+  (keys prior ≡ map (token table) front → (start : Db) × Prefix s old image base initial prior start) →
+  (db : Db) × Prefix s old image base pending checked db × (db (s.0 next) ≡ s.0 next)
+edit {fd} {initial} {pending} {prior} {checked} {a} {b}
+    s old image rows table front expected incoming changes next tree
+    ids kept absent before after stable fresh grow bounded prefix =
+  let c = codec s image in
+  let base = index s old c rows in
+  let numbered = built {fd = fd} {old = initial} {pending = pending} {prior = prior} {checked = checked}
+    {rows = rows} {start = a} {end = b} table front expected incoming changes next tree ids in
+  let (start, ready) = prefix numbered.0 in
+  let r = root-walk tree.13 in
+  let p = prefetch tree.14 in
+  let stages = buckets tree.16 in
+  let kids = children tree.17 in
+  let last = proposed-walk (Ok next) tree.18.1 in
+  let first = joined r p in
+  let suffix = joined kids last in
+  let middle = between stable first suffix in
+  let earlier = stages.1 old middle fresh in
+  let raw = snapshot expected incoming tree.8 in
+  let id = address raw in
+  let now = between stable (joined (joined first stages.0) kids) still in
+  let add = reserve id raw now earlier.0 tree.18.1.2 in
+  let finish = transitive add.1 grow in
+  let total = transitive (preserves fresh) (transitive earlier.1 finish) in
+  let source = original s old expected tree.13 (between stable still (joined p (joined stages.0 suffix))) fresh before in
+  let final = result s image next expected incoming tree.8 after bounded (rw tree.18.0 (grow id raw add.2)) in
+  let outputs = retained tree.6 changes tree.7 tree.8 tree.9 source.0 tree.15 in
+  let (db, staged, produced) = staged-slots s old image base start table tree.8 tree.16
+    numbered.1 kept absent bounded final.1 outputs middle fresh finish ready in
+  let old-slots = every tree.6 (inherited s old image rows db total absent staged.2) source.1 in
+  let all = assembled (Present s db) tree.6 changes tree.7 tree.8 tree.9 tree.15 produced old-slots in
+  let links = (walk s image db tree.17 absent all final.1).2 ∙ append-nil tree.12 in
+  let done = advance s old image base db table id raw 3 0 tree.12 tree.18.1 kept absent
+    (grind_qf only (numbered.2, tree.18.0)) refl now earlier.0 grow staged
+    (rw final.0 refl) (rw final.0 refl) (rw final.0 links) in
+  (write c db (s.0 id) (s.0 id), done.1, rw tree.18.0 done.0)
