@@ -245,6 +245,9 @@ impl Store {
         ensures io {
             specs.Root self.old.fd self.old.pending self.old.rows id.now io.old io.new
               (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ])
+            × (specs.Known self.old.index self.old.rows id.now →
+               specs.Decoded self.old.fd self.old.pending id.now specs.decode-snapshot io.old io.new
+                 (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ]))
         }
     {
         let n = self.token(id);
@@ -354,7 +357,8 @@ impl Store {
             specs.Walk self.now.fd io.old io.new ×
             elim result [
               Ok _ ↦ specs.BlobVisit self.now.fd self.now.pending id.now cache.old io.old cache.new io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedBlobVisit self.now.fd self.now.pending id.now cache.old
+                io.old io.new e.now
             ]
         }
     {
@@ -371,7 +375,8 @@ impl Store {
             specs.Walk self.now.fd io.old io.new ×
             elim result [
               Ok _ ↦ specs.BlobScan self.now.fd self.now.pending bucket.now cache.old io.old [] cache.new io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedBlobs self.now.fd self.now.pending bucket.now cache.old
+                io.old io.new e.now
             ]
         }
     {
@@ -388,7 +393,8 @@ impl Store {
             elim result [
               Ok _ ↦ specs.BucketVisit self.now.fd self.now.pending key.now id.now buckets.old blobs.old
                 io.old buckets.new blobs.new io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedBucketVisit self.now.fd self.now.pending key.now id.now buckets.old blobs.old
+                io.old io.new e.now
             ]
         }
     {
@@ -407,7 +413,8 @@ impl Store {
             elim result [
               Ok _ ↦ specs.SlotScan self.now.fd self.now.pending tree.now buckets.old blobs.old
                 io.old [] buckets.new blobs.new io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedSlots self.now.fd self.now.pending tree.now buckets.old blobs.old
+                io.old io.new e.now
             ]
         }
     {
@@ -431,7 +438,8 @@ impl Store {
             specs.Walk self.old.fd io.old io.new ×
             elim result [
               Ok _ ↦ specs.Audited self.old.fd self.old.pending self.old.names self.old.rows io.old io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.AuditFailure self.old.fd self.old.pending self.old.names self.old.index self.old.rows
+                io.old io.new e.now
             ]
         }
     {

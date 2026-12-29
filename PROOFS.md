@@ -226,6 +226,22 @@ copy falls outside those rules and can pass recovery.
   row to the final cache and `replay-checked` applies the reference
   replay theorem for every numeric ref. The syscall test revisits
   two targets in nonadjacent events and checks the exact open sequence.
+* On normal exits after locking an existing repository, `cli-preflight`
+  exposes a load failure as `Unloaded`. A journal read or decode
+  failure stops before replay. Otherwise a failed replay stops at the
+  next uncached snapshot with the failed inspection or decode, or
+  completes the cache and rejects the journal. In the latter case
+  `first-bad` identifies a row that fails the decision rule immediately
+  after a valid chronological prefix. The proof uses the decoded
+  footer and cache coverage to rule out those other rejection causes.
+* If `recover` returns an error from dispatch after replay, `failed-audit`
+  locates a published snapshot in the decoded journal. It gives the
+  successful scan prefix and the failed inspection or decode of that
+  snapshot, a bucket in its tree, or a blob in that bucket. A failed
+  child requires a cache miss. An entry already accepted by replay
+  cannot cause an unpublished snapshot rejection. These witnesses
+  include read errors, so they do not establish persistent damage.
+  A failed `ls` similarly retains its manifest failure.
 * [Object reservation](src/store.rt) checks the pending map, then the
   same descriptor-relative file as a read. [The insertion proof](proofs/InputIo.antt)
   derives a valid ID, a pending map miss, ENOENT on the exact open
@@ -723,7 +739,7 @@ make test
 
 ## Evidence
 
-[Runtime 4392956](https://github.com/vtemian/tig/tree/43929569ad849189088e4a2381faf388eeb794c5)
+[Runtime c563955](https://github.com/vtemian/tig/tree/c5639558cf6dd3b339f10fb3794a4cd16065e221)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -731,7 +747,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/outcome6` the extraction.
+call tables, `inputs` the build inputs and `out/damaged5` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -813,9 +829,10 @@ slot stops at the snapshot. A separate recovery fixture has four
 distinct snapshots and a duplicate branch tip. It checks all 16
 repository file opens, one for the journal, two per snapshot, one
 per distinct bucket (four) and one per distinct blob (three).
-Removing a blob used only by an intermediate snapshot fails recovery
-even though the latest version remains readable. These counts are
-observations on the fixtures.
+Removing a bucket or blob used only by an intermediate snapshot stops
+recovery at its first open of the missing file. The journal and latest
+snapshot remain readable. Restoring the file allows recovery to finish.
+These counts are observations on the fixtures.
 It injects ENOENT while reading and closing an existing blob and
 checks that the journal stays unchanged and no receipt is returned.
 It compares the rename destinations to independently hashed files for

@@ -156,6 +156,10 @@ test-replay:
 	cmp "$$dir/journal" "$$d/prior"; mv "$$dir/$$base" "$$d/old"; traced head main && exit 1 || test $$? = 1; \
 	printf '%s\n' journal "$$base" | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'missing object\n' | cmp - "$$d/err"; mv "$$d/old" "$$dir/$$base"; \
+	mv "$$dir/$$tip" "$$d/later"; traced recover && exit 1 || test $$? = 1; \
+	printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); test ! -s "$$d/out"; \
+	printf 'missing object\n' | cmp - "$$d/err"; cmp "$$dir/journal" "$$d/prior"; \
+	mv "$$d/later" "$$dir/$$tip"; \
 	printf 'bad' >"$$dir/journal"; traced head main && exit 1 || test $$? = 1; \
 	printf 'journal\n' | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'unknown Tig format\n' | cmp - "$$d/err"; mv "$$d/prior" "$$dir/journal"; \
@@ -171,9 +175,20 @@ test-replay:
 	{ printf '%s\n' journal "$$base" "$$both" "$$middle" "$$last" "$$base" "$$both" "$$middle" "$$last"; \
 	  printf '%s\n' "$$(bucket_id k2 A)" "$$(bucket_id k7 A)" "$$(bucket_id k2 B)" "$$(bucket_id k2 C)"; \
 	  printf '%s\n' "$$(blob_id A)" "$$(blob_id B)" "$$(blob_id C)"; } | sort | cmp - <(files | sort); \
-	rm "$$dir/$$(blob_id B)"; test "$$(t cat "$$last" k2)" = C; \
-	traced recover && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
-	printf 'missing object\n' | cmp - "$$d/err"
+	cp "$$dir/journal" "$$d/prior"; \
+	for missing in "$$(bucket_id k2 B)" "$$(blob_id B)"; do \
+	  mv "$$dir/$$missing" "$$d/saved"; \
+	  traced recover && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	  printf 'missing object\n' | cmp - "$$d/err"; cmp "$$dir/journal" "$$d/prior"; \
+	  test "$$(files | grep -Fxc "$$missing")" = 1; test "$$(files | tail -1)" = "$$missing"; \
+	  if test "$$missing" = "$$(bucket_id k2 B)"; then \
+	    if files | grep -Fx "$$(blob_id B)"; then exit 1; fi; \
+	    traced ls "$$middle" && exit 1 || test $$? = 1; \
+	    printf 'missing object\n' | cmp - "$$d/err"; test ! -s "$$d/out"; \
+	  fi; \
+	  t ls "$$last" >/dev/null; test "$$(t cat "$$last" k2)" = C; \
+	  mv "$$d/saved" "$$dir/$$missing"; \
+	done; t recover >/dev/null; cmp "$$dir/journal" "$$d/prior"
 
 .PHONY: test-parent
 test-parent:
@@ -620,6 +635,13 @@ test-store: test-codec
 	genesis() { printf '\004\0\0\0\0\0\0\0main'; empty; id "$$base"; }; \
 	seal=$$({ printf 'event\0'; empty; genesis; } | sha256sum | cut -d' ' -f1); \
 	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
+	cp "$$d/repo/journal" "$$d/initial"; \
+	second=$$({ printf 'event\0'; id "$$seal"; genesis; } | sha256sum | cut -d' ' -f1); \
+	{ printf 'Tig 1\n'; genesis; id "$$seal"; genesis; id "$$second"; empty; id "$$second"; } >"$$d/double"; \
+	cp "$$d/double" "$$d/repo/journal"; \
+	t recover >"$$d/list" 2>"$$d/error" && exit 1 || test $$? = 1; test ! -s "$$d/list"; \
+	printf 'journal rejected\n' | cmp - "$$d/error"; cmp "$$d/double" "$$d/repo/journal"; \
+	mv "$$d/initial" "$$d/repo/journal"; \
 	test "$$base" = "$$(t branch worker "$$base")"; \
 	test "$$base" = "$$(t head worker)"; \
 	test "$$(t branch "$$base" "$$base")" = "$$base"; \
