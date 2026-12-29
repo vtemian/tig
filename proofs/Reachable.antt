@@ -84,7 +84,7 @@ pub preserved : {old new : Files} {events : List WireEvent} →
   Closed old events → Extends old new → Closed new events
 preserved closed grow id published = keep-snapshot grow id (closed id published)
 
-last : (id : Bytes) (prior : Bool) (events : List WireEvent) (e : WireEvent) →
+pub last : (id : Bytes) (prior : Bool) (events : List WireEvent) (e : WireEvent) →
   published-in id prior (events ++ [ e ]) ≡ cond (same e.2 id) true (published-in id prior events)
 last _ _ [] _ = refl
 last id prior (x ∷ xs) e = last id (cond (same x.2 id) true prior) xs e
