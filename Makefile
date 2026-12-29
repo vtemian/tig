@@ -476,7 +476,15 @@ test-merge: test-merge-paths
 	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
 	left=$$(printf one | t put main "$$base" a); right=$$(printf two | t put worker "$$base" b); \
 	other=$$(printf bad | t put rival "$$base" a); \
-	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
+	rejected() { \
+	  cp "$$d/repo/journal" "$$d/before"; \
+	  for dest in "$$d/error" /dev/full; do \
+	    t merge main "$$@" >"$$d/out" 2>"$$dest" && exit 1 || test $$? = 3; \
+	    test ! -s "$$d/out"; cmp "$$d/before" "$$d/repo/journal"; \
+	  done; \
+	  printf 'conflict\n' | cmp - "$$d/error"; \
+	}; \
+	rejected "$$left" "$$other"; rejected "$$left" "$$(printf '%064d' 0)"; \
 	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
 	cp "$$d/repo/journal" "$$d/prior"; \
 	for invalid in '' abc; do \
@@ -489,7 +497,7 @@ test-merge: test-merge-paths
 	test "$$(t merge main "$$left" "$$right" --require "$$approved")" = "$$approved"; \
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
 	cross=$$(t merge worker "$$right" "$$left"); \
-	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+	rejected "$$approved" "$$cross"; t recover
 
 .PHONY: test-merge-paths
 test-merge-paths: test-slots

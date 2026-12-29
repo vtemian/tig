@@ -10,10 +10,13 @@ from Rattle.kernel.crate.proofs.Files use Files, Stable, between, inspect, Exten
 from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket, Snapshot
 from Rattle.kernel.crate.proofs.Query use cases, lookup-id, by-id, remembered
 from Rattle.kernel.crate.proofs.LogCodec use same-self
-from std.List use List, []
+from Rattle.std.specs.Lemmas.Io use take-drop
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes
+from native.List use take, drop
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 from std.Option use Option, some, none
-from std.Path use ◌≡◌, refl
+from std.Path use ◌≡◌, refl, sym, ap, ◌∙◌
 from std.Bool use true, cond
 
 -- Distinguish broken verification, verified absence and actual bytes.
@@ -95,3 +98,25 @@ retained disk id q closed =
   let (key, lookup, (v, kept)) = resolved disk id q closed in
   (v, rw lookup (kept disk (λ _ _ h. h)), λ final grow.
     rw (remembered disk final id closed grow q, lookup) (kept final grow))
+
+-- The reverse implication uses the fixed blob encoding. It needs no
+-- injectivity assumption on the hash function.
+abbrev pub identifier : Option Bytes → Option Bytes
+identifier none = none
+identifier (some body) = some (address ([ 98, 108, 111, 98, 0 ] ++ body))
+
+pub identified : (disk : Files) (key value : Option Bytes) →
+  fetch disk key ≡ some value → key ≡ identifier value
+identified _ none value found =
+  let absent : value ≡ none = grind_qf only found in rw absent refl
+identified disk (some id) value found =
+  cases (disk id) (λ bad. absurd (grind_qf only (found, bad))) λ raw read.
+    cases (decode-blob raw) (λ bad. absurd (grind_qf only (found, read, bad))) λ payload parsed.
+      let tag = [ 98, 108, 111, 98, 0 ] in
+      let head = equal-bytes (take 5 raw) tag (grind_qf only parsed) in
+      let rest : drop 5 raw ≡ payload = grind_qf only parsed in
+      let exact : raw ≡ tag ++ payload = sym (take-drop 5 raw) ∙
+        ap (λ xs. xs ++ drop 5 raw) head ∙ ap (λ xs. tag ++ xs) rest in
+      let hash = equal-bytes id (address raw) (grind_qf only (found, read)) in
+      let out : value ≡ some payload = grind_qf only (found, read, parsed) in
+      ap some (hash ∙ ap address exact) ∙ sym (ap identifier out)
