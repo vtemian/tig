@@ -1,11 +1,12 @@
 # What Tig proves
 
 The eleven [Rattle modules](src) form one Linux executable. The last
-whole-program theorem and no-fallback verdict passed. **The CLI does
-not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 124 functions marked
-`#[total]` have explicit functional postconditions. The I/O entry point has no
-functional postcondition or termination claim.
+whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/O
+trace from Linux arguments to normal exit.** The trace uses storage
+contracts with the [remaining gaps](#trusted-boundary) described below.
+Under Rattle's assumptions the executable has no undefined behavior.
+All 126 functions marked `#[total]` have explicit functional postconditions. The entry point
+permits panic and has no termination claim.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
 storage proof starts at decoded observations and ends at a recovered
@@ -59,6 +60,24 @@ copy falls outside those rules and can pass recovery.
 
 ### Additional executable contracts
 
+* [The executable guarantee](proofs/Guarantee.antt) equates Rattle's
+  generated claim for [main](src/main.rt) to `tig`. It includes the
+  `Executing` invariant on calls and `Exited` on normal returns, with
+  Rattle's exception for runtime reports. It makes no claim that a
+  resource failure, panic or blocking syscall will return normally.
+* [The dispatch proof](proofs/Dispatch.antt) connects startup to the
+  selected directory, creation only for init, locking, loading, method
+  arguments, response and status. An attach error bypasses loading.
+  After acquisition, the program attempts close on the same descriptor
+  before reporting any result, including a load error or conflict.
+  A failed close can still be followed by a success response.
+* `repository-success` extracts a successful command result and complete
+  stdout write from status 0 for a repository invocation. It rules out
+  early usage and input failures. When the store opens, dispatch starts
+  with its rows, prefix and seal and empty pending and candidate lists.
+  Mutating commands return their method's ID plus LF. Cat preserves the
+  raw payload. Listing serializes the checked manifest. Recovery checks
+  the form of the reply but leaves the returned map unspecified.
 * [CLI selection](src/cli.rt) reads the process argument vector. The
   total function `invocation` rejects any invalid UTF-8 word, including
   the executable name. Otherwise it drops that name, recognizes help,
@@ -71,9 +90,8 @@ copy falls outside those rules and can pass recovery.
   parsed ones. For `put` and `snapshot`, success supplies exactly the
   bytes read from stdin through EOF. A read error returns a diagnostic
   instead. Other valid commands reach the handoff with empty input and
-  no I/O. Only `check-codec` selects the internal self-test. The trace
-  ends at the return from `start`. The match in `main` and the self-test
-  itself are outside this proof.
+  no I/O. Only `check-codec` selects the internal self-test. The self-test
+  can return 0 or 1 without I/O. Its internal checks remain unproved.
 * The [input proof](proofs/InputIo.antt) connects the bytes returned by
   `consume` to successive reads on one descriptor. The loop retries
   interruptions, continues after positive short reads and finishes at a
@@ -88,7 +106,7 @@ copy falls outside those rules and can pass recovery.
   syncing the parent and closing it successfully. If parent sync fails
   the code still attempts parent close. Lock or parent failure makes
   one close attempt on the repository descriptor. After success the
-  caller owns that descriptor. The proof ends at the return from `attach`.
+  caller owns that descriptor. The caller uses it for the store.
 * [File reads](src/input.rt) extend the same proof to `openat`, reads
   and `close`. For a given directory descriptor and Linux path, failure
   to open ends the operation. Otherwise each returning read sequence
@@ -199,8 +217,7 @@ copy falls outside those rules and can pass recovery.
   failure only a prefix may have been sent. Status 0 changes to 1 and
   other statuses survive. The proof covers returning calls under the
   Linux write model. Blocking calls have no termination guarantee.
-  The unrestricted entry point does not yet establish this contract
-  for the whole run or prove the supplied command result.
+  The entry-point proof supplies the actual result of `run`.
 * [Merging](src/merge.rt) implements the specified reverse journal folds
   for parent reachability and selection of a common tip. The planner
   compares full file IDs. It scans the base and incoming maps, with
@@ -319,10 +336,9 @@ copy falls outside those rules and can pass recovery.
    and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
-2. **Control flow.** Assume command dispatch supplies the intended
-   operands and input bytes to each storage method and delivers the
-   result to the output handler. The planner proof covers the complete edit
-   map. It remains to connect the ancestry folds to the mathematical
+2. **Storage refinement.** The dispatch contract still quantifies over
+   the loaded name table. The planner proof covers the complete edit map.
+   It remains to connect the ancestry folds to the mathematical
    maximal-common-ancestor relation and show that the name table
    supplies the right ancestor. It remains to show that the candidate and
    event tokens represent the actual object graph and journal fields
@@ -370,17 +386,20 @@ make test
 
 ## Evidence
 
-[Runtime 0cfa35e](https://github.com/vtemian/tig/tree/0cfa35e97a8ef3051a8d2e53c93d74e68b2803d1)
+[Runtime e1c406c](https://github.com/vtemian/tig/tree/e1c406c9ce96f66c8178eec5a4329e47a33fa8b3)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/histcli4` the extraction. The theorem used
+`inputs` the build inputs and `out/entrycli6` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
-failed at the `hash-finish` contract. The [measured builds](MEASUREMENTS.md)
+failed at the `hash-finish` contract. A second negative control removed
+the `ensures io` block in `src/main.rt` at the recorded control revision.
+A focused theorem diagnostic rejected the return proof and the
+`main-guarantee` equality. The [measured builds](MEASUREMENTS.md)
 precede this reader. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.
 
@@ -418,9 +437,9 @@ write. A full output device tests failure to deliver a receipt.
 
 `make test-sync-errors` uses Linux `strace` on disposable child processes.
 It checks that a failed lock closes the descriptor without opening
-the journal, and that close precedes output on success and a load
-error. It injects failures at parent open, sync and close and checks
-that creation leaves an empty directory without returning a receipt.
+the journal, and that close precedes output on success, a load error
+and a conflict after loading. It injects failures at parent open, sync and
+close and checks that creation leaves an empty directory without returning a receipt.
 On a four-event journal with two distinct snapshots, the test observes
 one journal open followed by one open per snapshot during `head`.
 A bad header stops before object access and a missing first snapshot

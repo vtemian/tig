@@ -573,7 +573,10 @@ evidence:
 	neg=$$(sed -n 's/^Negative control, theorem only at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$neg:src/hash.rt" | sed 's/used >= 56/used > 56/' | sha256sum | cut -d' ' -f1 | \
 	  cmp - <(grep '  out/padbad/src/hash.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and negative control input at $$neg"
+	root=$$(sed -n 's/^Root clause control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$root:src/main.rt" | sed '/^    ensures io {$$/,/^    }$$/d' | sha256sum | cut -d' ' -f1 | \
+	  cmp - <(grep '  out/weakentry1/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg and $$root"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

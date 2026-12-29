@@ -1,14 +1,14 @@
-revision 0cfa35e97a8ef3051a8d2e53c93d74e68b2803d1
-tree d23a9bffd360ec9549c7128604d07a3a3d175346
+revision e1c406c9ce96f66c8178eec5a4329e47a33fa8b3
+tree 940d13eaabafa1273deff0186f9ebf0ab24e2501
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux x86_64
 theorem + verdict exit 0
-Tue Dec 29 00:19:50 UTC 2026
+Tue Dec 29 00:42:21 UTC 2026
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
-c05f0edd2068cee75f755e128967e92e2def3b3ba59e4c03a65b1f92e6eb18e2  kernel
-30e9a811909ee069d988909bea6e5155d436be90f12a2e6236250b8b7e6b4116  kernel.theorem
+e95296560d43f07c8a02c7788759fe1dd0e630b1e4241f1421ceb19579f197db  kernel
+d6dd70bfc8f78930fcd00995cf4fb946e2fb2e3562d1568f18cebba738d3b56c  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -21,3 +21,13 @@ error: `hash-finish` has goals that its tactic doesn't prove
    |
 81 | fn finish(mut s: State, mut block: [u8; 64], used: usize, bytes: usize) -> State
    | ^
+
+Root clause control at e1c406c9ce96f66c8178eec5a4329e47a33fa8b3. Remove the ensures io block in src/main.rt.
+Focused theorem diagnostic with --trial --no-callees --only main. No artifact emitted.
+af7b677764d8fa75f9bae66bdff9d1930c4ac1f1fb615a934bb78a1b0642f8e2  out/weakentry1/src/main.rt
+diagnostic exit 1
+error: on the face `i = 0` this λ's body is `tig {𝓁} (strings_in (strings_model inputs.arguments))`, but the extension (path) type requires `main-guarantee {𝓁} inputs` there
+  --> out/weakentry1/proofs/Guarantee.antt:31:23
+   |
+31 | checked inputs = λ i. tig {𝓁} (strings_are inputs.arguments i)
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
