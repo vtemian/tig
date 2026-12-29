@@ -2034,13 +2034,21 @@ abbrev pub valid-guard : Option Bytes → Bool
 valid-guard none = true
 valid-guard (some id) = hexword id 64
 
--- The numeric base and the decoded ancestor name still depend on the
--- interner. Both requested heads are read by their exact supplied IDs.
-abbrev pub Planned : ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+-- The planner interns both operands before decoding its choice of
+-- ancestor. The three manifest reads can only extend this dictionary.
+abbrev pub Chosen : Dictionary → List Entry → Bytes → Bytes → ℕ → ℕ → Bytes → Type 0
+Chosen source rows expected incoming x y original =
+  (named final : Dictionary) × Preserves source named × Preserves named final ×
+  (token named.1 expected ≡ some x) × (token named.1 incoming ≡ some y) ×
+  (spelling named.0 (base x y rows) ≡ Ok original) ×
+  Known final.1 rows original × Known final.1 rows expected × Known final.1 rows incoming
+
+abbrev pub Planned : Dictionary → ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
   Entries → Type 0
-Planned dir pending rows expected incoming before after changes =
+Planned source dir pending rows expected incoming before after changes =
   (x y : ℕ) × (original : Bytes) × (ancestor ours : List Exchange) ×
   (old left right : Entries) × (¬ (base x y rows ≡ 0)) ×
+  Chosen source rows expected incoming x y original ×
   Manifest dir pending rows original before ancestor old ×
   Manifest dir pending rows expected ancestor ours left ×
   Manifest dir pending rows incoming ours after right ×
@@ -2051,7 +2059,7 @@ abbrev pub Merging : ℕ → Entries → List Candidate → List Entry → Bytes
 Merging dir pending checked rows prefix seal name expected incoming guard before now =
   Walking dir before now ⊎
   ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
-   Planned dir pending rows expected incoming before ready changes ×
+   (source : Dictionary) × Planned source dir pending rows expected incoming before ready changes ×
    Editing dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready now)
 
 abbrev pub Merged : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
@@ -2060,7 +2068,7 @@ Merged source dir pending checked rows prefix seal name expected incoming guard 
   Prechecked source rows name expected before after answer λ table.
   ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
   ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
-   Planned dir pending rows expected incoming before ready changes ×
+   Planned table dir pending rows expected incoming before ready changes ×
    (start : Dictionary) × Preserves table start ×
    Edited start dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready after answer)
 

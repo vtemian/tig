@@ -8,7 +8,7 @@ from Rattle.kernel.specs use Proposed, no-blobs, no-buckets, next-blob, next-buc
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.crate.proofs.Access use root-walk, grow-both, extend-index
-from Rattle.kernel.specs use outputs, blobs
+from Rattle.kernel.specs use outputs, blobs, Known, Keeps, Entry, Index
 from std.Logic use inl, inr
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌, refl
@@ -389,6 +389,10 @@ merge-impl-Store-merge_changes-io-returns-in_err-changes k =
   record { plain = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, all);
            io = (joined (joined old left) right, tt); }
 
+lift-known : {old new : Index} {rows : List Entry} {id : Bytes} →
+  Keeps old new → Known old rows id → Known new rows id
+lift-known keep (n, token, seen) = (n, keep _ _ token, seen)
+
 pub merge-impl-Store-merge_changes-io-returns {𝓁} :
   needs.merge-impl-Store-merge_changes-io-returns-goal {𝓁}
 merge-impl-Store-merge_changes-io-returns k =
@@ -404,12 +408,22 @@ merge-impl-Store-merge_changes-io-returns k =
   let chosen = rw k.in_ok-changes.is at k.plan-changes.ensures.value in
   let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
   let left-read = grow-both a.6 k.entries-left.ensures.plain.value.6 in
-  let all = grow-both intern (grow-both left-read k.entries-right.ensures.plain.value.6) in
+  let c = k.entries-right.ensures.plain.value in
+  let through = grow-both left-read c.6 in
+  let all = grow-both intern through in
+  let named = k.borrow-token-2.new in
+  let final = k.args.self.new in
+  let original = rw (k.in_ok-old.is, y.4, x.4) at a.7 in
+  let ours = rw (k.in_ok-left.is, a.4, y.4, x.4) at b.7 in
+  let theirs = rw (k.in_ok-right.is, b.4, a.4, y.4, x.4) at c.7 in
   record { plain = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, all);
            io =
     (joined (joined old.0 left.0) right.0,
      (k.token-x.result, k.token-y.result, k.deref-2.result.now, k.entries-old.io, k.entries-left.io,
       k.in_ok-old.field-0, k.in_ok-left.field-0, k.in_ok-right.field-0, grind auto,
+      ((named.names, named.index), (final.names, final.index), intern, through,
+       k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1, grind auto,
+       lift-known (grow-both b.6 c.6).0 original, lift-known c.6.0 ours, theirs),
       old.1, left.1, right.1, chosen.0, chosen.1)); }
 
 pub merge-impl-Store-merge-io-returns-in_err-expect {𝓁} :
@@ -437,7 +451,8 @@ merge-impl-Store-merge-io-edit-always k =
   let planned = rw (k.in_ok-changes.is, f.0, f.1, f.4) at k.merge_changes-changes.ensures.io in
   let id : k.deref.result.now ≡ k.in_ok-required.field-0 = grind auto in
   own_steps λ _ edit.
-    inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0, planned.1,
+    inr (required.0, k.merge_changes-changes.io, k.in_ok-changes.field-0,
+      (k.borrow-expect.new.names, k.borrow-expect.new.index), planned.1,
       rw (g.0, g.1, g.2, g.3, g.4, g.5, f.0, f.1, f.2, f.3, f.4, f.5, id, required.1)
         at edit)
 

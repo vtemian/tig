@@ -182,8 +182,8 @@ impl Store {
         ensures io {
             specs.Walk self.old.fd io.old io.new ×
             elim result [
-              Ok changes ↦ specs.Planned self.old.fd self.old.pending self.old.rows
-                expected.now incoming.now io.old io.new changes
+              Ok changes ↦ specs.Planned (self.old.names, self.old.index) self.old.fd
+                self.old.pending self.old.rows expected.now incoming.now io.old io.new changes
             | Err _ ↦ Unit {0}
             ]
         }

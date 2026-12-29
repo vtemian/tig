@@ -55,7 +55,7 @@ from std.Logic use inl, inr, ◌⊎◌
 from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected, Resolved
 from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
 use Rattle.kernel.crate.needs
-from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
+from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
@@ -572,7 +572,8 @@ pub merge-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Lis
   ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
   (changes pending : Entries) × (checked : List Candidate) ×
   (planned ready authorized installed : List Exchange) ×
-  Planned dir old rows expected incoming before planned changes ×
+  ((tested : Dictionary) × Preserves source tested ×
+    Planned tested dir old rows expected incoming before planned changes) ×
   BuiltEdit dir old prior rows expected incoming changes planned ready pending checked receipt ×
   ((initial : Dictionary) × Preserves source initial ×
     Authorized dir pending initial seal name expected receipt (required-id guard) rows checked ready authorized 1) ×
@@ -585,7 +586,7 @@ merge-order {seal = seal} {incoming} {receipt} {guard}
   let (matches, pending, checked, ready, authorized, installed, built, (initial, final, approval), files, trace)
     = edit-order {seal = seal} {incoming = incoming} {guard = required-id guard} {changes = changes} edited in
   ((tested, first, pass), matched guard receipt valid matches, changes, pending, checked,
-   planned, ready, authorized, installed, plan, built,
+   planned, ready, authorized, installed, (tested, first, plan), built,
    (initial, grow-both first (grow-both middle final), approval), files, trace)
 
 -- The two directions are needed separately. A hit returns the original
@@ -1364,6 +1365,67 @@ cli-edit {path} {name} {expected} {key} {put} success =
   patch-receipt {name = name} {expected = expected} (λ input. single-plan key input put)
     (input-bytes put accepted) attached journal seed facts dispatch close wrote out
 
+-- A published token is already present at the end of replay, even
+-- when the caller has subsequently looked up fresh names.
+seen-witness : {table : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  RowFields events [] [] table rest rows seal → (i : ℕ) → seen i (reverse rows) ≢ 0 →
+  (id : Bytes) × (token table id ≡ some i)
+seen-witness no-events _ nz = absurd (nz refl)
+seen-witness (one-event {rows = rows} e r past _ _ next _ _ _ _) i nz =
+  by_bool (eqb i r.0.2)
+    (λ same. (e.2, grind_qf only (same, next)))
+    (λ diff. seen-witness past i (grind_qf only (nz, diff, reverse-append rows [ r ])))
+
+abbrev pub PublishedAs : Index → List Entry → List WireEvent → Bytes → ℕ → Type 0
+PublishedAs table rows events id i =
+  (token table id ≡ some i) × (seen i rows ≢ 0) × (published-in id false events ≡ true)
+
+published-as : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} {final : Dictionary} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  Preserves (names, table) final → (id : Bytes) (i : ℕ) →
+  token final.1 id ≡ some i → Known final.1 rows id → PublishedAs table rows events id i
+published-as {rows = rows} {final = final} seed replayed growing id i named (n, token-id, seen-n) =
+  let (_, _, reversed, fields, _, _, _, _) = replayed in
+  let present : seen i rows ≢ 0 = grind_qf only (named, token-id, seen-n) in
+  let (key, loaded) = seen-witness fields i (rw reversed at present) in
+  let equal = unique-token (growing.1 seed.0) named (growing.0 key i loaded) in
+  (rw equal loaded, present, recorded-in {id = id} {payload = []} seed replayed
+    (final, growing, (i, named, present)))
+
+abbrev pub MergePlan : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes →
+  List Exchange → List Exchange → Entries → Type 0
+MergePlan table fd rows events expected incoming loaded planned changes =
+  (x y : ℕ) × (original : Bytes) × (ancestor ours : List Exchange) ×
+  (old left right : Entries) × (base x y rows ≢ 0) ×
+  PublishedAs table rows events expected x × PublishedAs table rows events incoming y ×
+  PublishedAs table rows events original (base x y rows) ×
+  Manifest fd [] rows original loaded ancestor old ×
+  Manifest fd [] rows expected ancestor ours left ×
+  Manifest fd [] rows incoming ours planned right ×
+  (merge-plan old left right ≡ some changes) × Resolved old left right changes
+
+pub plan-inputs : {events : List WireEvent} {tail seal expected incoming : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} {fd : ℕ} {loaded planned : List Exchange}
+    {changes : Entries} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  ((tested : Dictionary) × Preserves (names, table) tested ×
+    Planned tested fd [] rows expected incoming loaded planned changes) →
+  MergePlan table fd rows events expected incoming loaded planned changes
+plan-inputs {expected = expected} {incoming} {rows} seed replayed (_, first,
+    (x, y, original, ancestor, ours, old, left, right, nz,
+     (named, final, second, third, our-id, their-id, chosen, ancestor-seen, ours-seen, theirs-seen),
+     root, lhs, rhs, plan, resolved)) =
+  let before = grow-both first second in
+  let growth = grow-both before third in
+  let reverse = (before.1 seed.0 original (base x y rows)).1 (grind_qf only chosen) in
+  let source = published-as {final = final} seed replayed growth in
+  (x, y, original, ancestor, ours, old, left, right, nz,
+   source expected x (third.0 _ _ our-id) ours-seen,
+   source incoming y (third.0 _ _ their-id) theirs-seen,
+   source original (base x y rows) (third.0 _ _ reverse) ancestor-seen,
+   root, lhs, rhs, plan, resolved)
+
 pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Merge name expected incoming guard)) start end 0 →
   (fd : ℕ) × (receipt : Bytes) × (acquired read loaded planned built authorized installed done : List Exchange) ×
@@ -1374,7 +1436,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
   ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
-  Planned fd [] rows expected incoming loaded planned changes ×
+  MergePlan table fd rows events expected incoming loaded planned changes ×
   BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt ×
   Preserves (names, table) source ×
   Authorized fd pending source seal name expected receipt (required-id guard) rows checked built authorized 1 ×
@@ -1394,7 +1456,7 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
-   match-guard, plan, tree, growth, approval, files, order,
+   match-guard, plan-inputs seed facts.0 plan, tree, growth, approval, files, order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
