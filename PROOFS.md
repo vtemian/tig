@@ -5,7 +5,7 @@ whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions the executable has no undefined behavior.
-All 126 functions marked `#[total]` have explicit functional postconditions. The entry point
+All 127 functions marked `#[total]` have explicit functional postconditions. The entry point
 permits panic and has no termination claim.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
@@ -141,11 +141,14 @@ copy falls outside those rules and can pass recovery.
   An existing store must read the journal through the same file reader.
   A successful open retains the exact prefix from decoding those bytes,
   the final event seal and as many rows as the decoder returned events.
-  It passes the numeric recovery predicate for a footer token and list
-  of IDs. Both modes return the original descriptor with empty pending
-  and candidate lists. During replay, the trace consists solely of
-  object probes in that directory. The proof does not identify every
-  row with its decoded event or verify the target cache and ID list.
+  Both modes return the original descriptor with empty pending and
+  candidate lists and a two-way name table with token 0 for absence
+  and 1 for main. During replay, the trace consists solely of object
+  probes in that directory. `RowFields` records every ref, expected ID,
+  next ID, sequence, previous seal, supplied seal and calculated seal
+  against that final table, even when a target is reused. `Replayed`
+  reverses the rows and ties the footer token used in recovery to the
+  decoded footer. Correct target caching and ID enumeration remain open.
 * [Object reservation](src/store.rt) checks the pending map, then the
   same descriptor-relative file as a read. [The insertion proof](proofs/InputIo.antt)
   derives a valid ID, a pending map miss, ENOENT on the exact open
@@ -200,8 +203,8 @@ copy falls outside those rules and can pass recovery.
   It preserves every old mapping and preserves `Faithful`. From that
   invariant [the proofs](proofs/Lib.antt) derive `token-roundtrip` and
   `unique-token`. Reverse lookup rejects an invalid index before narrowing
-  to the platform word size. Proving these laws for each call leaves
-  the obligation to connect each decoded journal field to its token.
+  to the platform word size. The replay invariant threads these laws
+  through every command and seal.
 * Given the loaded name table and newest-first rows, `current` looks up
   the ref without inserting it and returns its token and latest tip.
   An absent token or zero tip gives `unknown ref`. The [history function](src/cli.rt)
@@ -210,6 +213,16 @@ copy falls outside those rules and can pass recovery.
   entry order. Both encoders escape quotes and backslashes, encode bytes
   below 32 as lowercase six-byte Unicode escapes and preserve all other
   bytes. `line` appends one LF.
+* [Read commands](proofs/Lib.antt) specialize `Exited` at status 0.
+  `existing-success` carries the descriptor, decoded journal, replayed
+  rows and name table through dispatch to close and output.
+  `cli-head` gives the last matching ID in the chronological events.
+  `cli-log` filters those same events by the requested ref's bytes
+  and serializes all matching next IDs in order. Both include LF.
+  `cli-cat` gives the three digest equalities, lookups, decodes and
+  exact unframed blob reply. `cli-list` gives the manifest and ordered
+  JSON bytes with LF. These results concern the output written after
+  the close attempt.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -331,17 +344,16 @@ copy falls outside those rules and can pass recovery.
 ## Trusted boundary
 
 1. **Bytes to observations.** Assume complete reachable enumeration,
-   correct use of the name table for decoded fields and selection of the bytes
-   for each digest. Tokens compare complete identities, with 0 for absence
+   correct snapshot target caching and selection of the bytes for each
+   digest. Tokens compare complete identities, with 0 for absence
    and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
-2. **Storage refinement.** The dispatch contract still quantifies over
-   the loaded name table. The planner proof covers the complete edit map.
+2. **Storage refinement.** The planner proof covers the complete edit map.
    It remains to connect the ancestry folds to the mathematical
    maximal-common-ancestor relation and show that the name table
    supplies the right ancestor. It remains to show that the candidate and
-   event tokens represent the actual object graph and journal fields
+   new event tokens represent the actual object graph and journal fields
    used in the abstract storage and recovery laws.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -386,13 +398,13 @@ make test
 
 ## Evidence
 
-[Runtime e1c406c](https://github.com/vtemian/tig/tree/e1c406c9ce96f66c8178eec5a4329e47a33fa8b3)
+[Runtime b6529f4](https://github.com/vtemian/tig/tree/b6529f42aaab4903b65ca0db4b919adcbb9a7c49)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/entrycli6` the extraction. The theorem used
+`inputs` the build inputs and `out/rawlog6` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
