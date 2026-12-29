@@ -1,0 +1,156 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.List use length, length-append, take, drop
+from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Path use ◌≡◌, refl, sym, ap, ◌∙◌
+from std.Option use some
+from std.Bool use Bool, cond, true, false
+from native.Bool use eqb
+from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
+from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.core.specs.Traits.Cmp use list_eq, list_cmp, nat_cmp, Greater, Less
+from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, flipped
+from std.Logic use ◌⊎◌, inl, inr
+from Rattle.kernel.specs use Bytes, Entries, field, prefix, framed, text, strip, decode-blob
+from Rattle.kernel.specs use entry, emit, put-entry, scan, decode-pairs, bucket, snapshot
+from Rattle.kernel.specs use decode-bucket, decode-snapshot, parents, follows, hexword, path
+from Rattle.kernel.specs use number, fits-slot, validate-bucket
+
+-- The eight-byte prefix can represent any payload strictly below 2^64.
+abbrev pub Fits : Bytes → Type 0
+Fits value = length value < 18446744073709551616
+
+pub size : (n : ℕ) → n < 18446744073709551616 → of_little_endian (little_endian 8 n) ≡ n
+size n fits = grind_qf
+
+pub split : (xs ys : Bytes) →
+  (take (length xs) (xs ++ ys) ≡ xs) × (drop (length xs) (xs ++ ys) ≡ ys)
+split [] _ = (refl, refl)
+split (x ∷ xs) ys =
+  let prior = split xs ys in
+  (ap (λ rest. x ∷ rest) prior.0, prior.1)
+
+abbrev pub pack : Bytes → Bytes → Bytes
+pack value rest = prefix value ++ (value ++ rest)
+
+pub framed-field : (value rest : Bytes) → Fits value → field (pack value rest) ≡ some (value, rest)
+framed-field value rest fits =
+  let len : length (prefix value) ≡ 8 = refl in
+  let head : (take 8 (pack value rest) ≡ prefix value) × (drop 8 (pack value rest) ≡ value ++ rest) =
+    split (prefix value) (value ++ rest) in
+  grind_qf only (head, len, size (length value) fits, split value rest, length-append value rest,
+    length-append (prefix value) (value ++ rest))
+
+abbrev pub StringField : Bytes → Type 0
+StringField value = Fits value × (is_utf8 value ≡ true)
+
+pub framed-text : (value rest : Bytes) → StringField value → text (pack value rest) ≡ some (value, rest)
+framed-text value rest valid = grind_qf only (framed-field value rest valid.0, valid.1)
+
+matches : (xs : Bytes) → list_eq eqb xs xs ≡ true
+matches [] = refl
+matches (x ∷ xs) = grind_qf only (matches xs)
+
+pub tagged : (tag bytes : Bytes) → strip (tag ++ bytes) tag ≡ some bytes
+tagged tag bytes = grind_qf only (length-append tag bytes, split tag bytes, matches tag)
+
+pub blob : (payload : Bytes) → decode-blob ([ 98, 108, 111, 98, 0 ] ++ payload) ≡ some payload
+blob payload = tagged [ 98, 108, 111, 98, 0 ] payload
+
+-- Validity is a property of the map and its field sizes, independent
+-- of the emitted bytes, parser cursor, and recursion budget.
+abbrev pub Valid : Bool → Bytes → Entries → Type 0
+Valid _ _ [] = Unit
+Valid root last (kv ∷ rest) =
+  StringField kv.0 × StringField kv.1 × (follows kv.0 last ≡ true) ×
+  (cond root (hexword kv.0 2) (path 0 kv.0) ≡ true) × (hexword kv.1 64 ≡ true) ×
+  Valid root kv.0 rest
+
+abbrev wire : Entries → Bytes
+wire [] = []
+wire (kv ∷ rest) = pack kv.0 (pack kv.1 (wire rest))
+
+pub finish : (out value rest : Bytes) → framed out value ++ rest ≡ out ++ pack value rest
+finish out value rest =
+  append_assoc (out ++ prefix value) value rest ∙ append_assoc out (prefix value) (value ++ rest)
+
+written : (out : Bytes) (entries : Entries) → emit out entries ≡ out ++ wire entries
+written out [] = sym (append-nil out)
+written out (kv ∷ rest) =
+  written (framed (framed out kv.0) kv.1) rest ∙
+  finish (framed out kv.0) kv.1 (wire rest) ∙ finish out kv.0 (pack kv.1 (wire rest))
+
+enough : (entries : Entries) → length entries ≤ length (wire entries)
+enough [] = grind_qf
+enough (kv ∷ rest) =
+  let n : (xs more : Bytes) → length (pack xs more) ≡ 8 + (length xs + length more) =
+    λ xs more. grind_qf only (length-append (prefix xs) (xs ++ more), length-append xs more) in
+  grind_qf only (enough rest, n kv.0 (pack kv.1 (wire rest)), n kv.1 (wire rest))
+
+pair : (root : Bool) (last : Bytes) (kv : Bytes × Bytes) (rest : Entries) →
+  Valid root last (kv ∷ rest) → entry root last (wire (kv ∷ rest)) ≡ some (kv.0, kv.1, wire rest)
+pair root last kv rest valid =
+  grind_qf only (framed-text kv.0 (pack kv.1 (wire rest)) valid.0,
+    framed-text kv.1 (wire rest) valid.1, valid.2, valid.3, valid.4)
+
+-- Every previously inserted key is bounded by the previous key.
+abbrev Upper : Bytes → Entries → Type 0
+Upper _ [] = Unit
+Upper last (kv ∷ rest) =
+  ((kv.0 ≡ last) ⊎ (list_cmp nat_cmp kv.0 last ≡ Less)) × Upper last rest
+
+append-pair : (acc : Entries) (last : Bytes) (kv : Bytes × Bytes) →
+  Upper last acc → follows kv.0 last ≡ true →
+  (put-entry acc kv.0 kv.1 ≡ acc ++ [ kv ]) × Upper kv.0 (acc ++ [ kv ])
+append-pair [] last kv _ _ = (refl, (inl refl, tt))
+append-pair (x ∷ xs) last kv bound ordered =
+  let earlier = flipped text_total {x = kv.0} {y = last} {r = Greater} (grind_qf only ordered) in
+  let before : list_cmp nat_cmp x.0 kv.0 ≡ Less =
+    elim bound.0 [
+      inl same ↦ rw same earlier
+    | inr lt ↦ text_total.trans x.0 last kv.0 lt earlier
+    ] in
+  let tail = append-pair xs last kv bound.1 ordered in
+  let after = flipped text_total {x = x.0} {y = kv.0} before in
+  (rw after (ap (λ rest. x ∷ rest) tail.0), (inr before, tail.1))
+
+parsed : (root : Bool) (last : Bytes) (acc entries : Entries) (budget : Bytes) →
+  Upper last acc → Valid root last entries → length entries ≤ length budget →
+  scan root last acc (wire entries) budget ≡ some (acc ++ entries)
+parsed root last acc [] [] _ _ _ = rw (append-nil acc) refl
+parsed root last acc [] (x ∷ xs) _ _ _ = rw (append-nil acc) refl
+parsed root last acc (kv ∷ rest) [] _ _ steps = absurd grind_qf
+parsed root last acc (kv ∷ rest) (x ∷ xs) bound valid steps =
+  let insert = append-pair acc last kv bound valid.2 in
+  let tail = parsed root kv.0 (acc ++ [ kv ]) rest xs insert.1 valid.5 grind_qf in
+  grind_qf only (pair root last kv rest valid, enough (kv ∷ rest), insert.0, tail,
+    append_assoc acc [ kv ] rest)
+
+pub pairs : (root : Bool) (entries : Entries) → Valid root [] entries →
+  decode-pairs root (wire entries) ≡ some entries
+pairs root entries valid = parsed root [] [] entries (wire entries) tt valid (enough entries)
+
+pub bucket-roundtrip : (entries : Entries) → Valid false [] entries → 0 < length entries →
+  decode-bucket (bucket entries) ≡ some entries
+bucket-roundtrip entries valid nonempty =
+  let tag : Bytes = [ 98, 117, 99, 107, 101, 116, 0 ] in
+  grind_qf only (written tag entries, tagged tag (wire entries), pairs false entries valid, nonempty)
+
+pub bucket-slot : (entries : Entries) (slot : Bytes) (tag : ℕ) →
+  Valid false [] entries → 0 < length entries → number slot ≡ some tag → fits-slot tag entries ≡ true →
+  validate-bucket (bucket entries) slot ≡ some entries
+bucket-slot entries slot tag valid nonempty parsed matches =
+  grind_qf only (bucket-roundtrip entries valid nonempty, parsed, matches)
+
+pub snapshot-roundtrip : (first second : Bytes) (entries : Entries) →
+  StringField first → StringField second → parents first second ≡ true → Valid true [] entries →
+  decode-snapshot (snapshot first second entries) ≡ some (first, second, entries)
+snapshot-roundtrip first second entries left right allowed valid =
+  let tag : Bytes = [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ] in
+  let body = wire entries in
+  let tail = pack second body in
+  let bytes = pack first tail in
+  let shape : snapshot first second entries ≡ tag ++ bytes =
+    written (framed (framed tag first) second) entries ∙
+    finish (framed tag first) second body ∙ finish tag first tail in
+  grind_qf only (shape, tagged tag bytes, framed-text first tail left, framed-text second body right,
+    allowed, pairs true entries valid)

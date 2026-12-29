@@ -1,0 +1,266 @@
+from RattleGenerated.Prelude use ThisTarget
+mod LogCodec ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌<◌, ◌≤◌
+from native.List use length, length-append, take, drop, take-append-drop, length-take_of_le
+from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Path use ◌≡◌, refl, sym, ap, ◌∙◌
+from std.Option use Option, some, none
+from std.Bool use Bool, cond, true, false
+from native.Bool use eqb
+from Rattle.core.specs.Numbers.Bits use of_little_endian, big_endian
+from Rattle.core.specs.Lemmas.Text.Str use test_ascii
+from Rattle.core.specs.Text.Str use is_utf8
+from Rattle.kernel.specs use Bytes, prefix, framed, text, strip, same, alphabet, refname, hexword
+from Rattle.kernel.specs use State, digest, serialize, address, hex, nibble
+from Rattle.kernel.specs use WireEvent, WireLog, read-event, scan-journal, decode-journal, journal
+from Rattle.kernel.specs use preimage, command, update
+from Rattle.kernel.crate.proofs.RoundTrip use split, StringField, pack, finish, tagged, framed-text
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes
+
+alphabet-text : (ref : Bool) (value : Bytes) → alphabet ref value ≡ true → is_utf8 value ≡ true
+alphabet-text _ [] _ = refl
+alphabet-text ref (x ∷ xs) good =
+  test_ascii x xs (grind_qf only good) ∙ alphabet-text ref xs (grind_qf only good)
+
+pub id-text : (id : Bytes) → hexword id 64 ≡ true → StringField id
+id-text id good = (grind_qf, alphabet-text false id grind_qf)
+
+pub name-text : (name : Bytes) → refname name ≡ true → StringField name
+name-text name good = (grind_qf, alphabet-text true name grind_qf)
+
+data Octets : Bytes → Type 0 where
+  empty : Octets []
+  byte : {x : ℕ} {xs : Bytes} → x < 256 → Octets xs → Octets (x ∷ xs)
+
+word : (n : ℕ) {rest : Bytes} → Octets rest → Octets (big_endian 4 n ++ rest)
+word n tail = byte omega (byte omega (byte omega (byte omega tail)))
+
+octets : (s : State) → Octets (serialize s)
+octets s =
+  word s.0 (word s.1 (word s.2 (word s.3
+    (word s.4 (word s.5 (word s.6 (word s.7 empty)))))))
+
+append-digit : (out : Bytes) (x : ℕ) → alphabet false out ≡ true → x < 16 →
+  alphabet false (out ++ [ nibble x ]) ≡ true
+append-digit [] _ _ bound = grind_qf
+append-digit (y ∷ ys) x good bound = grind_qf only (good, append-digit ys x grind_qf bound)
+
+valid-hex : (out input : Bytes) → alphabet false out ≡ true → Octets input →
+  (alphabet false (hex out input) ≡ true) ×
+  (length (hex out input) ≡ length out + length input + length input)
+valid-hex out [] valid _ = (valid, grind_qf)
+valid-hex out (x ∷ xs) valid (byte bound rest) =
+  let hi = nibble (x / 16) in
+  let lo = nibble (x % 16) in
+  let first = append-digit out (x / 16) valid (omega only bound) in
+  let second = append-digit (out ++ [ hi ]) (x % 16) first omega in
+  let tail = valid-hex ((out ++ [ hi ]) ++ [ lo ]) xs second rest in
+  (tail.0, grind_qf only (tail.1, length-append out [ hi ], length-append (out ++ [ hi ]) [ lo ]))
+
+pub address-id : (value : Bytes) → hexword (address value) 64 ≡ true
+address-id value =
+  let valid = valid-hex [] (digest value) refl (octets _) in
+  let count : length (digest value) ≡ 32 = refl in
+  grind_qf only (valid, count)
+
+-- The prefix excludes the empty-name marker and footer. It can be
+-- followed by any successfully decoded continuation, with arbitrary
+-- extra recursion budget left by the previously consumed fields.
+abbrev pub Ready : Bytes → List WireEvent → Bytes → Type 0
+Ready prefix events prior = (suffix : Bytes) (out : WireLog) →
+  ((fuel : Bytes) → length suffix ≤ length fuel →
+   scan-journal (prefix ++ suffix) prior events suffix fuel ≡ some out) →
+  decode-journal (prefix ++ suffix) ≡ some out
+
+abbrev pub header : Bytes
+header = [ 84, 105, 103, 32, 49, 10 ]
+
+pub initial : Ready header [] []
+initial suffix out rest = grind_qf only (tagged header suffix, rest suffix grind_qf)
+
+abbrev Segment : Bytes → WireEvent → Bytes → Type 0
+Segment prior e chunk = (0 < length chunk) ×
+  ((suffix : Bytes) → read-event prior (chunk ++ suffix) ≡ some (some e, suffix))
+
+advance : {prefix prior : Bytes} {events : List WireEvent} → Ready prefix events prior →
+  (e : WireEvent) (chunk : Bytes) → Segment prior e chunk →
+  Ready (prefix ++ chunk) (events ++ [ e ]) e.3
+advance {prefix} {prior} {events} ready e chunk valid suffix out continuation =
+  let assoc = append_assoc prefix chunk suffix in
+  rw assoc (ready (chunk ++ suffix) out pass)
+  where
+    pass : (fuel : Bytes) → length (chunk ++ suffix) ≤ length fuel →
+      scan-journal (prefix ++ (chunk ++ suffix)) prior events (chunk ++ suffix) fuel ≡ some out
+    pass [] budget = absurd (omega only (budget, valid.0, length-append chunk suffix))
+    pass (_ ∷ rest) budget =
+      let enough : length suffix ≤ length rest = omega only (budget, valid.0, length-append chunk suffix) in
+      grind_qf only (valid.1 suffix, continuation rest enough, append_assoc prefix chunk suffix)
+
+-- Split at the actual cursor of a successful decode. The same field
+-- continues to decode with any suffix, even after the footer changes.
+piece : (input value rest : Bytes) → text input ≡ some (value, rest) →
+  (part : Bytes) × (input ≡ part ++ rest) × (0 < length part) ×
+  ((suffix : Bytes) → text (part ++ suffix) ≡ some (value, suffix))
+piece input value rest good =
+  let word = take 8 input in
+  let body = drop 8 input in
+  let n = of_little_endian word in
+  let width = length-take_of_le 8 input (grind_qf only good) in
+  let size : length value ≡ n = grind_qf only (good, length-take_of_le n body (grind_qf only good)) in
+  (word ++ value,
+   grind_qf only (good, take-append-drop 8 input, take-append-drop n body, append_assoc word value rest),
+   omega only (width, length-append word value),
+   λ suffix. grind_qf only (good, width, size, split word (value ++ suffix), split value suffix,
+     length-append word (value ++ suffix), length-append value suffix, append_assoc word value suffix))
+
+cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
+  (p ≡ none → Goal) → ((x : A) → p ≡ some x → Goal) → Goal
+cases none absent _ = absent refl
+cases (some x) _ present = present x refl
+
+event-piece : (prior input : Bytes) (e : WireEvent) (rest : Bytes) →
+  read-event prior input ≡ some (some e, rest) →
+  (chunk : Bytes) × (input ≡ chunk ++ rest) × Segment prior e chunk
+event-piece prior input e rest good =
+  cases (text input) (λ bad. absurd (grind_qf only (bad, good))) λ a ha.
+  cases (text a.1) (λ bad. absurd (grind_qf only (bad, good, ha))) λ b hb.
+  cases (text b.1) (λ bad. absurd (grind_qf only (bad, good, ha, hb))) λ c hc.
+  cases (text c.1) (λ bad. absurd (grind_qf only (bad, good, ha, hb, hc))) λ d hd.
+  let (w, hw, nz, name) = piece input a.0 a.1 ha in
+  let (x, hx, _, expected) = piece a.1 b.0 b.1 hb in
+  let (y, hy, _, next) = piece b.1 c.0 c.1 hc in
+  let (z, hz, _, seal) = piece c.1 d.0 d.1 hd in
+  let assoc : (suffix : Bytes) →
+      (w ++ (x ++ (y ++ z))) ++ suffix ≡ w ++ (x ++ (y ++ (z ++ suffix))) =
+    λ suffix. grind_qf only (append_assoc w (x ++ (y ++ z)) suffix, append_assoc x (y ++ z) suffix,
+      append_assoc y z suffix) in
+  (w ++ (x ++ (y ++ z)),
+   grind_qf only (good, ha, hb, hc, hd, hw, hx, hy, hz, assoc rest),
+   (omega only (nz, length-append w (x ++ (y ++ z))), λ suffix.
+     grind_qf only (good, ha, hb, hc, hd, assoc suffix, name (x ++ (y ++ (z ++ suffix))),
+       expected (y ++ (z ++ suffix)), next (z ++ suffix), seal suffix)))
+
+retained : (log prefix prior : Bytes) (events : List WireEvent) (input fuel : Bytes) (out : WireLog) →
+  log ≡ prefix ++ input → Ready prefix events prior →
+  scan-journal log prior events input fuel ≡ some out → Ready out.2 out.0 out.1
+retained _ _ _ _ _ [] _ _ _ good = absurd grind_qf
+retained log prefix prior events input (_ ∷ rest) out exact ready good =
+  cases (read-event prior input) (λ bad. absurd (grind_qf only (good, bad))) λ p got.
+  cases p.0
+    (λ stop. cases (text p.1) (λ bad. absurd (grind_qf only (got, good, stop, bad))) λ tail parsed.
+      let value : out.1 ≡ prior = equal-bytes out.1 prior (grind_qf only (got, stop, parsed, good)) in
+      let length-ok : length log - length input ≡ length prefix =
+        omega only (ap length exact, length-append prefix input) in
+      let same : out.2 ≡ prefix =
+        grind_qf only (good, got, stop, parsed, exact, length-ok, (split prefix input).0) in
+      let history : out.0 ≡ events = grind_qf only (good, got, stop, parsed) in
+      rw (same, history, value) ready)
+    (λ event more.
+      let (chunk, eq, witness) = event-piece prior input event p.1 (grind_qf only (got, more)) in
+      retained log (prefix ++ chunk) event.3 (events ++ [ event ]) p.1 rest out
+        (grind_qf only (exact, eq, append_assoc prefix chunk p.1))
+        (advance ready event chunk witness) (grind_qf only (got, more, good)))
+
+pub decoded : (log : Bytes) (out : WireLog) → decode-journal log ≡ some out → Ready out.2 out.0 out.1
+decoded log out good =
+  cases (strip log header) (λ bad. absurd (grind_qf only (bad, good))) λ rest stripped.
+  let front : take (length header) log ≡ header = equal-bytes _ _ (grind_qf only stripped) in
+  let exact : log ≡ header ++ rest = grind_qf only (stripped, front, take-append-drop (length header) log) in
+  retained log header [] [] rest rest out exact initial (grind_qf only (good, stripped))
+
+pub same-self : (q : Bytes) → same q q ≡ true
+same-self [] = refl
+same-self (x ∷ xs) = grind_qf only (same-self xs)
+
+abbrev pub ExpectedId : Bytes → Type 0
+ExpectedId id = cond (eqb (length id) 0) true (hexword id 64) ≡ true
+
+expected-text : (id : Bytes) → ExpectedId id → StringField id
+expected-text [] _ = (grind_qf, refl)
+expected-text (x ∷ xs) good = id-text (x ∷ xs) grind_qf
+
+abbrev pub event : Bytes → Bytes → Bytes → Bytes → WireEvent
+event prior name expected next =
+  let seal = address (preimage prior name expected next) in
+  (name, expected, next, seal, seal)
+
+abbrev chunk : WireEvent → Bytes
+chunk e = pack e.0 (pack e.1 (pack e.2 (pack e.3 [])))
+
+abbrev footer : Bytes → Bytes
+footer seal = pack [] (pack seal [])
+
+pack-more : (v rest suffix : Bytes) → pack v rest ++ suffix ≡ pack v (rest ++ suffix)
+pack-more v rest suffix =
+  grind_qf only (append_assoc (prefix v) (v ++ rest) suffix, append_assoc v rest suffix)
+
+text-more : (v rest suffix : Bytes) → StringField v →
+  text (pack v rest ++ suffix) ≡ some (v, rest ++ suffix)
+text-more v rest suffix valid = rw (pack-more v rest suffix) (framed-text v (rest ++ suffix) valid)
+
+event-segment : (prior name expected next : Bytes) →
+  refname name ≡ true → ExpectedId expected → hexword next 64 ≡ true →
+  Segment prior (event prior name expected next) (chunk (event prior name expected next))
+event-segment prior name expected next valid old target =
+  let seal = address (preimage prior name expected next) in
+  let z = pack seal [] in
+  let y = pack next z in
+  let x = pack expected y in
+  let hash = address-id (preimage prior name expected next) in
+  (grind_qf, λ suffix.
+    grind_qf only (valid, old, target, hash, same-self seal,
+      text-more name x suffix (name-text name valid),
+      text-more expected y suffix (expected-text expected old),
+      text-more next z suffix (id-text next target),
+      text-more seal [] suffix (id-text seal hash)))
+
+abbrev pub retained-prefix : Bytes → Bytes → Bytes → Bytes → Bytes → Bytes
+retained-prefix out name expected next seal = framed (command out name expected next) seal
+
+emitted : (out name expected next seal : Bytes) →
+  retained-prefix out name expected next seal ≡ out ++ chunk (name, expected, next, seal, seal)
+emitted out name expected next seal =
+  sym (append-nil (retained-prefix out name expected next seal)) ∙
+  finish (command out name expected next) seal [] ∙
+  finish (framed (framed out name) expected) next (pack seal []) ∙
+  finish (framed out name) expected (pack next (pack seal [])) ∙
+  finish out name (pack expected (pack next (pack seal [])))
+
+sealed : (out name expected next seal : Bytes) →
+  journal out name expected next seal ≡ retained-prefix out name expected next seal ++ footer seal
+sealed out name expected next seal =
+  let kept = retained-prefix out name expected next seal in
+  sym (append-nil (journal out name expected next seal)) ∙
+  finish (framed kept []) seal [] ∙ finish kept [] (pack seal [])
+
+close : {front tail : Bytes} {events : List WireEvent} → Ready front events tail →
+  0 < length events → StringField tail →
+  decode-journal (front ++ footer tail) ≡ some (events, tail, front)
+close {front} {tail} {events} ready nonempty valid = ready (footer tail) (events, tail, front) proof
+  where
+    proof : (fuel : Bytes) → length (footer tail) ≤ length fuel →
+      scan-journal (front ++ footer tail) tail events (footer tail) fuel ≡ some (events, tail, front)
+    proof [] small = absurd grind_qf
+    proof (_ ∷ rest) _ =
+      let stop : read-event tail (footer tail) ≡ some (none, pack tail []) =
+        grind_qf only (framed-text [] (pack tail []) (grind_qf, refl)) in
+      let keep : length (front ++ footer tail) - length (footer tail) ≡ length front =
+        omega only (length-append front (footer tail)) in
+      grind_qf only (stop, framed-text tail [] valid, same-self tail, nonempty,
+        keep, (split front (footer tail)).0)
+
+pub appended : {events : List WireEvent} (front prior name expected next : Bytes) →
+  Ready front events prior → refname name ≡ true → ExpectedId expected → hexword next 64 ≡ true →
+  let e = event prior name expected next in
+  decode-journal (update front prior name expected next) ≡
+    some (events ++ [ e ], e.3, retained-prefix front name expected next e.3)
+appended {events} front prior name expected next ready valid old target =
+  let e = event prior name expected next in
+  let kept = retained-prefix front name expected next e.3 in
+  let ext : Ready kept (events ++ [ e ]) e.3 =
+    rw (emitted front name expected next e.3)
+      (advance ready e (chunk e) (event-segment prior name expected next valid old target)) in
+  rw (sealed front name expected next e.3)
+    (close ext (omega only (length-append events [ e ]))
+      (id-text e.3 (address-id (preimage prior name expected next))))

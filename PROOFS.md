@@ -368,10 +368,16 @@ copy falls outside those rules and can pass recovery.
   on success and preserves its cursor on truncation or invalid encoding.
 * Blob, bucket and snapshot encoders produce the specified tagged bytes.
   The decoders agree with the model on the complete returned value or
-  rejection, including key order, slot and parent ID syntax. These are
-  separate encoding and decoding contracts. A universal round-trip
-  theorem for valid maps and the link to the graph observations remain
-  open. Current round-trip examples are tests.
+  rejection, including key order, slot and parent ID syntax.
+  [Round trips](proofs/RoundTrip.antt) prove that decoding the emitted
+  bytes returns the original value. Blobs allow any binary payload.
+  A field length must fit in eight bytes. Text fields must be UTF-8.
+  The map theorem requires strictly increasing keys, valid paths or
+  two-digit slot keys, and 64-digit lowercase hex values. Buckets must
+  be nonempty. For bucket validation, every path must also hash to the
+  supplied slot. Snapshots require a valid parent pair and can have an
+  empty tree. The proofs do not establish that every caller constructs
+  a map satisfying these premises.
 * The [journal](src/store.rt) contracts specify the exact hash of the
   supplied event fields and the command, seal and footer bytes appended
   to an existing prefix. `decode_journal` returns the exact chronological
@@ -381,6 +387,23 @@ copy falls outside those rules and can pass recovery.
   history, footer equality and absence of trailing data. The decoder
   holds all events in memory before interning and checking parentage.
   The historical benchmark predates this change.
+* [Journal extension](proofs/LogCodec.antt) proves that a successful
+  decode supplies a reusable prefix. Appending a valid command and
+  replacing the footer decodes to exactly the old events followed by
+  one new event, its seal and the new prefix. The proof covers arbitrary
+  accepted inputs, including journals produced by other encoders.
+  `address-id` proves that every generated address passes ID validation.
+* [Replay after publication](proofs/Extension.antt) applies to successful
+  `init`, `branch`, `put`, `rm`, `snapshot` and `merge` invocations.
+  `open-prefix` ties the last stored seal to the footer through the
+  checked cursor and the unique spelling of its token. `Extended`
+  connects the bytes in the journal replacement to the actual authorized
+  row. The new tip equals the receipt and every other ref keeps its
+  previous tip. The model accepts the extended rows, checking coverage
+  with every row's target, including repeats. This witness uses the
+  writer's final dictionary. A later process can assign different
+  tokens and its cache can inspect each distinct target only once.
+  A future successful load still depends on the files it reads.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -481,13 +504,13 @@ make test
 
 ## Evidence
 
-[Runtime bb874ef](https://github.com/vtemian/tig/tree/bb874effa392be10b673cb1f5807d9a0f1eccdb8)
+[Runtime cae558a](https://github.com/vtemian/tig/tree/cae558a1da7fbec0f74722683cc88e3d178f744b)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/coverage8` the extraction. The theorem used
+`inputs` the build inputs and `out/extend4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
