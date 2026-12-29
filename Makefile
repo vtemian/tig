@@ -668,7 +668,9 @@ test-store: test-codec
 
 .PHONY: test-codec
 test-codec: test-digest
-	$(TIG) check-codec
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	$(TIG) check-codec <"$$d" >"$$d/out" 2>"$$d/err"; \
+	test ! -s "$$d/out"; test ! -s "$$d/err"
 
 .PHONY: test-digest
 test-digest:

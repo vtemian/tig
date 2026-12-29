@@ -2381,7 +2381,7 @@ Executing invocation start now =
 abbrev pub Exited : T.cli-Invocation → List Exchange → List Exchange → ℕ → Type 0
 Exited invocation start end status =
   Started invocation start end (T.Finished status) ⊎
-  ((Started invocation start end T.Diagnostic × ((status ≡ 0) ⊎ (status ≡ 1))) ⊎
+  ((Started invocation start end T.Diagnostic × (status ≡ 0)) ⊎
    ((dir : Bytes) × (cmd : T.cli-Request) × (payload : Bytes) × (ready done : List Exchange) ×
     (answer : Result Bytes Bytes) × Started invocation start ready (T.Ready dir cmd payload) ×
     Ran dir cmd payload ready done answer × Delivered (response answer (λ e. e)) done end status))

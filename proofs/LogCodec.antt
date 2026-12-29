@@ -27,6 +27,9 @@ alphabet-text ref (x ∷ xs) good =
 pub id-text : (id : Bytes) → hexword id 64 ≡ true → StringField id
 id-text id good = (grind_qf, alphabet-text false id grind_qf)
 
+pub slot-text : (key : Bytes) → hexword key 2 ≡ true → StringField key
+slot-text key good = (grind_qf, alphabet-text false key grind_qf)
+
 pub name-text : (name : Bytes) → refname name ≡ true → StringField name
 name-text name good = (grind_qf, alphabet-text true name grind_qf)
 
@@ -100,7 +103,7 @@ advance {prefix} {prior} {events} ready e chunk valid suffix out continuation =
 
 -- Split at the actual cursor of a successful decode. The same field
 -- continues to decode with any suffix, even after the footer changes.
-piece : (input value rest : Bytes) → text input ≡ some (value, rest) →
+pub piece : (input value rest : Bytes) → text input ≡ some (value, rest) →
   (part : Bytes) × (input ≡ part ++ rest) × (0 < length part) ×
   ((suffix : Bytes) → text (part ++ suffix) ≡ some (value, suffix))
 piece input value rest good =
@@ -115,7 +118,7 @@ piece input value rest good =
    λ suffix. grind_qf only (good, width, size, split word (value ++ suffix), split value suffix,
      length-append word (value ++ suffix), length-append value suffix, append_assoc word value suffix))
 
-cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
+pub cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
   (p ≡ none → Goal) → ((x : A) → p ≡ some x → Goal) → Goal
 cases none absent _ = absent refl
 cases (some x) _ present = present x refl
