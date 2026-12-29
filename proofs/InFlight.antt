@@ -1,0 +1,96 @@
+from RattleGenerated.Prelude use ThisTarget
+mod InFlight ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, WireEvent, Dictionary, Preserves
+from Rattle.kernel.specs use Committing, Editing, Patching, Merging, Initializing
+from Rattle.kernel.specs use joined, still, required-id, hexword, address, genesis, literal
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.crate.proofs.Access use grow-both
+from Rattle.kernel.crate.proofs.Immutability use Stage, blobs, unchanged
+from Rattle.kernel.crate.proofs.LogCodec use ExpectedId, header
+from Rattle.kernel.crate.proofs.Extension use OpenPrefix
+from Rattle.kernel.crate.proofs.Visibility use interrupted
+use Rattle.kernel.crate.proofs.Transactions as tx
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from std.List use List, []
+from std.Bool use true
+from std.Logic use inl, inr
+from std.Option use Option, none
+from std.Path use ◌≡◌, refl
+
+-- A trace ending in the target probe has made no changes. Once
+-- authorization succeeds, split on the actual journal rename exchange.
+pub committing : {dir : ℕ} {before built now : Trace} {pending : Entries} {source staged : Dictionary}
+    {events : List WireEvent} {rows : List Entry} {batch : List Candidate} →
+  (prefix seal name expected next guard : Bytes) →
+  OpenPrefix prefix events seal source rows → Preserves source staged →
+  tx.Prepared dir before built pending staged events seal name expected next guard rows batch →
+  ExpectedId expected →
+  Committing dir pending staged prefix seal name expected next guard rows batch built now →
+  tx.Effect dir before now events prefix seal name expected source rows none
+committing {built = built} _ _ _ _ next _ _ _ proposal _ (_, inl read) =
+  inl (built, proposal.0.0, next, read.0, read.2)
+committing {pending = pending} {batch = batch}
+    prefix seal name expected next guard opened grew proposal syntax
+    (valid, inr (_, approval, writing)) =
+  tx.authorized-effect {pending = pending} {batch = batch} {reply = none}
+    prefix seal name expected next guard opened grew proposal valid syntax approval
+    (elim (interrupted writing) [
+      inl stopped ↦ inl (tt, stopped)
+    | inr exposed ↦ inr exposed
+    ])
+
+editing : {dir : ℕ} {before start now : Trace} {old : Entries} {source staged : Dictionary}
+    {events : List WireEvent} {rows : List Entry} {prior : List Candidate} →
+  (prefix seal name expected incoming guard : Bytes) (changes : Entries) →
+  OpenPrefix prefix events seal source rows → Preserves source staged →
+  hexword expected 64 ≡ true → Stage dir before start [] old →
+  Editing staged dir old prior rows prefix seal name expected incoming guard changes start now →
+  tx.Effect dir before now events prefix seal name expected source rows none
+editing _ _ _ _ _ _ _ _ _ _ stage (inl (mid, walk, id, valid, load)) =
+  inl (mid, joined stage.0 walk, id, valid, load)
+editing {events = events} {prior = prior}
+    prefix seal name expected incoming guard changes opened grew valid stage
+    (inr (_, pending, batch, next, tree, _, initial, growth, tried)) =
+  let proposal = tx.built {staged = initial} {events = events} {prior = prior}
+    seal name expected incoming next guard changes valid stage tree in
+  committing {pending = pending} {batch = batch} prefix seal name expected next guard
+    opened (grow-both grew growth) proposal (grind_qf only valid) tried
+
+pub patching : {dir : ℕ} {before now : Trace} {source : Dictionary} {events : List WireEvent}
+    {rows : List Entry} →
+  (prefix seal name expected : Bytes) (work : Option (Entries × Entries)) →
+  OpenPrefix prefix events seal source rows →
+  Patching source dir [] [] rows prefix seal name expected work before now →
+  tx.Effect dir before now events prefix seal name expected source rows none
+patching _ _ _ _ _ _ (_, _, _, inl walk) = inl walk
+patching prefix seal name expected _ opened (_, tested, pass,
+    inr (changes, _, _, _, _, batch, staged, _, growth, tried)) =
+  editing {prior = batch} prefix seal name expected [] [] changes opened (grow-both tested growth)
+    (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
+    (blobs staged) tried
+
+pub merging : {dir : ℕ} {before now : Trace} {source : Dictionary} {events : List WireEvent}
+    {rows : List Entry} →
+  (prefix seal name expected incoming : Bytes) (guard : Option Bytes) →
+  OpenPrefix prefix events seal source rows →
+  Merging source dir [] [] rows prefix seal name expected incoming guard before now →
+  tx.Effect dir before now events prefix seal name expected source rows none
+merging _ _ _ _ _ _ _ (_, _, _, inl walk) = inl walk
+merging prefix seal name expected incoming guard opened (_, tested, pass,
+    inr (_, _, changes, plan, _, growth, tried)) =
+  editing {prior = []} prefix seal name expected incoming (required-id guard) changes
+    opened (grow-both tested growth)
+    (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
+    (unchanged {pending = []} (tx.planned plan)) tried
+
+pub initializing : {dir : ℕ} {before now : Trace} {source : Dictionary} →
+  OpenPrefix header [] [] source [] →
+  Initializing source dir [] [] [] header [] before now →
+  tx.Effect dir before now [] header [] (literal "main") [] source [] none
+initializing {before = before} _ (inl read) = inl (before, still, address genesis, read.0, read.2)
+initializing opened (inr (_, pending, batch, _, proposal, initial, growth, tried)) =
+  committing {pending = pending} {batch = batch} header [] (literal "main") [] (address genesis) []
+    opened growth (tx.creating {source = initial} (rw proposal.0 at proposal)) refl
+    (rw proposal.0 at tried)
