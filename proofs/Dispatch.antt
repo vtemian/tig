@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod Dispatch ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.kernel.specs use outcome, response, Bytes
+from Rattle.kernel.specs use outcome, response, Bytes, Dictionary, Preserves, Entry, Known, PublishedRoot
 from RattleGenerated.Prelude use Result, Ok, Err
 from RattleStatements.Proofs.OwnCalls use own_steps
 from Rattle.std.specs.Lemmas.Claims use only_own
@@ -24,6 +24,37 @@ cli-dispatch-io-returns-in-Branch k =
   record { plain = tt; io = rw k.in-Branch.is
     (outcome k.publish.result (λ e. e.now), rw (arg0, arg1) at k.publish.ensures.io,
      k.receipt-in-Branch.ensures.value); }
+
+published-read : {E : Type 0} (answer : Result Bytes E) (text : E → Bytes)
+    (source next : Dictionary) (rows : List Entry) (id : Bytes) → Preserves source next →
+  elim answer [ Ok _ ↦ Known next.1 rows id | Err _ ↦ Unit {0} ] →
+  PublishedRoot source rows id (outcome answer text)
+published-read (Ok _) _ _ next _ _ grew known = (next, grew, known)
+published-read (Err _) _ _ _ _ _ _ _ = tt
+
+pub cli-dispatch-io-returns-in-Cat {𝓁} :
+  needs.cli-dispatch-io-returns-in-Cat-goal {𝓁}
+cli-dispatch-io-returns-in-Cat k =
+  let id : k.deref-in-Cat.result.now ≡ k.in-Cat.field-0 = grind auto in
+  let path : k.deref-in-Cat-2.result.now ≡ k.in-Cat.field-1 = grind auto in
+  let f = k.cat.ensures.plain.value in
+  let source : Dictionary = (k.args.repo.names, k.args.repo.index) in
+  let next : Dictionary = (k.borrow-cat.new.names, k.borrow-cat.new.index) in
+  let known = published-read k.cat.result (λ e. e.now) source next k.args.repo.rows
+    k.deref-in-Cat.result.now f.6 f.7 in
+  record { plain = tt; io = rw k.in-Cat.is
+    (rw id at known, rw (id, path) at k.cat.ensures.io); }
+
+pub cli-dispatch-io-returns-in-List {𝓁} :
+  needs.cli-dispatch-io-returns-in-List-goal {𝓁}
+cli-dispatch-io-returns-in-List k =
+  let id : k.deref-in-List.result.now ≡ k.in-List.field-0 = grind auto in
+  let f = k.entries.ensures.plain.value in
+  let next : Dictionary = (k.borrow-entries.new.names, k.borrow-entries.new.index) in
+  let read = rw (id, k.in_ok-entries.is) at k.entries.ensures.io in
+  record { plain = tt; io = rw k.in-List.is
+    ((next, f.6, rw (id, k.in_ok-entries.is) at f.7), read.0,
+     (k.in_ok-entries.field-0, read.1, grind auto)); }
 
 reply-outcome : {E : Type 0} (answer : Result Bytes E) (text : E → Bytes) →
   response (outcome answer text) (λ s. s) ≡ response answer text
