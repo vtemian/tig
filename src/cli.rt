@@ -222,7 +222,7 @@ fn receipt(raw: Check<String>) -> Check<Vec<u8>>
 fn dispatch(mut repo: Store, cmd: Request, data: &[u8]) -> Check<Vec<u8>>
     always io {
         specs.Own (specs.Dispatching repo.fd repo.pending repo.checked repo.rows repo.log repo.seal
-          cmd data.now io.old) io.log
+          repo.names repo.index cmd data.now io.old) io.log
     }
     ensures io {
         specs.Dispatched repo.fd repo.pending repo.checked repo.rows repo.log repo.seal

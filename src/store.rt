@@ -530,7 +530,7 @@ impl Store {
     #[unconfined]
     pub fn publish(mut self, name: &str, expected: &str, next: &str, guard: &str) -> Check<String>
         always io {
-            specs.Own (specs.Committing self.fd self.pending self.log self.seal
+            specs.Own (specs.Committing self.fd self.pending (self.names, self.index) self.log self.seal
               name.now expected.now next.now guard.now self.rows self.checked io.old) io.log
         }
         ensures io {
@@ -552,7 +552,7 @@ impl Store {
     #[unconfined]
     pub fn init(mut self) -> Check<String>
         always io {
-            specs.Own (specs.Initializing self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Own (specs.Initializing (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               io.old) io.log
         }
         ensures io {
