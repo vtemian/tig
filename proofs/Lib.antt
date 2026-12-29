@@ -20,6 +20,8 @@ pub mod Files
 pub mod Preparation
 pub mod Immutability
 pub mod Reachable
+pub mod TreeOrigin
+pub mod Links
 pub mod InputIo
 pub mod OutputIo
 pub mod Dispatch
