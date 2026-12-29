@@ -41,7 +41,7 @@ test-install-order:
 	reject lost "$$(printf '%064d' 0)" 1 'missing object'; \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay
+test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay test-visible
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
@@ -79,6 +79,59 @@ test-sync-errors: test-install-order test-probe-errors test-lock test-parent tes
 	    test "$$(printf data | t put main "$$base" k)" = "$$tip"; \
 	  fi; \
 	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
+	done
+
+# Find the last sync and repository close in a successful execution
+# of each writer. Compare each failed run to the same starting files.
+.PHONY: test-visible
+test-visible:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; export LC_ALL=C; \
+	t() { $(TIG) -d "$$dir" "$$@"; }; \
+	dir="$$d/seed"; root=$$(t init); old=$$(printf start | t put main "$$root" k); \
+	t branch worker "$$old" >/dev/null; incoming=$$(printf side | t put worker "$$old" b); \
+	tip=$$(printf ours | t put main "$$old" a); \
+	reset_case() { \
+	  dir="$$d/$$op-$$1"; if test "$$op" != init; then cp -R "$$d/seed" "$$dir"; fi; \
+	}; \
+	traced() { \
+	  strace -qq -yy -s 256 -e trace=fsync,close,write,renameat,renameat2 -o "$$d/trace" "$$@" \
+	    $(TIG) -d "$$dir" "$${args[@]}" <"$$d/input"; \
+	}; \
+	for op in init branch put rm snapshot merge; do \
+	  args=("$$op" main "$$tip"); printf data >"$$d/input"; ref=main; \
+	  case $$op in \
+	    init) args=(init);; \
+	    branch) ref=other; args=(branch "$$ref" "$$old");; \
+	    put|rm) args+=(k);; \
+	    snapshot) printf '{"add":"value","k":null}' >"$$d/input";; \
+	    merge) args+=("$$incoming");; \
+	  esac; \
+	  reset_case control; control="$$dir"; traced >"$$d/receipt"; \
+	  test "$$(wc -c <"$$d/receipt")" = 65; test "$$(cat "$$d/receipt")" = "$$(t head "$$ref")"; \
+	  t recover >"$$d/refs"; \
+	  sync=$$(awk '/^fsync\(/ {n++} END {print n}' "$$d/trace"); \
+	  close=$$(awk -v path="<$$dir>" '/^close\(/ {n++; if (index($$0,path)) last=n} END {print last}' "$$d/trace"); \
+	  test "$$sync" -ge 2; test "$$close" -gt 0; \
+	  for fault in sync diagnostic receipt close; do \
+	    reset_case "$$fault"; \
+	    case $$fault in \
+	      sync|diagnostic) \
+	        err="$$d/error"; if test "$$fault" = diagnostic; then err=/dev/full; fi; \
+	        traced -e "inject=fsync:error=EIO:when=$$sync" >"$$d/out" 2>"$$err" && exit 1 || test $$? = 1; \
+	        test ! -s "$$d/out"; grep -F "<$$dir>" "$$d/trace" | grep -q '^fsync(.*EIO .*INJECTED'; \
+	        if test "$$fault" = diagnostic; then grep -q '^write(2</dev/full[<>].*ENOSPC' "$$d/trace"; \
+	        else printf 'uncertain commit, inspect history\n' | cmp - "$$err"; fi;; \
+	      receipt) \
+	        traced >/dev/full 2>"$$d/error" && exit 1 || test $$? = 1; \
+	        test ! -s "$$d/error"; grep -q '^write(1</dev/full[<>].*ENOSPC' "$$d/trace";; \
+	      close) \
+	        traced -e "inject=close:error=EIO:when=$$close" >"$$d/out" 2>"$$d/error"; \
+	        grep -F "<$$dir>" "$$d/trace" | grep -q '^close(.*EIO .*INJECTED'; \
+	        test ! -s "$$d/error"; cmp "$$d/out" "$$d/receipt";; \
+	    esac; \
+	    cmp "$$control/journal" "$$dir/journal"; t recover | cmp - "$$d/refs"; \
+	    test "$$(t head "$$ref")" = "$$(cat "$$d/receipt")"; echo "$$op $$fault checked"; \
+	  done; \
 	done
 
 .PHONY: test-replay

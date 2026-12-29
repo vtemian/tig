@@ -27,6 +27,8 @@ pub mod Continuity
 pub mod Parents
 pub mod InputIo
 pub mod OutputIo
+pub mod Visibility
+pub mod Transactions
 pub mod Dispatch
 pub mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
@@ -65,6 +67,10 @@ use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
+use Rattle.kernel.crate.proofs.Transactions as tx
+from Rattle.kernel.specs use Locked, Ran, syncing
+from Rattle.std.specs.System.Io use GivesUp
+from Rattle.kernel.crate.proofs.Recovery use Trace
 from Rattle.kernel.crate.proofs.Continuity use Installs, connect, InstalledUpdate
 use Rattle.kernel.crate.proofs.Continuity as continuity
 pub from Rattle.kernel.crate.proofs.Reachable use published-in
@@ -1818,3 +1824,149 @@ conflict-after prefix events seal name expected next valid ext observed bytes (i
   absurd (grind_qf only (same, observed.2, bytes, ext.0, ext.1 name, same-bytes name, ext.5.1))
 conflict-after _ _ _ _ _ _ valid _ _ _ (inr (_, inl (bad, _))) = absurd grind_qf
 conflict-after _ _ _ _ _ _ _ _ _ _ (inr (stop, inr (_, _, result))) = (stop, result)
+
+-- All writer forms, indexed by the requested ref and expected tip.
+pub data Writer : T.cli-Request → Bytes → Bytes → Type 0 where
+  starts : Writer T.Init (literal "main") []
+  branches : (name id : Bytes) → Writer (T.Branch name id) name []
+  changes : {name expected : Bytes} {cmd : T.cli-Request} →
+    Changing name expected cmd → Writer cmd name expected
+
+-- The old bytes for a continuing writer were actually read here.
+-- Only creation starts at the empty journal prefix.
+abbrev pub Source : ℕ → Bool → Trace → Trace → List WireEvent → Bytes → Bytes → Type 0
+Source _ true acquired loaded events prefix seal =
+  (loaded ≡ acquired) × (events ≡ []) × (prefix ≡ literal "Tig 1" ++ [ 10 ]) × (seal ≡ [])
+Source fd false acquired loaded events prefix seal =
+  (read : Trace) × JournalRead fd acquired read (Ok (events, seal, prefix)) × Walk fd read loaded
+
+abbrev pub Returned : ℕ → Bool → Trace → Trace → Trace → List Entry → Bytes → Bytes →
+  Dictionary → Bytes → Bytes → Result Bytes Bytes → Type 0
+Returned fd create acquired loaded done rows prefix seal source name expected answer =
+  (events : List WireEvent) × (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
+  Source fd create acquired loaded events prefix seal × OpenPrefix prefix events seal source rows ×
+  tx.Effect fd loaded done events prefix seal name expected source rows (some raw)
+
+-- Existing edit commands share the same journal and dispatch boundary.
+finish-change : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ} {loaded done : Trace}
+    {events : List WireEvent} {rows : List Entry} {seal prefix : Bytes}
+    {names : List Bytes} {table : Index} {answer : Result Bytes Bytes} →
+  Changing name expected cmd → OpenPrefix prefix events seal (names, table) rows →
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer →
+  (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
+  tx.Effect fd loaded done events prefix seal name expected (names, table) rows (some raw)
+finish-change {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref opened (raw, tried, line) =
+  (raw, line, tx.patched prefix seal name expected (patch-plan payload) opened tried)
+finish-change {name = name} {expected} {payload} {seal = seal} {prefix}
+    (change-path key put) opened (raw, tried, line) =
+  (raw, line, tx.patched prefix seal name expected (single-plan key payload put) opened tried)
+finish-change {name = name} {expected} {seal = seal} {prefix}
+    (merge-ref incoming guard) opened (raw, tried, line) =
+  (raw, line, tx.merged prefix seal name expected incoming guard opened tried)
+
+pub write-dispatched : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
+    {acquired loaded done : Trace} {rows : List Entry} {seal prefix : Bytes}
+    {names : List Bytes} {table : Index} {answer : Result Bytes Bytes} →
+  Writer cmd name expected →
+  Opened fd (is-init cmd) acquired loaded (Ok (rows, seal, prefix, names, table)) →
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer →
+  Returned fd (is-init cmd) acquired loaded done rows prefix seal (names, table) name expected answer
+write-dispatched starts opened (raw, tried, line) =
+  let fresh = empty-prefix opened.4 in
+  let action = tx.initialized fresh (rw (opened.1, opened.2, opened.3) at tried) in
+  ([], raw, line, (opened.0, refl, opened.3, opened.2), rw (opened.1, opened.2, opened.3) fresh,
+   rw (opened.1, opened.2, opened.3) action)
+write-dispatched {seal = seal} {prefix} {names} {table}
+    (branches name id) (read, events, _, journal, walk, _, _, _, seed, _, _, _, facts) (raw, tried, line) =
+  let opened = open-prefix journal seed facts.0 in
+  let stage = tx.branching {source = (names, table)} {events = events} seal name id
+    (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
+  (events, raw, line, (read, rw (seal-agrees seed facts.0) journal, walk), opened,
+   tx.returned {pending = []} {batch = []} prefix seal name [] id [] opened
+     ((λ _ _ h. h), λ h. h) stage refl tried)
+write-dispatched {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
+  let ordinary = existing change in
+  let (read, events, tail, journal, walk, _, _, _, seed, original, initial, _, facts) = rw ordinary at opened in
+  let ready = open-prefix {tail = tail} {original = original} {initial = initial} journal seed facts.0 in
+  let (raw, line, effect) = finish-change {payload = payload} {fd = fd} {seal = seal} {prefix = prefix}
+    change ready dispatched in
+  (events, raw, line, rw ordinary (read, rw (seal-agrees {tail = tail} {original = original}
+     {initial = initial} seed facts.0) journal, walk), ready, effect)
+
+abbrev pub UnderLockResult : ℕ → T.cli-Request → Bytes → Bytes → Trace → Trace →
+  Result Bytes Bytes → Type 0
+UnderLockResult fd cmd name expected acquired done answer =
+  ((error : Bytes) × Opened fd (is-init cmd) acquired done (Err error) × (answer ≡ Err error)) ⊎
+  ((loaded : Trace) × (rows : List Entry) × (seal prefix : Bytes) × (names : List Bytes) × (table : Index) ×
+   Returned fd (is-init cmd) acquired loaded done rows prefix seal (names, table) name expected answer)
+
+pub write-locked : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
+    {acquired done : Trace} {answer : Result Bytes Bytes} →
+  Writer cmd name expected → Locked fd cmd payload acquired done answer →
+  UnderLockResult fd cmd name expected acquired done answer
+write-locked _ (inl failed) = inl failed
+write-locked {payload = payload} {fd} writer (inr (loaded, rows, seal, prefix, names, table, opened, dispatch)) =
+  inr (loaded, rows, seal, prefix, names, table, write-dispatched {payload = payload} {fd = fd}
+    {rows = rows} {seal = seal} {prefix = prefix} {names = names} {table = table} writer opened dispatch)
+
+abbrev pub WriterResult : Bytes → T.cli-Request → Bytes → Bytes → Trace → Trace → Result Bytes Bytes → Type 0
+WriterResult path cmd name expected ready closed answer =
+  ((error : Bytes) × Attached path (is-init cmd) ready closed (Err error) × (answer ≡ Err error)) ⊎
+  ((fd : ℕ) × (acquired done : Trace) × (status : Result ℕ ℕ) ×
+   Attached path (is-init cmd) ready acquired (Ok fd) × UnderLockResult fd cmd name expected acquired done answer ×
+   Answered (closing fd) done closed status)
+
+pub write-ran : {path : Bytes} {cmd : T.cli-Request} {name expected payload : Bytes}
+    {ready closed : Trace} {answer : Result Bytes Bytes} →
+  Writer cmd name expected → Ran path cmd payload ready closed answer →
+  WriterResult path cmd name expected ready closed answer
+write-ran _ (inl failed) = inl failed
+write-ran {payload = payload} writer (inr (fd, acquired, done, status, attached, locked, close)) =
+  inr (fd, acquired, done, status, attached, write-locked {payload = payload} writer locked, close)
+
+-- No success or receipt premise. Includes failed final sync, failed
+-- repository close and incomplete output after the lock is released.
+pub cli-write : {path : Bytes} {cmd : T.cli-Request} {name expected : Bytes}
+    {start end : Trace} {status : ℕ} →
+  Writer cmd name expected → Exited (T.Repository path cmd) start end status →
+  Started (T.Repository path cmd) start end (T.Finished status) ⊎
+  ((payload : Bytes) × (ready closed : Trace) × (answer : Result Bytes Bytes) ×
+   Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+   WriterResult path cmd name expected ready closed answer ×
+   Delivered (response answer (λ e. e)) closed end status)
+cli-write _ (inl early) = inl early
+cli-write {path} {cmd} _ (inr (inl (test, _))) =
+  elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, bad) ↦ absurd grind_qf
+  ]
+cli-write {path} {cmd} writer (inr (inr (d, c, payload, ready, closed, answer, accepted, ran, sent))) =
+  elim (accepted-case path cmd (mode cmd) (T.Ready d c payload) accepted) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, same) ↦
+    let dir : d ≡ path = grind_qf only same in
+    let request : c ≡ cmd = grind_qf only same in
+    inr (payload, ready, closed, answer, rw (dir, request) at accepted,
+      write-ran {payload = payload} writer (rw (dir, request) at ran), sent)
+  ]
+
+-- After rename, status one may mean failed sync or lost output.
+-- Use the exchanges to distinguish these two cases, even if stderr fails.
+pub after-rename : {fd : ℕ} {visible done closed end : Trace}
+    {raw answer : Result Bytes Bytes} {status : ℕ} →
+  (id : Bytes) → tx.Response fd id visible done (some raw) → answer ≡ lined raw →
+  Delivered (response answer (λ e. e)) closed end status →
+  ((e : ℕ) × Answered (syncing fd) visible done (Err e) ×
+   Rejected (literal "uncertain commit, inspect history") 1 closed end answer status) ⊎
+  ((n : ℕ) × Answered (syncing fd) visible done (Ok n) × (answer ≡ Ok (id ++ [ 10 ])) ×
+    (((status ≡ 0) × WritesOn 1 (id ++ [ 10 ]) closed end [] ×
+       (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))) ⊎
+     ((status ≡ 1) × (e : ℕ) × GivesUp 1 (id ++ [ 10 ]) closed end e ×
+       (left : Bytes) × WritesOn 1 (id ++ [ 10 ]) closed end left ×
+       (bytes_out 1 end ++ left ≡ bytes_out 1 closed ++ (id ++ [ 10 ])))))
+after-rename id (Err e, call, reply) line sent =
+  inl (e, call, rejected (literal "uncertain commit, inspect history")
+    (grind_qf only (line, reply)) sent refl grind_qf)
+after-rename {answer = answer} id (Ok n, call, reply) line sent =
+  let ok : answer ≡ Ok (id ++ [ 10 ]) = grind_qf only (line, reply) in
+  inr (n, call, ok, rw ok at sent)

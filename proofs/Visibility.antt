@@ -1,0 +1,161 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Visibility ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Result, Ok, Err
+from Rattle.kernel.specs use Bytes, Entries, Installed, placed, literal, journal-file, decode
+from Rattle.kernel.specs use Committed, Dictionary, Candidate, Entry, refname, Authorized, update, Walk, still
+from Rattle.kernel.crate.proofs.Access use target-walk
+from Rattle.kernel.specs use Answered, syncing, renaming, PreparedFile, Preparing, Replaced
+from Rattle.kernel.specs use Synced, Persisting, Persisted, Recorded, commit-error
+from Rattle.kernel.crate.proofs.OutputIo use Staged, staged, installed
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.crate.proofs.Files use Files, Honors, Fresh, partial, Extends
+use Rattle.kernel.crate.proofs.Continuity as history
+use Rattle.std.specs.System.Linux as linux
+from std.Bool use true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, some, none
+
+-- Only scratch activity, directory sync or an unsuccessful rename
+-- may follow the installed prefix on a pre-publication stop.
+pub data Quiet (dir : ℕ) : Trace → Trace → Type 0 where
+  done : {now : Trace} → Quiet dir now now
+  preparing : {before now : Trace} (raw : Bytes) →
+    Preparing dir raw before now → Quiet dir before now
+  failed : {before now : Trace} (raw error : Bytes) →
+    PreparedFile dir raw before now (some error) → Quiet dir before now
+  denied : {before now : Trace} (leaf raw : Bytes) (middle : Trace) (e : ℕ) →
+    Staged dir raw before middle → Answered (renaming dir leaf) middle now (Err e) → Quiet dir before now
+  syncing-dir : {before now : Trace} →
+    linux.Appends (syncing dir) before now → Quiet dir before now
+  synced : {before now : Trace} (middle : Trace) →
+    Synced dir before middle → Quiet dir middle now → Quiet dir before now
+
+abbrev pub Stopped : ℕ → Entries → Trace → Trace → Type 0
+Stopped dir objects before after = (middle : Trace) × (rest : Entries) ×
+  Installed dir objects before rest middle × Quiet dir middle after
+
+-- The old journal can survive a partial installation. Successful
+-- replacements must affect just their destination and the quiet suffix
+-- must preserve the object directory as a whole.
+pub unchanged : {dir : ℕ} {objects : Entries} {before after : Trace}
+    {start bytes : Bytes} {initial : Files} →
+  (image : Trace → Files) (stop : Stopped dir objects before after) →
+  Fresh (image before) objects → Honors image stop.2 →
+  Extends (image stop.0) (image after) →
+  history.Trace start initial bytes (image before) → history.Trace start initial bytes (image after)
+unchanged image stop valid honors quiet prior =
+  history.unchanged (history.unchanged prior (partial image stop.2 honors valid)) quiet
+
+-- At this point the new journal is visible. The final directory sync
+-- may not yet have run. It is not part of this witness.
+abbrev pub Visible : ℕ → Bytes → Trace → Trace → Type 0
+Visible dir log before visible =
+  (first ready : Trace) × Synced dir before first × Staged dir log first ready ×
+  (n : ℕ) × Answered (renaming dir journal-file) ready visible (Ok n)
+
+abbrev pub Exposed : ℕ → Entries → Bytes → Trace → Trace → Type 0
+Exposed dir objects log before now =
+  (middle visible : Trace) × Installed dir objects before [] middle ×
+  Visible dir log middle visible × ((now ≡ visible) ⊎ linux.Appends (syncing dir) visible now)
+
+-- Appends contains the exchange's actual result even when the caller
+-- has not yet returned. Split on the syscall result, not a diagnostic.
+answer : {A : Type 0} (reply : Result ℕ ℕ) →
+  ((n : ℕ) → Ok n ≡ reply → A) → ((e : ℕ) → Err e ≡ reply → A) → A
+answer (Ok n) ok _ = ok n refl
+answer (Err e) _ bad = bad e refl
+
+pub interrupted : {dir : ℕ} {objects : Entries} {log : Bytes} {before now : Trace} →
+  Persisting dir objects log before now →
+  Stopped dir objects before now ⊎ Exposed dir objects log before now
+interrupted (inl (_, raw, _, mid, files, _, inl saving)) =
+  inl (mid, _, files, preparing raw saving)
+interrupted {now = now} (inl (id, raw, rest, mid, files, valid, inr (ready, saved, call))) =
+  answer (decode Ok Err call.call.result)
+    (λ n ok. inl (now, rest, placed id raw rest mid now files valid
+      (inr (ready, saved, Ok n, (call, ok), refl)), done))
+    (λ e bad. inl (mid, _, files, denied (id ++ [ 0 ]) raw ready e (staged saved) (call, bad)))
+interrupted (inr (mid, files, inl barrier)) = inl (mid, [], files, syncing-dir barrier)
+interrupted {log = log} (inr (mid, files, inr (first, pre, inl (inl saving)))) =
+  inl (mid, [], files, synced first pre (preparing log saving))
+interrupted {log = log} {now = now}
+    (inr (mid, files, inr (first, pre, inl (inr (ready, saved, call))))) =
+  answer (decode Ok Err call.call.result)
+    (λ n ok. inr (mid, now, files, (first, ready, pre, staged saved, n, (call, ok)), inl refl))
+    (λ e bad. inl (mid, [], files, synced first pre
+      (denied journal-file log ready e (staged saved) (call, bad))))
+interrupted (inr (mid, files, inr (first, pre, inr (visible, replaced, final)))) =
+  let (ready, saved, n, renamed) = installed replaced in
+  inr (mid, visible, files, (first, ready, pre, saved, n, renamed), inr final)
+
+quiet : {dir : ℕ} {leaf raw error : Bytes} {before after : Trace} →
+  Replaced dir leaf raw before after (some error) → Quiet dir before after
+quiet {raw = raw} (inl (e, prepared, _)) = failed raw e prepared
+quiet (inr (_, _, Ok _, _, bad)) = absurd grind_qf
+quiet {leaf = leaf} {raw} (inr (ready, saved, Err e, denied-call, _)) =
+  denied leaf raw ready e (staged saved) denied-call
+
+abbrev pub FinalSync : ℕ → Entries → Bytes → Trace → Trace → Type 0
+FinalSync dir objects log before after =
+  (mid visible : Trace) × Installed dir objects before [] mid × Visible dir log mid visible ×
+  (reply : Result ℕ ℕ) × Answered (syncing dir) visible after reply
+
+pub finished : {dir : ℕ} {objects : Entries} {log : Bytes} {before after : Trace} {failure : Option Bytes} →
+  Persisted dir objects log before after failure →
+  ((error : Bytes) × (failure ≡ some error) × Stopped dir objects before after) ⊎
+  ((step : FinalSync dir objects log before after) × (failure ≡ commit-error step.4))
+finished (inl (_, _, _, mid, files, inl (_, same, fail))) =
+  inl (literal "invalid object ID", fail, (mid, _, files, rw same done))
+finished (inl (_, _, _, mid, files, inr (e, _, replaced, fail))) =
+  inl (e, fail, (mid, _, files, quiet replaced))
+finished (inr (mid, files, inl (_, sync, fail))) =
+  inl (literal "object directory sync failed", fail, (mid, [], files, syncing-dir sync.0))
+finished (inr (mid, files, inr (first, pre, inl (e, replaced, fail)))) =
+  inl (e, fail, (mid, [], files, synced first pre (quiet replaced)))
+finished (inr (mid, files, inr (first, pre, inr (visible, replaced, reply, sync, fail)))) =
+  let (ready, saved, n, renamed) = installed replaced in
+  inr ((mid, visible, files, (first, ready, pre, saved, n, renamed), reply, sync), fail)
+
+abbrev pub report : Bytes → Result ℕ ℕ → Result Bytes Bytes
+report next (Ok _) = Ok next
+report _ (Err _) = Err (literal "uncertain commit, inspect history")
+
+abbrev pub Outcome : ℕ → Entries → Bytes → Bytes → Trace → Trace → Result Bytes Bytes → Type 0
+Outcome dir objects log next before after result =
+  ((error : Bytes) × (result ≡ Err error) × Stopped dir objects before after) ⊎
+  ((step : FinalSync dir objects log before after) × (result ≡ report next step.4))
+
+pub recorded : {dir : ℕ} {objects : Entries} {log next : Bytes} {before after : Trace} →
+  (result : Result Bytes Bytes) → Recorded dir objects log next before after result →
+  Outcome dir objects log next before after result
+recorded (Ok id) (persisted, same) = elim (finished persisted) [
+    inl (_, bad, _) ↦ absurd grind_qf
+  | inr (step, reported) ↦ inr (step, grind_qf only (reported, same))
+  ]
+recorded (Err e) persisted = elim (finished persisted) [
+    inl (_, _, stop) ↦ inl (e, refl, stop)
+  | inr (step, reported) ↦ inr (step, grind_qf only reported)
+  ]
+
+-- Refusal and failed target reads perform at most a read-only walk.
+-- Every other path has a valid ref and the actual successful authorization.
+pub attempt : {dir : ℕ} {objects : Entries} {source : Dictionary}
+    {prefix seal name expected next guard : Bytes} {rows : List Entry} {batch : List Candidate}
+    {before after : Trace} {result : Result Bytes Bytes} →
+  Committed dir objects source prefix seal name expected next guard rows batch before after result →
+  ((error : Bytes) × (result ≡ Err error) × Walk dir before after) ⊎
+  ((refname name ≡ true) × (ready : Trace) ×
+   Authorized dir objects source seal name expected next guard rows batch before ready 1 ×
+   Outcome dir objects (update prefix seal name expected next) next ready after result)
+attempt (inl (_, same, fail)) = inl (literal "invalid ref", fail, rw same still)
+attempt (inr (_, inl (e, read, fail))) =
+  inl (e, fail, target-walk {table = []} (Err e) read)
+attempt (inr (_, inr (_, _, approval, inl (_, same, fail)))) =
+  inl (_, fail, rw same (target-walk {table = approval.5} (Ok approval.1) approval.7))
+attempt {next = next} {result = result}
+    (inr (valid, inr (_, ready, approval, inr (ok, wrote)))) =
+  inr (valid, ready, rw ok at approval, recorded {next = next} result wrote)

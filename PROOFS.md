@@ -166,7 +166,8 @@ copy falls outside those rules and can pass recovery.
   each successful staged replacement updates just its destination.
   `reserve` proves that staging preserves existing objects and places
   only absent names in the pending map. `installed` proves the ordered
-  renames realize that overlay at every key.
+  renames realize that overlay at every key. `partial` proves that
+  any prefix of these renames also preserves every pre-existing file.
 * [Installation](proofs/Immutability.antt) threads this result through
   the blob, bucket and snapshot staging loops. Given those filesystem
   premises, every successful CLI publication preserves every existing
@@ -273,6 +274,29 @@ copy falls outside those rules and can pass recovery.
   after journal rename. Failure of that last sync reports an uncertain
   commit. Earlier failures can leave unpublished objects. This claim
   ends at the storage return, before any CLI output.
+* [Visibility](proofs/Visibility.antt) classifies both `Persisting`
+  exchanges and returned persistence results at the journal rename.
+  A stop before publication carries the installed object prefix and
+  the remaining scratch, sync or failed rename calls. A successful
+  journal rename requires installation of every object and a successful
+  first directory sync. The final directory sync may still be pending.
+  The proof uses the result recorded in the actual rename exchange.
+* [Transactions](proofs/Transactions.antt) and [`cli-write`](proofs/Lib.antt)
+  cover all normal exits of init, branch, put, rm, snapshot and merge.
+  They retain early failures during input, attach and load. A dispatched
+  operation either fails during a read-only walk, stops with an object
+  prefix installed before any successful journal rename, or exposes
+  the exact extended journal with its `Installs` witness. The same file assumptions apply,
+  with stable reads from dispatch through authorization. The old-journal
+  case assumes the remaining scratch operations and failed calls do not
+  remove or overwrite installed files.
+* After a successful rename, `after-rename` distinguishes failed sync
+  from failed receipt delivery. Failed sync gives status 1 and attempts
+  to write `uncertain commit, inspect history` to stderr. After successful
+  sync, complete receipt output gives status 0. Failed output gives
+  status 1 and accounts for the bytes written and the remainder. These
+  cases hold for either result of the repository close attempt. Exit
+  status alone cannot identify the visible journal.
 * The `sha256` handler has a combined contract from stdin to exit.
   A read error yields status 1 without writing. After EOF it writes the
   lowercase hex digest of the input to stdout, followed by a newline.
@@ -552,9 +576,10 @@ copy falls outside those rules and can pass recovery.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability. It still needs to connect per-path effects to the
    installed bytes across the complete CLI. The stored history proof
-   covers successful writers and modeled crash outcomes. It still
-   needs to classify interrupted and failed publications from their
-   individual I/O traces. The separate numeric model still needs the
+   covers normal writer exits and modeled crash outcomes. Interrupted
+   persistence has a local classification. Connecting it through
+   the entire in-flight CLI still requires carrying the opening
+   dictionary to authorization. The separate numeric model still needs the
    link from candidate tokens to its graph and storage premises.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -599,13 +624,13 @@ make test
 
 ## Evidence
 
-[Runtime 27fcc05](https://github.com/vtemian/tig/tree/27fcc0592da286e2c55a30e04c5e3880b3359dbe)
+[Runtime 4ca6123](https://github.com/vtemian/tig/tree/4ca6123d57eb551790e96e2d175a5814ab5b2476)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/parent6` the extraction. The theorem used
+`inputs` the build inputs and `out/returned4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -689,7 +714,15 @@ unchanged. A separate single-file edit checks call order and injects
 EIO at six syncs, four renames and the first staging close, one failure
 per invocation. Each failure produces no receipt. Recovery sees the
 new tip after the last directory sync fails. The other cases preserve
-the old journal and allow retry. Under QEMU these are host syscall
+the old journal and allow retry.
+
+`make test-visible` runs four cases for each of the six writer commands.
+It fails the final directory sync, repeats that failure with stderr on
+`/dev/full`, loses the receipt on stdout and injects a repository close
+error. Each of the 24 runs checks the expected status and output, then
+compares the visible journal byte for byte, the recovered ref map and
+the written ref against a successful control. The repository close
+error is currently ignored. Under QEMU these are host syscall
 injections. They do not model torn sectors, real power loss or every
 possible error. Skipping a close via injection can also leave its file
 descriptor open until exit.
