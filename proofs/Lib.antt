@@ -1682,6 +1682,26 @@ plan-inputs {expected = expected} {incoming} {rows} seed (replayed, cache, scann
    source original (base x y rows) (third.0 _ _ reverse) ancestor-seen,
    (at, bound, unique), root, lhs, rhs, plan, resolved)
 
+-- Relate every subsequent successful read of the four versions at
+-- this path to the exact payloads used by the three-way rule.
+abbrev pub MergeReadback : FileMap → Bytes → Bytes → Bytes → Bytes → Type 0
+MergeReadback disk base expected incoming receipt =
+  (q : Bytes) → (a b c result : Option Bytes) ×
+  Readback disk base q a × Readback disk expected q b ×
+  Readback disk incoming q c × Readback disk receipt q result × three.Merged a b c result
+
+merge-readback : (disk : FileMap) (base expected incoming receipt : Bytes) →
+  reachable.Snapshot disk base → reachable.Snapshot disk expected →
+  reachable.Snapshot disk incoming → reachable.Snapshot disk receipt →
+  three.Outcome disk base expected incoming receipt → MergeReadback disk base expected incoming receipt
+merge-readback disk base expected incoming receipt old left right next outcome q =
+  let (a, x) = readback disk base q old in
+  let (b, y) = readback disk expected q left in
+  let (c, z) = readback disk incoming q right in
+  let (r, t) = readback disk receipt q next in
+  (a, b, c, r, x, y, z, t,
+   three.payloads disk base expected incoming receipt outcome q a b c r x.0 y.0 z.0 t.0)
+
 pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Merge name expected incoming guard)) start end 0 →
   (fd : ℕ) × (receipt : Bytes) × (acquired read loaded planned built authorized installed done : List Exchange) ×
@@ -1704,7 +1724,8 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   closure.InstalledEdit planned events seal name expected changes receipt files ×
   ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
     Honors image files → Bounded (image installed) → reachable.Closed (image authorized) events →
-    three.Outcome (image installed) inputs.2 expected incoming receipt) ×
+    three.Outcome (image installed) inputs.2 expected incoming receipt ×
+    MergeReadback (image installed) inputs.2 expected incoming receipt) ×
   Installs planned events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
@@ -1735,8 +1756,15 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    written.0, files, stored, graph,
    (λ image stable honors small closed.
      let suffix = between stable (tx.planned plan.2) still in
-     three.installed inputs.2 expected incoming receipt inputs.13 inputs.14 inputs.15 inputs.16 inputs.17
-       (between stable still store) (stored.0 image suffix honors).0 (graph image suffix honors small closed).1),
+     let grow = (stored.0 image suffix honors).0 in
+     let history = graph image suffix honors small closed in
+     let outcome = three.installed inputs.2 expected incoming receipt inputs.13 inputs.14 inputs.15
+       inputs.16 inputs.17 (between stable still store) grow history.1 in
+     let kept = reachable.preserved {events = events} closed grow in
+     let event = wire-event seal name expected receipt in
+     let published = history.0 receipt (rw (reachable.last receipt false events event, same-bytes receipt) refl) in
+     (outcome, merge-readback (image installed) inputs.2 expected incoming receipt
+       (kept inputs.2 inputs.11.2) (kept expected inputs.9.2) (kept incoming inputs.10.2) published outcome)),
    rw written.1 (connect {events = events} {seal = seal} {name = name}
      {expected = expected} {files = files} stored.0
        (λ image stable honors small closed. (graph image stable honors small closed).0)), order,
