@@ -1,15 +1,15 @@
-revision e3b5252073924d4243e763d2ddd47c60706ce372
-tree 22624ee3d133c315a7081afacc1247acecdf8496
+revision fbb4a2a72801e2da39d9b1820b44bd95edefcdf0
+tree 8c5a982f6ab1b4ea997295fd47c6b7d496d28dfb
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux aarch64, x86_64 compiler and executable under QEMU_CPU=max
 theorem + verdict exit 0
-Tue Dec 29 15:35:30 UTC 2026
+Tue Dec 29 16:05:02 UTC 2026
 99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 be82103a538c4ced0f4503bb9c11d129db93cb15ebcbf6b39858e1d604bd12de  kernel
-c1afb521e2d4c5074966ff3d88e6e0791a2bf86d28494f359675c757b3ce49c9  kernel.theorem
+53fbc227cc8b816128af64903903a143da15c56f6ee9400699485828d7fb9999  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -84,3 +84,14 @@ error: computed as far as they go, the two types differ only where one has `1` (
      |
 2027 |       rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf))))
      |                                                                              ^^^^
+
+Panic control at fbb4a2a72801e2da39d9b1820b44bd95edefcdf0. In src/codec.rt replace &bytes[..n] in the truncation loop with &bytes[..bytes.len() + 1].
+Focused theorem diagnostic with --trial --no-callees --only codec-check_codec. No artifact emitted.
+6e6de373198848251dc528ae0bc0c1937f4721ea6ad45b7b8136959041f1dfff  out/badpanic1/src/codec.rt
+diagnostic exit 1
+error: `codec-check_codec` has goals that its tactic doesn't prove
+   --> out/badpanic1/src/codec.rt:322:1
+    |
+322 | pub fn check_codec() -> Check<()> {
+    | ^
+    goal checked_subslice-allowed, line 358
