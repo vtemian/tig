@@ -18,7 +18,8 @@ from RattleGenerated.Prelude use Err, Ok, Result
 from RattleIntegers.Integer use ℤ, pos, negsuc
 from RattleStatements.Proofs.OwnCalls use own_steps
 from native.List use take, length-replicate
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], ◌++◌, ◌∷◌, map-append
+from Rattle.kernel.specs use Candidate, Tagged, Index, token, keys
 from std.Logic use inl, inr
 from std.Option use some, none
 from Rattle.kernel.specs use Entries, Loaded, Reserved, Answered, opening, hexword, find-path, put-entry
@@ -55,12 +56,30 @@ pub store-impl-Store-stage-io-stage_prepared-always {𝓁} :
 store-impl-Store-stage-io-stage_prepared-always k =
   own_steps λ _ read. rw k.new.ensures.value.0 at read
 
+tagged : {table : Index} {prior checked : List Candidate} {id : Bytes} →
+  (x : Candidate) → token table id ≡ some x.0.0 → checked ≡ prior ++ [ x ] →
+  Tagged table prior id checked
+tagged {prior = prior} {id = id} x found adds later keeps =
+  rw adds (map-append (λ (y : Candidate). some y.0.0) prior [ x ] ∙
+    ap (λ k. keys prior ++ [ k ]) (sym (keeps id x.0.0 found)))
+
+pub store-impl-Store-stage_prepared-returns {𝓁} :
+  needs.store-impl-Store-stage_prepared-returns-goal {𝓁}
+store-impl-Store-stage_prepared-returns k =
+  let key = k.token-key.result in
+  let x : Candidate = ((key, key, k.if-exists.prior, key), (k.args.kind, k.args.slot), k.args.edges) in
+  (grind auto, grind auto, grind auto, grind auto, grind auto,
+   rw k.end-self (tagged x (grind auto) (grind auto)))
+
 pub store-impl-Store-stage_prepared-io-returns {𝓁} :
   needs.store-impl-Store-stage_prepared-io-returns-goal {𝓁}
 store-impl-Store-stage_prepared-io-returns k =
   let frame = k.token-key.ensures.value in
   let checked = rw (k.in_ok-exists.is, frame.0, frame.1) at k.reserve-exists.ensures.io in
-  record { plain = grind auto; io =
+  let key = k.token-key.result in
+  let x : Candidate = ((key, key, k.if-exists.prior, key), (k.args.kind, k.args.slot), k.args.edges) in
+  record { plain = (grind auto, grind auto, grind auto, grind auto, grind auto,
+    rw k.end-self (tagged x (grind auto) (grind auto))); io =
     rw k.end-self (k.id-id.ensures.value, k.in_ok-exists.field-0, checked,
       k.token-key.result, grind auto); }
 

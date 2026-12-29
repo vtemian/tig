@@ -144,7 +144,9 @@ from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
 from Prim.Native.Nat use ℕ, zero, suc
 from std.Bool use Bool, true, false, cond, ◌&&◌
-from std.List use List, [], ◌∷◌, ◌++◌
+from std.List use List, [], ◌∷◌, ◌++◌, map
+from Rattle.kernel.specs use Named, keys, blob-ids, bucket-ids
+from Rattle.kernel.crate.proofs.Preparation use combine, projected
 from std.List use Mem, mem-append_right, mem-cons_self, map-append
 from Rattle.kernel.crate.needs use tree-build-loop-step-preserved-goal
 from Rattle.kernel.specs use outputs, Output, blobs
@@ -205,17 +207,18 @@ pub edit-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : List
   Edited source dir old prior rows prefix seal name expected incoming guard changes before after (Ok receipt) →
   ((guard ≡ []) ⊎ (guard ≡ receipt)) ×
   (pending : Entries) × (checked : List Candidate) × (ready authorized installed : List Exchange) ×
-  BuiltEdit dir old prior rows expected incoming changes before ready pending checked receipt ×
+  (built : BuiltEdit dir old prior rows expected incoming changes before ready pending checked receipt) ×
   ((initial : Dictionary) × Preserves source initial ×
-    Authorized dir pending initial seal name expected receipt guard rows checked ready authorized 1) ×
+    Authorized dir pending initial seal name expected receipt guard rows checked ready authorized 1 ×
+    Named initial.1 prior (bucket-ids built.9 ++ [ receipt ]) [] checked) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
 edit-order (inl (_, bad, _)) = absurd grind_qf
-edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agreed, initial, kept, committed)) =
+edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agreed, initial, kept, committed, ids)) =
   let (valid, same-id, authorized, installed, approval, files, order)
     = publish-order {prior = seal} {guard = guard} {batch = checked} committed in
   rw same-id (guard-matches guard next agreed, pending, checked, ready, authorized, installed,
-     built, (initial, kept, approval), files, order, valid)
+     built, (initial, kept, approval, ids), files, order, valid)
 
 abbrev pub Passed : Dictionary → List Entry → Bytes → Bytes → Type 0
 Passed source rows name expected =
@@ -231,20 +234,21 @@ pub patch-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Lis
   (overlay pending : Entries) × (blobs checked : List Candidate) ×
   (staged ready authorized installed : List Exchange) ×
   StagedBlobs dir old prior before objects [] overlay blobs staged ×
-  BuiltEdit dir overlay blobs rows expected [] changes staged ready pending checked receipt ×
+  (built : BuiltEdit dir overlay blobs rows expected [] changes staged ready pending checked receipt) ×
   ((initial : Dictionary) × Preserves source initial ×
-    Authorized dir pending initial seal name expected receipt [] rows checked ready authorized 1) ×
+    Authorized dir pending initial seal name expected receipt [] rows checked ready authorized 1 ×
+    Named initial.1 prior (blob-ids objects ++ (bucket-ids built.9 ++ [ receipt ])) [] checked) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
 patch-order (_, _, inl (_, _, _, bad)) = absurd grind_qf
 patch-order (_, _, inr (_, inl (_, bad, _))) = absurd grind_qf
 patch-order {seal = seal} (tested, first, inr (pass,
-    inr (changes, objects, plan, staged, overlay, batch, prepared, start, middle, edited))) =
-  let (_, pending, checked, ready, authorized, installed, built, (initial, final, approval), files, order, named)
+    inr (changes, objects, plan, staged, overlay, batch, prepared, start, middle, edited, blobs))) =
+  let (_, pending, checked, ready, authorized, installed, built, (initial, final, approval, ids), files, order, named)
     = edit-order {seal = seal} {incoming = []} {guard = []} {changes = changes} edited in
   ((tested, first, pass), changes, objects, plan, overlay, pending, batch, checked,
    staged, ready, authorized, installed, prepared, built,
-   (initial, grow-both first (grow-both middle final), approval), files, order, named)
+   (initial, grow-both first (grow-both middle final), approval, combine blobs final.0 ids), files, order, named)
 
 pub invalid-plan : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
   {prefix seal name expected : Bytes} {before after : List Exchange} {answer : Result Bytes Bytes} →
@@ -252,7 +256,7 @@ pub invalid-plan : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Li
   (error : Bytes) × (answer ≡ Err error) × Walk dir before after
 invalid-plan (_, _, inl (error, _, same, failed)) = (error, failed, rw same still)
 invalid-plan (_, _, inr (_, inl stopped)) = stopped
-invalid-plan (_, _, inr (_, inr (_, _, bad, _, _, _, _, _, _, _))) = absurd grind_qf
+invalid-plan (_, _, inr (_, inr (_, _, bad, _, _, _, _, _, _, _, _))) = absurd grind_qf
 
 pub store-verify-returns-then-same {𝓁} : store-verify-returns-then-same-goal {𝓁}
 store-verify-returns-then-same k =
@@ -624,20 +628,21 @@ pub merge-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Lis
   (planned ready authorized installed : List Exchange) ×
   ((tested : Dictionary) × Preserves source tested ×
     Planned tested dir old rows expected incoming before planned changes) ×
-  BuiltEdit dir old prior rows expected incoming changes planned ready pending checked receipt ×
+  (built : BuiltEdit dir old prior rows expected incoming changes planned ready pending checked receipt) ×
   ((initial : Dictionary) × Preserves source initial ×
-    Authorized dir pending initial seal name expected receipt (required-id guard) rows checked ready authorized 1) ×
+    Authorized dir pending initial seal name expected receipt (required-id guard) rows checked ready authorized 1 ×
+    Named initial.1 prior (bucket-ids built.9 ++ [ receipt ]) [] checked) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
 merge-order (_, _, inl (_, _, _, bad)) = absurd grind_qf
 merge-order (_, _, inr (_, inl (_, bad, _, _))) = absurd grind_qf
 merge-order {seal = seal} {incoming} {receipt} {guard}
     (tested, first, inr (pass, inr (valid, planned, changes, plan, start, middle, edited))) =
-  let (matches, pending, checked, ready, authorized, installed, built, (initial, final, approval), files, trace, named)
+  let (matches, pending, checked, ready, authorized, installed, built, (initial, final, approval, ids), files, trace, named)
     = edit-order {seal = seal} {incoming = incoming} {guard = required-id guard} {changes = changes} edited in
   ((tested, first, pass), matched guard receipt valid matches, changes, pending, checked,
    planned, ready, authorized, installed, (tested, first, plan), built,
-   (initial, grow-both first (grow-both middle final), approval), files, trace, named)
+   (initial, grow-both first (grow-both middle final), approval, ids), files, trace, named)
 
 -- The two directions are needed separately. A hit returns the original
 -- spelling, and a fresh append must not shadow any older token.
@@ -1587,6 +1592,7 @@ pub cli-init : {path : Bytes} {start end : List Exchange} →
   ((bytes : Bytes) × Inspected fd pending id ready authorized (Ok bytes) ×
     (decode-snapshot bytes ≡ some ([], [], []))) ×
   (approval : Authorized fd pending initial [] (literal "main") [] id [] [] checked ready authorized 1) ×
+  (keys checked ≡ [ token approval.5 id ]) ×
   (written : Extended (literal "Tig 1" ++ [ 10 ]) [] [] (literal "main") [] id source []
     (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd pending authorized [] installed) ×
@@ -1624,6 +1630,7 @@ cli-init {path} success =
         (fd, acquired, prepared, authorized, installed, done, pending, checked, (names, table), initial,
          grind_qf only (accepted, attached), opened.4, grew, rw exact at proposed,
          genesis-read {pending = pending} {source = initial} {batch = checked} valid verified, verified,
+         grind_qf only (proposed.4, verified.10, verified.16),
          written.0, files,
          submitted, (λ image stable honors.
            let stored = submitted.0 image stable honors in
@@ -1708,6 +1715,7 @@ PatchReceipt path name expected reads parse start end =
   (built-edit : BuiltEdit fd overlay blobs rows expected [] changes staged built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt [] rows checked built authorized 1) ×
+  (keys checked ≡ map (token approval.5) (blob-ids objects ++ (bucket-ids built-edit.9 ++ [ receipt ]))) ×
   (written : Extended prefix events seal name expected receipt (names, table) rows
     (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd pending authorized [] installed) ×
@@ -1738,7 +1746,7 @@ patch-receipt {name = name} {expected} parse {fd} {payload} {ready = ready} {acq
   let (receipt, result, line) =
     replied-id (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) loaded done) dispatch in
   let (pass, changes, objects, compiled, overlay, pending, blobs, checked, staged, built, authorized, installed,
-       prepared, tree, (source, growth, approval), files, order, named) =
+       prepared, tree, (source, growth, approval, ids), files, order, named) =
     patch-order {prior = []} {seal = seal} {work = payloads.work (parse payload)} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
   let earlier = store-proof.blobs prepared in
@@ -1756,6 +1764,7 @@ patch-receipt {name = name} {expected} parse {fd} {payload} {ready = ready} {acq
    events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
    blobs, checked, source, input, attached, journal, seed, facts,
    matched.0, matched.1, edits, parsed, mapped, prepared, tree, growth, approval,
+   projected {prior = []} {xs = blob-ids objects ++ (bucket-ids tree.9 ++ [ receipt ])} ids approval.6.0,
    written.0,
    files, stored, graph,
    (λ image stable honors small closed q.
@@ -1953,6 +1962,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (built-edit : BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt (required-id guard) rows checked built authorized 1) ×
+  (keys checked ≡ map (token approval.5) (bucket-ids built-edit.9 ++ [ receipt ])) ×
   (written : Extended prefix events seal name expected receipt (names, table) rows
     (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd pending authorized [] installed) ×
@@ -1973,7 +1983,7 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   let (receipt, result, line) =
     replied-id (Merged (names, table) fd [] [] rows prefix seal name expected incoming guard loaded done) dispatch in
   let (pass, match-guard, changes, pending, checked, planned, built, authorized, installed,
-       plan, tree, (source, growth, approval), files, order, named) =
+       plan, tree, (source, growth, approval, ids), files, order, named) =
     merge-order {prior = []} {seal = seal} {guard = guard} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
   let inputs = plan-inputs seed facts plan in
@@ -1990,6 +2000,7 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
    match-guard, inputs, tree, growth, approval,
+   projected {prior = []} {xs = bucket-ids tree.9 ++ [ receipt ]} ids approval.6.0,
    written.0, files, stored, graph,
    (λ image stable honors small closed.
      let suffix = between stable (tx.planned plan.2) still in

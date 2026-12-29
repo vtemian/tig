@@ -1661,6 +1661,25 @@ Proposed dir old id bytes kind slot edges prior before after new checked (Ok ans
 Proposed dir old id bytes _ _ _ prior before after new checked (Err e) =
   Reserved dir old id bytes before after new (Err e) × (checked ≡ prior)
 
+-- The projected candidates must name the actual prepared object IDs,
+-- in order, even after later interning by the writer or authorizer.
+abbrev pub keys : List Candidate → List (Option ℕ)
+keys batch = map (λ (x : Candidate). some x.0.0) batch
+
+abbrev pub blob-ids : Entries → List Bytes
+blob-ids items = map (λ (x : Bytes × Bytes). x.0) items
+
+abbrev pub bucket-ids : List Output → List Bytes
+bucket-ids items = map (λ (x : Output). x.2) items
+
+abbrev pub Tagged : Index → List Candidate → Bytes → List Candidate → Type 0
+Tagged table prior id checked = (later : Index) → Keeps table later →
+  keys checked ≡ keys prior ++ [ token later id ]
+
+abbrev pub Named : Index → List Candidate → List Bytes → List Bytes → List Candidate → Type 0
+Named table prior all rest checked = (later : Index) → Keeps table later →
+  keys checked ++ map (token later) rest ≡ keys prior ++ map (token later) all
+
 abbrev pub permitted : ℕ → Candidate → Bool
 permitted next x = cond (eqb x.1.0 3 && not (eqb x.0.0 next)) false
   (not (eqb (row x.0.0 x.0.1 x.0.2 x.0.3 x.1.0 x.1.1 x.2) 0))
@@ -2067,10 +2086,11 @@ abbrev pub Edited : Dictionary → ℕ → Entries → List Candidate → List E
 Edited source dir old prior rows prefix seal name expected incoming guard changes before after answer =
   ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
-   BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
+   (built : BuiltEdit dir old prior rows expected incoming changes before middle pending checked next) ×
    (agrees guard next ≡ true) ×
    (initial : Dictionary) × Preserves source initial ×
-   Committed dir pending initial prefix seal name expected next guard rows checked middle after answer)
+   Committed dir pending initial prefix seal name expected next guard rows checked middle after answer ×
+   Named initial.1 prior (bucket-ids built.9 ++ [ next ]) [] checked)
 
 abbrev pub single-plan : Bytes → Bytes → Bool → Option (Entries × Entries)
 single-plan key bytes put = some (compile-patch [] [] [ (key, content put bytes) ])
@@ -2101,7 +2121,8 @@ Applied source dir old prior rows prefix seal name expected work before after an
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
    (start : Dictionary) × Preserves source start ×
-   Edited start dir pending checked rows prefix seal name expected [] [] changes middle after answer)
+   Edited start dir pending checked rows prefix seal name expected [] [] changes middle after answer ×
+   Named start.1 prior (blob-ids objects) [] checked)
 
 abbrev pub Patched : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0

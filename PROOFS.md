@@ -270,8 +270,20 @@ copy falls outside those rules and can pass recovery.
   directory under lock until publication. `stage` uses the address
   of the supplied bytes. On success `stage_prepared` appends one graph
   candidate with the supplied kind, slot and edges. Its prior token is
-  the key for reuse and zero on insertion. The caller must still supply
-  the correct object and edges for the intended edit.
+  the key for reuse and zero on insertion. `Tagged` proves that
+  looking up the prepared ID returns that key in every later dictionary
+  preserving the current tokens.
+* [Staging](proofs/Preparation.antt) carries this equality through both
+  loops. `Named` accounts for the consumed prefix and the exact list of
+  IDs still to stage. `combine` joins successive batches. For successful
+  [CLI writes](proofs/Lib.antt), the candidate keys equal the lookups in
+  the dictionary used by authorization, in order and with duplicates.
+  `PatchReceipt` covers the compiled blobs, rebuilt buckets and receipt.
+  `cli-merge` covers the rebuilt buckets and receipt. `cli-init` checks
+  the single genesis key. Branch creation passes an empty batch.
+  As a negative control at [0c43678](https://github.com/vtemian/tig/tree/0c4367820797b2e8f24e5ee16df45b7cc675ed6b),
+  replacing `self.token(&id)` in `stage_prepared` with `self.token("main")`
+  failed both proofs of the lookup in `InputIo.antt`.
 * [File replacement](src/staging.rt) removes the old staging name.
   Only success or ENOENT permits exclusive creation of `pending`.
   Each returning operation after open attempts close once. A rename
@@ -721,8 +733,9 @@ copy falls outside those rules and can pass recovery.
    view that preserves the installed files. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The separate
-   numeric model still needs the
-   link from candidate tokens to its graph and storage premises.
+   numeric model now has the exact keys passed to authorization.
+   Relating its child edges and prior object index to the bytes on
+   disk remains open.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -766,7 +779,7 @@ make test
 
 ## Evidence
 
-[Runtime d5d2992](https://github.com/vtemian/tig/tree/d5d2992980a69225606851e473332af7a6fcc545)
+[Runtime 9985bc3](https://github.com/vtemian/tig/tree/9985bc33d42be34126b9f8e5f0311ab8ed3a7686)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -774,7 +787,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/harness8` the extraction.
+call tables, `inputs` the build inputs and `out/boundids3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were

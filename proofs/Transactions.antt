@@ -152,7 +152,7 @@ pub edited : {dir : ℕ} {before start after : Trace} {old : Entries} {source st
 edited _ _ _ _ _ _ _ _ _ _ stage (inl (e, failed, walk)) = inl ((e, failed), joined stage.0 walk)
 edited {events = events} {prior = prior}
     prefix seal name expected incoming guard changes opened grew valid stage
-    (inr (_, pending, batch, next, tree, _, initial, growth, tried)) =
+    (inr (_, pending, batch, next, tree, _, initial, growth, tried, _)) =
   let proposal = built {staged = initial} {events = events} {prior = prior}
     seal name expected incoming next guard changes valid stage tree in
   returned {pending = pending} {batch = batch} prefix seal name expected next guard
@@ -167,7 +167,7 @@ pub patched : {dir : ℕ} {before after : Trace} {source : Dictionary} {events :
 patched _ _ _ _ _ _ (_, _, inl (e, _, same, failed)) = inl ((e, failed), rw same still)
 patched _ _ _ _ _ _ (_, _, inr (_, inl (e, failed, walk))) = inl ((e, failed), walk)
 patched prefix seal name expected _ opened (_, tested, inr (pass,
-    inr (changes, _, _, _, _, batch, staged, _, growth, tried))) =
+    inr (changes, _, _, _, _, batch, staged, _, growth, tried, _))) =
   edited {prior = batch} prefix seal name expected [] [] changes opened (grow-both tested growth)
     (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
     (blobs staged) tried
