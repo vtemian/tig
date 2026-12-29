@@ -117,7 +117,7 @@ commit c hash d new e guard good proposal =
 
 -- Even a snapshot reused by a branch must have a non-branch introduction.
 -- Both parents resolve strictly earlier, ruling out cycles in stored history.
-head-seen : (name : ℕ) (rows : List Entry) → head name rows ≢ 0 →
+pub head-seen : (name : ℕ) (rows : List Entry) → head name rows ≢ 0 →
   seen (head name rows) rows ≢ 0
 head-seen name [] exists = grind_qf
 head-seen name (e ∷ rows) exists = grind_qf (head-seen name rows)
