@@ -28,6 +28,7 @@ pub mod Parents
 pub mod InputIo
 pub mod OutputIo
 pub mod Visibility
+pub mod Transactions
 pub mod Dispatch
 pub mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
