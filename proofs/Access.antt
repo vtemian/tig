@@ -265,7 +265,8 @@ tree-impl-Store-entries-io-root-root-always k =
 pub tree-impl-Store-entries-io-returns-in_err-root {𝓁} :
   needs.tree-impl-Store-entries-io-returns-in_err-root-goal {𝓁}
 tree-impl-Store-entries-io-returns-in_err-root k =
-  record { plain = grind auto; io = (root-walk k.root-root.ensures.io, tt); }
+  let read = rw k.in_err-root.is at k.root-root.ensures.io in
+  record { plain = grind auto; io = (root-walk read, inl read); }
 
 pub tree-impl-Store-entries-io-loop-key-init {𝓁} :
   needs.tree-impl-Store-entries-io-loop-key-init-goal {𝓁}
@@ -285,9 +286,17 @@ pub tree-impl-Store-entries-io-returns-in_err-bucket {𝓁} :
   needs.tree-impl-Store-entries-io-returns-in_err-bucket-goal {𝓁}
 tree-impl-Store-entries-io-returns-in_err-bucket k =
   let f = k.root-root.ensures.plain.value in
-  let read = rw (k.in_err-bucket.is, f.0) at k.bucket-bucket.ensures.io in
+  let root = k.in_ok-root.field-0 in
+  let old = k.loop-key in
+  let key = k.in-Some.field-0.0.now in
+  let id = k.in-Some.field-0.1.now in
+  let step : old.key-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
+  let read = rw (k.in_err-bucket.is, f.0, f.1, k.deref.ensures.value, k.deref-2.ensures.value)
+    at k.bucket-bucket.ensures.io in
   record { plain = grind auto; io =
-    (joined k.loop-key.invariant.1 (decoded-walk (Err k.in_err-bucket.field-0.now) read), tt); }
+    (joined old.invariant.1 (decoded-walk (Err k.in_err-bucket.field-0.now) read),
+     inr (root.first, root.second, root.tree, old.entries, key, id, k.borrow-next.new.left,
+       old.io, rw step at old.invariant.2, inl read)); }
 
 pub tree-impl-Store-entries-io-check_blobs-always {𝓁} :
   needs.tree-impl-Store-entries-io-check_blobs-always-goal {𝓁}
@@ -302,10 +311,19 @@ pub tree-impl-Store-entries-io-returns-in_err-check_blobs {𝓁} :
   needs.tree-impl-Store-entries-io-returns-in_err-check_blobs-goal {𝓁}
 tree-impl-Store-entries-io-returns-in_err-check_blobs k =
   let f = k.root-root.ensures.plain.value in
-  let read = rw (k.in_ok-bucket.is, f.0) at k.bucket-bucket.ensures.io in
-  let opened = joined k.loop-key.invariant.1 (decoded-walk (Ok k.in_ok-bucket.field-0) read) in
+  let root = k.in_ok-root.field-0 in
+  let old = k.loop-key in
+  let key = k.in-Some.field-0.0.now in
+  let id = k.in-Some.field-0.1.now in
+  let step : old.key-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
+  let read = rw (k.in_ok-bucket.is, f.0, f.1, k.deref.ensures.value, k.deref-2.ensures.value)
+    at k.bucket-bucket.ensures.io in
+  let opened = joined old.invariant.1 (decoded-walk (Ok k.in_ok-bucket.field-0) read) in
+  let bad = rw (k.in_err-check_blobs.is, f.0, f.1) at k.check_blobs.ensures.io in
   record { plain = grind auto; io =
-    (joined opened (rw f.0 at k.check_blobs.ensures.io.0), tt); }
+    (joined opened bad.0,
+     inr (root.first, root.second, root.tree, old.entries, key, id, k.borrow-next.new.left,
+       old.io, rw step at old.invariant.2, inr (k.bucket-bucket.io, k.in_ok-bucket.field-0, read, bad.1))); }
 
 pub tree-impl-Store-entries-io-loop-key-preserved {𝓁} :
   needs.tree-impl-Store-entries-io-loop-key-preserved-goal {𝓁}
@@ -528,9 +546,14 @@ tree-impl-Store-check_blobs-io-loop-pair-init k =
 pub tree-impl-Store-check_blobs-io-returns-in_err-blob {𝓁} :
   needs.tree-impl-Store-check_blobs-io-returns-in_err-blob-goal {𝓁}
 tree-impl-Store-check_blobs-io-returns-in_err-blob k =
-  let read = rw k.in_err-blob.is at k.blob.ensures.io in
+  let old = k.loop-pair in
+  let key = k.in-Some.field-0.0.now in
+  let id = k.in-Some.field-0.1.now in
+  let step : old.pair-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
+  let read = rw (k.in_err-blob.is, k.deref.ensures.value) at k.blob.ensures.io in
   record { plain = tt; io =
-    (joined k.loop-pair.invariant.1 (decoded-walk (Err k.in_err-blob.field-0.now) read), tt); }
+    (joined old.invariant.1 (decoded-walk (Err k.in_err-blob.field-0.now) read),
+     (key, id, k.borrow-next.new.left, old.io, rw step at old.invariant.2, read)); }
 
 pub tree-impl-Store-check_blobs-io-loop-pair-preserved {𝓁} :
   needs.tree-impl-Store-check_blobs-io-loop-pair-preserved-goal {𝓁}

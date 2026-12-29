@@ -333,7 +333,7 @@ impl Store {
             specs.Walk self.old.fd io.old io.new ×
             elim result [
               Ok m ↦ specs.Manifest self.old.fd self.old.pending self.old.rows id.now io.old io.new m
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.BrokenManifest self.old.fd self.old.pending self.old.rows id.now io.old io.new e.now
             ]
         }
     {
@@ -501,7 +501,7 @@ impl Store {
             specs.Walk self.now.fd io.old io.new ×
             elim result [
               Ok _ ↦ specs.Children false self.now.fd self.now.pending map.now io.old [] [] io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.BrokenBlob self.now.fd self.now.pending map.now io.old io.new e.now
             ]
         }
     {

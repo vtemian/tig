@@ -2098,6 +2098,25 @@ abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange
 Manifest dir pending rows id before after entries =
   (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries
 
+-- An unsuccessful listing stops at a particular failed read. Record
+-- the successful prefix as well as the slot and path of the failure.
+abbrev pub BrokenBlob : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+BrokenBlob dir pending m before after error =
+  (path id : Bytes) × (rest : Entries) × (opened : List Exchange) ×
+  Children false dir pending m before ((path, id) ∷ rest) [] opened ×
+  Decoded dir pending id decode-blob opened after (Err error)
+
+abbrev pub BrokenManifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Bytes → Type 0
+BrokenManifest dir pending rows id before after error =
+  Root dir pending rows id before after (Err error) ⊎
+  ((first second : Bytes) × (tree acc : Entries) × (key child : Bytes) ×
+   (rest : Entries) × (now : List Exchange) ×
+   Listing dir pending rows id before now first second tree ((key, child) ∷ rest) acc ×
+   (Decoded dir pending child (λ raw. validate-bucket raw key) now after (Err error) ⊎
+    ((opened : List Exchange) × (m : Entries) ×
+     Decoded dir pending child (λ raw. validate-bucket raw key) now opened (Ok m) ×
+     BrokenBlob dir pending m opened after error)))
+
 abbrev pub required-id : Option Bytes → Bytes
 required-id none = []
 required-id (some id) = id
