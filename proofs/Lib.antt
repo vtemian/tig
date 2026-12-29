@@ -33,6 +33,7 @@ pub mod OutputIo
 pub mod Visibility
 pub mod Transactions
 pub mod Flatten
+pub mod ThreeWay
 pub mod InFlight
 pub mod Durability
 pub mod Barriers
@@ -77,6 +78,7 @@ use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
 use Rattle.kernel.crate.proofs.Flatten as listing
+use Rattle.kernel.crate.proofs.ThreeWay as three
 use Rattle.kernel.crate.proofs.InFlight as flight
 use Rattle.kernel.crate.proofs.Durability as power
 use Rattle.kernel.crate.proofs.Barriers as barriers
@@ -1631,7 +1633,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
   ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
-  MergePlan table fd rows events expected incoming loaded planned changes ×
+  (inputs : MergePlan table fd rows events expected incoming loaded planned changes) ×
   (built-edit : BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt (required-id guard) rows checked built authorized 1) ×
@@ -1641,6 +1643,9 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   closure.InstalledEdit planned events seal name expected changes receipt files ×
+  ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
+    Honors image files → Bounded (image installed) → reachable.Closed (image authorized) events →
+    three.Outcome (image installed) inputs.2 expected incoming receipt) ×
   Installs planned events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
@@ -1654,9 +1659,11 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
        plan, tree, (source, growth, approval), files, order, named) =
     merge-order {prior = []} {seal = seal} {guard = guard} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
+  let inputs = plan-inputs seed facts plan in
+  let staged = store-proof.edit {prior = []} expected incoming changes receipt tree in
+  let store = joined staged.0.0 (target-walk {table = approval.5} (Ok approval.1) approval.7) in
   let stored = store-proof.submitted {table = approval.5} {target = approval.1} receipt
-    (snapshot expected incoming tree.8)
-    (store-proof.edit {prior = []} expected incoming changes receipt tree) approval.7 files in
+    (snapshot expected incoming tree.8) staged approval.7 files in
   let graph = closure.publication {prior = []} {table = approval.5} {target = approval.1}
     events seal name expected incoming changes receipt matched.0 matched.1
     (store-proof.unchanged {pending = []} still) tree approval.7 files stored in
@@ -1665,9 +1672,13 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
-   match-guard, plan-inputs seed facts plan, tree, growth, approval,
-   written.0,
-   files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
+   match-guard, inputs, tree, growth, approval,
+   written.0, files, stored, graph,
+   (λ image stable honors small closed.
+     let suffix = between stable (tx.planned plan.2) still in
+     three.installed inputs.2 expected incoming receipt inputs.13 inputs.14 inputs.15 inputs.16 inputs.17
+       (between stable still store) (stored.0 image suffix honors).0 (graph image suffix honors small closed).1),
+   rw written.1 (connect {events = events} {seal = seal} {name = name}
      {expected = expected} {files = files} stored.0
        (λ image stable honors small closed. (graph image stable honors small closed).0)), order,
    (closed, status, close, rw line at wrote, rw line at out))
