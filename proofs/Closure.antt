@@ -1,0 +1,125 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Closure ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Index, Target, WireEvent
+from Rattle.kernel.specs use joined, still, Installed, BuiltEdit, Root, Targeted
+from Rattle.kernel.specs use hexword, same, last-id, address, snapshot, decode-snapshot
+from Rattle.kernel.crate.proofs.Recovery use Trace, All
+from Rattle.kernel.crate.proofs.LogCodec use event, same-self
+from Rattle.kernel.crate.proofs.Access use target-walk, root-walk
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Fresh, fresh, view, Extends
+from Rattle.kernel.crate.proofs.Files use Honors, inspect, reserve, preserves, transitive
+from Rattle.kernel.crate.proofs.Immutability use Stage, Submitted, children, buckets, prefetch, edit
+from Rattle.kernel.crate.proofs.Reachable use Bucket, Snapshot, Closed, published-in, every, keep-bucket
+from Rattle.kernel.crate.proofs.Reachable use preserved, append
+from Rattle.kernel.crate.proofs.TreeOrigin use assembled
+from Rattle.kernel.crate.proofs.Links use Bounded, Linked, inherited, outputs, bucket-links, combine
+from Rattle.kernel.crate.proofs.RoundTrip use Fits, snapshot-exact
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl, ◌∙◌
+from std.Logic use inl, inr, ◌≢◌
+from std.Option use some
+from std.Bool use true, false, cond
+
+seen : (id : Bytes) (events : List WireEvent) → published-in id true events ≡ true
+seen _ [] = refl
+seen id (e ∷ rest) = grind_qf only (seen id rest)
+
+-- If the tip changed from a different value to id, some event named id.
+pub previous : (q prior id : Bytes) (events : List WireEvent) →
+  prior ≢ id → last-id q prior events ≡ id → published-in id false events ≡ true
+previous _ prior id [] different tip = absurd (different tip)
+previous q prior id (e ∷ rest) different tip =
+  by_bool (same e.2 id)
+    (λ hit. rw hit (seen id rest))
+    (λ miss.
+      let other : cond (same q e.0) e.2 prior ≢ id =
+        λ eq. absurd (grind_qf only (eq, miss, different, same-self id)) in
+      rw miss (previous q (cond (same q e.0) e.2 prior) id rest other tip))
+
+-- Staging cannot hide the published snapshot behind a pending file.
+base : {fd : ℕ} {old : Entries} {rows : List Entry} {start end : Trace}
+    {disk : Files} {first second : Bytes} {root : Entries} →
+  (id : Bytes) → Root fd old rows id start end (Ok (first, second, root)) →
+  Stable fd start end disk → Fresh disk old → Snapshot disk id → All (Bucket disk) root
+base _ (_, inl (_, _, bad)) _ _ _ = absurd grind_qf
+base {old = old} {root = root} id (_, inr (_, (bytes, read, parsed))) stable valid
+    (raw, _, _, tree, (hit, _), decoded, links) =
+  let loaded = (inspect old id bytes stable read).0 in
+  let eq : root ≡ tree = grind_qf only (loaded, preserves valid id raw hit, parsed, decoded) in
+  rw eq links
+
+pub references : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+    {before after : Trace} {pending : Entries} {batch : List Candidate} {disk final : Files} →
+  (expected incoming : Bytes) (changes : Entries) (next : Bytes) →
+  (built : BuiltEdit fd old prior rows expected incoming changes before after pending batch next) →
+  Stable fd before after disk → Fresh disk old → Snapshot disk expected →
+  Extends (view disk pending) final → Bounded final → All (Bucket final) built.8
+references {disk = disk} {final} expected incoming changes next
+    (_, _, _, _, _, _, root, cache, tree, out, _, _, _, read, loaded, made, staged, links, (_, proposed))
+    stable valid original grow bounded =
+  let r = root-walk read in
+  let p = prefetch loaded in
+  let b = buckets staged in
+  let kids = children links in
+  let last = proposed-walk (Ok next) proposed in
+  let prefix = joined r p in
+  let suffix = joined kids last in
+  let middle = between stable prefix suffix in
+  let stage = b.1 disk middle valid in
+  let bytes = snapshot expected incoming tree in
+  let added = reserve (address bytes) bytes (between stable (joined (joined prefix b.0) kids) still)
+    stage.0 proposed.2 in
+  let finish = transitive added.1 grow in
+  let total = transitive (preserves valid) (transitive stage.1 finish) in
+  let old = base expected read (between stable still (joined p (joined b.0 suffix))) valid original in
+  let kept = every root (keep-bucket total) old in
+  let new = outputs staged middle valid finish bounded tt in
+  let all = assembled (Linked final) root changes cache tree out made new (every root inherited kept) in
+  combine tree (bucket-links links (between stable (joined prefix b.0) last) finish tt) all
+
+-- This is the actual graph on disk at the object installation boundary,
+-- indexed by the event sequence written into the replacement journal.
+abbrev pub PreservesGraph : {fd : ℕ} {pending : Entries} {start end : Trace} →
+  Trace → List WireEvent → Bytes → Bytes → Bytes → Bytes →
+  Installed fd pending start [] end → Type 0
+PreservesGraph {fd} {start = start} {end} before events seal name expected next files =
+  (image : Trace → Files) → Stable fd before start (image start) → Honors image files →
+  Bounded (image end) → Closed (image start) events →
+  Closed (image end) (events ++ [ event seal name expected next ])
+
+pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+    {before staged built start end : Trace} {pending : Entries} {batch : List Candidate}
+    {table : Index} {target : Target} →
+  (events : List WireEvent) (seal name expected incoming : Bytes) (changes : Entries) (next : Bytes) →
+  hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+  Stage fd before staged [] old →
+  (tree : BuiltEdit fd old prior rows expected incoming changes staged built pending batch next) →
+  (read : Targeted fd pending next table built start (Ok target)) →
+  (files : Installed fd pending start [] end) →
+  Submitted before next (snapshot expected incoming tree.8) read.0 read.1 read.2 read.3 files →
+  PreservesGraph before events seal name expected next files
+publication {prior = prior} {start = start} {end} {table = table} {target}
+    events seal name expected incoming changes next valid tip earlier tree read files stored
+    image stable honors bounded closed =
+  let exact = stored.0 image stable honors in
+  let last = target-walk {table = table} (Ok target) read in
+  let stage = (edit {prior = prior} expected incoming changes next tree).0 in
+  let fresh-old = (earlier.1 _ (between stable still (joined stage.0 last)) (fresh _)).0 in
+  let published = previous name [] expected events (λ empty. absurd grind_qf) tip in
+  let children = references {prior = prior} expected incoming changes next tree
+    (between stable earlier.0 last) fresh-old (closed expected published)
+    (λ id raw hit. exact.1 id ∙ hit) bounded in
+  let bytes = snapshot expected incoming tree.8 in
+  let eq = stored.1 (image start) stable in
+  let small : Fits bytes = rw eq at (bounded next read.0 exact.2) in
+  let decoded = snapshot-exact expected incoming tree.8 read.1 read.2 read.3 small (rw eq at exact.4) in
+  let added : Snapshot (image end) next =
+    (read.0, expected, incoming, tree.8, (exact.2, exact.3),
+     grind_qf only (exact.4, decoded.1, decoded.2, decoded.3), children) in
+  append {events = events} (event seal name expected next)
+    (preserved {events = events} closed exact.0) added

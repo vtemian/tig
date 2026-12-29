@@ -22,6 +22,7 @@ pub mod Immutability
 pub mod Reachable
 pub mod TreeOrigin
 pub mod Links
+pub mod Closure
 pub mod InputIo
 pub mod OutputIo
 pub mod Dispatch
@@ -61,6 +62,7 @@ from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
 use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
+use Rattle.kernel.crate.proofs.Closure as closure
 pub from Rattle.kernel.crate.proofs.Reachable use published-in
 from Rattle.kernel.crate.proofs.Files use Stable, Files as FileMap, Honors
 from Rattle.kernel.crate.proofs.LogCodec use event as wire-event
@@ -1392,6 +1394,7 @@ PatchReceipt path name expected reads plan start end =
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
+  closure.PreservesGraph loaded events seal name expected receipt files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
@@ -1414,16 +1417,20 @@ patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acqu
        prepared, tree, (source, growth, approval), files, order, named) =
     patch-order {prior = []} {seal = seal} {work = plan payload} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
+  let earlier = store-proof.blobs prepared in
+  let stored = store-proof.submitted {table = approval.5} {target = approval.1} receipt
+    (snapshot expected [] tree.8)
+    (store-proof.prepare {old = []} {pending = overlay} earlier
+      (store-proof.edit {prior = blobs} expected [] changes receipt tree)) approval.7 files in
   (fd, payload, receipt, ready, acquired, read, loaded, staged, built, authorized, installed, done,
    events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
    blobs, checked, source, input, attached, journal, seed, facts,
    matched.0, matched.1, compiled, prepared, tree, growth, approval,
    extend {pending = pending} {batch = checked} prefix seal name expected receipt [] (open-prefix journal seed facts.0)
      growth named (grind_qf only matched.0) approval,
-   files, store-proof.submitted {table = approval.5} {target = approval.1} receipt
-     (snapshot expected [] tree.8)
-     (store-proof.prepare {old = []} {pending = overlay} (store-proof.blobs prepared)
-       (store-proof.edit {prior = blobs} expected [] changes receipt tree)) approval.7 files,
+   files, stored,
+   closure.publication {prior = blobs} {table = approval.5} {target = approval.1}
+     events seal name expected [] changes receipt matched.0 matched.1 earlier tree approval.7 files stored,
    order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
@@ -1535,6 +1542,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
+  closure.PreservesGraph planned events seal name expected receipt files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, _, events, tail, seal, prefix,
@@ -1547,15 +1555,19 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
        plan, tree, (source, growth, approval), files, order, named) =
     merge-order {prior = []} {seal = seal} {guard = guard} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
+  let stored = store-proof.submitted {table = approval.5} {target = approval.1} receipt
+    (snapshot expected incoming tree.8)
+    (store-proof.edit {prior = []} expected incoming changes receipt tree) approval.7 files in
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
    match-guard, plan-inputs seed facts plan, tree, growth, approval,
    extend {pending = pending} {batch = checked} prefix seal name expected receipt (required-id guard)
      (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval,
-   files, store-proof.submitted {table = approval.5} {target = approval.1} receipt
-     (snapshot expected incoming tree.8)
-     (store-proof.edit {prior = []} expected incoming changes receipt tree) approval.7 files, order,
+   files, stored,
+   closure.publication {prior = []} {table = approval.5} {target = approval.1}
+     events seal name expected incoming changes receipt matched.0 matched.1
+     (store-proof.unchanged {pending = []} still) tree approval.7 files stored, order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
