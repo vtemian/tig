@@ -154,7 +154,8 @@ use Rattle.kernel.crate.proofs.Realize as realize
 from Rattle.kernel.crate.proofs.LogCodec use cases
 use Rattle.kernel.crate.proofs.Ancestry as ancestors
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
-from Rattle.kernel.specs use decide, observe
+use Rattle.kernel.crate.proofs.Authorize as auth
+from Rattle.kernel.specs use decide, observe, authorize
 from Prim.Native.Nat use ℕ, zero, suc
 from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌, map
@@ -1607,13 +1608,47 @@ open-prefix {events = events} {prefix} {tail} {seal} {rows = rows} (raw, _, pars
      let (_, tip, exact) = wire-head valid (lift-rows grew.0 fields) q in
      grind_qf only (tip, exact, named, reversed))
 
+-- The ordered batch checked by the executable must match the model
+-- step for step. The final target is read from the installed bytes.
+abbrev pub Applied : Codec → disk.Seal → Db → List Entry → Db → Entry → ℕ → List Candidate → Type 0
+Applied c hash db rows new e guard batch =
+  let d : disk.Disk = (db, rows, cursor rows) in
+  auth.Prepared c db batch new × disk.Proposal c hash d new e guard ×
+    disk.Ready c hash (disk.durable d new e)
+
+pub applied : {fd : ℕ} {pending : Entries} {start end : Trace}
+    {names : List Bytes} {table : Index} →
+  (s : projection.Space) (image : FileMap) (old new : Db) (rows : List Entry)
+  (e : Entry) (guard : ℕ) (batch : List Candidate) (id : Bytes) →
+  (read : Targeted fd pending id table start end (Ok e.1)) →
+  Seeded names table → projection.Respects table s → token table id ≡ some e.0.2 →
+  reachable.Object image id read.0 → new e.0.2 ≡ e.0.2 →
+  let c = projection.codec s image in
+  let hash = seals.seal-of names table in
+  disk.Consistent c hash (old, rows, cursor rows) → auth.Prepared c old batch new →
+  e.2.3 ≡ hash e.2.1 e.0 → authorize (cursor rows) e rows guard batch ≡ 1 →
+  Applied c hash old rows new e guard batch
+applied {names = names} {table} s image old new rows e guard batch id read
+    seed kept named obj hit good prepared digest approved =
+  let c = projection.codec s image in
+  let hash = seals.seal-of names table in
+  let d : disk.Disk = (old, rows, cursor rows) in
+  let bound = (projection.observed {old = image} {disk = image} seed kept (λ _ _ h. h) new e.0.2 e.1 hit
+    (id, read.0, read.1, read.2, read.3, named, obj, read.5, read.8, read.9, read.6, read.7)).0 in
+  (prepared, auth.proposal c hash d new e guard batch prepared bound digest approved,
+   auth.transact c hash d new e guard batch good prepared bound digest approved)
+
+seen-listed : (i : ℕ) (rows : List Entry) → seen i rows ≢ 0 → occurs i rows ≡ true
+seen-listed _ [] nz = absurd (nz refl)
+seen-listed i (_ ∷ rows) nz = grind_qf only (nz, seen-listed i rows)
+
 pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Branch name id)) start end 0 →
   (fd : ℕ) × (acquired read loaded ready installed done closed : List Exchange) ×
   (status : Result ℕ ℕ) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
   (original names : List Bytes) × (initial table : Index) × (rows : List Entry) ×
   Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
-  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  Seeded names table × (facts : Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal) ×
   (refname name ≡ true) × (find-path name (wire-refs events) ≡ none) × (published-in id false events ≡ true) ×
   (approval : Authorized fd [] (names, table) seal name [] id [] rows [] loaded ready 1) ×
   (written : Extended prefix events seal name [] id (names, table) rows
@@ -1623,13 +1658,22 @@ pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
   ((image : List Exchange → FileMap) → Stable fd loaded ready (image ready) → Honors image files →
     reachable.Closed (image ready) events →
     reachable.Closed (image installed) (events ++ [ wire-event seal name [] id ])) ×
+  ((image : Trace → FileMap) → Stable fd read ready (image ready) → Honors image files →
+    reachable.Closed (image ready) events →
+    (s : projection.Space) × projection.Respects approval.5 s ×
+    (let c = projection.codec s (image installed) in
+     let db = layers.index s (image ready) c rows in
+     let hash = seals.seal-of approval.4 approval.5 in
+     let e : Entry = (approval.0, approval.1, approval.2) in
+     Recovered s (image ready) (image installed) rows facts.0.5 hash ×
+     Applied c hash db rows db e approval.3 [])) ×
   Installs loaded events seal name [] id written.5.3 files ×
   JournalOrder fd (update prefix seal name [] id) installed done ×
   Answered (closing fd) done closed status × WritesOn 1 (id ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))
 cli-branch {path} {name} {id} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, seal, prefix,
-       rows, original, names, initial, table, accepted, attached, journal, _, seed, facts,
+       rows, original, names, initial, table, accepted, attached, journal, replay, seed, facts,
        dispatched, close, wrote, out) =
     existing-success {path = path} {cmd = T.Branch name id} refl success in
   let (receipt, committed, line) =
@@ -1649,6 +1693,27 @@ cli-branch {path} {name} {id} success =
    files, stored,
    (λ image stable honors prior. reachable.branch {events = events} (wire-event seal name [] id)
      prior (stored image stable honors).0 published),
+   (λ image stable honors closed.
+     let old = image ready in
+     let final = image installed in
+     let e : Entry = (approval.0, approval.1, approval.2) in
+     let hash = seals.seal-of approval.4 approval.5 in
+     let hashes = seals.published {source = (names, table)} {final = (approval.4, approval.5)}
+       {rows = rows} {row = e} prefix events seal name [] id written.0 in
+     let (s, kept, covers) = space.complete {disk = old} {events = events} written.0.2.0 closed in
+     let c = projection.codec s final in
+     let db = layers.index s old c rows in
+     let growth = stored image (between stable replay still) honors in
+     let walk = target-walk {table = approval.5} {pending = []} (Ok approval.1) approval.7 in
+     let prior = reconstructed-index seed facts old final s hash (between stable still walk)
+       growth.0 (λ q i hit. kept q i (approval.6.0 q i hit)) covers hashes.1 in
+     let (i, named, seen) = parents.locate facts.0.3 (rw (← facts.0.2) prior.3.0.3) id published refl in
+     let same : i ≡ approval.0.2 = grind_qf only (approval.6.0 id i named, approval.10) in
+     let member = seen-listed i (reverse facts.0.1) seen in
+     let hit = (layers.membership s old c rows approval.0.2).0 (rw (facts.0.2, ← same) member) in
+     (s, kept, (prior, applied {fd = fd} {pending = []} {start = loaded} {end = ready}
+       {names = approval.4} {table = approval.5} s final db db rows e approval.3 [] id approval.7 written.0.2 kept
+       approval.10 (growth.2, growth.3) hit prior.3.0 (auth.done db) hashes.0 approval.16))),
    (λ image stable honors _.
      let result = stored image stable honors in
      (result.0, rw written.1 result.2, λ prior. reachable.branch {events = events} (wire-event seal name [] id)
