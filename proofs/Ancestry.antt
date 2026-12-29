@@ -1,0 +1,254 @@
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Target, Entry, audit, seen, reach, contains, common, below, select, base
+from Rattle.kernel.crate.proofs.Journal use Bound, split
+from Rattle.kernel.crate.proofs.Disk use head-seen
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from native.Bool use eqb
+from std.Bool use Bool, cond, not, true, false, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl
+
+-- Zero denotes an absent parent, never a vertex in the graph.
+abbrev pub edge : Target → ℕ → Bool
+edge t p = not (eqb p 0) && cond (eqb p t.1) true (eqb p t.2)
+
+pub data Ancestor (at : ℕ → Target) (x : ℕ) : ℕ → Type 0 where
+  self : x ≢ 0 → Ancestor at x x
+  parent : {c p : ℕ} → Ancestor at x c → edge (at c) p ≡ true → Ancestor at x p
+
+present-id : (rows : List Entry) (i : ℕ) → seen i rows ≢ 0 → i ≢ 0
+present-id [] _ nz = absurd (nz refl)
+present-id (e ∷ rows) i nz = grind_qf only (nz, present-id rows i)
+
+-- Older rows suffice even for a repeated branch tip. A first occurrence
+-- uses the audited CAS and parent rules. Repetitions use the same target.
+older : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (i p : ℕ) → seen i rows ≢ 0 → edge (at i) p ≡ true → seen p rows ≢ 0
+older at [] _ _ _ _ present _ = absurd (present refl)
+older at (e ∷ rows) bound ok i p present link =
+  let prior = split e rows ok in
+  let past = older at rows bound.1 prior.1 i p in
+  grind_qf only (past, bound.0, prior.0, head-seen e.0.0 rows, present, link)
+
+earlier : (at : ℕ → Target) (e : Entry) (rows : List Entry) →
+  Bound at (e ∷ rows) → audit (e ∷ rows) ≡ true →
+  (p : ℕ) → edge e.1 p ≡ true → seen p rows ≢ 0
+earlier at e rows bound ok p link =
+  let prior = split e rows ok in
+  grind_qf only (older at rows bound.1 prior.1 e.0.2 p, prior.0, bound.0, link, head-seen e.0.0 rows)
+
+pushed : (q key : ℕ) (ids : List ℕ) →
+  contains q (ids ++ [ key ]) ≡ cond (eqb q key) true (contains q ids)
+pushed _ _ [] = refl
+pushed q key (x ∷ xs) = grind_qf only (pushed q key xs)
+
+abbrev expand : List ℕ → Entry → List ℕ
+expand ids e = cond (contains e.0.2 ids) ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) ids
+
+expanded : (ids : List ℕ) (e : Entry) (q : ℕ) → q ≢ 0 →
+  contains q (expand ids e) ≡ cond (contains q ids) true (contains e.0.2 ids && edge e.1 q)
+expanded ids e q nz =
+  grind_qf only (nz, pushed q e.1.1 ids, pushed q e.1.2 (ids ++ [ e.1.1 ]))
+
+step : (ids : List ℕ) (e : Entry) (rows : List Entry) →
+  reach ids (e ∷ rows) ≡ reach (expand ids e) rows
+step ids e rows = grind_qf
+
+-- Entries already reached are retained. The scan cannot introduce a
+-- nonzero token unless that token is published in the scanned suffix.
+retained : (rows : List Entry) (ids : List ℕ) (q : ℕ) → q ≢ 0 →
+  contains q ids ≡ true → contains q (reach ids rows) ≡ true
+retained [] _ _ _ hit = hit
+retained (e ∷ rows) ids q nz hit =
+  rw (step ids e rows) (retained rows (expand ids e) q nz (grind_qf only (hit, expanded ids e q nz)))
+
+prior-hit : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (ids : List ℕ) (q : ℕ) → q ≢ 0 → contains q (reach ids rows) ≡ true →
+  seen q rows ≡ 0 → contains q ids ≡ true
+prior-hit at [] _ _ ids q _ hit _ = hit
+prior-hit at (e ∷ rows) bound ok ids q nz hit absent =
+  let past = prior-hit at rows bound.1 (split e rows ok).1 (expand ids e) q nz
+    (rw (step ids e rows) at hit) in
+  grind_qf only (past, absent, nz, earlier at e rows bound ok q, expanded ids e q nz)
+
+closed : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (ids : List ℕ) (i p : ℕ) → seen i rows ≢ 0 → contains i (reach ids rows) ≡ true →
+  edge (at i) p ≡ true → contains p (reach ids rows) ≡ true
+closed at [] _ _ _ _ _ present _ _ = absurd (present refl)
+closed at (e ∷ rows) bound ok ids i p present hit link =
+  let past = (split e rows ok).1 in
+  let next = expand ids e in
+  let nz : p ≢ 0 = grind_qf only link in
+  let follows = closed at rows bound.1 past next i p in
+  let initial = prior-hit at rows bound.1 past next i in
+  let earlier = earlier at e rows bound ok i in
+  grind_qf only (present, hit, link, step ids e rows, bound.0, follows, initial, earlier,
+    expanded ids e i, expanded ids e p nz, retained rows next p nz)
+
+sound : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true → (ids : List ℕ) (x : ℕ) →
+  ((q : ℕ) → q ≢ 0 → contains q ids ≡ true → Ancestor at x q) →
+  (q : ℕ) → q ≢ 0 → contains q (reach ids rows) ≡ true → Ancestor at x q
+sound at [] _ _ _ _ known = known
+sound at (e ∷ rows) bound ok ids x known =
+  let valid = split e rows ok in
+  rw (step ids e rows) (sound at rows bound.1 valid.1 (expand ids e) x λ q nz hit.
+    by_bool (contains q ids) (known q nz) λ fresh.
+      let used = expanded ids e q nz in
+      parent (known e.0.2 (grind_qf only valid.0) (grind_qf only (hit, fresh, used)))
+        (grind_qf only (hit, fresh, used, bound.0)))
+
+complete : {at : ℕ → Target} {x q : ℕ} (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  seen x rows ≢ 0 → Ancestor at x q → (seen q rows ≢ 0) × (contains q (reach [ x ] rows) ≡ true)
+complete {x = x} rows _ _ present (self nz) = (present, retained rows [ x ] x nz grind_qf)
+complete {at} {x} rows bound ok present (parent {c} {p} path link) =
+  let prior = complete rows bound ok present path in
+  (older at rows bound ok c p prior.0 link, closed at rows bound ok [ x ] c p prior.0 prior.1 link)
+
+pub reached : {at : ℕ → Target} {x q : ℕ} (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  q ≢ 0 → contains q (reach [ x ] rows) ≡ true → Ancestor at x q
+reached {at} {x} {q} rows bound ok = sound at rows bound ok [ x ] x
+  (λ i nz hit. let same : i ≡ x = grind_qf in rw same (self grind_qf)) q
+
+-- A common ancestor is non-maximal precisely if a common child
+-- points to it. Accumulate those parent IDs over the entire journal.
+abbrev Free : (ℕ → Target) → List Entry → List ℕ → List ℕ → ℕ → Type 0
+Free at rows l r q = (i : ℕ) → seen i rows ≢ 0 → common i l r ≡ true → edge (at i) q ≡ false
+
+unmarked : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (l r ids : List ℕ) (q : ℕ) → q ≢ 0 → contains q (below l r ids rows) ≡ false →
+  (contains q ids ≡ false) × Free at rows l r q
+unmarked at [] _ _ _ _ _ _ _ absent = (absent, λ _ present _. absurd (present refl))
+unmarked at (e ∷ rows) bound ok l r ids q nz absent =
+  let prior = unmarked at rows bound.1 (split e rows ok).1 l r in
+  let a = pushed q e.1.1 ids in
+  let b = pushed q e.1.2 (ids ++ [ e.1.1 ]) in
+  (by_bool (common e.0.2 l r)
+    (λ hit. grind_qf only (a, b, (prior ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) q nz grind_qf).0))
+    (λ miss. (prior ids q nz grind_qf).0),
+   λ i present both. by_bool (common e.0.2 l r)
+     (λ hit. let past = prior ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) q nz grind_qf in
+       grind_qf only (nz, present, both, bound.0, a, b, past.0, past.1 i))
+     (λ miss. grind_qf only (present, both, miss, (prior ids q nz grind_qf).1 i)))
+
+skip : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (l r ids : List ℕ) (q : ℕ) → q ≢ 0 → contains q ids ≡ false → Free at rows l r q →
+  contains q (below l r ids rows) ≡ false
+skip at [] _ _ _ _ _ _ _ absent _ = absent
+skip at (e ∷ rows) bound ok l r ids q nz absent free =
+  let valid = split e rows ok in
+  let prior = skip at rows bound.1 valid.1 l r in
+  let tail : Free at rows l r q = λ i present. free i grind_qf in
+  let other = free e.0.2 (grind_qf only valid.0) in
+  let add = prior ((ids ++ [ e.1.1 ]) ++ [ e.1.2 ]) q nz in
+  by_bool (common e.0.2 l r)
+    (λ hit. grind_qf only (hit, add (grind_qf only (other hit, bound.0, nz, absent,
+      pushed q e.1.1 ids, pushed q e.1.2 (ids ++ [ e.1.1 ]))) tail))
+    (λ miss. grind_qf only (miss, prior ids q nz absent tail))
+
+-- A strict path consists of zero or more steps followed by one edge.
+abbrev pub Strict : (ℕ → Target) → ℕ → ℕ → Type 0
+Strict at i q = (p : ℕ) × Ancestor at i p × (edge (at p) q ≡ true)
+
+abbrev pub Maximal : (ℕ → Target) → ℕ → ℕ → ℕ → Type 0
+Maximal at x y q = Ancestor at x q × Ancestor at y q ×
+  ((i : ℕ) → Ancestor at x i → Ancestor at y i → Strict at i q → ⊥)
+
+chain : {at : ℕ → Target} {x y z : ℕ} → Ancestor at x y → Ancestor at y z → Ancestor at x z
+chain before (self _) = before
+chain before (parent path link) = parent (chain before path) link
+
+nonzero : {at : ℕ → Target} {x i : ℕ} → Ancestor at x i → i ≢ 0
+nonzero (self nz) = nz
+nonzero (parent _ link) = grind_qf
+
+abbrev keep : List ℕ → List ℕ → List ℕ → ℕ → Bool
+keep l r lower i = common i l r && not (contains i lower)
+
+abbrev best : ℕ → ℕ → List Entry → ℕ → Bool
+best x y rows = let l = reach [ x ] rows in let r = reach [ y ] rows in keep l r (below l r [] rows)
+
+maximal : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (x y q : ℕ) → seen x rows ≢ 0 → seen y rows ≢ 0 → q ≢ 0 →
+  best x y rows q ≡ true → Maximal at x y q
+maximal at rows bound ok x y q left right nz good =
+  let free = (unmarked at rows bound ok (reach [ x ] rows) (reach [ y ] rows) [] q nz grind_qf).1 in
+  (reached rows bound ok nz grind_qf, reached rows bound ok nz grind_qf,
+   λ i a b strict.
+     let (p, path, link) = strict in
+     let u = complete rows bound ok left (chain a path) in
+     let v = complete rows bound ok right (chain b path) in
+     grind_qf only (link, free p u.0 (grind_qf only (u.1, v.1))))
+
+qualifies : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (x y q : ℕ) → seen x rows ≢ 0 → seen y rows ≢ 0 →
+  Maximal at x y q → (seen q rows ≢ 0) × (best x y rows q ≡ true)
+qualifies at rows bound ok x y q left right (a, b, top) =
+  let u = complete rows bound ok left a in
+  let v = complete rows bound ok right b in
+  let lower = skip at rows bound ok (reach [ x ] rows) (reach [ y ] rows) [] q (nonzero a) refl
+    (λ i present both.
+      let nz = present-id rows i present in
+      let no = top i (reached rows bound ok nz grind_qf) (reached rows bound ok nz grind_qf) in
+      by_bool (edge (at i) q) (λ link. absurd (no (i, self nz, link))) (λ miss. miss)) in
+  (u.0, grind_qf only (lower, u.1, v.1))
+
+-- Select permits duplicate occurrences of the same candidate. A
+-- second distinct candidate makes the zero result irrevocable.
+abbrev marked : List ℕ → List ℕ → List ℕ → ℕ → List Entry → ℕ → Bool
+marked l r lower found rows i =
+  cond (eqb i found) true (not (eqb (seen i rows) 0) && keep l r lower i)
+
+abbrev Sole : List ℕ → List ℕ → List ℕ → ℕ → List Entry → ℕ → Type 0
+Sole l r lower found rows q =
+  (marked l r lower found rows q ≡ true) ×
+  ((i : ℕ) → i ≢ 0 → marked l r lower found rows i ≡ true → i ≡ q)
+
+selection : (l r lower : List ℕ) (rows : List Entry) → audit rows ≡ true →
+  (found q : ℕ) → q ≢ 0 →
+  (select l r lower found rows ≡ q → Sole l r lower found rows q) ×
+  (Sole l r lower found rows q → select l r lower found rows ≡ q)
+selection l r lower [] _ found q nz = (λ hit. (grind_qf, λ i valid good. grind_qf), λ unique. grind_qf only unique.0)
+selection l r lower (e ∷ rows) ok found q nz =
+  let valid = split e rows ok in
+  let id = e.0.2 in
+  let live : id ≢ 0 = grind_qf only valid.0 in
+  let next = cond (keep l r lower id) id found in
+  let conflict = keep l r lower id && (not (eqb found 0) && not (eqb found id)) in
+  let past = selection l r lower rows valid.1 next q nz in
+  let preserved : conflict ≡ false → (i : ℕ) → i ≢ 0 →
+      marked l r lower found (e ∷ rows) i ≡ marked l r lower next rows i =
+    λ safe i nonzero. grind_qf only (safe, nonzero) in
+  (λ hit.
+     let safe : conflict ≡ false = grind_qf only (hit, nz) in
+     let prior = past.0 (grind_qf only (safe, hit)) in
+     (grind_qf only (prior.0, preserved safe q nz),
+      λ i nonzero good. prior.1 i nonzero (grind_qf only (good, preserved safe i nonzero))),
+   λ unique.
+     let safe : conflict ≡ false =
+       grind_qf only (unique.1 id live, unique.1 found, live) in
+     let prior = past.1 (grind_qf only (unique.0, preserved safe q nz),
+       λ i nonzero good. unique.1 i nonzero (grind_qf only (good, preserved safe i nonzero))) in
+     grind_qf only (prior, safe))
+
+abbrev pub Unique : (ℕ → Target) → ℕ → ℕ → ℕ → Type 0
+Unique at x y q = Maximal at x y q × ((i : ℕ) → Maximal at x y i → i ≡ q)
+
+-- The executable base is a nonzero q exactly when q is the unique
+-- maximal common ancestor. This also covers identical or nested tips.
+pub exact : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (x y q : ℕ) → seen x rows ≢ 0 → seen y rows ≢ 0 → q ≢ 0 →
+  (base x y rows ≡ q → Unique at x y q) × (Unique at x y q → base x y rows ≡ q)
+exact at rows bound ok x y q left right nz =
+  let l = reach [ x ] rows in
+  let r = reach [ y ] rows in
+  let choice = selection l r (below l r [] rows) rows ok 0 q nz in
+  (λ hit.
+    let picked = choice.0 hit in
+    (maximal at rows bound ok x y q left right nz (grind_qf only (picked.0, nz)),
+     λ i candidate. picked.1 i (nonzero candidate.0)
+       (grind_qf only (qualifies at rows bound ok x y i left right candidate))),
+   λ unique. choice.1
+     (grind_qf only (qualifies at rows bound ok x y q left right unique.0),
+      λ i valid good. unique.1 i (maximal at rows bound ok x y i left right valid
+        (grind_qf only (valid, good)))))

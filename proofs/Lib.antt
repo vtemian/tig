@@ -5,6 +5,7 @@ pub mod Storage
 pub mod Journal
 pub mod Graph
 pub mod Disk
+pub mod Ancestry
 pub mod Authorize
 pub mod Crash
 pub mod Hash
@@ -71,6 +72,7 @@ from Rattle.kernel.specs use Entry, Target, Cursor, head, recover
 from Rattle.kernel.crate.proofs.Journal use Bound, Legal, checked, latest, project, valid
 use Rattle.kernel.crate.proofs.Crash as machine
 use Rattle.kernel.crate.proofs.Disk as disk
+use Rattle.kernel.crate.proofs.Ancestry as ancestors
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
 from Prim.Native.Nat use ℕ, zero, suc
@@ -1400,19 +1402,20 @@ MergePlan table fd rows events expected incoming loaded planned changes =
   (old left right : Entries) × (base x y rows ≢ 0) ×
   PublishedAs table rows events expected x × PublishedAs table rows events incoming y ×
   PublishedAs table rows events original (base x y rows) ×
+  ((at : ℕ → Target) × Bound at rows × ancestors.Unique at x y (base x y rows)) ×
   Manifest fd [] rows original loaded ancestor old ×
   Manifest fd [] rows expected ancestor ours left ×
   Manifest fd [] rows incoming ours planned right ×
   (merge-plan old left right ≡ some changes) × Resolved old left right changes
 
 pub plan-inputs : {events : List WireEvent} {tail seal expected incoming : Bytes} {rows : List Entry}
-    {original names : List Bytes} {initial table : Index} {fd : ℕ} {loaded planned : List Exchange}
+    {original names : List Bytes} {initial table : Index} {fd : ℕ} {read loaded planned : List Exchange}
     {changes : Entries} →
-  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  Seeded names table → Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
   ((tested : Dictionary) × Preserves (names, table) tested ×
     Planned tested fd [] rows expected incoming loaded planned changes) →
   MergePlan table fd rows events expected incoming loaded planned changes
-plan-inputs {expected = expected} {incoming} {rows} seed replayed (_, first,
+plan-inputs {expected = expected} {incoming} {rows} seed (replayed, cache, scanned) (_, first,
     (x, y, original, ancestor, ours, old, left, right, nz,
      (named, final, second, third, our-id, their-id, chosen, ancestor-seen, ours-seen, theirs-seen),
      root, lhs, rhs, plan, resolved)) =
@@ -1420,11 +1423,19 @@ plan-inputs {expected = expected} {incoming} {rows} seed replayed (_, first,
   let growth = grow-both before third in
   let reverse = (before.1 seed.0 original (base x y rows)).1 (grind_qf only chosen) in
   let source = published-as {final = final} seed replayed growth in
-  (x, y, original, ancestor, ours, old, left, right, nz,
-   source expected x (third.0 _ _ our-id) ours-seen,
-   source incoming y (third.0 _ _ their-id) theirs-seen,
+  let l = source expected x (third.0 _ _ our-id) ours-seen in
+  let r = source incoming y (third.0 _ _ their-id) theirs-seen in
+  let (_, ordered, reversed, _, footer, ids, _, ok) = replayed in
+  let at : ℕ → Target = λ i. elim (lookup (nat_cmp i) cache) [
+      none ↦ (0, 0, 0, 0) | some target ↦ target
+    ] in
+  let loaded = cache-bound scanned at (λ i t hit. rw hit) in
+  let bound : Bound at rows = rw reversed loaded in
+  let audited = (checked rows (length ordered, footer) ids ok).0 in
+  let unique = (ancestors.exact at rows bound audited x y (base x y rows) l.1 r.1 nz).0 refl in
+  (x, y, original, ancestor, ours, old, left, right, nz, l, r,
    source original (base x y rows) (third.0 _ _ reverse) ancestor-seen,
-   root, lhs, rhs, plan, resolved)
+   (at, bound, unique), root, lhs, rhs, plan, resolved)
 
 pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Merge name expected incoming guard)) start end 0 →
@@ -1456,7 +1467,7 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
-   match-guard, plan-inputs seed facts.0 plan, tree, growth, approval, files, order,
+   match-guard, plan-inputs seed facts plan, tree, growth, approval, files, order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
