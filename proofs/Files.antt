@@ -158,3 +158,30 @@ pub installed : {dir : ℕ} {objects : Entries} {start end : Trace} →
 installed {objects = objects} {start} image trace steps valid =
   let eq = λ (q : Bytes). through image trace steps q ∙ ordered q (image start q) objects valid.0 in
   (eq, λ id raw found. eq id ∙ preserves valid id raw found)
+
+-- A prefix of the installations also preserves every pre-existing
+-- file. In particular this covers a stop before the directory sync.
+absent : (q : Bytes) (prior : Option Bytes) (xs : Entries) →
+  written q prior xs ≡ none → prior ≡ none
+absent _ _ [] same = same
+absent q prior (x ∷ xs) missing =
+  let before = absent q (cond (same q x.0) (some x.1) prior) xs missing in
+  grind_qf only before
+
+skipped : {dir : ℕ} {objects : Entries} {start : Trace} {rest : Entries} {end : Trace} →
+  (image : Trace → Files) (trace : Installed dir objects start rest end) →
+  Honors image trace → (q : Bytes) → written q none objects ≡ none →
+  (written q none rest ≡ none) × (image end q ≡ image start q)
+skipped image untouched _ _ missing = (missing, refl)
+skipped image (placed id raw rest middle after prior _ _) steps q missing =
+  let earlier = skipped image prior steps.0 q missing in
+  let skip = absent q (cond (same q id) (some raw) none) rest earlier.0 in
+  (grind_qf only (skip, earlier.0), grind_qf only (skip, earlier.1, steps.1 q))
+
+pub partial : {dir : ℕ} {objects : Entries} {start : Trace} {rest : Entries} {end : Trace} →
+  (image : Trace → Files) (trace : Installed dir objects start rest end) →
+  Honors image trace → Fresh (image start) objects → Extends (image start) (image end)
+partial {objects = objects} image trace steps valid q raw hit =
+  let miss = valid.1 q (λ empty. absurd grind_qf) in
+  let missing : written q none objects ≡ none = grind_qf only (ordered q none objects valid.0, miss) in
+  (skipped image trace steps q missing).1 ∙ hit
