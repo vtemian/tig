@@ -210,6 +210,10 @@ roots {dir} {start = start} (visit-root id _ first second tree past
     done end (joined opened (joined child more))
       ((raw, first, second, tree, read walk file (joined child more), parsed, covered end more tt), tail))
 
+pub roots-walk : {dir : ℕ} {rows : List Entry} {start : Trace} {targets rest buckets cache : Entries} {now : Trace} →
+  RootScan dir [] rows targets start rest buckets cache now → Walk dir start now
+roots-walk scan = (roots scan).0
+
 pub complete : {dir : ℕ} {rows : List Entry} {start end : Trace} {targets buckets cache : Entries} →
   RootScan dir [] rows targets start [] buckets cache end → All (Snapshot dir start end) targets
 complete {end = end} scan = (roots scan).3 end still tt
