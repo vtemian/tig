@@ -156,7 +156,7 @@ fn requirement(guard: Option<String>) -> Check<String>
     ensures {
         elim result [
           Ok id ↦ (specs.valid-guard guard ≡ true) × (id ≡ specs.required-id guard)
-        | Err _ ↦ specs.valid-guard guard ≡ false
+        | Err e ↦ (specs.valid-guard guard ≡ false) × (e.now ≡ specs.literal "invalid required ID")
         ]
     }
 {
@@ -184,7 +184,8 @@ impl Store {
             elim result [
               Ok changes ↦ specs.Planned (self.old.names, self.old.index) self.old.fd
                 self.old.pending self.old.rows expected.now incoming.now io.old io.new changes
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.Refused (self.old.names, self.old.index) self.old.fd
+                self.old.pending self.old.rows expected.now incoming.now io.old io.new e.now
             ]
         }
     {

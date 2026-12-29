@@ -316,12 +316,35 @@ patch-impl-Store-apply_patch-io-returns k =
 pub merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 {𝓁} :
   needs.merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0-goal {𝓁}
 merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 k =
-  record { plain = grind auto; io = (still, tt); }
+  let named = k.borrow-token-2.new in
+  let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
+  record { plain = grind auto; io =
+    (still, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
+      k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
+      inl (grind auto, refl, refl))); }
 
 pub merge-impl-Store-merge_changes-io-returns-in_err-name {𝓁} :
   needs.merge-impl-Store-merge_changes-io-returns-in_err-name-goal {𝓁}
 merge-impl-Store-merge_changes-io-returns-in_err-name k =
-  record { plain = grind auto; io = (still, tt); }
+  let named = k.borrow-token-2.new in
+  let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
+  record { plain = grind auto; io =
+    (still, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
+      k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
+      inr (grind auto, inl (grind auto, refl)))); }
+
+pub merge-impl-Store-merge_changes-io-returns-in_err-old {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-in_err-old-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns-in_err-old k =
+  let x = k.token-x.ensures.value in
+  let y = k.token-y.ensures.value in
+  let bad = rw (k.in_err-old.is, y.0, y.1, y.4, x.0, x.1, x.4) at k.entries-old.ensures.io in
+  let named = k.borrow-token-2.new in
+  let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
+  record { plain = grind auto; io =
+    (bad.0, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
+      k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
+      inr (grind auto, inr (k.deref-2.result.now, grind auto, inl bad.1)))); }
 
 pub merge-impl-Store-merge_changes-io-entries-left-always {𝓁} :
   needs.merge-impl-Store-merge_changes-io-entries-left-always-goal {𝓁}
@@ -338,14 +361,20 @@ pub merge-impl-Store-merge_changes-io-returns-in_err-left {𝓁} :
 merge-impl-Store-merge_changes-io-returns-in_err-left k =
   let x = k.token-x.ensures.value in
   let y = k.token-y.ensures.value in
-  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
   let a = k.entries-old.ensures.plain.value in
-  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
+  let old = rw (k.in_ok-old.is, y.0, y.1, y.4, x.0, x.1, x.4) at k.entries-old.ensures.io in
+  let left = rw (k.in_err-left.is, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-left.ensures.io in
+  let named = k.borrow-token-2.new in
   let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
   let left-read = grow-both a.6 k.entries-left.ensures.plain.value.6 in
   let all = grow-both intern left-read in
   record { plain = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, rw k.end-self all);
-           io = (joined old left, tt); }
+           io =
+    (joined old.0 left.0, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
+      k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
+      inr (grind auto, inr (k.deref-2.result.now, grind auto,
+        inr (k.entries-old.io, k.in_ok-old.field-0, old.1, inl left.1))))); }
 
 pub merge-impl-Store-merge_changes-io-entries-right-always {𝓁} :
   needs.merge-impl-Store-merge_changes-io-entries-right-always-goal {𝓁}
@@ -364,36 +393,60 @@ pub merge-impl-Store-merge_changes-io-returns-in_err-right {𝓁} :
 merge-impl-Store-merge_changes-io-returns-in_err-right k =
   let x = k.token-x.ensures.value in
   let y = k.token-y.ensures.value in
-  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
   let a = k.entries-old.ensures.plain.value in
-  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
   let b = k.entries-left.ensures.plain.value in
-  let right = rw (b.0, a.0, y.0, x.0) at k.entries-right.ensures.io.0 in
+  let old = rw (k.in_ok-old.is, y.0, y.1, y.4, x.0, x.1, x.4) at k.entries-old.ensures.io in
+  let left = rw (k.in_ok-left.is, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-left.ensures.io in
+  let right = rw (k.in_err-right.is, b.0, b.1, b.4, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-right.ensures.io in
+  let named = k.borrow-token-2.new in
   let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
   let left-read = grow-both a.6 k.entries-left.ensures.plain.value.6 in
   let all = grow-both intern (grow-both left-read k.entries-right.ensures.plain.value.6) in
   record { plain = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, all);
-           io = (joined (joined old left) right, tt); }
+           io =
+    (joined (joined old.0 left.0) right.0, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
+      k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
+      inr (grind auto, inr (k.deref-2.result.now, grind auto,
+        inr (k.entries-old.io, k.in_ok-old.field-0, old.1, inr (k.entries-left.io, k.in_ok-left.field-0, left.1, right.1)))))); }
+
+lift-known : {old new : Index} {rows : List Entry} {id : Bytes} →
+  Keeps old new → Known old rows id → Known new rows id
+lift-known keep (n, token, seen) = (n, keep _ _ token, seen)
 
 pub merge-impl-Store-merge_changes-io-returns-in_err-changes {𝓁} :
   needs.merge-impl-Store-merge_changes-io-returns-in_err-changes-goal {𝓁}
 merge-impl-Store-merge_changes-io-returns-in_err-changes k =
   let x = k.token-x.ensures.value in
   let y = k.token-y.ensures.value in
-  let old = rw (y.0, x.0) at k.entries-old.ensures.io.0 in
   let a = k.entries-old.ensures.plain.value in
-  let left = rw (a.0, y.0, x.0) at k.entries-left.ensures.io.0 in
   let b = k.entries-left.ensures.plain.value in
-  let right = rw (b.0, a.0, y.0, x.0) at k.entries-right.ensures.io.0 in
+  let old = rw (k.in_ok-old.is, y.0, y.1, y.4, x.0, x.1, x.4) at k.entries-old.ensures.io in
+  let left = rw (k.in_ok-left.is, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-left.ensures.io in
+  let right = rw (k.in_ok-right.is, b.0, b.1, b.4, a.0, a.1, a.4, y.0, y.1, y.4, x.0, x.1, x.4)
+    at k.entries-right.ensures.io in
+  let chosen = rw k.in_err-changes.is at k.plan-changes.ensures.value in
   let intern = grow-both (extend-index k.token-x.ensures.intern) (extend-index k.token-y.ensures.intern) in
   let left-read = grow-both a.6 k.entries-left.ensures.plain.value.6 in
-  let all = grow-both intern (grow-both left-read k.entries-right.ensures.plain.value.6) in
+  let c = k.entries-right.ensures.plain.value in
+  let through = grow-both left-read c.6 in
+  let all = grow-both intern through in
+  let named = k.borrow-token-2.new in
+  let final = k.args.self.new in
+  let original = rw (k.in_ok-old.is, y.4, x.4) at a.7 in
+  let ours = rw (k.in_ok-left.is, a.4, y.4, x.4) at b.7 in
+  let theirs = rw (k.in_ok-right.is, b.4, a.4, y.4, x.4) at c.7 in
   record { plain = (grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, grind_qf, all);
-           io = (joined (joined old left) right, tt); }
-
-lift-known : {old new : Index} {rows : List Entry} {id : Bytes} →
-  Keeps old new → Known old rows id → Known new rows id
-lift-known keep (n, token, seen) = (n, keep _ _ token, seen)
+           io =
+    (joined (joined old.0 left.0) right.0,
+     inr (k.token-x.result, k.token-y.result, k.deref-2.result.now, k.entries-old.io, k.entries-left.io,
+      k.in_ok-old.field-0, k.in_ok-left.field-0, k.in_ok-right.field-0, grind auto,
+      ((named.names, named.index), (final.names, final.index), intern, through,
+       k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1, grind auto,
+       lift-known (grow-both b.6 c.6).0 original, lift-known c.6.0 ours, theirs),
+      old.1, left.1, right.1, chosen.0, chosen.1)); }
 
 pub merge-impl-Store-merge_changes-io-returns {𝓁} :
   needs.merge-impl-Store-merge_changes-io-returns-goal {𝓁}
@@ -442,7 +495,8 @@ merge-impl-Store-merge-io-returns-in_err-required k =
   let f = k.expect.ensures.value in
   record { plain = tt; io =
     ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
-     inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-required.field-0.now, refl, still))); }
+     inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-required.field-0.now, refl, still,
+       inl (grind auto, refl, grind auto)))); }
 
 pub merge-impl-Store-merge-io-merge_changes-changes-always {𝓁} :
   needs.merge-impl-Store-merge-io-merge_changes-changes-always-goal {𝓁}
@@ -487,7 +541,9 @@ pub merge-impl-Store-merge-io-returns-in_err-changes {𝓁} :
   needs.merge-impl-Store-merge-io-returns-in_err-changes-goal {𝓁}
 merge-impl-Store-merge-io-returns-in_err-changes k =
   let f = k.expect.ensures.value in
+  let required = rw k.in_ok-required.is at k.requirement-required.ensures.value in
+  let failed = rw (k.in_err-changes.is, f.0, f.1, f.4) at k.merge_changes-changes.ensures.io in
   record { plain = tt; io =
     ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
      inr (rw k.in_ok-expect.is at f.7,
-       inl (k.in_err-changes.field-0.now, refl, rw f.0 at k.merge_changes-changes.ensures.io.0))); }
+       inl (k.in_err-changes.field-0.now, refl, failed.0, inr (required.0, failed.1)))); }

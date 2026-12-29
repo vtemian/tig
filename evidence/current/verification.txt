@@ -1,14 +1,15 @@
-revision 4e95c6795f2d7148fd5aa81836d5ba2df584fc38
-tree 2ce1d218ae1a576af45ed61be268bee14b67c238
+revision 43929569ad849189088e4a2381faf388eeb794c5
+tree f1c6e04f819e841cefd67878cf558446d9e3207d
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
-host Linux x86_64
+host Linux aarch64, x86_64 compiler and executable under QEMU_CPU=max
 theorem + verdict exit 0
-Tue Dec 29 11:45:56 UTC 2026
+Tue Dec 29 13:54:35 UTC 2026
+99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 be82103a538c4ced0f4503bb9c11d129db93cb15ebcbf6b39858e1d604bd12de  kernel
-12d1ae329b1fef4dfc82f49dc52be4ba45ecd8b48293810f146e10030d52f804  kernel.theorem
+6cb331e62ef6cee134096ed38ce6d899c30faca0648653166f6178f5a81a348f  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -73,3 +74,13 @@ error: list the fact that is missing, such as a lemma at its arguments; or call 
    |
 73 |       (λ take. inl (grind_qf only (equal-bytes b a take, x, y), grind_qf only (ok, different, take, read, z)))
    |                                                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Conflict status control at 43929569ad849189088e4a2381faf388eeb794c5. In proofs/Lib.antt change the required file conflict exit code in MergeStage from 3 to 1.
+Focused theorem diagnostic with --trial --no-callees --only codec-. No artifact emitted.
+dc23be6db4fd17f342bb613d64feb52b03e816a6dbd0e18339fc816d764ad6a9  out/wrongstatus1/proofs/Lib.antt
+diagnostic exit 1
+error: computed as far as they go, the two types differ only where one has `1` (expected) and the other has `3` (found)
+    --> out/wrongstatus1/proofs/Lib.antt:2027:78
+     |
+2027 |       rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf))))
+     |                                                                              ^^^^

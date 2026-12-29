@@ -476,7 +476,15 @@ test-merge: test-merge-paths
 	base=$$(t init); t branch worker "$$base"; t branch rival "$$base"; \
 	left=$$(printf one | t put main "$$base" a); right=$$(printf two | t put worker "$$base" b); \
 	other=$$(printf bad | t put rival "$$base" a); \
-	t merge main "$$left" "$$other" && exit 1 || test $$? = 3; \
+	rejected() { \
+	  cp "$$d/repo/journal" "$$d/before"; \
+	  for dest in "$$d/error" /dev/full; do \
+	    t merge main "$$@" >"$$d/out" 2>"$$dest" && exit 1 || test $$? = 3; \
+	    test ! -s "$$d/out"; cmp "$$d/before" "$$d/repo/journal"; \
+	  done; \
+	  printf 'conflict\n' | cmp - "$$d/error"; \
+	}; \
+	rejected "$$left" "$$other"; rejected "$$left" "$$(printf '%064d' 0)"; \
 	t branch check "$$left"; approved=$$(t merge check "$$left" "$$right"); \
 	cp "$$d/repo/journal" "$$d/prior"; \
 	for invalid in '' abc; do \
@@ -489,7 +497,7 @@ test-merge: test-merge-paths
 	test "$$(t merge main "$$left" "$$right" --require "$$approved")" = "$$approved"; \
 	test "$$(t cat "$$approved" a)" = one; test "$$(t cat "$$approved" b)" = two; \
 	cross=$$(t merge worker "$$right" "$$left"); \
-	t merge main "$$approved" "$$cross" && exit 1 || test $$? = 3; t recover
+	rejected "$$approved" "$$cross"; t recover
 
 .PHONY: test-merge-paths
 test-merge-paths: test-slots
@@ -680,7 +688,10 @@ evidence:
 	merge_rev=$$(sed -n 's/^Merge control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$merge_rev:proofs/ThreeWay.antt" | sed 's/(out ≡ theirs)/(out ≡ ours)/' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/dropped1/proofs/ThreeWay.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev and $$merge_rev"
+	status_rev=$$(sed -n 's/^Conflict status control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$status_rev:proofs/Lib.antt" | sed '/^       FileConflict fd/{n;s/ 3 closed/ 1 closed/;}' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/wrongstatus1/proofs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev and $$status_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

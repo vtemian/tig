@@ -115,7 +115,7 @@ from std.Logic use inl, inr, ◌⊎◌
 from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected, Resolved
 from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
 use Rattle.kernel.crate.needs
-from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base
+from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
@@ -623,7 +623,7 @@ pub merge-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Lis
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
 merge-order (_, _, inl (_, _, _, bad)) = absurd grind_qf
-merge-order (_, _, inr (_, inl (_, bad, _))) = absurd grind_qf
+merge-order (_, _, inr (_, inl (_, bad, _, _))) = absurd grind_qf
 merge-order {seal = seal} {incoming} {receipt} {guard}
     (tested, first, inr (pass, inr (valid, planned, changes, plan, start, middle, edited))) =
   let (matches, pending, checked, ready, authorized, installed, built, (initial, final, approval), files, trace, named)
@@ -1640,6 +1640,67 @@ published-as {rows = rows} {final = final} seed replayed growing id i named (n, 
   (rw equal loaded, present, recorded-in {id = id} {payload = []} seed replayed
     (final, growing, (i, named, present)))
 
+abbrev pub SelectedBase : Index → List Entry → List WireEvent → Bytes → Bytes → ℕ → ℕ → Bytes → Type 0
+SelectedBase table rows events expected incoming x y id =
+  PublishedAs table rows events expected x × PublishedAs table rows events incoming y ×
+  PublishedAs table rows events id (base x y rows) ×
+  ((at : ℕ → Target) × Bound at rows × ancestors.Unique at x y (base x y rows))
+
+-- Publication of both operands and the ancestor follows from selection
+-- itself, before the first manifest read can fail.
+selected-base : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} {fd : ℕ} {read loaded : Trace} →
+  Seeded names table → Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  (named : Dictionary) → Preserves (names, table) named → (expected incoming : Bytes) (x y : ℕ) →
+  token named.1 expected ≡ some x → token named.1 incoming ≡ some y → base x y rows ≢ 0 →
+  (id : Bytes) × (spelling named.0 (base x y rows) ≡ Ok id) ×
+    SelectedBase table rows events expected incoming x y id
+selected-base {rows = rows} seed (replayed, cache, scanned) named grew expected incoming x y ours theirs nz =
+  let (_, ordered, reversed, fields, footer, ids, _, ok) = replayed in
+  let audited = (checked rows (length ordered, footer) ids ok).0 in
+  let (l, r, b) = ancestors.operands rows audited x y nz in
+  let (id, found) = seen-witness fields (base x y rows)
+    (subst (λ rs. seen (base x y rows) rs ≢ 0) reversed b) in
+  let token-id = grew.0 _ _ found in
+  let spell = (grew.1 seed.0 id (base x y rows)).0 token-id in
+  let source = published-as {final = named} seed replayed grew in
+  let at = parents.at cache in
+  let bound : Bound at rows = rw reversed (cache-bound scanned at (λ i t hit. rw hit)) in
+  let unique = (ancestors.exact at rows bound audited x y (base x y rows) l r nz).0 refl in
+  (id, rw spell refl, (source expected x ours (x, ours, l), source incoming y theirs (y, theirs, r),
+   source id (base x y rows) token-id (base x y rows, token-id, b), (at, bound, unique)))
+
+abbrev pub Unselectable : Index → List Entry → List WireEvent → Bytes → Bytes → Type 0
+Unselectable table rows events expected incoming =
+  (published-in incoming false events ≡ false) ⊎
+  ((x y : ℕ) × PublishedAs table rows events expected x × PublishedAs table rows events incoming y ×
+   (at : ℕ → Target) × Bound at rows × ((q : ℕ) → ancestors.Unique at x y q → ⊥))
+
+unselectable : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} {fd : ℕ} {read loaded : Trace} →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  (named : Dictionary) → Preserves (names, table) named → (expected incoming : Bytes) (x y : ℕ) →
+  token named.1 expected ≡ some x → token named.1 incoming ≡ some y →
+  published-in expected false events ≡ true → base x y rows ≡ 0 →
+  Unselectable table rows events expected incoming
+unselectable {events} {rows = rows} (replayed, cache, scanned) named grew expected incoming x y ours theirs live absent =
+  let (_, ordered, reversed, fields, footer, ids, _, ok) = replayed in
+  let audited = (checked rows (length ordered, footer) ids ok).0 in
+  let lookup-id = parents.locate fields (rw (← reversed) audited) in
+  let at = parents.at cache in
+  let bound : Bound at rows = rw reversed (cache-bound scanned at (λ i t hit. rw hit)) in
+  by_bool (published-in incoming false events)
+    (λ present.
+      let (a, ea, left) = lookup-id expected live refl in
+      let (b, ib, right) = lookup-id incoming present refl in
+      let ax : a ≡ x = grind_qf only (ours, grew.0 _ _ ea) in
+      let by : b ≡ y = grind_qf only (theirs, grew.0 _ _ ib) in
+      let l : seen x rows ≢ 0 = rw (reversed, ← ax) left in
+      let r : seen y rows ≢ 0 = rw (reversed, ← by) right in
+      inr (x, y, (rw ax at ea, l, live), (rw by at ib, r, present), at, bound,
+        ancestors.refused at rows bound audited x y l r absent))
+    (λ missing. inl missing)
+
 abbrev pub MergePlan : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes →
   List Exchange → List Exchange → Entries → Type 0
 MergePlan table fd rows events expected incoming loaded planned changes =
@@ -1660,27 +1721,14 @@ pub plan-inputs : {events : List WireEvent} {tail seal expected incoming : Bytes
   ((tested : Dictionary) × Preserves (names, table) tested ×
     Planned tested fd [] rows expected incoming loaded planned changes) →
   MergePlan table fd rows events expected incoming loaded planned changes
-plan-inputs {expected = expected} {incoming} {rows} seed (replayed, cache, scanned) (_, first,
+plan-inputs {expected = expected} {incoming} seed facts (_, first,
     (x, y, original, ancestor, ours, old, left, right, nz,
-     (named, final, second, third, our-id, their-id, chosen, ancestor-seen, ours-seen, theirs-seen),
-     root, lhs, rhs, plan, resolved)) =
-  let before = grow-both first second in
-  let growth = grow-both before third in
-  let reverse = (before.1 seed.0 original (base x y rows)).1 (grind_qf only chosen) in
-  let source = published-as {final = final} seed replayed growth in
-  let l = source expected x (third.0 _ _ our-id) ours-seen in
-  let r = source incoming y (third.0 _ _ their-id) theirs-seen in
-  let (_, ordered, reversed, _, footer, ids, _, ok) = replayed in
-  let at : ℕ → Target = λ i. elim (lookup (nat_cmp i) cache) [
-      none ↦ (0, 0, 0, 0) | some target ↦ target
-    ] in
-  let loaded = cache-bound scanned at (λ i t hit. rw hit) in
-  let bound : Bound at rows = rw reversed loaded in
-  let audited = (checked rows (length ordered, footer) ids ok).0 in
-  let unique = (ancestors.exact at rows bound audited x y (base x y rows) l.1 r.1 nz).0 refl in
-  (x, y, original, ancestor, ours, old, left, right, nz, l, r,
-   source original (base x y rows) (third.0 _ _ reverse) ancestor-seen,
-   (at, bound, unique), root, lhs, rhs, plan, resolved)
+     (named, _, second, _, our-id, their-id, chosen, _, _, _), root, lhs, rhs, plan, resolved)) =
+  let (id, spell, selected) = selected-base seed facts named (grow-both first second)
+    expected incoming x y our-id their-id nz in
+  let same-id : id ≡ original = grind_qf only (chosen, spell) in
+  (x, y, original, ancestor, ours, old, left, right, nz, selected.0, selected.1,
+   rw same-id at selected.2, selected.3, root, lhs, rhs, plan, resolved)
 
 -- Relate every subsequent successful read of the four versions at
 -- this path to the exact payloads used by the three-way rule.
@@ -1868,6 +1916,119 @@ decision-at {events = events} {name = name} {expected} seed facts
     (λ bad. inl (bad, rejected (literal "invalid expected ID")
        (grind_qf only (bad, choice, line, err)) sent refl grind_qf)))
 
+-- A conflict is observable at a single path in the stored snapshots,
+-- even when one side deleted the path. Empty bytes are a present file.
+abbrev ApartAt : Option Bytes → Option Bytes → Option Bytes → Type 0
+ApartAt a b c = (b ≢ a) × (c ≢ a) × (b ≢ c)
+
+abbrev pub FileConflict : ℕ → Bytes → Bytes → Bytes → Trace → Trace → Entries → Entries → Entries → Type 0
+FileConflict fd id expected incoming loaded done old left right =
+  (q : Bytes) × ApartAt (find-path q old) (find-path q left) (find-path q right) ×
+  ((disk : FileMap) → Stable fd loaded done disk →
+   (a b c : Option Bytes) × Readback disk id q a × Readback disk expected q b ×
+   Readback disk incoming q c × ApartAt a b c)
+
+stored-conflict : {fd : ℕ} {rows : List Entry} {loaded ancestor ours done : Trace} →
+  (id expected incoming : Bytes) (old left right : Entries) →
+  Manifest fd [] rows id loaded ancestor old → Manifest fd [] rows expected ancestor ours left →
+  Manifest fd [] rows incoming ours done right → merge-plan old left right ≡ none →
+  FileConflict fd id expected incoming loaded done old left right
+stored-conflict id expected incoming old left right root lhs rhs bad =
+  let (q, x, y, z) = conflicting-files old left right (plan-conflict old left right bad) in
+  let distinct : ApartAt (find-path q old) (find-path q left) (find-path q right) =
+    ((λ eq. x (rw eq refl)), (λ eq. y (rw eq refl)), (λ eq. z (rw eq refl))) in
+  (q, distinct, λ disk stable.
+    let a = listing.exact id root disk (between stable still (joined (tx.manifest lhs) (tx.manifest rhs))) in
+    let b = listing.exact expected lhs disk (between stable (tx.manifest root) (tx.manifest rhs)) in
+    let c = listing.exact incoming rhs disk (between stable (joined (tx.manifest root) (tx.manifest lhs)) still) in
+    let (u, first) = readback disk id q a.0 in
+    let (v, second) = readback disk expected q b.0 in
+    let (w, third) = readback disk incoming q c.0 in
+    let ax = contents.identified disk (find-path q old) u (rw (a.2 q) at first.0) in
+    let bx = contents.identified disk (find-path q left) v (rw (b.2 q) at second.0) in
+    let cx = contents.identified disk (find-path q right) w (rw (c.2 q) at third.0) in
+    (u, v, w, first, second, third,
+     ((λ eq. distinct.0 (grind_qf only (ax, bx, eq))),
+      (λ eq. distinct.1 (grind_qf only (ax, cx, eq))),
+      (λ eq. distinct.2 (grind_qf only (bx, cx, eq))))))
+
+-- Classify every normal return after the expected head has matched.
+-- Only the last arm can enter the editor or mutate storage.
+abbrev pub MergeStage : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Bytes → Bytes →
+  Option Bytes → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status =
+  ((valid-guard guard ≡ false) × (done ≡ loaded) ×
+   Rejected (literal "invalid required ID") 1 closed end answer status) ⊎
+  ((valid-guard guard ≡ true) ×
+   (((done ≡ loaded) × Unselectable table rows events expected incoming ×
+     Rejected (literal "conflict") 3 closed end answer status) ⊎
+    ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
+     Walk fd loaded done ×
+     (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
+       FailedInputs fd [] rows id expected incoming loaded done error) ⊎
+      ((ancestor ours : Trace) × (old left right : Entries) ×
+       Manifest fd [] rows id loaded ancestor old × Manifest fd [] rows expected ancestor ours left ×
+       Manifest fd [] rows incoming ours done right × (merge-plan old left right ≡ none) ×
+       FileConflict fd id expected incoming loaded done old left right ×
+       Rejected (literal "conflict") 3 closed end answer status))) ⊎
+    ((planned : Trace) × (changes : Entries) ×
+     MergePlan table fd rows events expected incoming loaded planned changes ×
+     (start : Dictionary) × Replied
+       (Edited start fd [] [] rows prefix seal name expected incoming (required-id guard) changes planned done)
+       answer)))
+
+merge-stage : {fd : ℕ} {read loaded done closed end : Trace} {events : List WireEvent}
+    {tail prefix seal name expected incoming : Bytes} {guard : Option Bytes} {original names : List Bytes}
+    {initial table : Index} {rows : List Entry} {answer : Result Bytes Bytes} {status : ℕ} →
+  Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  Replied (Merged (names, table) fd [] [] rows prefix seal name expected incoming guard loaded done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+  MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status
+merge-stage {name = name} {expected} seed facts (_, (_, grew, inl (e, failed, _, _)), _) _ valid same-id =
+  let choice = expected-from-journal {name = name} {expected = expected} {error = some e}
+    seed facts grew failed in
+  absurd (grind_qf only (valid, same-id, choice, same-bytes expected))
+merge-stage seed facts (_, (_, _, inr (_, inl (_, err, _, inl (invalid, stop, reason)))), line) sent _ _ =
+  inl (invalid, stop, rejected (literal "invalid required ID")
+    (grind_qf only (reason, err, line)) sent refl grind_qf)
+merge-stage {events = events} {name = name} {expected} {incoming}
+    seed facts (_, (_, grew, inr (_, inl (error, err, walk, inr (valid, inl
+      (x, y, named, intern, ours, theirs, unavailable))))), line) sent good current =
+  let before = grow-both grew intern in
+  let live = closure.previous name [] expected events (λ bad. absurd grind_qf) current in
+  inr (valid, elim unavailable [
+    inl (absent, stop, reason) ↦
+      inl (stop, unselectable facts named before expected incoming x y ours theirs live absent,
+        rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf)
+  | inr (nz, failure) ↦
+      let (id, spell, selected) = selected-base seed facts named before expected incoming x y ours theirs nz in
+      inr (inl (x, y, id, selected, walk, inl (error, grind_qf only (err, line),
+        elim sent [
+          inl ok ↦ grind_qf only (err, line, ok.0)
+        | inr bad ↦ grind_qf only (err, line, bad.0)
+        ], elim failure [
+          inl (bad, _) ↦ absurd (grind_qf only (bad, spell))
+        | inr (key, ok, broken) ↦
+            let eq : key ≡ id = grind_qf only (ok, spell) in rw eq at broken
+        ])))
+  ])
+merge-stage {expected = expected} {incoming}
+    seed facts (_, (_, grew, inr (_, inl (error, err, walk, inr (valid, inr
+      (x, y, original, ancestor, ours, old, left, right, nz,
+       (named, _, intern, _, a, b, chosen, _, _, _), root, lhs, rhs, bad, reason))))), line) sent _ _ =
+  let (id, spell, selected) = selected-base seed facts named (grow-both grew intern)
+    expected incoming x y a b nz in
+  let eq : id ≡ original = grind_qf only (chosen, spell) in
+  inr (valid, inr (inl (x, y, original, rw eq at selected, walk,
+    inr (ancestor, ours, old, left, right, root, lhs, rhs, bad,
+      stored-conflict original expected incoming old left right root lhs rhs bad,
+      rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf))))
+merge-stage seed facts (raw, (tested, grew, inr (_, inr (valid, planned, changes, plan, start, _, edited))), line)
+    _ _ _ =
+  inr (valid, inr (inr (planned, changes, plan-inputs seed facts (tested, grew, plan), start, (raw, edited, line))))
+
 -- Classify the entire invocation. Input, attach or load can fail before
 -- the gate. On a stale or malformed ID the close follows loading directly.
 pub cli-preflight : {path name expected : Bytes} {cmd : T.cli-Request}
@@ -1887,14 +2048,17 @@ pub cli-preflight : {path name expected : Bytes} {cmd : T.cli-Request}
        Seeded names table ×
        Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
        Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer ×
-       Decision name expected events loaded done closed end answer status)))))
+       Decision name expected events loaded done closed end answer status ×
+       ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
+        hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+        MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status))))))
 cli-preflight _ (inl early) = inl early
 cli-preflight {path} {cmd = cmd} _ (inr (inl (test, _))) =
   elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
     inl (_, _, bad) ↦ absurd grind_qf
   | inr (_, bad) ↦ absurd grind_qf
   ]
-cli-preflight {path} {cmd = cmd} change (inr (inr (d, c, payload, ready, closed, answer, accepted, ran, sent))) =
+cli-preflight {path} {name} {expected} {cmd} change (inr (inr (d, c, payload, ready, closed, answer, accepted, ran, sent))) =
   elim (accepted-case path cmd (mode cmd) (T.Ready d c payload) accepted) [
     inl (_, _, bad) ↦ absurd grind_qf
   | inr (_, same) ↦
@@ -1915,7 +2079,11 @@ cli-preflight {path} {cmd = cmd} change (inr (inr (d, c, payload, ready, closed,
             let test = gate {fd = fd} {prefix = prefix} {seal = seal} {payload = payload} change dispatch in
             inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
                  journal, walked, seed, facts, dispatch,
-                 decision-at {tail = tail} {original = original} {initial = initial} seed facts test sent)
+                 decision-at {tail = tail} {original = original} {initial = initial} seed facts test sent,
+                 λ incoming guard merge.
+                   merge-stage {tail = tail} {prefix = prefix} {name = name} {expected = expected}
+                     {incoming = incoming} {guard = guard} {original = original} {initial = initial}
+                     seed facts (rw merge at dispatch) sent)
           ])
       ])
   ]

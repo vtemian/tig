@@ -252,3 +252,28 @@ exact at rows bound ok x y q left right nz =
      (grind_qf only (qualifies at rows bound ok x y q left right unique.0),
       λ i valid good. unique.1 i (maximal at rows bound ok x y i left right valid
         (grind_qf only (valid, good)))))
+
+-- An absent operand cannot lead to a published vertex. In particular
+-- an unknown name interned by the caller cannot make a merge viable.
+unseen : (rows : List Entry) (y : ℕ) → audit rows ≡ true → seen y rows ≡ 0 → reach [ y ] rows ≡ [ y ]
+unseen [] _ _ _ = refl
+unseen (e ∷ rows) y ok absent =
+  let prior = split e rows ok in
+  grind_qf only (prior.0, absent, unseen rows y prior.1)
+
+pub operands : (rows : List Entry) → audit rows ≡ true → (x y : ℕ) → base x y rows ≢ 0 →
+  (seen x rows ≢ 0) × (seen y rows ≢ 0) × (seen (base x y rows) rows ≢ 0)
+operands rows ok x y nz =
+  let l = reach [ x ] rows in
+  let r = reach [ y ] rows in
+  let picked = (selection l r (below l r [] rows) rows ok 0 (base x y rows) nz).0 refl in
+  ((λ absent. absurd (grind_qf only (nz, picked.0, absent, unseen rows x ok absent))),
+   (λ absent. absurd (grind_qf only (nz, picked.0, absent, unseen rows y ok absent))),
+   grind_qf only (nz, picked.0))
+
+pub refused : (at : ℕ → Target) (rows : List Entry) → Bound at rows → audit rows ≡ true →
+  (x y : ℕ) → seen x rows ≢ 0 → seen y rows ≢ 0 → base x y rows ≡ 0 →
+  (q : ℕ) → Unique at x y q → ⊥
+refused at rows bound ok x y left right absent q unique =
+  let nz = nonzero unique.0.0 in
+  nz (grind_qf only (absent, (exact at rows bound ok x y q left right nz).1 unique))

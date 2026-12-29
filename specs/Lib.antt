@@ -2098,6 +2098,25 @@ abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange
 Manifest dir pending rows id before after entries =
   (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries
 
+-- An unsuccessful listing stops at a particular failed read. Record
+-- the successful prefix as well as the slot and path of the failure.
+abbrev pub BrokenBlob : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+BrokenBlob dir pending m before after error =
+  (path id : Bytes) × (rest : Entries) × (opened : List Exchange) ×
+  Children false dir pending m before ((path, id) ∷ rest) [] opened ×
+  Decoded dir pending id decode-blob opened after (Err error)
+
+abbrev pub BrokenManifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Bytes → Type 0
+BrokenManifest dir pending rows id before after error =
+  Root dir pending rows id before after (Err error) ⊎
+  ((first second : Bytes) × (tree acc : Entries) × (key child : Bytes) ×
+   (rest : Entries) × (now : List Exchange) ×
+   Listing dir pending rows id before now first second tree ((key, child) ∷ rest) acc ×
+   (Decoded dir pending child (λ raw. validate-bucket raw key) now after (Err error) ⊎
+    ((opened : List Exchange) × (m : Entries) ×
+     Decoded dir pending child (λ raw. validate-bucket raw key) now opened (Ok m) ×
+     BrokenBlob dir pending m opened after error)))
+
 abbrev pub required-id : Option Bytes → Bytes
 required-id none = []
 required-id (some id) = id
@@ -2126,6 +2145,49 @@ Planned source dir pending rows expected incoming before after changes =
   Manifest dir pending rows incoming ours after right ×
   (merge-plan old left right ≡ some changes) × Resolved old left right changes
 
+-- Before all three maps are available, retain the first failed
+-- lookup and the manifests already consumed in this attempt.
+abbrev pub FailedInputs : ℕ → Entries → List Entry → Bytes → Bytes → Bytes →
+  List Exchange → List Exchange → Bytes → Type 0
+FailedInputs dir pending rows original expected incoming before after error =
+  BrokenManifest dir pending rows original before after error ⊎
+  ((ancestor : List Exchange) × (old : Entries) ×
+   Manifest dir pending rows original before ancestor old ×
+   (BrokenManifest dir pending rows expected ancestor after error ⊎
+    ((ours : List Exchange) × (left : Entries) ×
+     Manifest dir pending rows expected ancestor ours left ×
+     BrokenManifest dir pending rows incoming ours after error)))
+
+abbrev pub Unavailable : Dictionary → ℕ → Entries → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Bytes → Type 0
+Unavailable source dir pending rows expected incoming before after error =
+  (x y : ℕ) × (named : Dictionary) × Preserves source named ×
+  (token named.1 expected ≡ some x) × (token named.1 incoming ≡ some y) ×
+  (((base x y rows ≡ 0) × (after ≡ before) × (error ≡ literal "conflict")) ⊎
+   ((¬ (base x y rows ≡ 0)) ×
+    (((spelling named.0 (base x y rows) ≡ Err error) × (after ≡ before)) ⊎
+     ((original : Bytes) × (spelling named.0 (base x y rows) ≡ Ok original) ×
+      FailedInputs dir pending rows original expected incoming before after error))))
+
+-- A file conflict requires the same evidence of operand selection
+-- and all three successful manifest reads as a successful plan.
+abbrev pub Diverged : Dictionary → ℕ → Entries → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Bytes → Type 0
+Diverged source dir pending rows expected incoming before after error =
+  (x y : ℕ) × (original : Bytes) × (ancestor ours : List Exchange) ×
+  (old left right : Entries) × (¬ (base x y rows ≡ 0)) ×
+  Chosen source rows expected incoming x y original ×
+  Manifest dir pending rows original before ancestor old ×
+  Manifest dir pending rows expected ancestor ours left ×
+  Manifest dir pending rows incoming ours after right ×
+  (merge-plan old left right ≡ none) × (error ≡ literal "conflict")
+
+abbrev pub Refused : Dictionary → ℕ → Entries → List Entry → Bytes → Bytes →
+  List Exchange → List Exchange → Bytes → Type 0
+Refused source dir pending rows expected incoming before after error =
+  Unavailable source dir pending rows expected incoming before after error ⊎
+  Diverged source dir pending rows expected incoming before after error
+
 abbrev pub Merging : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Type 0
 Merging source dir pending checked rows prefix seal name expected incoming guard before now =
@@ -2140,7 +2202,9 @@ abbrev pub Merged : Dictionary → ℕ → Entries → List Candidate → List E
   Bytes → Bytes → Bytes → Option Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
 Merged source dir pending checked rows prefix seal name expected incoming guard before after answer =
   Prechecked source rows name expected before after answer λ table.
-  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after ×
+   (((valid-guard guard ≡ false) × (after ≡ before) × (error ≡ literal "invalid required ID")) ⊎
+    ((valid-guard guard ≡ true) × Refused table dir pending rows expected incoming before after error))) ⊎
   ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
    Planned table dir pending rows expected incoming before ready changes ×
    (start : Dictionary) × Preserves table start ×

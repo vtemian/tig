@@ -447,10 +447,27 @@ copy falls outside those rules and can pass recovery.
   Deletion counts as a change to absence. Empty blobs have nonempty IDs.
   `MergeReadback` also proves the same rule for payloads and binds
   all four versions to the stdout bytes of subsequent successful reads.
-  This is a success theorem. The outer CLI proof does not yet identify
-  every failure that originated in a conflicting merge plan.
-  Other causes of merge failure include stale heads,
-  ambiguous ancestry, invalid guards and read errors.
+* `cli-preflight` now carries a [merge decision](proofs/Lib.antt)
+  for every normal exit after loading and matching the expected head.
+  `MergeStage` distinguishes malformed guards (status 1), no selectable
+  base (status 3), failed manifest reads, conflicting files (status 3)
+  and a complete plan passed to the editor. Neither of the first two
+  cases reads more objects. The two conflict statuses survive a failed
+  stderr write. No rejected plan can install a file or publish a journal.
+  A completed plan can still fail in the editor or during publication.
+  This proof does not identify every cause of a nonzero merge exit.
+* A zero base means the incoming ID is unpublished or the two
+  published IDs have no unique maximal common ancestor. A nonzero
+  base proves all three IDs published before any manifest read.
+  On a manifest failure the proof retains the completed manifests
+  and the failed root, bucket or blob check. It does not show that a
+  root rejection is necessary or every read error has the right text.
+  On a file conflict `FileConflict` gives a path with pairwise distinct
+  base, local and incoming file IDs or absence. Under stable reads
+  their payloads or absence are also pairwise distinct. This follows
+  from `Contents.identified`, since equal verified payloads reconstruct
+  identical tagged bytes and thus identical IDs. Successful later
+  reads in a stable extension must print the corresponding bytes.
 * [Tree construction](src/tree.rt) starts at a decoded root, parent IDs,
   a path-to-ID edit map and an untrusted ID-to-bytes map. `assemble`
   validates and groups all edits. For each changed slot it looks up the
@@ -706,14 +723,17 @@ make test
 
 ## Evidence
 
-[Runtime 4e95c67](https://github.com/vtemian/tig/tree/4e95c6795f2d7148fd5aa81836d5ba2df584fc38)
+[Runtime 4392956](https://github.com/vtemian/tig/tree/43929569ad849189088e4a2381faf388eeb794c5)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
-The recorded x86-64 run used fresh archived sources and cached compiler
-and library inputs. There was no clean bootstrap. In the commands `rt`
-denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/lift2` the extraction. The theorem used
-`--untracked` with a fresh output directory. Verdict used `--no-fallback`.
+The recorded run used Linux ARM64 with the x86-64 compiler and
+executable under QEMU. Prefix each recorded command with
+`QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
+and library inputs were cached. There was no clean bootstrap. In the
+commands `rt` denotes the pinned Rattle directory, `calls` generated
+call tables, `inputs` the build inputs and `out/outcome6` the extraction.
+The theorem used three threads and `--untracked` in a fresh directory.
+Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
 failed at the `hash-finish` contract. A second negative control removed
@@ -731,7 +751,11 @@ the transition proof. AnTT rejected the receipt theorem because the
 old journal remained a possible restart state after acknowledgement.
 A sixth control changed the three-way result to keep a local value
 even on an incoming-only edit. AnTT rejected the incoming case of
-`decided` in `ThreeWay.antt`.
+`decided` in `ThreeWay.antt`. A seventh control required status 1 on a
+file conflict. AnTT rejected the CLI proof at the diagnostic response,
+which computes status 3. Auxiliary proofs can share the same theorem
+and binary hashes across revisions. Use the source hashes and commands
+to identify the exact proof statements checked.
 The [measured builds](MEASUREMENTS.md)
 precede this reader. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.
