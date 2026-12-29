@@ -355,7 +355,8 @@ abbrev pub patch-impl-Store-stage_blobs {𝓁} : patch-impl-Store-stage_blobs-gi
 patch-impl-Store-stage_blobs = record {
   loop-item = λ n.
     (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.log ≡ n.args.self.old.log) ×
-    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows);
+    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows) ×
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index;
 }
 
 abbrev pub patch-impl-Store-stage_blobs-io {𝓁} : patch-impl-Store-stage_blobs-io-given {𝓁, _}
@@ -367,14 +368,16 @@ patch-impl-Store-stage_blobs-io = record {
     model.StagedBlobs n.args.self.old.fd n.args.self.old.pending n.args.self.old.checked n.io.old
       (model.blobs n.args.objects (λ obj. (obj.id, obj.bytes)))
       (model.blobs n.item-iterator (λ obj. (obj.id, obj.bytes)))
-      n.self.old.pending n.self.old.checked n.io.now;
+      n.self.old.pending n.self.old.checked n.io.now ×
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index;
 }
 
 abbrev pub tree-impl-Store-stage_buckets {𝓁} : tree-impl-Store-stage_buckets-given {𝓁, _}
 tree-impl-Store-stage_buckets = record {
   loop-key = λ n.
     (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.log ≡ n.args.self.old.log) ×
-    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows);
+    (n.self.old.seal ≡ n.args.self.old.seal) × (n.self.old.rows ≡ n.args.self.old.rows) ×
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index;
 }
 
 abbrev pub tree-impl-Store-stage_buckets-io {𝓁} : tree-impl-Store-stage_buckets-io-given {𝓁, _}
@@ -386,5 +389,6 @@ tree-impl-Store-stage_buckets-io = record {
     model.StagedBuckets n.args.self.old.fd n.args.self.old.pending n.args.self.old.checked n.io.old
       (model.outputs n.args.out (λ obj. (obj.id, obj.bytes)))
       (model.outputs n.key-iterator (λ obj. (obj.id, obj.bytes)))
-      n.self.old.pending n.self.old.checked n.io.now;
+      n.self.old.pending n.self.old.checked n.io.now ×
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index;
 }

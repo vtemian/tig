@@ -462,6 +462,7 @@ impl Store {
         ensures {
             (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
               × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io {
             specs.Own (specs.Fetching self.old.fd self.old.pending (specs.address bytes) io.old) io.log
@@ -481,6 +482,7 @@ impl Store {
         ensures {
             (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
               × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending object.id io.old) io.log }
         ensures io {
@@ -554,7 +556,7 @@ impl Store {
               io.old) io.log
         }
         ensures io {
-            specs.Initialized self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Initialized (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {

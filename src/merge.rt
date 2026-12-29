@@ -176,6 +176,7 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {
@@ -207,7 +208,7 @@ impl Store {
               name.now expected.now incoming.now guard io.old) io.log
         }
         ensures io {
-            specs.Merged self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Merged (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               name.now expected.now incoming.now guard io.old io.new
               (specs.outcome result (λ e. e.now))
         }

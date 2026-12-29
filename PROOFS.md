@@ -5,7 +5,7 @@ whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions the executable has no undefined behavior.
-All 128 functions marked `#[total]` have explicit functional postconditions. The entry point
+All 129 functions marked `#[total]` have explicit functional postconditions. The entry point
 permits panic and has no termination claim.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
@@ -182,6 +182,10 @@ copy falls outside those rules and can pass recovery.
   succeed with the address of the exact snapshot with no parents and
   no slots. It stages that snapshot, checks authorization, installs all
   pending objects and publishes on `main` with an empty expected ID.
+  `genesis-decoded` checks the round trip of that snapshot. Separately,
+  `genesis-read` proves that the bytes inspected during authorization
+  decode to empty parents and an empty tree. This follows from genesis
+  eligibility and the reserved absence token.
 * [Batch publication](src/store.rt) starts at `Store::publish` with
   the existing store and supplied operands. [The proof](proofs/OutputIo.antt)
   `publish-order` derives a valid ref, target inspection and authorization
@@ -217,7 +221,18 @@ copy falls outside those rules and can pass recovery.
   invariant [the proofs](proofs/Lib.antt) derive `token-roundtrip` and
   `unique-token`. Reverse lookup rejects an invalid index before narrowing
   to the platform word size. The replay invariant threads these laws
-  through every command and seal.
+  through every command and seal. `Preserves` carries old assignments
+  and faithfulness through preflight, parent reads, staging loops and
+  merge planning, all the way to the table used for publication.
+* [Preflight](src/tree.rt) checks the expected ID before staging.
+  After successful replay, `expected-from-journal` proves that malformed
+  IDs yield `invalid expected ID`. A valid ID passes exactly when it
+  matches the last publication on that ref. Otherwise the result is
+  `conflict`, including for an absent ref. `stale-write` applies to the
+  shared dispatch contract of snapshot, put, rm and merge. On a stale
+  well-formed ID it proves that dispatch adds no I/O before returning
+  the conflict. Reading stdin, locking and loading can precede this
+  decision. Closing and reporting follow it.
 * Given the loaded name table and newest-first rows, `current` looks up
   the ref without inserting it and returns its token and latest tip.
   An absent token or zero tip gives `unknown ref`. The [history function](src/cli.rt)
@@ -256,9 +271,10 @@ copy falls outside those rules and can pass recovery.
   installation. Snapshot and put consume stdin through EOF. Remove
   supplies an empty input without reading. `cli-merge` binds the
   three-manifest plan, both supplied parents and any result guard to
-  the receipt. The choice of ancestor is still open. For initialization,
-  edits and merges, the dictionary supplied to publication is still
-  existential. The proof does not yet track the table through preparation.
+  the receipt. The choice of ancestor is still open. Successful edits
+  and merges require the expected ID to be exactly the latest published
+  ID. All write commands preserve the original token assignments
+  through authorization.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -390,9 +406,8 @@ copy falls outside those rules and can pass recovery.
    It remains to connect the ancestry folds to the mathematical
    maximal-common-ancestor relation and show that the name table
    supplies the right ancestor. It remains to connect candidate tokens
-   to the actual object graph, carry the dictionary through preparation,
-   and derive the abstract storage and recovery premises from a
-   successful publication on a stable store.
+   to the actual object graph and derive the abstract storage and
+   recovery premises from a successful publication on a stable store.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -436,13 +451,13 @@ make test
 
 ## Evidence
 
-[Runtime 10673c9](https://github.com/vtemian/tig/tree/10673c9a919dd53efef405bc247c5807e9847ac2)
+[Runtime 5a38da7](https://github.com/vtemian/tig/tree/5a38da7203d10d433dd4abedc093b961a99e18ce)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/cliwrites6` the extraction. The theorem used
+`inputs` the build inputs and `out/seedorigin4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
