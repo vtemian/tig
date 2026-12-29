@@ -528,8 +528,29 @@ copy falls outside those rules and can pass recovery.
   final directory. `reloaded` gives this path and the acknowledged
   prefix to a reader of those journal bytes. These are conditions on
   finite histories. The exchange classification determines the live
-  publication point. Relating successive calls and power losses to
-  one durable history still requires a proof.
+  publication point.
+* [Durability](proofs/Durability.antt) tracks the last synced journal
+  and the live journal. Each carries the set of object files required
+  to survive. Before the first directory sync, extra installed files
+  may be lost. That sync makes the previous live journal and installed
+  files durable. Only then can another rename make a new journal
+  visible. Until the final sync succeeds, a crash can expose either
+  version. Afterwards the two choices agree.
+* [Barriers](proofs/Barriers.antt) computes the transition from
+  `Effect`, including sync results already recorded on in-flight
+  exchanges. `pending-step` and `returned-step` extend the run using
+  the journal read at each dispatch. This assumes the next locked
+  read sees the prior live journal, or the version selected on restart.
+  The file map may contain extra objects. It must retain the required
+  ones and satisfy `Compatible` for the actual reads and installations.
+* [`cli-durable`](proofs/Lib.antt) starts with any successful exit of
+  a writer. It connects the exact ID and LF on stdout to installation,
+  journal replacement and successful final sync. Given the file
+  assumptions and prior graph closure, every finite continuation
+  in this model retains the complete acknowledged event prefix, the
+  receipt's snapshot and all first-parent links to the current tip.
+  Initialization starts this history at its first successful publication.
+  The result allows later calls to run between unlock and output.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -587,10 +608,9 @@ copy falls outside those rules and can pass recovery.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability. It still needs to connect per-path effects to the
    installed bytes across the complete CLI. The stored history proof
-   covers normal writer exits and modeled crash outcomes. Interrupted
-   writers have a CLI-level visibility proof. A successful rename
-   alone does not establish durability across successive calls.
-   The separate numeric model still needs the
+   covers receipts across subsequent dispatches and modeled crashes
+   under the lock, file and persistence assumptions above. The separate
+   numeric model still needs the
    link from candidate tokens to its graph and storage premises.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -635,13 +655,13 @@ make test
 
 ## Evidence
 
-[Runtime ae717ef](https://github.com/vtemian/tig/tree/ae717efe03e76e531022184dec8e4513c7d9279b)
+[Runtime a6f2d0d](https://github.com/vtemian/tig/tree/a6f2d0dc735abfee21a3ed7eed74e89b1dc04d5e)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/executing2` the extraction. The theorem used
+`inputs` the build inputs and `out/ack3` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -654,7 +674,10 @@ candidate on ambiguity. A focused check rejected `selection` in
 `Ancestry.antt` because a nonzero result no longer ruled out a conflict.
 A fourth control weakened the prior graph premise in `PreservesGraph`
 to require closure only for an empty history. AnTT rejected the use of
-the expected tip as a published snapshot.
+the expected tip as a published snapshot. A fifth control made
+`Barriers` ignore the final sync in both the state computation and
+the transition proof. AnTT rejected the receipt theorem because the
+old journal remained a possible restart state after acknowledgement.
 The [measured builds](MEASUREMENTS.md)
 precede this reader. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.

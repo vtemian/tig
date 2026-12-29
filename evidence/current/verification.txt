@@ -1,14 +1,14 @@
-revision ae717efe03e76e531022184dec8e4513c7d9279b
-tree e45e5f4eff875d7b24d449a0d8a84e611eabb5e1
+revision a6f2d0dc735abfee21a3ed7eed74e89b1dc04d5e
+tree 6aca9e9858fd98e2b96983d1511e4662ea6addf5
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux x86_64
 theorem + verdict exit 0
-Tue Dec 29 07:35:48 UTC 2026
+Tue Dec 29 08:59:23 UTC 2026
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 be82103a538c4ced0f4503bb9c11d129db93cb15ebcbf6b39858e1d604bd12de  kernel
-1c01316575bfee649520cad3f2ed6edb8cd12667c718a9c4a1a3fde2b90ff041  kernel.theorem
+32eee61d99e6aad01d35ab34c62ce59169eecd2ee8bf0437c4054bd5dcdc9757  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -52,3 +52,14 @@ error: expected type `published-in expected false [] ≡ true`, but this has typ
     |
 115 |     (between stable earlier.0 last) fresh-old (closed expected published)
     |                                                                ^^^^^^^^^
+
+Sync control at a6f2d0dc735abfee21a3ed7eed74e89b1dc04d5e. In proofs/Barriers.antt replace both uses of confirmed next reply response with false.
+Focused theorem diagnostic with --trial --no-callees --only codec-. No artifact emitted.
+dbd6844878b7b5888e4703fbaad04f0b32cfac4d3a8b25ba4447cb88fb461706  out/unsynced1/proofs/Barriers.antt
+diagnostic exit 1
+error: `rw`: no occurrence of the path's left endpoint in the goal. Write the family yourself and transport, `subst (λ x. …) (sym e) t`. The search is in what the goal computes to. A call of which no clause has fired shows only its arguments, unless the list names its definition, as in `rw (e, d) t`. Looked for `barriers.confirmed {fd = fd} {visible = visible} {after = done} next (some (Ok id)) sync`
+    --> out/unsynced1/proofs/Lib.antt:2151:18
+     |
+2151 |    (λ image old. rw proof.1 refl),
+     |                  ^^^^^^^^^^^^^^^
+      computed, the type that was searched reads `((old.1.0, image mid), (update prefix seal name expected next, image mid)) ≡ power.settled (update prefix seal name expected next, image mid)`
