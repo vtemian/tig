@@ -150,6 +150,15 @@ copy falls outside those rules and can pass recovery.
   This proof allows shared objects and needs no collision assumption.
   It concerns the bytes observed during the scan. It makes no claim
   about unreachable files or changes to the store after a read.
+* [Stored parents](proofs/Parents.antt) connects the replay cache to
+  the same object directory as the recovery scan. With stable reads
+  from the end of the journal load through the scan, successful
+  `cli-recover` establishes both `Closed` and `Complete`. Every published
+  snapshot has a finite `Family` of stored, decoded snapshots. Every
+  nonempty first or second parent is itself published. Each recursive
+  step uses a shorter prefix of the audited journal, including when a
+  branch reused a snapshot. The proof uses the token spelling in this
+  replay, the actual cache read and the stored bytes.
 * The [object directory model](proofs/Files.antt) maps a filename to
   optional bytes. The journal and scratch file are separate. `Stable`
   assumes successful reads within a locked phase agree with one map.
@@ -471,6 +480,21 @@ copy falls outside those rules and can pass recovery.
   reader loading those final bytes. This assumes atomic persistence
   and excludes external rollback. It does not derive survival of the
   referenced files from the journal alone.
+* [Continuity](proofs/Continuity.antt) tracks both the journal and
+  object files. `Installs` on every successful CLI writer binds the
+  exact bytes in its `Extended` witness to the installed file under
+  the receipt ID. `continue-history` uses that writer's journal load
+  and replay to add its update to a trace. If a crash leaves the old
+  journal visible, the trace allows additional objects but requires
+  old files to remain intact. A visible journal replacement requires
+  its corresponding installation, including when the reply is lost.
+  From a closed prior graph, `survived` proves that every file from
+  acknowledgement remains intact, the final graph is closed and the
+  receipt and each first-parent link to the current tip exist in the
+  final directory. `reloaded` gives this path and the acknowledged
+  prefix to a reader of those journal bytes. These are conditions on
+  finite histories. Relating all interrupted calls to these cases
+  still requires a proof.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -527,9 +551,11 @@ copy falls outside those rules and can pass recovery.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability. It still needs to connect per-path effects to the
-   installed bytes across the complete CLI and link stored parents
-   across restarts. The separate numeric model still needs the link
-   from candidate tokens to its graph and storage premises.
+   installed bytes across the complete CLI. The stored history proof
+   covers successful writers and modeled crash outcomes. It still
+   needs to classify interrupted and failed publications from their
+   individual I/O traces. The separate numeric model still needs the
+   link from candidate tokens to its graph and storage premises.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -573,13 +599,13 @@ make test
 
 ## Evidence
 
-[Runtime 7ae50d9](https://github.com/vtemian/tig/tree/7ae50d9213aa2ac2d8a7a990f0d794f2fb4d50e9)
+[Runtime 27fcc05](https://github.com/vtemian/tig/tree/27fcc0592da286e2c55a30e04c5e3880b3359dbe)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/graph3` the extraction. The theorem used
+`inputs` the build inputs and `out/parent6` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
