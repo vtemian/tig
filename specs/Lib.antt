@@ -1,8 +1,8 @@
 from Prim.Native.Nat use ℕ, ◌+◌, zero, suc
 from native.Bool use eqb
-from native.List use length, get_or, set, replicate
+from native.List use length, get_or, get_elem?, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌, ◌++◌, map
+from std.List use List, [], ◌∷◌, ◌++◌, map, reverse
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use Result, Ok, Err
@@ -73,6 +73,33 @@ Bytes = List ℕ
 
 abbrev pub Entries : Type 0
 Entries = List (Bytes × Bytes)
+
+abbrev pub Index : Type 0
+Index = List (Bytes × ℕ)
+
+abbrev pub token : Index → Bytes → Option ℕ
+token table key = lookup (list_cmp nat_cmp key) table
+
+abbrev pub Faithful : List Bytes → Index → Type 0
+Faithful names table = (q : Bytes) (i : ℕ) →
+  ((token table q ≡ some i) → get_elem? names i ≡ some q) ×
+  ((get_elem? names i ≡ some q) → token table q ≡ some i)
+
+abbrev pub Keeps : Index → Index → Type 0
+Keeps prior table = (q : Bytes) (i : ℕ) → token prior q ≡ some i → token table q ≡ some i
+
+abbrev pub intern : List Bytes → Index → Bytes → ℕ × List Bytes × Index
+intern names table key = elim (token table key) [
+  some i ↦ (i, names, table)
+  | none ↦
+    let i = length names in
+    (i, names ++ [ key ], altered (list_cmp nat_cmp key) (some (key, i)) (some i) table)
+]
+
+abbrev pub Interned : List Bytes → Index → Bytes → ℕ → List Bytes → Index → Type 0
+Interned names table key i next updated =
+  (intern names table key ≡ (i, next, updated)) × (token updated key ≡ some i) ×
+  Keeps table updated × (Faithful names table → Faithful next updated)
 
 abbrev pub emit : Bytes → Entries → Bytes
 emit out [] = out
@@ -432,6 +459,24 @@ abbrev pub hex : List ℕ → List ℕ → List ℕ
 hex out [] = out
 hex out (x ∷ xs) = hex ((out ++ [ nibble (x / 16) ]) ++ [ nibble (x % 16) ]) xs
 
+abbrev pub escaped : Bytes → ℕ → Bytes
+escaped out b = cond (eqb b 34) ((out ++ [ 92 ]) ++ [ b ])
+  (cond (eqb b 92) ((out ++ [ 92 ]) ++ [ b ])
+    (cond (leb b 31) ((out ++ [ 92, 117, 48, 48 ]) ++ hex [] [ b ]) (out ++ [ b ])))
+
+abbrev pub string-tail : Bytes → Bytes → Bytes
+string-tail out [] = out ++ [ 34 ]
+string-tail out (b ∷ rest) = string-tail (escaped out b) rest
+
+abbrev pub quote : Bytes → Bytes → Bytes
+quote out bytes = string-tail (out ++ [ 34 ]) bytes
+
+abbrev pub json : Bytes → Bool → Entries → Bytes
+json out first [] = out ++ [ 125 ]
+json out first (pair ∷ rest) =
+  let key = quote (cond first out (out ++ [ 44 ])) pair.0 in
+  json (quote (key ++ [ 58 ]) pair.1) false rest
+
 abbrev pub address : List ℕ → List ℕ
 address bytes = hex [] (digest bytes)
 
@@ -476,6 +521,12 @@ abbrev pub patch-plan : Bytes → Option (Entries × Entries)
 patch-plan bytes = elim (patch bytes) [
     none ↦ none
   | some edits ↦ some (compile-patch [] [] edits)
+]
+
+abbrev pub spelling : List Bytes → ℕ → Result Bytes Bytes
+spelling names n = elim (get_elem? names n) [
+    some key ↦ Ok key
+  | none ↦ Err (literal "invalid token")
 ]
 
 abbrev pub request : List Bytes → T.cli-Request
@@ -1350,6 +1401,31 @@ cursor (e ∷ _) = (e.2.0, e.2.2)
 abbrev pub head : ℕ → List Entry → ℕ
 head name [] = 0
 head name (e ∷ rest) = cond (eqb name e.0.0) e.0.2 (head name rest)
+
+abbrev pub current : List Bytes → Index → List Entry → Bytes → Result (ℕ × Bytes) Bytes
+current names table rows name = elim (token table name) [
+    none ↦ Err (literal "unknown ref")
+  | some id ↦
+    let tip = head id rows in
+    cond (eqb tip 0) (Err (literal "unknown ref"))
+      (elim (spelling names tip) [ Ok s ↦ Ok (id, s) | Err e ↦ Err e ])
+]
+
+abbrev pub history-tail : List Bytes → ℕ → Bytes → Bool → List Entry → Result Bytes Bytes
+history-tail names id out first [] = Ok (out ++ [ 93 ])
+history-tail names id out first (row ∷ rest) =
+  cond (eqb row.0.0 id)
+    (elim (spelling names row.0.2) [
+        Ok tip ↦ history-tail names id (quote (cond first out (out ++ [ 44 ])) tip) false rest
+      | Err e ↦ Err e
+    ])
+    (history-tail names id out first rest)
+
+abbrev pub history : List Bytes → Index → List Entry → Bytes → Result Bytes Bytes
+history names table rows name = elim (current names table rows name) [
+    Ok pair ↦ history-tail names pair.0 [ 91 ] true (reverse rows)
+  | Err e ↦ Err e
+]
 
 abbrev pub seen : ℕ → List Entry → ℕ
 seen id [] = 0

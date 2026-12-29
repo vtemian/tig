@@ -30,7 +30,8 @@ from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-e
     effect, same, find-path, group-at, put-entry, slot, Groups, routed
 from std.Path use sym
 from native.Bool use eqb
-from native.List use length
+from native.List use length, get_elem?, get_elem?-eq-none
+from Rattle.kernel.specs use Index, token, Faithful, Interned, spelling
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
@@ -52,7 +53,7 @@ use Rattle.kernel.crate.proofs.Crash as machine
 use Rattle.kernel.crate.proofs.Disk as disk
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, zero, suc
 from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.List use Mem, mem-append_right, mem-cons_self, map-append
@@ -551,3 +552,66 @@ merge-order {seal = seal} {incoming} {receipt} {guard}
     = edit-order {seal = seal} {incoming = incoming} {guard = required-id guard} {changes = changes} edited in
   (matched guard receipt valid matches, changes, pending, checked, planned, ready, authorized, installed,
    plan, built, approval, files, trace)
+
+-- The two directions are needed separately. A hit returns the original
+-- spelling, and a fresh append must not shadow any older token.
+after-push : (names : List Bytes) (key : Bytes) (i : ℕ) →
+  get_elem? (names ++ [ key ]) i ≡ cond (eqb i (length names)) (some key) (get_elem? names i)
+after-push [] key zero = refl
+after-push [] key (suc i) = grind_qf
+after-push (_ ∷ rest) key zero = grind_qf
+after-push (_ ∷ rest) key (suc i) = grind_qf only (after-push rest key i)
+
+past-end : (names : List Bytes) → get_elem? names (length names) ≡ none
+past-end [] = refl
+past-end (_ ∷ rest) = past-end rest
+
+fresh-code : (names : List Bytes) (table updated : Index) (key : Bytes) →
+  token table key ≡ none →
+  ((q : Bytes) → token updated q ≡ cond (same q key) (some (length names)) (token table q)) →
+  Faithful names table → Faithful (names ++ [ key ]) updated
+fresh-code names table updated key fresh hit prior q i =
+  let before = prior q i in
+  let after = after-push names key i in
+  let ties = equal-bytes q key in
+  (λ found. grind_qf only (found, hit q, ties, after, before.0, past-end names),
+   λ found. grind_qf only (found, hit q, same-bytes key, ties, after, before.1, fresh))
+
+pub store-impl-Store-token-returns-clause-intern {𝓁} :
+  needs.store-impl-Store-token-returns-clause-intern-goal {𝓁}
+store-impl-Store-token-returns-clause-intern k =
+  let old = k.args.self.old in
+  let new = k.args.self.new in
+  let key = k.args.name.now in
+  let n = length old.names in
+  let fresh : token old.index key ≡ none = grind auto in
+  let hit : (q : Bytes) → token new.index q ≡ cond (same q key) (some n) (token old.index q) =
+    λ q.
+      let inserted = lookup-inserted text_total key n q old.index
+          (k.insert.ensures.value.1.0).0.ascends in
+      grind (auto, inserted, list_ties eqb nat_cmp (λ x y. grind_qf) q key) in
+  let names : new.names ≡ old.names ++ [ key ] = grind auto in
+  let result : k.v.result ≡ n = grind auto in
+  (grind auto, grind_qf only (result, hit key, same-bytes key),
+   λ q i found. grind_qf only (found, hit q, fresh, equal-bytes q key),
+   rw names (fresh-code old.names old.index new.index key fresh hit))
+
+pub empty-index : Faithful [] []
+empty-index q i = (λ bad. absurd grind_qf, λ bad. absurd grind_qf)
+
+pub token-roundtrip : {names next : List Bytes} {table updated : Index} {key : Bytes} {i : ℕ} →
+  Faithful names table → Interned names table key i next updated → spelling next i ≡ Ok key
+token-roundtrip {key = key} {i} valid step =
+  let found = (step.3 valid key i).0 step.1 in
+  grind_qf only found
+
+pub unique-token : {names : List Bytes} {table : Index} {i : ℕ} {a b : Bytes} →
+  Faithful names table → token table a ≡ some i → token table b ≡ some i → a ≡ b
+unique-token {i = i} {a} {b} valid one two =
+  grind_qf only ((valid a i).0 one, (valid b i).0 two)
+
+pub store-impl-Store-name-returns-then-n-truncating_cast {𝓁} :
+  needs.store-impl-Store-name-returns-then-n-truncating_cast-goal {𝓁}
+store-impl-Store-name-returns-then-n-truncating_cast k =
+  let missing = get_elem?-eq-none k.args.self.now.names {n = k.args.n} (grind auto) in
+  grind (auto, missing)

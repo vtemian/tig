@@ -471,6 +471,10 @@ test-tree: test-store
 	test "$$(t log main)" = "[\"$$base\",\"$$first\",\"$$tip\"]"; \
 	t rm main "$$first" x && exit 1 || test $$? = 3; \
 	test "$$(t recover)" = "{\"fork\":\"$$first\",\"main\":\"$$tip\"}"; \
+	t branch escape "$$base" >/dev/null; key=$$(printf '"\\\001\037\nλ'); \
+	escaped=$$(printf abc | t put escape "$$base" "$$key"); t ls "$$escaped" >"$$d/list"; \
+	value=$$(printf 'blob\0abc' | sha256sum | cut -d' ' -f1); \
+	printf '{"%s":"%s"}\n' '\"\\\u0001\u001f\u000aλ' "$$value" | cmp - "$$d/list"; \
 	test "$$(printf k157 | sha256sum | cut -c1-2)" = "$$(printf a/b | sha256sum | cut -c1-2)"; \
 	both=$$(printf '%s' '{"k157":"other","a/b":"before"}' | t snapshot main "$$tip"); \
 	test "$$(t cat "$$both" k157)" = other; test "$$(t cat "$$both" a/b)" = before; \
@@ -517,6 +521,15 @@ test-store: test-codec
 	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
 	test "$$base" = "$$(t branch worker "$$base")"; \
 	test "$$base" = "$$(t head worker)"; \
+	test "$$(t branch "$$base" "$$base")" = "$$base"; \
+	tip=$$(printf content | t put "$$base" "$$base" file); \
+	test "$$(t head "$$base")" = "$$tip"; test "$$(t head main)" = "$$base"; \
+	test "$$(t log "$$base")" = "[\"$$base\",\"$$tip\"]"; \
+	t log worker >"$$d/list"; printf '["%s"]\n' "$$base" | cmp - "$$d/list"; \
+	for op in head log; do for name in missing "$$tip"; do \
+	  t "$$op" "$$name" >"$$d/list" 2>"$$d/error" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/list"; printf 'unknown ref\n' | cmp - "$$d/error"; \
+	done; done; \
 	t branch worker "$$base" && exit 1 || test $$? = 3; \
 	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
 	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \

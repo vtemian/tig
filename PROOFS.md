@@ -3,7 +3,7 @@
 The eleven [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI does
 not have an end-to-end functional proof.** Under Rattle's assumptions
-the executable has no undefined behavior. All 116 functions marked
+the executable has no undefined behavior. All 124 functions marked
 `#[total]` have explicit functional postconditions. The I/O entry point has no
 functional postcondition or termination claim.
 
@@ -175,6 +175,23 @@ copy falls outside those rules and can pass recovery.
   Success yields status 0. A failed write can leave a prefix and yields
   status 1. The `start` proof includes this trace and the resulting
   status for the checksum invocation.
+* [Name lookup](src/store.rt) uses a map from byte strings to tokens
+  and a vector from tokens back to byte strings. The empty pair satisfies
+  `Faithful`, which states both directions for every key and index.
+  `token` returns the existing index or appends the new key exactly once.
+  It preserves every old mapping and preserves `Faithful`. From that
+  invariant [the proofs](proofs/Lib.antt) derive `token-roundtrip` and
+  `unique-token`. Reverse lookup rejects an invalid index before narrowing
+  to the platform word size. Proving these laws for each call leaves
+  the obligation to connect each decoded journal field to its token.
+* Given the loaded name table and newest-first rows, `current` looks up
+  the ref without inserting it and returns its token and latest tip.
+  An absent token or zero tip gives `unknown ref`. The [history function](src/cli.rt)
+  filters the reversed rows by that token and serializes the matching
+  tips in order. It propagates lookup errors. Map serialization follows
+  entry order. Both encoders escape quotes and backslashes, encode bytes
+  below 32 as lowercase six-byte Unicode escapes and preserve all other
+  bytes. `line` appends one LF.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -297,7 +314,7 @@ copy falls outside those rules and can pass recovery.
 ## Trusted boundary
 
 1. **Bytes to observations.** Assume complete reachable enumeration,
-   faithful interning of decoded fields and selection of the correct bytes
+   correct use of the name table for decoded fields and selection of the bytes
    for each digest. Tokens compare complete identities, with 0 for absence
    and 1 for main. `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
@@ -353,13 +370,13 @@ make test
 
 ## Evidence
 
-[Runtime feb41ec](https://github.com/vtemian/tig/tree/feb41eca52ceced0d0491d0061265a23b14e5bb9)
+[Runtime 0cfa35e](https://github.com/vtemian/tig/tree/0cfa35e97a8ef3051a8d2e53c93d74e68b2803d1)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/merged3` the extraction. The theorem used
+`inputs` the build inputs and `out/histcli4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -392,6 +409,10 @@ changes, equal deletions, local and incoming changes in one bucket
 and both directions of delete versus modify. It compares the full listing
 with independently hashed values. Another test constructs the genesis
 bytes independently and compares both the ID and the stored file.
+A branch named after its origin snapshot is updated independently of
+main. Both an unknown name and a known ID with no ref give an error
+from head and log. A byte comparison checks the listing of a path with
+a quote, backslash, control bytes, newline and a multibyte character.
 A file-size limit tests both a terminated writer and a failed short
 write. A full output device tests failure to deliver a receipt.
 
