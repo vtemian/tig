@@ -41,7 +41,7 @@ from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, M
 from Rattle.kernel.specs use ref-map, wire-refs, remember
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
-from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked
+from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
@@ -821,11 +821,54 @@ cli-log {path} {q} success =
    grind_qf only (accepted, attached), journal, walked, rw finished at close,
    grind_qf only (mapped, reply, same-bytes []), rw body at wrote, rw body at out)
 
+-- An extended dictionary can interpret the original journal even for
+-- a branch name that was first interned during authorization.
+pub lift-rows : {old new : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  Keeps old new → RowFields events [] [] old rest rows seal → RowFields events [] [] new rest rows seal
+lift-rows _ no-events = no-events
+lift-rows keep (one-event e r past name expected next seq prior seal actual) =
+  one-event e r (lift-rows keep past) (keep _ _ name) (keep _ _ expected) (keep _ _ next)
+    seq (keep _ _ prior) (keep _ _ seal) (keep _ _ actual)
+
+abbrev pub published-in : Bytes → Bool → List WireEvent → Bool
+published-in _ prior [] = prior
+published-in id prior (e ∷ rest) = published-in id (cond (same e.2 id) true prior) rest
+
+seen-in : {table : Index} {names : List Bytes} {events rest : List WireEvent}
+  {rows : List Entry} {seal : Bytes} → Faithful names table →
+  RowFields events [] [] table rest rows seal → (id : Bytes) (i : ℕ) →
+  token table id ≡ some i → i ≢ 0 →
+  published-in id (eqb (seen i (reverse rows)) i) rest ≡ published-in id false events
+seen-in valid no-events _ _ _ nz = grind_qf
+seen-in valid (one-event {rows = rows} e r past _ _ next _ _ _ _) id i named nz =
+  let prior = seen-in valid past id i named nz in
+  let ties : r.0.2 ≡ i → e.2 ≡ id = λ same. unique-token valid (rw same at next) named in
+  grind_qf only (prior, reverse-append rows [ r ], ties, equal-bytes e.2 id,
+                 next, named, same-bytes id)
+
+seen-id : (i : ℕ) (rows : List Entry) → seen i rows ≢ 0 → seen i rows ≡ i
+seen-id i [] nz = absurd (nz refl)
+seen-id i (r ∷ rows) nz = grind_qf only (nz, seen-id i rows)
+
+pub recorded-in : {events : List WireEvent} {tail seal id payload : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  PublishedRoot (names, table) rows id (Ok payload) → published-in id false events ≡ true
+recorded-in {id = id} {rows = rows} seed (_, _, reversed, fields, _, _, _, _)
+    (_, grew, (i, named, present)) =
+  let same = seen-id i rows present in
+  let mapped = seen-in (grew.1 seed.0) (lift-rows grew.0 fields) id i named
+    (grind_qf only (same, present)) in
+  grind_qf only (mapped, same, reversed)
+
 -- A successful cat writes the decoded blob without formatting. The two
 -- map lookups and all three digest equalities refer to this invocation.
 pub cli-cat : {path id key : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Cat id key)) start end 0 →
-  (fd : ℕ) × (loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) × Attached path false start acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  (published-in id false events ≡ true) ×
   (raw first second : Bytes) × (tree : Entries) × (child : Bytes) × (bucket : Entries) ×
   (blob payload : Bytes) × Walk fd loaded done × Answered (closing fd) done closed status ×
   (id ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
@@ -833,27 +876,36 @@ pub cli-cat : {path id key : Bytes} {start end : List Exchange} →
   (find-path key bucket ≡ some (address blob)) × (decode-blob blob ≡ some payload) ×
   WritesOn 1 payload closed end [] × (bytes_out 1 end ≡ bytes_out 1 closed ++ payload)
 cli-cat {path} {id} {key} success =
-  let (fd, _, _, _, loaded, done, closed, status, _, bytes, _, _, _, _, rows, _, _, _, _,
-       _, _, _, _, _, _, read, close, wrote, out) =
+  let (fd, _, acquired, journal-end, loaded, done, closed, status, _, bytes, events, tail, _, prefix, rows, _, _, _, _,
+       accepted, attached, journal, replay, seed, fields, (known, read), close, wrote, out) =
     existing-success {path = path} {cmd = T.Cat id key} refl success in
   let (raw, first, second, tree, child, bucket, blob, root, decoded, slot-id, valid, found, body) =
     cat-success {dir = fd} {pending = []} {rows = rows} {id = id} {path = key} {payload = bytes} {before = loaded} {after = done} read in
-  (fd, loaded, done, closed, status, raw, first, second, tree, child, bucket, blob, bytes,
+  (fd, acquired, journal-end, loaded, done, closed, status, events, tail, prefix,
+   grind_qf only (accepted, attached), journal, replay,
+   recorded-in {id = id} {payload = bytes} seed fields.0 known,
+   raw, first, second, tree, child, bucket, blob, bytes,
    cat-walk {dir = fd} {pending = []} {rows = rows} {id = id} {path = key} {before = loaded} {after = done}
      {answer = Ok bytes} read, close, root, decoded, slot-id, valid, found, body, wrote, out)
 
 pub cli-list : {path id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.List id)) start end 0 →
-  (fd : ℕ) × (loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) × Attached path false start acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  (published-in id false events ≡ true) ×
   (rows : List Entry) × (entries : Entries) × Manifest fd [] rows id loaded done entries ×
   Walk fd loaded done × Answered (closing fd) done closed status ×
   WritesOn 1 (json [ 123 ] true entries ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true entries ++ [ 10 ]))
 cli-list {path} {id} success =
-  let (fd, _, _, _, loaded, done, closed, status, _, _, _, _, _, _, rows, _, _, _, _,
-       _, _, _, _, _, _, (walked, (entries, manifest, body)), close, wrote, out) =
+  let (fd, _, acquired, journal-end, loaded, done, closed, status, _, bytes, events, tail, _, prefix, rows, _, _, _, _,
+       accepted, attached, journal, replay, seed, fields, (known, walked, (entries, manifest, body)), close, wrote, out) =
     existing-success {path = path} {cmd = T.List id} refl success in
-  (fd, loaded, done, closed, status, rows, entries, manifest, walked, close, rw body at wrote, rw body at out)
+  (fd, acquired, journal-end, loaded, done, closed, status, events, tail, prefix,
+   grind_qf only (accepted, attached), journal, replay,
+   recorded-in {id = id} {payload = bytes} seed fields.0 known,
+   rows, entries, manifest, walked, close, rw body at wrote, rw body at out)
 
 -- At any replay boundary the newer events take precedence. Applying
 -- the older numeric rows to their ref map completes exactly the wire fold.
@@ -1044,31 +1096,6 @@ cli-recover {path} success =
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
    entries-before, valid, fields, map-replay valid fields, replay, walked, close,
    rw reply at wrote, rw reply at out)
-
--- An extended dictionary can interpret the original journal even for
--- a branch name that was first interned during authorization.
-pub lift-rows : {old new : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
-  Keeps old new → RowFields events [] [] old rest rows seal → RowFields events [] [] new rest rows seal
-lift-rows _ no-events = no-events
-lift-rows keep (one-event e r past name expected next seq prior seal actual) =
-  one-event e r (lift-rows keep past) (keep _ _ name) (keep _ _ expected) (keep _ _ next)
-    seq (keep _ _ prior) (keep _ _ seal) (keep _ _ actual)
-
-abbrev pub published-in : Bytes → Bool → List WireEvent → Bool
-published-in _ prior [] = prior
-published-in id prior (e ∷ rest) = published-in id (cond (same e.2 id) true prior) rest
-
-seen-in : {table : Index} {names : List Bytes} {events rest : List WireEvent}
-  {rows : List Entry} {seal : Bytes} → Faithful names table →
-  RowFields events [] [] table rest rows seal → (id : Bytes) (i : ℕ) →
-  token table id ≡ some i → i ≢ 0 →
-  published-in id (eqb (seen i (reverse rows)) i) rest ≡ published-in id false events
-seen-in valid no-events _ _ _ nz = grind_qf
-seen-in valid (one-event {rows = rows} e r past _ _ next _ _ _ _) id i named nz =
-  let prior = seen-in valid past id i named nz in
-  let ties : r.0.2 ≡ i → e.2 ≡ id = λ same. unique-token valid (rw same at next) named in
-  grind_qf only (prior, reverse-append rows [ r ], ties, equal-bytes e.2 id,
-                 next, named, same-bytes id)
 
 -- A zero head after audit means there has been no publication on
 -- this ref at all, even if a hypothetical wire ID could be empty.

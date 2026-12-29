@@ -1802,6 +1802,14 @@ Decoded dir pending id parse before after (Err error) =
   Inspected dir pending id before after (Err error) ⊎
   ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
 
+abbrev pub Known : Index → List Entry → Bytes → Type 0
+Known table rows id = (n : ℕ) × (token table id ≡ some n) × (¬ (seen n rows ≡ 0))
+
+abbrev pub PublishedRoot : Dictionary → List Entry → Bytes → Result Bytes Bytes → Type 0
+PublishedRoot source rows id (Ok _) =
+  (next : Dictionary) × Preserves source next × Known next.1 rows id
+PublishedRoot _ _ _ (Err _) = Unit {0}
+
 abbrev pub Root : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange →
   Result (Bytes × Bytes × Entries) Bytes → Type 0
 Root dir pending rows id before after answer =
@@ -2097,9 +2105,11 @@ Dispatched dir pending batch rows prefix seal names table (T.Edit name expected 
   Replied (Patched (names, table) dir pending batch rows prefix seal name expected (single-plan key payload put) start end)
 Dispatched dir pending batch rows prefix seal names table (T.Merge name expected incoming guard) _ start end =
   Replied (Merged (names, table) dir pending batch rows prefix seal name expected incoming guard start end)
-Dispatched dir pending _ rows _ _ _ _ (T.Cat id path) _ start end = Looked dir pending rows id path start end
-Dispatched dir pending _ rows _ _ _ _ (T.List id) _ start end =
-  λ answer. Walk dir start end × MapReply (Manifest dir pending rows id start end) answer
+Dispatched dir pending _ rows _ _ names table (T.Cat id path) _ start end =
+  λ answer. PublishedRoot (names, table) rows id answer × Looked dir pending rows id path start end answer
+Dispatched dir pending _ rows _ _ names table (T.List id) _ start end =
+  λ answer. PublishedRoot (names, table) rows id answer × Walk dir start end ×
+            MapReply (Manifest dir pending rows id start end) answer
 Dispatched dir _ _ rows _ _ names _ T.Recover _ start end =
   λ answer. Walk dir start end × MapReply (λ refs. ref-map names [] rows ≡ some refs) answer
 Dispatched _ _ _ rows _ _ names table (T.Head name) _ start end =

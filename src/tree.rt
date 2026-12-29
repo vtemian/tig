@@ -226,6 +226,10 @@ impl Store {
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
               × specs.Grows self.old.names self.old.index self.new.names self.new.index
+              × elim result [
+                  Ok _ ↦ specs.Known self.new.index self.old.rows id.now
+                | Err _ ↦ Unit {0}
+                ]
         }
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending id.now io.old) io.log }
         ensures io {
@@ -283,6 +287,11 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
+              × elim result [
+                  Ok _ ↦ specs.Known self.new.index self.old.rows id.now
+                | Err _ ↦ Unit {0}
+                ]
         }
         always io {
             specs.Own (specs.Looking self.old.fd self.old.pending self.old.rows id.now path.now io.old)
@@ -304,6 +313,10 @@ impl Store {
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
               × specs.Grows self.old.names self.old.index self.new.names self.new.index
+              × elim result [
+                  Ok _ ↦ specs.Known self.new.index self.old.rows id.now
+                | Err _ ↦ Unit {0}
+                ]
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {
