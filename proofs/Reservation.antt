@@ -1,0 +1,140 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Reservation ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err
+from native.Bool use eqb
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Bool use Bool, cond, true, false
+from std.Option use some, none
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl, ◌∙◌
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Edge, Reserved, Proposed
+from Rattle.kernel.specs use same, find-path, put-entry, address
+from Rattle.kernel.crate.proofs.Recovery use Trace, equal-bytes
+from Rattle.kernel.crate.proofs.Files use Files, view, Fresh, Stable, Extends, probe, reserve
+from Rattle.kernel.crate.proofs.LogCodec use cases, same-self
+from Rattle.kernel.crate.proofs.Layers use Backed, available, keep-blobs, keep-parts, index
+from Rattle.kernel.crate.proofs.Realize use source, leaf
+from Rattle.kernel.crate.proofs.Projection use Space, codec, decode
+from Rattle.kernel.crate.proofs.Namespace use Named, Leaf
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, kind, edges, write, extend
+from Rattle.kernel.crate.proofs.Storage use lookup, other
+from Rattle.kernel.crate.proofs.Authorize use Prepared, done, stage-row, reuse, pack, reused
+from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
+from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, list_ties, by_bool
+from Rattle.core.specs.Traits.Cmp use nat_cmp
+
+-- A fresh reservation proves physical absence. Reuse does not imply
+-- logical membership. Neither case affects any other filename.
+observations : {fd : ℕ} {a b : Trace} {disk : Files} {old new : Entries} {again : Bool} →
+  (id raw : Bytes) → Stable fd a b disk → Fresh disk old →
+  Reserved fd old id raw a b new (Ok again) →
+  (again ≡ false → view disk old id ≡ none) ×
+  ((q : Bytes) → q ≢ id → view disk new q ≡ view disk old q)
+observations _ _ _ _ (Err _, _, (_, bad)) = absurd grind_qf
+observations {old = old} id raw stable fresh (Ok none, read, (next, _)) =
+  ((λ _. probe old id none stable read), λ q neq.
+    let apart : same q id ≡ false = grind_qf only (neq, equal-bytes q id) in
+    let at : find-path q (put-entry old id raw) ≡ find-path q old =
+      grind_qf only (apart, lookup-inserted text_total id raw q old fresh.0,
+        list_ties eqb nat_cmp (λ x y. grind_qf) q id) in
+    rw (next, at) refl)
+observations _ _ _ _ (Ok (some _), _, (next, (again-true, _, _))) =
+  (λ bad. absurd grind_qf, λ _ _. rw next refl)
+
+kept : {old new : Files} → Extends old new →
+  (id : Bytes) → available old id ≡ true → available new id ≡ true
+kept {old} grow id hit =
+  cases (old id) (λ miss. absurd (grind_qf only (miss, hit))) λ raw ok.
+    rw (grow id raw ok) (rw ok at hit)
+
+-- The snapshot layer is deliberately restricted to journal members.
+-- Every valid named blob, even one left behind by a crash, is indexed.
+abbrev pub Live : Space → Files → Db → Type 0
+Live s disk db = (path id : Bytes) → Leaf s disk path id → db (s.0 id) ≢ 0
+
+pub initial : (s : Space) (old image : Files) (rows : List Entry) →
+  Extends old image → s.1 0 ≡ [] → Live s old (index s old (codec s image) rows)
+initial s old image rows grow absent path id present =
+  let c = codec s image in
+  let i = s.0 id in
+  let found = leaf s old image grow absent path id present in
+  let parts = keep-blobs s old c i (rw found.0 found.1) ∙ found.0 in
+  rw (keep-parts s old c rows i (rw parts found.1), parts) found.1
+
+abbrev item : ℕ → Bool → ℕ → ℕ → List Edge → Candidate
+item k again t tag links = ((k, k, cond again k 0, k), (t, tag), links)
+
+-- With an occupied logical key only identical reuse is possible.
+-- A detached file uses the separate reuse rule at a missing key.
+single : (c : Codec) (db : Db) (k : ℕ) (again : Bool) →
+  k ≡ c.0 k → (db k ≢ 0 → db k ≡ k) → (again ≡ false → db k ≡ 0) →
+  Prepared c db [ item k again (kind c k) (c.2 k) (edges c db (c.4 k)) ] (write c db k k)
+single c db k again digest diagonal free =
+  let new = write c db k k in
+  let x = item k again (kind c k) (c.2 k) (edges c db (c.4 k)) in
+  let normal : x ≡ pack c db k k → Prepared c db [ x ] new =
+    λ eq. rw eq (stage-row db k k [] new (done new)) in
+  by_bool again
+    (λ yes. by_bool (eqb (db k) 0)
+      (λ miss.
+        let eq : x ≡ reused c db k k = grind_qf only (yes, digest) in
+        rw eq (reuse db k k [] new (grind_qf only miss) (done new)))
+      (λ hit. normal (grind_qf only (digest, yes, diagonal (grind_qf only hit)))))
+    (λ no. normal (grind_qf only (digest, no, free no)))
+
+pub append : {c : Codec} {a b d : Db} {xs ys : List Candidate} →
+  Prepared c a xs b → Prepared c b ys d → Prepared c a (xs ++ ys) d
+append (done _) after = after
+append (stage-row db k x _ _ before) after = stage-row db k x _ _ (append before after)
+append (reuse db k x _ _ miss before) after = reuse db k x _ _ miss (append before after)
+
+-- Match one actual candidate against the preceding index. The caller
+-- supplies the type and links decoded from these exact object bytes.
+pub staged : {fd : ℕ} {a b : Trace} {old new : Entries} {prior checked : List Candidate}
+    {answer : Bytes} →
+  (s : Space) (disk image : Files) (initial db : Db) (id raw : Bytes)
+  (t tag : ℕ) (links : List Edge) →
+  (p : Proposed fd old id raw t tag links prior a b new checked (Ok answer)) →
+  s.1 0 ≡ [] → Named s id → p.3 ≡ s.0 id → id ≡ address raw →
+  Stable fd a b disk → Fresh disk old → Extends (view disk new) image →
+  let c = codec s image in
+  let i = s.0 id in
+  let next = write c db i i in
+  Backed s (view disk old) db → Prepared c initial prior db →
+  (decode s raw).0 ≡ t → (decode s raw).1 ≡ tag →
+  edges c db (decode s raw).3 ≡ links →
+  (next i ≡ i) × Backed s (view disk new) next × Prepared c initial checked next ×
+    (Live s (view disk old) db → Live s (view disk new) next)
+staged {old = old} {new} {prior} {checked} s disk image initial db id raw t tag links p
+    absent named key digest stable fresh grow backed before shape slot checked-links =
+  let c = codec s image in
+  let i = s.0 id in
+  let next = write c db i i in
+  let add = reserve id raw stable fresh p.2 in
+  let reads = observations id raw stable fresh p.2 in
+  let body = source s (view disk new) image grow absent id raw named (add.2, digest) in
+  let diagonal = λ (nz : db i ≢ 0). (backed i nz).0 in
+  let hit : next i ≡ i = lookup db i (c.0 i) i (grind_qf only (body.1, body.2, diagonal)) in
+  let free : p.1 ≡ false → db i ≡ 0 = λ no.
+    by_bool (eqb (db i) 0) (λ miss. grind_qf only miss) λ occupied.
+      let found = (backed i (grind_qf only occupied)).1 in
+      absurd (grind_qf only (found, named, reads.0 no)) in
+  let preserve : Backed s (view disk new) next = λ q nz.
+    by_bool (eqb q i)
+      (λ yes. let eq : q ≡ i = grind_qf only yes in rw eq (hit, body.0))
+      (λ no.
+        let same = other db i (c.0 i) i q (grind_qf only no) in
+        let old-hit = backed q (rw same at nz) in
+        (same ∙ old-hit.0, kept add.1 (s.1 q) old-hit.1)) in
+  let actual : checked ≡ prior ++ [ item i p.1 (kind c i) (c.2 i) (edges c db (c.4 i)) ] =
+    grind_qf only (p.4, key, shape, slot, checked-links, body.1, body.3) in
+  (hit, preserve, rw actual (append before (single c db i p.1 body.2 diagonal free)),
+   λ live path q (spelling, (bytes, payload, obj, parsed)).
+     by_bool (same q id)
+       (λ yes. rw (equal-bytes q id yes, hit) body.1)
+       (λ no.
+         let old-hit = reads.1 q (λ eq. absurd (grind_qf only (no, eq, same-self id))) in
+         let known = live path q (spelling, (bytes, payload, (rw old-hit at obj.0, obj.1), parsed)) in
+         rw (extend c db i i (s.0 q) known) known))
