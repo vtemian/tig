@@ -296,11 +296,23 @@ copy falls outside those rules and can pass recovery.
   Repeated visits have the same result. [The proofs](proofs/Lib.antt)
   `plan-conflict` and `conflicting-files` locate a divergent path when
   planning fails. A successful plan excludes any such conflict.
+* [Ancestry](proofs/Ancestry.antt) defines a path as zero or more
+  nonzero parent edges. A common ancestor is maximal if no common
+  ancestor reaches it by a path of positive length. For any audited
+  journal with consistent targets and two published operands, `exact`
+  proves that `base` returns a given nonzero ID if and only if that ID
+  is the unique maximal common ancestor. The proof covers repeated
+  branch tips. It derives reachability in both directions and shows
+  why examining the immediate parents of every common ancestor suffices
+  to remove all non-maximal candidates.
 * `merge-order` starts at `Store::merge`. A successful receipt requires
   a nonzero numeric base and a manifest for each of the three inputs.
   `plan-inputs` proves that the supplied heads map to the two operands
   of `base` and the ancestor ID maps to its result in the original
   replay table. All three are published IDs in the decoded journal.
+  The CLI proof derives the audit and target premises of `exact`
+  from replay and its target cache. Thus a successful merge requires
+  a unique maximal base in that graph.
   Publication uses the edit map resolved from these manifests and both
   supplied parent IDs. A supplied guard must equal the receipt.
   Other causes of merge failure include stale heads,
@@ -408,8 +420,7 @@ copy falls outside those rules and can pass recovery.
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
-   It remains to connect the ancestry folds to the mathematical
-   maximal-common-ancestor relation. We also need to connect candidate tokens
+   We still need to connect candidate tokens
    to the actual object graph and derive the abstract storage and
    recovery premises from a successful publication on a stable store.
    Ordinary operations assume a valid initial store. Run recovery before
@@ -455,20 +466,24 @@ make test
 
 ## Evidence
 
-[Runtime fa6f518](https://github.com/vtemian/tig/tree/fa6f5184b1b220aa3cca76a5eb3d6b4c02379981)
+[Runtime 6f94847](https://github.com/vtemian/tig/tree/6f9484753ee28ec94c0733877c7a3f066419cf9e)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/boundbase4` the extraction. The theorem used
+`inputs` the build inputs and `out/ancestry9` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
 failed at the `hash-finish` contract. A second negative control removed
 the `ensures io` block in `src/main.rt` at the recorded control revision.
 A focused theorem diagnostic rejected the return proof and the
-`main-guarantee` equality. The [measured builds](MEASUREMENTS.md)
+`main-guarantee` equality. A third control changed both `select`
+in the implementation and its fold in the spec to return the first
+candidate on ambiguity. A focused check rejected `selection` in
+`Ancestry.antt` because a nonzero result no longer ruled out a conflict.
+The [measured builds](MEASUREMENTS.md)
 precede this reader. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.
 

@@ -581,7 +581,12 @@ evidence:
 	root=$$(sed -n 's/^Root clause control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$root:src/main.rt" | sed '/^    ensures io {$$/,/^    }$$/d' | sha256sum | cut -d' ' -f1 | \
 	  cmp - <(grep '  out/weakentry1/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg and $$root"
+	ambiguous=$$(sed -n 's/^Ambiguous base control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$ambiguous:src/merge.rt" | sed '/found != id/s/return 0/return found/' | sha256sum | cut -d' ' -f1 | \
+	  cmp - <(grep '  out/badbase1/src/merge.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	git show "$$ambiguous:specs/Lib.antt" | sed 's/(eqb found id)) 0 (select/(eqb found id)) found (select/' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/badbase1/specs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root and $$ambiguous"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

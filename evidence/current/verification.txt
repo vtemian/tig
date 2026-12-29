@@ -1,14 +1,14 @@
-revision fa6f5184b1b220aa3cca76a5eb3d6b4c02379981
-tree a28ccbeae061c9043ed30f92708ce174d7c85880
+revision 6f9484753ee28ec94c0733877c7a3f066419cf9e
+tree 591c5b6f7e1eebe8f671ebc026e4e611ea53a624
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux x86_64
 theorem + verdict exit 0
-Tue Dec 29 03:04:39 UTC 2026
+Tue Dec 29 03:16:12 UTC 2026
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 ee17dd46ec8b6d686aacd7c23ac80b55aaf02275dfc84297ecee3ce417930ffe  kernel
-d3f01c681997d5962f9484b727c1ab21f6357a1fea06910eae775f343b563801  kernel.theorem
+0c3379579ed0ed5cdab0c1cec9874ba654e2e69d8d697eb4343fdb2a6eafe22b  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -31,3 +31,14 @@ error: on the face `i = 0` this λ's body is `tig {𝓁} (strings_in (strings_mo
    |
 31 | checked inputs = λ i. tig {𝓁} (strings_are inputs.arguments i)
    |                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Ambiguous base control at 6f9484753ee28ec94c0733877c7a3f066419cf9e. In src/merge.rt and specs/Lib.antt change the conflict result from zero to found.
+Focused theorem diagnostic with --trial --no-callees --only merge-. No artifact emitted.
+16123166f6581b7a61992831ff5d23b777a88cebf1bda9314f7e0473cfc56b21  out/badbase1/specs/Lib.antt
+fce1b8d903245d64ebe210936f2f671fe25baf6954f97a714267876f9daa19c4  out/badbase1/src/merge.rt
+diagnostic exit 1
+error: list the fact that is missing, such as a lemma at its arguments; or call `grind`, which looks for one; list the hypothesis that the call needs, or take `only` out
+   --> out/badbase1/proofs/Ancestry.antt:223:36
+    |
+223 |      let safe : conflict ≡ false = grind_qf only (hit, nz) in
+    |                                    ^^^^^^^^^^^^^^^^^^^^^^^
