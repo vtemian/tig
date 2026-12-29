@@ -148,7 +148,9 @@ use Rattle.kernel.crate.proofs.Disk as disk
 use Rattle.kernel.crate.proofs.Seals as seals
 use Rattle.kernel.crate.proofs.Projection as projection
 from Rattle.kernel.crate.proofs.Projection use occurs
-from Rattle.kernel.crate.proofs.Graph use rescan
+from Rattle.kernel.crate.proofs.Graph use rescan, write as model-write
+use Rattle.kernel.crate.proofs.Reservation as reservation
+from Rattle.kernel.crate.proofs.Files use view as overlay
 use Rattle.kernel.crate.proofs.Namespace as space
 use Rattle.kernel.crate.proofs.Layers as layers
 use Rattle.kernel.crate.proofs.Realize as realize
@@ -1773,6 +1775,14 @@ pub cli-init : {path : Bytes} {start end : List Exchange} →
   store-proof.Submitted acquired id genesis approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   ((image : List Exchange → FileMap) → Stable fd acquired authorized (image authorized) → Honors image files →
     reachable.Closed (image installed) [ wire-event [] (literal "main") [] id ]) ×
+  ((image : Trace → FileMap) → Stable fd acquired authorized (image authorized) → Honors image files →
+    let s = projection.basic approval.4 approval.5 in
+    let c = projection.codec s (image installed) in
+    let i = s.0 id in
+    let new = model-write c layers.empty i i in
+    let e : Entry = (approval.0, approval.1, approval.2) in
+    layers.Backed s (image installed) new ×
+    Applied c (seals.seal-of approval.4 approval.5) layers.empty [] new e approval.3 checked) ×
   Installs acquired [] [] (literal "main") [] id written.5.3 files ×
   JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id) installed done ×
   Receipt fd id done end
@@ -1810,6 +1820,36 @@ cli-init {path} success =
            let stored = submitted.0 image stable honors in
            reachable.initialized {disk = image installed} (wire-event [] (literal "main") [] (address genesis))
              refl (rw (submitted.1 (image authorized) stable) at stored.2)),
+         (λ image stable honors.
+           let old = image authorized in
+           let final = image installed in
+           let stored = submitted.0 image stable honors in
+           let grow : ExtendsFiles (overlay old pending) final = λ q raw hit. stored.1 q ∙ hit in
+           let id = address genesis in
+           let seed = written.0.2 in
+           let s = projection.basic verified.4 verified.5 in
+           let kept = projection.respects {names = verified.4} {table = verified.5} seed.0 in
+           let c = projection.codec s final in
+           let i = s.0 id in
+           let new = model-write c layers.empty i i in
+           let e : Entry = (verified.0, verified.1, verified.2) in
+           let hash = seals.seal-of verified.4 verified.5 in
+           let hashes = seals.published {source = (names, table)} {final = (verified.4, verified.5)}
+             {rows = []} {row = e} (literal "Tig 1" ++ [ 10 ]) [] [] (literal "main") [] id written.0 in
+           let at-key = (kept id verified.0.2 verified.10).0 in
+           let known = space.interned {table = verified.5} {s = s} {id = id} {i = verified.0.2} kept verified.10 in
+           let key : proposed.3 ≡ i = grind_qf only (at-key, verified.16, proposed.4) in
+           let walk = target-walk {table = verified.5} {pending = pending} (Ok verified.1) verified.7 in
+           let added = reservation.staged {fd = fd} {a = acquired} {b = prepared} {old = []} {new = pending}
+             {prior = []} {checked = checked} {answer = receipt}
+             s old final layers.empty layers.empty id genesis 3 0 [] proposed (kept [] 0 seed.1).1 known key refl
+             (between stable still walk) (empty-files old) grow (layers.blank s old c).0 (auth.done layers.empty)
+             refl refl refl in
+           (reservation.backing {s = s} {db = new} grow added.1,
+            applied {fd = fd} {pending = pending} {start = prepared} {end = authorized}
+              {names = verified.4} {table = verified.5} s final layers.empty new [] e verified.3 checked
+              id verified.7 seed kept verified.10 (stored.2, stored.3) (subst (λ j. new j ≡ j) at-key added.0)
+              (disk.start c hash) added.2 hashes.0 verified.16)),
          (λ image stable honors _.
            let stored = submitted.0 image stable honors in
            (stored.0, rw written.1 stored.2, λ _. reachable.initialized {disk = image installed}

@@ -49,6 +49,10 @@ kept {old} grow id hit =
   cases (old id) (λ miss. absurd (grind_qf only (miss, hit))) λ raw ok.
     rw (grow id raw ok) (rw ok at hit)
 
+pub backing : {s : Space} {old new : Files} {db : Db} →
+  Extends old new → Backed s old db → Backed s new db
+backing {s} grow backed i nz = ((backed i nz).0, kept grow (s.1 i) (backed i nz).1)
+
 -- The snapshot layer is deliberately restricted to journal members.
 -- Every valid named blob, even one left behind by a crash, is indexed.
 abbrev pub Live : Space → Files → Db → Type 0
