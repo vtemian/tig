@@ -30,7 +30,7 @@ from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, b
 from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp, Less
 from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
     effect, same, find-path, group-at, put-entry, slot, Groups, routed
-from std.Path use sym
+from std.Path use sym, subst
 from native.Bool use eqb
 from native.List use length, get_elem?, get_elem?-eq-none
 from Rattle.kernel.specs use Index, token, Faithful, Interned, spelling
@@ -41,7 +41,8 @@ from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, M
 from Rattle.kernel.specs use ref-map, wire-refs, remember
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
-from Rattle.kernel.specs use cursor, audit
+from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
+from Rattle.kernel.specs use Initialized, Proposed, genesis
 use Rattle.kernel.crate.proofs.Journal as journal-proof
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk, target-walk
@@ -55,7 +56,7 @@ use Rattle.kernel.crate.needs
 from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
-from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
+from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
 from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited
 from Rattle.kernel.specs use Started, Dispatched, is-init
@@ -1128,3 +1129,151 @@ cli-branch {path} {name} {id} success =
   (fd, acquired, read, loaded, ready, installed, done, closed, status, events, tail, seal, prefix,
    original, names, initial, table, rows, grind_qf only (accepted, attached), journal, seed, facts,
    valid, absent, published, approval, files, trace, close, rw body at wrote, rw body at out)
+
+-- The reply always follows a close attempt on the acquired directory.
+-- Its status is separate from the CLI status.
+abbrev pub Receipt : ℕ → Bytes → List Exchange → List Exchange → Type 0
+Receipt fd id done end =
+  (closed : List Exchange) × (status : Result ℕ ℕ) × Answered (closing fd) done closed status ×
+  WritesOn 1 (id ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))
+
+pub cli-init : {path : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path T.Init) start end 0 →
+  let id = address genesis in
+  (fd : ℕ) × (acquired ready authorized installed done : List Exchange) ×
+  (pending : Entries) × (checked : List Candidate) × (initial : Dictionary) ×
+  Attached path true start acquired (Ok fd) ×
+  Proposed fd [] id genesis 3 0 [] [] acquired ready pending checked (Ok id) ×
+  Authorized fd pending initial [] (literal "main") [] id [] [] checked ready authorized 1 ×
+  Installed fd pending authorized [] installed ×
+  JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id) installed done ×
+  Receipt fd id done end
+cli-init {path} success =
+  let (payload, bytes, ready, closed, accepted, ran, wrote, out) =
+    repository-success {dir = path} {cmd = T.Init} success in
+  elim ran [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (fd, acquired, done, status, attached, locked, close) ↦
+    elim locked [
+      inl (_, _, bad) ↦ absurd grind_qf
+    | inr (loaded, rows, seal, prefix, _, _, opened, dispatch) ↦
+        let run = rw (opened.0, opened.1, opened.2, opened.3) at dispatch in
+        let (receipt, fresh, line) =
+          replied-id (Initialized fd [] [] [] (literal "Tig 1" ++ [ 10 ]) [] acquired done) run in
+        let (exact, pending, checked, prepared, authorized, installed, proposed, (initial, approval),
+             files, order) = genesis-order {prior = []} {rows = []}
+               {prefix = literal "Tig 1" ++ [ 10 ]} {seal = []} fresh in
+        let body : bytes ≡ address genesis ++ [ 10 ] = grind_qf only (line, exact) in
+        (fd, acquired, prepared, authorized, installed, done, pending, checked, initial,
+         grind_qf only (accepted, attached), rw exact at proposed,
+         subst (λ id. Authorized fd pending initial [] (literal "main") [] id [] [] checked
+                      prepared authorized 1) exact approval, files,
+         subst (λ id. JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id)
+                      installed done) exact order,
+         (closed, status, close, rw body at wrote, rw body at out))
+    ]
+  ]
+
+abbrev pub Input : Bool → List Exchange → List Exchange → Bytes → Type 0
+Input true start ready payload = Consumed 0 start ready (Ok payload)
+Input false start ready payload = (ready ≡ start) × (payload ≡ [])
+
+input-bytes : {dir payload : Bytes} {cmd : T.cli-Request} {start ready : List Exchange} →
+  (reads : Bool) → Accepted dir cmd (true, reads) start ready (T.Ready dir cmd payload) →
+  Input reads start ready payload
+input-bytes false (now, same) = (now, grind_qf only same)
+input-bytes true (inl (_, consumed, same)) = grind_qf only (consumed, same)
+input-bytes true (inr (_, _, _, _, _, bad)) = absurd grind_qf
+
+-- Snapshot, put and rm share everything after conversion to a plan.
+-- The input mode distinguishes a zero-byte stdin from no read at all.
+abbrev pub PatchReceipt : Bytes → Bytes → Bytes → Bool → (Bytes → Option (Entries × Entries)) →
+  List Exchange → List Exchange → Type 0
+PatchReceipt path name expected reads plan start end =
+  (fd : ℕ) × (payload receipt : Bytes) × (ready acquired read loaded staged built authorized installed done : List Exchange) ×
+  (events : List WireEvent) × (tail seal prefix : Bytes) × (rows : List Entry) ×
+  (original names : List Bytes) × (initial table : Index) ×
+  (changes objects overlay pending : Entries) × (blobs checked : List Candidate) × (source : Dictionary) ×
+  Input reads start ready payload × Attached path false ready acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Seeded names table ×
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  (plan payload ≡ some (changes, objects)) ×
+  StagedBlobs fd [] [] loaded objects [] overlay blobs staged ×
+  BuiltEdit fd overlay blobs rows expected [] changes staged built pending checked receipt ×
+  Authorized fd pending source seal name expected receipt [] rows checked built authorized 1 ×
+  Installed fd pending authorized [] installed ×
+  JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
+
+patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
+  (plan : Bytes → Option (Entries × Entries)) →
+  {fd : ℕ} {payload body : Bytes} {ready acquired read loaded done closed : List Exchange}
+  {events : List WireEvent} {tail seal prefix : Bytes} {rows : List Entry}
+  {original names : List Bytes} {initial table : Index} {status : Result ℕ ℕ} →
+  Input reads start ready payload → Attached path false ready acquired (Ok fd) →
+  JournalRead fd acquired read (Ok (events, tail, prefix)) → Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  Replied (Patched fd [] [] rows prefix seal name expected (plan payload) loaded done) (Ok body) →
+  Answered (closing fd) done closed status → WritesOn 1 body closed end [] →
+  bytes_out 1 end ≡ bytes_out 1 closed ++ body → PatchReceipt path name expected reads plan start end
+patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acquired} {read}
+    {loaded} {done} {closed} {events} {tail} {seal} {prefix} {rows} {original} {names} {initial}
+    {table} {status} input attached journal seed facts dispatch close wrote out =
+  let (receipt, result, line) =
+    replied-id (Patched fd [] [] rows prefix seal name expected (plan payload) loaded done) dispatch in
+  let (changes, objects, compiled, overlay, pending, blobs, checked, staged, built, authorized, installed,
+       prepared, tree, (source, approval), files, order) =
+    patch-order {prior = []} {seal = seal} {work = plan payload} result in
+  (fd, payload, receipt, ready, acquired, read, loaded, staged, built, authorized, installed, done,
+   events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
+   blobs, checked, source, input, attached, journal, seed, facts, compiled, prepared, tree, approval,
+   files, order, (closed, status, close, rw line at wrote, rw line at out))
+
+pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Snapshot name expected)) start end 0 →
+  PatchReceipt path name expected true patch-plan start end
+cli-snapshot {path} {name} {expected} {start} success =
+  let (fd, _, _, _, _, _, _, _, payload, _, _, _, _, _, _, _, _, _, _,
+       accepted, attached, journal, _, seed, facts, dispatch, close, wrote, out) =
+    existing-success {path = path} {cmd = T.Snapshot name expected} refl success in
+  patch-receipt {name = name} {expected = expected} {reads = true} {start = start} patch-plan {payload = payload}
+    (input-bytes true accepted) attached journal seed facts dispatch close wrote out
+
+pub cli-edit : {path name expected key : Bytes} {put : Bool} {start end : List Exchange} →
+  Exited (T.Repository path (T.Edit name expected key put)) start end 0 →
+  PatchReceipt path name expected put (λ input. single-plan key input put) start end
+cli-edit {path} {name} {expected} {key} {put} success =
+  let (fd, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+       accepted, attached, journal, _, seed, facts, dispatch, close, wrote, out) =
+    existing-success {path = path} {cmd = T.Edit name expected key put} refl success in
+  patch-receipt {name = name} {expected = expected} (λ input. single-plan key input put)
+    (input-bytes put accepted) attached journal seed facts dispatch close wrote out
+
+pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Merge name expected incoming guard)) start end 0 →
+  (fd : ℕ) × (receipt : Bytes) × (acquired read loaded planned built authorized installed done : List Exchange) ×
+  (events : List WireEvent) × (tail seal prefix : Bytes) × (rows : List Entry) ×
+  (original names : List Bytes) × (initial table : Index) ×
+  (changes pending : Entries) × (checked : List Candidate) × (source : Dictionary) ×
+  Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
+  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
+  Planned fd [] rows expected incoming loaded planned changes ×
+  BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt ×
+  Authorized fd pending source seal name expected receipt (required-id guard) rows checked built authorized 1 ×
+  Installed fd pending authorized [] installed ×
+  JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
+cli-merge {path} {name} {expected} {incoming} {guard} success =
+  let (fd, _, acquired, read, loaded, done, closed, status, _, _, events, tail, seal, prefix,
+       rows, original, names, initial, table, accepted, attached, journal, _, seed, facts,
+       dispatch, close, wrote, out) =
+    existing-success {path = path} {cmd = T.Merge name expected incoming guard} refl success in
+  let (receipt, result, line) =
+    replied-id (Merged fd [] [] rows prefix seal name expected incoming guard loaded done) dispatch in
+  let (match-guard, changes, pending, checked, planned, built, authorized, installed,
+       plan, tree, (source, approval), files, order) =
+    merge-order {prior = []} {seal = seal} {guard = guard} result in
+  (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
+   prefix, rows, original, names, initial, table, changes, pending, checked, source,
+   grind_qf only (attached, accepted), journal, seed, facts, match-guard, plan, tree, approval, files, order,
+   (closed, status, close, rw line at wrote, rw line at out))
