@@ -2,7 +2,17 @@ from RattleGenerated.Prelude use ThisTarget
 mod Dispatch ⦃this_target : ThisTarget⦄ where
 
 from Rattle.core.specs.Lemmas.Auto use auto
-from Rattle.kernel.specs use outcome
+from Rattle.kernel.specs use outcome, response, Bytes
+from RattleGenerated.Prelude use Result, Ok, Err
+from RattleStatements.Proofs.OwnCalls use own_steps
+from Rattle.std.specs.Lemmas.Claims use only_own
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.List use List, [], ◌++◌
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool, true, false
+from Rattle.kernel.specs use Accepted, Delivered, Ran, Exited, mode, Started
+from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
+use Rattle.kernel.types as T
 from std.Path use ◌≡◌, refl
 use Rattle.kernel.crate.needs
 
@@ -14,3 +24,87 @@ cli-dispatch-io-returns-in-Branch k =
   record { plain = tt; io = rw k.in-Branch.is
     (outcome k.publish.result (λ e. e.now), rw (arg0, arg1) at k.publish.ensures.io,
      k.receipt-in-Branch.ensures.value); }
+
+reply-outcome : {E : Type 0} (answer : Result Bytes E) (text : E → Bytes) →
+  response (outcome answer text) (λ s. s) ≡ response answer text
+reply-outcome (Ok _) _ = refl
+reply-outcome (Err _) _ = refl
+
+pub cli-main-io-report-always {𝓁} :
+  needs.cli-main-io-report-always-goal {𝓁}
+cli-main-io-report-always k =
+  let dir : k.deref.result.now ≡ k.in-Ready.field-0 = grind auto in
+  let payload : k.deref-in-Ready.result.now ≡ k.in-Ready.field-2 = grind auto in
+  let ready = rw k.in-Ready.is at k.start.ensures.io in
+  let ran = rw (dir, payload) at k.run.ensures.io in
+  let answer = outcome k.run.result (λ e. e.now) in
+  let same = reply-outcome k.run.result (λ e. e.now) in
+  own_steps λ _ write. inr (k.in-Ready.field-0, k.in-Ready.field-1, k.in-Ready.field-2,
+    k.start.io, ready, inr (k.run.io, answer, ran, rw same write))
+
+pub cli-main-io-returns-in-Ready {𝓁} :
+  needs.cli-main-io-returns-in-Ready-goal {𝓁}
+cli-main-io-returns-in-Ready k =
+  let dir : k.deref.result.now ≡ k.in-Ready.field-0 = grind auto in
+  let payload : k.deref-in-Ready.result.now ≡ k.in-Ready.field-2 = grind auto in
+  let ready = rw k.in-Ready.is at k.start.ensures.io in
+  let ran = rw (dir, payload) at k.run.ensures.io in
+  let answer = outcome k.run.result (λ e. e.now) in
+  let same = reply-outcome k.run.result (λ e. e.now) in
+  record { plain = tt; io = inr (inr (k.in-Ready.field-0, k.in-Ready.field-1, k.in-Ready.field-2,
+    k.start.io, k.run.io, answer, ready, ran, rw same k.report.ensures.io)); }
+
+pub main-returns {𝓁} :
+  needs.main-returns-goal {𝓁}
+main-returns k =
+  λ _ ends. rw (only_own ends) (record { plain = tt; io = k.main.ensures.io; })
+
+-- Repository commands cannot exit successfully on an argument or input error.
+accepted-case : (dir : Bytes) (cmd : T.cli-Request) (flags : Bool × Bool)
+    {start end : List Exchange} (result : T.cli-Start) → Accepted dir cmd flags start end result →
+  ((code : ℕ) × (code ≢ 0) × (result ≡ T.Finished code)) ⊎
+  ((payload : Bytes) × (result ≡ T.Ready dir cmd payload))
+accepted-case _ _ (false, _) _ (code, inl (is, _, _), done) =
+  inl (code, grind_qf only is, done)
+accepted-case _ _ (false, _) _ (code, inr (is, _, _, _, _, _), done) =
+  inl (code, grind_qf only is, done)
+accepted-case _ _ (true, false) _ (_, ready) = inr ([], ready)
+accepted-case _ _ (true, true) _ (inl (payload, _, ready)) = inr (payload, ready)
+accepted-case _ _ (true, true) _ (inr (_, _, code, _, inl (is, _, _), done)) =
+  inl (code, grind_qf only is, done)
+accepted-case _ _ (true, true) _ (inr (_, _, code, _, inr (is, _, _, _, _, _), done)) =
+  inl (code, grind_qf only is, done)
+
+delivered-ok : (answer : Result Bytes Bytes) {done end : List Exchange} →
+  Delivered (response answer (λ e. e)) done end 0 →
+  (bytes : Bytes) × (answer ≡ Ok bytes) × WritesOn 1 bytes done end [] ×
+    (bytes_out 1 end ≡ bytes_out 1 done ++ bytes)
+delivered-ok (Ok bytes) (inl (_, wrote, out)) = (bytes, refl, wrote, out)
+delivered-ok (Err error) (inl (bad, _, _)) = absurd grind_qf
+delivered-ok _ (inr (bad, _, _, _, _, _)) = absurd grind_qf
+
+pub repository-success : {dir : Bytes} {cmd : T.cli-Request} {start end : List Exchange} →
+  Exited (T.Repository dir cmd) start end 0 →
+  (payload bytes : Bytes) × (ready done : List Exchange) ×
+  Started (T.Repository dir cmd) start ready (T.Ready dir cmd payload) ×
+  Ran dir cmd payload ready done (Ok bytes) × WritesOn 1 bytes done end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 done ++ bytes)
+repository-success {dir} {cmd} (inl stopped) =
+  elim (accepted-case dir cmd (mode cmd) (T.Finished 0) stopped) [
+    inl (_, nonzero, bad) ↦ absurd grind_qf
+  | inr (_, bad) ↦ absurd grind_qf
+  ]
+repository-success {dir} {cmd} (inr (inl (test, _))) =
+  elim (accepted-case dir cmd (mode cmd) T.Diagnostic test) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, bad) ↦ absurd grind_qf
+  ]
+repository-success {dir} {cmd} (inr (inr (d, c, payload, ready, done, answer, accepted, ran, sent))) =
+  let (bytes, is, wrote, out) = delivered-ok answer sent in
+  elim (accepted-case dir cmd (mode cmd) (T.Ready d c payload) accepted) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, same) ↦
+      let path : d ≡ dir = grind_qf only same in
+      let request : c ≡ cmd = grind_qf only same in
+      (payload, bytes, ready, done, rw (path, request) at accepted, rw (path, request, is) at ran, wrote, out)
+  ]

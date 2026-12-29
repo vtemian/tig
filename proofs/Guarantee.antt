@@ -1,0 +1,31 @@
+-- If the root loses either I/O clause, this equality must stop checking.
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.contracts use main-guarantee
+from Rattle.kernel.specs use Bytes, Executing, Exited, invocation
+from Rattle.std.specs.Lemmas.Claims use AlwaysOfCalls, EndsOfCalls
+from RattleGenerated.Logic.Special use Both
+from RattleGuarantees.Guarantee use Claim, apart_from_reports
+from RattleLinuxInputs.Inputs use Inputs
+from RattleStatements.Io.Models use strings_are
+from std.List use List, []
+from std.Bool use true
+from std.Option use none
+from std.Path use ◌≡◌
+
+abbrev pub tig {𝓁} : List Bytes → Claim {0, 0}
+tig argv =
+  let cmd = invocation argv in
+  apart_from_reports (record {
+    always = AlwaysOfCalls (Executing cmd []);
+    ensures = EndsOfCalls (Executing cmd []) λ status calls.
+      Both {𝓁, _, _} (Unit {0}) (Exited cmd [] calls status);
+    may_panic = true;
+    total = none;
+    detaches = true;
+    limit = none;
+  })
+
+pub checked {𝓁} : (inputs : Inputs) → main-guarantee {𝓁} inputs ≡ tig {𝓁} inputs.arguments
+checked inputs = λ i. tig {𝓁} (strings_are inputs.arguments i)

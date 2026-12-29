@@ -369,11 +369,18 @@ fn start() -> Start
 }
 
 #[unconfined]
-pub fn main() -> u8 {
+pub fn main() -> u8
+    always io {
+        specs.Own (specs.Executing (specs.invocation (specs.env.arguments this-call.ends)) io.old) io.log
+    }
+    ensures io {
+        specs.Exited (specs.invocation (specs.env.arguments this-call.ends)) io.old io.new result
+    }
+{
     match start() {
-        Start::Finished(code) => code,
-        Start::Diagnostic => if codec::check_codec().is_ok() { 0 } else { 1 },
+        Start::Finished(code) => return code,
+        Start::Diagnostic => return if codec::check_codec().is_ok() { 0 } else { 1 },
         // A slow reader of stdout must never hold the repository lock.
-        Start::Ready(dir, cmd, data) => report(run(&dir, cmd, &data)),
+        Start::Ready(dir, cmd, data) => return report(run(&dir, cmd, &data)),
     }
 }

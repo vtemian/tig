@@ -15,7 +15,7 @@ from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.core.specs.Text.Utf8 use encode
 from Rattle.core.specs.Traits.Cmp use list_cmp, list_eq, nat_cmp, Less, Equal, Greater
 from Rattle.std.specs.Collections.BTree use altered, has, lookup, keyed
-pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out
+pub from Rattle.std.specs.System.Io use Own, WritesOn, GivesUp, bytes_out, all_calls
 pub from Rattle.std.specs.System.Io use described, IsAnswer, decode
 pub use Rattle.std.specs.System.Linux as linux
 from RattleDenotation.Platform use SystemRequest
@@ -1990,3 +1990,22 @@ Ran name cmd payload start end answer =
   ((dir : ℕ) × (acquired done : List Exchange) × (closed : Result ℕ ℕ) ×
    Attached name (is-init cmd) start acquired (Ok dir) × Locked dir cmd payload acquired done answer ×
    Answered (closing dir) done end closed)
+
+-- Output is attempted only after the repository command has returned.
+-- Its trace includes the close attempt on every acquired descriptor.
+abbrev pub Executing : T.cli-Invocation → List Exchange → List Exchange → Type 0
+Executing invocation start now =
+  Starting invocation start now ⊎
+  ((dir : Bytes) × (cmd : T.cli-Request) × (payload : Bytes) × (ready : List Exchange) ×
+   Started invocation start ready (T.Ready dir cmd payload) ×
+   (Running dir cmd payload ready now ⊎
+    ((done : List Exchange) × (answer : Result Bytes Bytes) × Ran dir cmd payload ready done answer ×
+     Writing (response answer (λ e. e)) done now)))
+
+abbrev pub Exited : T.cli-Invocation → List Exchange → List Exchange → ℕ → Type 0
+Exited invocation start end status =
+  Started invocation start end (T.Finished status) ⊎
+  ((Started invocation start end T.Diagnostic × ((status ≡ 0) ⊎ (status ≡ 1))) ⊎
+   ((dir : Bytes) × (cmd : T.cli-Request) × (payload : Bytes) × (ready done : List Exchange) ×
+    (answer : Result Bytes Bytes) × Started invocation start ready (T.Ready dir cmd payload) ×
+    Ran dir cmd payload ready done answer × Delivered (response answer (λ e. e)) done end status))
