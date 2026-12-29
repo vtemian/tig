@@ -18,6 +18,7 @@ pub mod LogCodec
 pub mod Rejection
 pub mod Diagnostic
 pub mod Extension
+pub mod Seals
 pub mod Restart
 pub mod Files
 pub mod Preparation
@@ -139,6 +140,7 @@ from Rattle.kernel.specs use Entry, Target, Cursor, head, recover
 from Rattle.kernel.crate.proofs.Journal use Bound, Legal, checked, latest, project, valid
 use Rattle.kernel.crate.proofs.Crash as machine
 use Rattle.kernel.crate.proofs.Disk as disk
+use Rattle.kernel.crate.proofs.Seals as seals
 use Rattle.kernel.crate.proofs.Ancestry as ancestors
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
@@ -1367,6 +1369,7 @@ pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
   (seal : Bytes) × (original names : List Bytes) × (initial table : Index) × (rows : List Entry) ×
   Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  disk.Digests (seals.seal-of names table) rows ×
   ((q : Bytes) → token table (or-prior (find-path q (wire-refs events)) []) ≡
     numeric-replay rows (token table q)) ×
   ((buckets blobs : Entries) × RootScan fd [] rows (wire-roots events) loaded [] buckets blobs done) ×
@@ -1390,7 +1393,8 @@ cli-recover {path} success =
     grind_qf only (body, expected, reversed, mapped) in
   (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
-   entries-before, valid, fields, map-replay valid fields, (buckets, blobs, rw exact at scanned),
+   entries-before, valid, fields, seals.digests journal.0 prefix journal.2 valid.0 fields.0,
+   map-replay valid fields, (buckets, blobs, rw exact at scanned),
    graph, reachable.recovered {events = events} graph,
    (λ disk stable.
      (reachable.recovered {events = events} graph disk (between stable replay still),

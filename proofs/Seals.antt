@@ -1,0 +1,58 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Seals ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from native.List use get_elem?
+from std.List use List, [], ◌∷◌, reverse, reverse-append
+from std.Path use ◌≡◌, refl, sym
+from std.Option use some, none
+from Rattle.kernel.specs use Bytes, WireEvent, preimage, address, update
+from Rattle.kernel.specs use decode-journal, token, Faithful, Index, Dictionary
+from Rattle.kernel.specs use RowFields, no-events, one-event, Entry, Replayed
+from Rattle.kernel.crate.proofs.LogCodec use recognized, Sealed, event, retained-prefix
+from Rattle.kernel.crate.proofs.Disk use Seal, Digests
+from Rattle.kernel.crate.proofs.Extension use Extended
+
+-- The numeric model needs a total function. Every lookup below hits
+-- on replayed fields, even when the previous seal or old ID is empty.
+abbrev pub bytes-of : List Bytes → ℕ → Bytes
+bytes-of names n = elim (get_elem? names n) [ none ↦ [] | some value ↦ value ]
+
+abbrev pub seal-of : List Bytes → Index → Seal
+seal-of names table prev cmd =
+  let key = bytes-of names in
+  let digest = address (preimage (key prev) (key cmd.0) (key cmd.1) (key cmd.2)) in
+  elim (token table digest) [ none ↦ 0 | some n ↦ n ]
+
+-- RowFields consumes chronological events. Digests takes newest first.
+pub rows-sealed : {names : List Bytes} {table : Index} {events rest : List WireEvent}
+    {rows : List Entry} {seal tail : Bytes} →
+  Faithful names table → RowFields events [] [] table rest rows seal → Sealed [] events tail →
+  Sealed seal rest tail × Digests (seal-of names table) (reverse rows)
+rows-sealed _ no-events chain = (chain, tt)
+rows-sealed {names} {table} {tail = tail} valid
+    (one-event {rows = rows} {prior} e r past name was now _ prev _ actual) chain =
+  let (remaining, done) = rows-sealed {tail = tail} valid past chain in
+  let hash : r.2.3 ≡ seal-of names table r.2.1 r.0 =
+    rw ((valid prior r.2.1).0 prev, (valid e.0 r.0.0).0 name,
+        (valid e.1 r.0.1).0 was, (valid e.2 r.0.2).0 now, sym remaining.0.1, actual) refl in
+  (remaining.1, rw (reverse-append rows [ r ]) (hash, done))
+
+pub digests : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  (raw prefix : Bytes) → decode-journal raw ≡ some (events, tail, prefix) → Faithful names table →
+  Replayed events [] [] tail original initial names table rows seal → Digests (seal-of names table) rows
+digests {events} {tail} raw prefix parsed valid (_, _, reversed, fields, _, _, _, _) =
+  let chain = (recognized raw (events, tail, prefix) parsed).1 in
+  rw reversed (rows-sealed {tail = tail} valid fields chain).1
+
+-- The very same result holds in the writer's dictionary for the new
+-- row and the complete old journal, including branch-only events.
+pub published : {source final : Dictionary} {rows : List Entry} {row : Entry} →
+  (prefix : Bytes) (events : List WireEvent) (prior name expected next : Bytes) →
+  Extended prefix events prior name expected next source rows final row →
+  Digests (seal-of final.0 final.1) (row ∷ rows)
+published prefix events prior name expected next written =
+  digests (update prefix prior name expected next)
+    (retained-prefix prefix name expected next (event prior name expected next).3)
+    written.0 written.2.0 written.3
