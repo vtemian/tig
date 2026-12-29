@@ -320,6 +320,14 @@ copy falls outside those rules and can pass recovery.
   As a negative control at [0c43678](https://github.com/vtemian/tig/tree/0c4367820797b2e8f24e5ee16df45b7cc675ed6b),
   replacing `self.token(&id)` in `stage_prepared` with `self.token("main")`
   failed both proofs of the lookup in `InputIo.antt`.
+* [Reservation](proofs/Reservation.antt) connects each successful
+  reservation to one model write when the key, type, slot and child
+  observations match. A fresh insertion requires absence in the prior
+  index. A repeated file may already be indexed or may be an orphan.
+  `staged` preserves backing files for the index and membership of
+  valid named blobs. In a separate trial at [910afdf](https://github.com/vtemian/tig/tree/910afdfad3da0477d00b8c657ce3369478ac6005),
+  forcing the prior token to zero for reuse in `Proposed` broke the
+  equality between the candidate and the model row.
 * [File replacement](src/staging.rt) removes the old staging name.
   Only success or ENOENT permits exclusive creation of `pending`.
   Each returning operation after open attempts close once. A rename
@@ -486,6 +494,15 @@ copy falls outside those rules and can pass recovery.
   and merges require the expected ID to be exactly the latest published
   ID. All write commands preserve the original token assignments
   through authorization.
+* `Applied` gives `Authorize.Prepared` for the actual candidate list,
+  `Disk.Proposal` for the command, guard and seal, and `Disk.Ready` for
+  the resulting state. The proof uses stable object reads and the
+  installation assumptions. `cli-init` starts with an empty logical
+  index and derives the single row from the genesis bytes. Every
+  resulting key has an installed file. Given a closed prior graph,
+  `cli-branch` reconstructs the old index in the writer's dictionary,
+  locates the published target and applies the empty batch. Only the
+  journal and marker change.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -770,10 +787,11 @@ copy falls outside those rules and can pass recovery.
    three merge inputs. The readback theorem assumes a later stable
    view that preserves the installed files. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
-   under the lock, file and persistence assumptions above. The separate
-   numeric model has the exact keys passed to authorization. Deriving
-   `Authorize.Prepared` for the writer's actual batch, including each
-   child observation against the preceding index, remains open.
+   under the lock, file and persistence assumptions above. The numeric
+   transaction proof covers initialization and branch creation. For
+   edits and merges the exact keys passed to authorization are known.
+   Deriving `Authorize.Prepared` for those batches still requires
+   matching each child observation to the preceding index.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -817,7 +835,7 @@ make test
 
 ## Evidence
 
-[Runtime 285522a](https://github.com/vtemian/tig/tree/285522a274dac38217e7837f9fc0c0be748883ed)
+[Runtime 910afdf](https://github.com/vtemian/tig/tree/910afdfad3da0477d00b8c657ce3369478ac6005)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -825,7 +843,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/cliindex3` the extraction.
+call tables, `inputs` the build inputs and `out/initmodel3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
