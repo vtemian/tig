@@ -16,9 +16,12 @@ or a single-file edit, a successful storage receipt binds the input
 bytes and parent ID to the staged snapshot. It requires authorization,
 installation of all pending objects and a journal rename between
 directory syncs. The merge planner checks every path against three
-manifests. A successful merge must match any supplied required ID.
-Journal replay, graph coverage, token identity, merge ancestry and
-physical durability still have
+manifests. A successful merge uses the unique maximal common ancestor
+of the published heads and matches any supplied required ID. Successful
+recovery checks every published snapshot and its reachable buckets and
+blobs, including objects used only by superseded snapshots.
+Connecting publication to the abstract crash model and establishing
+physical durability still involve
 [proof gaps and assumptions](PROOFS.md#trusted-boundary).
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
