@@ -59,7 +59,7 @@ combine [] _ _ = tt
 combine (x ∷ xs) ((raw, entries, obj, ok), rest) (first, tail) =
   ((raw, entries, obj, ok, first raw entries obj.0 ok), combine xs rest tail)
 
-blob-links : {dir : ℕ} {pending entries : Entries} {before : Trace}
+pub blob-links : {dir : ℕ} {pending entries : Entries} {before : Trace}
     {rest : Entries} {edges : List Edge} {after : Trace} {disk final : Files} →
   Children false dir pending entries before rest edges after → Stable dir before after disk →
   Extends (view disk pending) final → All (Blob final) rest → All (Blob final) entries

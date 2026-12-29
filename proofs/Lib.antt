@@ -32,6 +32,7 @@ pub mod InputIo
 pub mod OutputIo
 pub mod Visibility
 pub mod Transactions
+pub mod Flatten
 pub mod InFlight
 pub mod Durability
 pub mod Barriers
@@ -75,6 +76,7 @@ use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
+use Rattle.kernel.crate.proofs.Flatten as listing
 use Rattle.kernel.crate.proofs.InFlight as flight
 use Rattle.kernel.crate.proofs.Durability as power
 use Rattle.kernel.crate.proofs.Barriers as barriers
@@ -920,6 +922,7 @@ pub cli-list : {path id : Bytes} {start end : List Exchange} →
   JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
   (published-in id false events ≡ true) ×
   (rows : List Entry) × (entries : Entries) × Manifest fd [] rows id loaded done entries ×
+  ((disk : FileMap) → Stable fd loaded done disk → listing.Exact disk id entries) ×
   Walk fd loaded done × Answered (closing fd) done closed status ×
   WritesOn 1 (json [ 123 ] true entries ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true entries ++ [ 10 ]))
@@ -930,7 +933,7 @@ cli-list {path} {id} success =
   (fd, acquired, journal-end, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, replay,
    recorded-in {id = id} {payload = bytes} seed fields.0 known,
-   rows, entries, manifest, walked, close, rw body at wrote, rw body at out)
+   rows, entries, manifest, listing.exact id manifest, walked, close, rw body at wrote, rw body at out)
 
 -- At any replay boundary the newer events take precedence. Applying
 -- the older numeric rows to their ref map completes exactly the wire fold.
