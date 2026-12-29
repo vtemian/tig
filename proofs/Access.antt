@@ -1,14 +1,17 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Access ⦃this_target : ThisTarget⦄ where
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌+◌
 from RattleGenerated.Prelude use Result, Ok, Err
 from Rattle.kernel.specs use Entries, Bytes, Target, Inspected, Targeted, Walk, still, visited, joined
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.specs use unvisited, checked-blob, checked-bucket, empty-cache, cached-input
 from Rattle.kernel.specs use put-entry, no-slots, next-slot
-from std.List use List, [], ◌∷◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from Rattle.kernel.specs use Index, token, Faithful, Keeps, Grows, Interned, no-events, one-event
+from Rattle.kernel.specs use Seeded, literal
+from native.List use length
 from std.Option use Option, some
 from Rattle.kernel.specs use Root, Decoded, Child, Searched, Looked, Entry
 from Rattle.kernel.specs use address, slot, find-path, decode-snapshot, validate-bucket, decode-blob
@@ -29,10 +32,23 @@ target-walk (Ok _) (_, _, _, _, read, _, _, _) = inspected read
 target-walk (Err _) (inl read) = inspected read
 target-walk (Err _) (inr (_, read, _)) = inspected read
 
+extend-index : {old new : Index} {before after : List Bytes} {key : Bytes} {i : ℕ} →
+  Interned before old key i after new → Grows before old after new
+extend-index step = (step.2, step.3)
+
+keep-both : {old middle new : Index} → Keeps old middle → Keeps middle new → Keeps old new
+keep-both first second q i found = second q i (first q i found)
+
+grow-both : {old middle new : Index} {a b c : List Bytes} →
+  Grows a old b middle → Grows b middle c new → Grows a old c new
+grow-both first second =
+  (keep-both first.0 second.0, λ valid. second.1 (first.1 valid))
+
 pub store-impl-Store-replay-io-loop-event-init {𝓁} :
   needs.store-impl-Store-replay-io-loop-event-init-goal {𝓁}
 store-impl-Store-replay-io-loop-event-init k =
-  (grind_qf, grind_qf, grind_qf, grind auto, grind auto, still)
+  (grind_qf, grind_qf, grind_qf, grind auto, grind auto, still,
+   ((λ _ _ h. h), (λ h. h)), λ _ _. rw k.into_iter.ensures.value no-events)
 
 pub store-impl-Store-replay-io-returns-in_err-t {𝓁} :
   needs.store-impl-Store-replay-io-returns-in_err-t-goal {𝓁}
@@ -40,31 +56,82 @@ store-impl-Store-replay-io-returns-in_err-t k =
   let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
   let got = rw (k.in_err-t.is, fd) at k.target-t.ensures.io in
   record { plain = grind auto; io =
-    joined k.loop-event.invariant.5 (target-walk (Err k.in_err-t.field-0.now) got); }
+    (joined k.loop-event.invariant.5 (target-walk (Err k.in_err-t.field-0.now) got), tt); }
 
 pub store-impl-Store-replay-io-loop-event-preserved {𝓁} :
   needs.store-impl-Store-replay-io-loop-event-preserved-goal {𝓁}
 store-impl-Store-replay-io-loop-event-preserved k =
   let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
   let prior = k.loop-event.invariant.5 in
+  let e = k.in-Some.field-0 in
+  let row : Entry = ((k.token.result, k.token-2.result, k.token-3.result), k.match-get.target,
+    (k.len.result + 1, k.token-4.result, k.token-5.result, k.token-6.result)) in
+  let before = k.loop-event.self in
+  let old = k.borrow-token-3.new in
+  let new = k.match-get.self in
+  let target : Grows old.names old.index new.names new.index =
+    elim k.match-get.branch [
+      inl hit ↦ rw hit.self-is ((λ _ _ h. h), λ h. h)
+    | inr miss ↦ rw miss.self-is miss.target-t.ensures.plain.value.6
+    ] in
+  let a = k.token.ensures.intern in
+  let b = k.token-2.ensures.intern in
+  let c = k.token-3.ensures.intern in
+  let x = k.token-4.ensures.intern in
+  let y = k.token-5.ensures.intern in
+  let z = k.token-6.ensures.intern in
+  let command = grow-both (extend-index a) (grow-both (extend-index b) (extend-index c)) in
+  let stamp = grow-both (extend-index x) (grow-both (extend-index y) (extend-index z)) in
+  let step = grow-both command (grow-both target stamp) in
+  let adds : k.borrow-push.new ≡ before.rows ++ [ row ] = grind auto in
+  let takes : k.loop-event.event-iterator ≡ e ∷ k.borrow-next.new = grind auto in
+  let earlier = rw takes at k.loop-event.invariant.7 in
   (grind auto, grind auto, grind auto, grind auto, grind auto,
    elim k.match-get.branch [
      inl hit ↦ rw hit.io-is prior
    | inr miss ↦
        let got = rw (miss.in_ok-t.is, fd) at miss.target-t.ensures.io in
        rw miss.io-is (joined prior (target-walk (Ok miss.in_ok-t.field-0) got))
-   ])
+   ], grow-both k.loop-event.invariant.6 step,
+   λ later keep.
+     let kz = keep-both z.2 keep in
+     let ky = keep-both y.2 kz in
+     let kt = keep-both target.0 (keep-both x.2 ky) in
+     let kc = keep-both c.2 kt in
+     let kb = keep-both b.2 kc in
+     rw adds (one-event e row (earlier later (keep-both a.2 kb))
+       (kb e.0 row.0.0 (grind auto)) (kc e.1 row.0.1 (grind auto)) (kt e.2 row.0.2 (grind auto))
+       (grind auto) (ky before.seal row.2.1 (grind auto))
+       (kz e.3 row.2.2 (grind auto)) (keep e.4 row.2.3 (grind auto))))
+
+pub store-impl-Store-replay-io-returns {𝓁} : needs.store-impl-Store-replay-io-returns-goal {𝓁}
+store-impl-Store-replay-io-returns k =
+  let footer = k.token-7.ensures.intern in
+  let done : k.loop-event.event-iterator ≡ [] = grind auto in
+  let fields = rw done at k.loop-event.invariant.7 in
+  record { plain =
+    (grind auto, grind auto, grind auto, (grind auto, grind auto,
+      (k.token-7.result, k.collect-ids.result, grind auto))); io =
+    (k.loop-event.invariant.5, rw (k.end-self, k.token-7.ensures.value.3)
+      (grow-both k.loop-event.invariant.6 (extend-index footer),
+       k.loop-event.self.rows, grind auto, fields k.borrow-token-7.new.index footer.2,
+       k.token-7.result, k.collect-ids.result, grind auto, grind auto)); }
 
 pub store-impl-Store-open-io-returns {𝓁} : needs.store-impl-Store-open-io-returns-goal {𝓁}
 store-impl-Store-open-io-returns k =
   let read = rw k.in_ok-events.is at k.read_journal-events.ensures.io in
   let facts = rw k.in_ok-replay.is at k.replay.ensures.plain.value in
-  let fd : k.borrow-token-2.new.fd ≡ k.args.fd = grind_qf in
-  let steps = rw fd at k.replay.ensures.io in
+  let fresh = k.blank-s.ensures.value in
+  let steps = rw fresh.0 at k.replay.ensures.io.0 in
+  let replayed = rw (k.in_ok-replay.is, fresh.3, fresh.4) at k.replay.ensures.io.1 in
+  let grew = replayed.0 in
+  let seed = fresh.6 in
+  let kept : Seeded k.borrow-replay.new.names k.borrow-replay.new.index =
+    (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
   let log = k.in_ok-events.field-0 in
   record { plain = grind auto; io =
     rw k.if-create.is (k.read_journal-events.io, log.0, log.1, read, steps,
-      grind auto, grind auto, facts.3.2); }
+      grind auto, grind auto, facts.3.2, kept, k.blank-s.result.names, k.blank-s.result.index, seed, replayed); }
 
 pub decoded-walk : {A : Type 0} {dir : ℕ} {pending : Entries} {id : Bytes}
   {parse : Bytes → Option A} {before after : List Exchange} → (answer : Result A Bytes) →

@@ -272,6 +272,25 @@ fn reserve(dir: u32, pending: &mut Pending, object: Prepared) -> Check<bool>
 }
 
 impl Store {
+    #[total]
+    fn blank(fd: u32) -> Self
+        ensures {
+            (result.fd ≡ fd) × (result.pending ≡ []) × (result.checked ≡ []) ×
+            (result.rows ≡ []) × (result.seal ≡ []) × (result.log ≡ specs.literal "Tig 1" ++ [ 10 ]) ×
+            specs.Seeded result.names result.index
+        }
+    {
+        let mut s = Self {
+            fd,
+            names: Vec::new(), index: Overlay::new(),
+            rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
+            checked: Vec::new(), pending: Overlay::new(),
+        };
+        s.token("");
+        s.token("main");
+        s
+    }
+
     #[unconfined]
     pub fn open(fd: u32, create: bool) -> Check<Self>
         ensures {
@@ -285,17 +304,10 @@ impl Store {
         }
         ensures io {
             specs.Opened fd create io.old io.new
-              (elim result [ Ok s ↦ Ok (s.rows, s.seal, s.log) | Err e ↦ Err e.now ])
+              (elim result [ Ok s ↦ Ok (s.rows, s.seal, s.log, s.names, s.index) | Err e ↦ Err e.now ])
         }
     {
-        let mut s = Self {
-            fd,
-            names: Vec::new(), index: Overlay::new(),
-            rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
-            checked: Vec::new(), pending: Overlay::new(),
-        };
-        s.token("");
-        s.token("main");
+        let mut s = Self::blank(fd);
         if create { return Ok(s); }
         let (events, tail, prefix) = read_journal(fd)?;
         s.replay(events, tail)?;
@@ -386,6 +398,7 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending tip.now io.old) io.log }
         ensures io {
@@ -410,7 +423,13 @@ impl Store {
             ]
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
-        ensures io { specs.Walk self.old.fd io.old io.new }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new × elim result [
+              Err _ ↦ Unit {0}
+            | Ok _ ↦ specs.Replayed events self.old.rows self.old.seal tail self.old.names self.old.index
+                       self.new.names self.new.index self.new.rows self.new.seal
+            ]
+        }
     {
         let mut targets = BTreeMap::new();
         for event in events {

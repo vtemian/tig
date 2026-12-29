@@ -34,6 +34,9 @@ from std.Path use sym
 from native.Bool use eqb
 from native.List use length, get_elem?, get_elem?-eq-none
 from Rattle.kernel.specs use Index, token, Faithful, Interned, spelling
+from Rattle.kernel.specs use Seeded, RowFields, no-events, one-event, WireEvent, last-id, Replayed
+from Rattle.kernel.specs use current, literal
+from std.List use reverse, reverse-append
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
@@ -45,7 +48,10 @@ from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
-from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
+from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited
+from Rattle.kernel.crate.proofs.Dispatch use repository-success
+use Rattle.kernel.types as T
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
     merged, origin, publish, replay, resolve, third, tip, updated
@@ -617,3 +623,85 @@ pub store-impl-Store-name-returns-then-n-truncating_cast {𝓁} :
 store-impl-Store-name-returns-then-n-truncating_cast k =
   let missing = get_elem?-eq-none k.args.self.now.names {n = k.args.n} (grind auto) in
   grind (auto, missing)
+
+abbrev ref-id : Index → List Entry → Bytes → ℕ
+ref-id table rows query = elim (token table query) [ none ↦ 0 | some n ↦ head n rows ]
+
+after-event : {names : List Bytes} {table : Index} → Faithful names table →
+  (query : Bytes) (row : Entry) (event : WireEvent) (rows : List Entry) →
+  token table event.0 ≡ some row.0.0 →
+  ref-id table (row ∷ rows) query ≡ cond (same query event.0) row.0.2 (ref-id table rows query)
+after-event {table = table} valid query row event rows named =
+  let matches : token table query ≡ some row.0.0 → query ≡ event.0 =
+    λ h. unique-token valid h named in
+  grind_qf only (matches, named, equal-bytes query event.0, same-bytes event.0)
+
+-- The rest of the events is a suffix of the original journal. Finishing
+-- the byte-level fold over it gives the same answer at every replay step.
+wire-head : {names : List Bytes} {table : Index} {events rest : List WireEvent}
+    {rows : List Entry} {seal : Bytes} → Seeded names table →
+  RowFields events [] [] table rest rows seal → (q : Bytes) →
+  (prior : Bytes) × (token table prior ≡ some (ref-id table (reverse rows) q)) ×
+  (last-id q prior rest ≡ last-id q [] events)
+wire-head seed no-events q = ([], grind_qf only seed.1, refl)
+wire-head {table = table} seed
+  (one-event {rows = rows} event row earlier named _ next _ _ _ _) q =
+  let (prior, found, result) = wire-head seed earlier q in
+  let change = after-event seed.0 q row event (reverse rows) named in
+  (cond (same q event.0) event.2 prior,
+   grind_qf only (found, next, change, reverse-append rows [ row ]), result)
+
+pub replay-head : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (q : Bytes) → token table (last-id q [] events) ≡ some (ref-id table rows q)
+replay-head valid (_, _, reversed, fields, _, _, _, _) q =
+  let (_, found, last) = wire-head valid fields q in
+  grind_qf only (found, last, reversed)
+
+abbrev head-reply : Result (ℕ × Bytes) Bytes → Result Bytes Bytes
+head-reply result = elim result [ Ok pair ↦ Ok (pair.1 ++ [ 10 ]) | Err e ↦ Err e ]
+
+pub head-from-events : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (q : Bytes) →
+  head-reply (current names table rows q) ≡
+    cond (same (last-id q [] events) []) (Err (literal "unknown ref")) (Ok (last-id q [] events ++ [ 10 ]))
+head-from-events {events} {rows = rows} {table = table} valid replayed q =
+  let id = last-id q [] events in
+  let code = ref-id table rows q in
+  let tip = replay-head valid replayed q in
+  let bytes = (valid.0 id code).0 tip in
+  let zero : token table id ≡ some 0 → id ≡ [] = λ h. unique-token valid.0 h valid.1 in
+  grind_qf only (tip, bytes, zero, equal-bytes id [], same-bytes [], valid.1)
+
+-- From the entry-point postcondition all the way to the decoded journal.
+pub cli-head : {path q : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Head q)) start end 0 →
+  (fd : ℕ) × (acquired read loaded closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) ×
+  Attached path false start acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  Answered (closing fd) loaded closed status × (last-id q [] events ≢ []) ×
+  WritesOn 1 (last-id q [] events ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (last-id q [] events ++ [ 10 ]))
+cli-head {path} {q} success =
+  let (_, bytes, ready, closed, accepted, ran, wrote, out) =
+    repository-success {dir = path} {cmd = T.Head q} success in
+  elim ran [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (fd, acquired, done, status, attached, locked, close) ↦
+    elim locked [
+      inl (_, _, bad) ↦ absurd grind_qf
+    | inr (loaded, rows, seal, prefix, names, table, opened, (finished, reply)) ↦
+        let (read, events, tail, journal, walked, _, _, _, valid, _, _, _, fields) = opened in
+        let mapped = head-from-events valid fields q in
+        let id = last-id q [] events in
+        let actual : Ok bytes ≡ head-reply (current names table rows q) = reply in
+        let body : bytes ≡ id ++ [ 10 ] = grind_qf only (mapped, actual) in
+        (fd, acquired, read, loaded, closed, status, events, tail, prefix,
+         grind_qf only (accepted, attached), journal, walked, rw finished at close,
+         grind_qf only (mapped, actual, same-bytes []), rw body at wrote, rw body at out)
+    ]
+  ]
