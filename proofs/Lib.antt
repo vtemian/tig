@@ -30,6 +30,8 @@ pub mod OutputIo
 pub mod Visibility
 pub mod Transactions
 pub mod InFlight
+pub mod Durability
+pub mod Barriers
 pub mod Dispatch
 pub mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
@@ -70,6 +72,12 @@ use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
 use Rattle.kernel.crate.proofs.InFlight as flight
+use Rattle.kernel.crate.proofs.Durability as power
+use Rattle.kernel.crate.proofs.Barriers as barriers
+from Rattle.kernel.crate.proofs.Visibility use Visible
+from Rattle.kernel.crate.proofs.Files use Extends as ExtendsFiles
+from Rattle.kernel.crate.proofs.Links use Bounded
+from Rattle.kernel.specs use Synced
 use Rattle.std.specs.System.Linux as linux
 from Rattle.kernel.specs use Executing, Starting, Running, Attaching, StartingStore, UnderLock, Dispatching, Writing
 from Rattle.kernel.specs use Locked, Ran, syncing
@@ -2080,4 +2088,99 @@ cli-writing {path} {cmd} writer (inr (d, c, payload, ready, accepted, action)) =
     | inr (closed, answer, ran, sent) ↦
         inr (closed, answer, write-ran {payload = payload} writer (rw (dir, request) at ran), sent)
     ])
+  ]
+
+-- Continue a history with the journal actually loaded under lock.
+-- Extra files from earlier attempts need not be part of the bound.
+pub pending-step : {fd : ℕ} {acquired loaded now : Trace} {rows : List Entry} {source : Dictionary} →
+  (prefix seal name expected : Bytes) (image : Trace → FileMap) (start : power.Version) (s : power.State) →
+  (call : Pending fd false acquired loaded now rows prefix seal source name expected) →
+  power.Run start s → call.1.1.0 ≡ s.1.0 → ExtendsFiles s.1.1 (image loaded) →
+  barriers.Compatible prefix seal name expected none image call.3 →
+  let t = barriers.advance prefix seal name expected none image s call.3 in
+  power.Run start t × ExtendsFiles t.1.1 (image now)
+pending-step prefix seal name expected image start s call past read prior conditions =
+  let step = barriers.transition prefix seal name expected none image s call.3
+    (rw read at call.1.1.2) prior conditions in
+  (power.more past step.0, step.1)
+
+pub returned-step : {fd : ℕ} {acquired loaded done : Trace} {rows : List Entry} {source : Dictionary}
+    {answer : Result Bytes Bytes} →
+  (prefix seal name expected : Bytes) (image : Trace → FileMap) (start : power.Version) (s : power.State) →
+  (call : Returned fd false acquired loaded done rows prefix seal source name expected answer) →
+  power.Run start s → call.3.1.0 ≡ s.1.0 → ExtendsFiles s.1.1 (image loaded) →
+  barriers.Compatible prefix seal name expected (some call.1) image call.5 →
+  let t = barriers.advance prefix seal name expected (some call.1) image s call.5 in
+  power.Run start t × ExtendsFiles t.1.1 (image done)
+returned-step prefix seal name expected image start s call past read prior conditions =
+  let step = barriers.transition prefix seal name expected (some call.1) image s call.5
+    (rw read at call.3.1.2) prior conditions in
+  (power.more past step.0, step.1)
+
+-- The durable point is the last directory sync, before close and
+-- receipt output. Later calls can already run when the bytes arrive.
+abbrev pub Acknowledged : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected id : Bytes) →
+  tx.Effect fd loaded done events prefix seal name expected source rows (some (Ok id)) → Type 0
+Acknowledged {fd} {loaded} {done} {events} {source} {rows} prefix seal name expected id effect =
+  (next : Bytes) × (id ≡ next) × (pending : Entries) × (ready mid visible : Trace) ×
+  (final : Dictionary) × (row : Entry) × (files : Installed fd pending ready [] mid) ×
+  Visible fd (update prefix seal name expected next) mid visible × Synced fd visible done ×
+  (written : Extended prefix events seal name expected next source rows final row) ×
+  ((image : Trace → FileMap) (old : power.State) →
+    barriers.advance prefix seal name expected (some (Ok id)) image old effect ≡
+      power.settled (update prefix seal name expected next, image mid)) ×
+  ((image : Trace → FileMap) → Stable fd loaded ready (image ready) → Honors image files →
+    Bounded (image mid) → reachable.Closed (image ready) events →
+    (later : power.State) (disk : FileMap) →
+    power.Run (update prefix seal name expected next, image mid) later → ExtendsFiles later.1.1 disk →
+    continuity.Survived (image mid) disk later.1.0
+      (events ++ [ wire-event seal name expected next ]) name id)
+
+acknowledgement : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected id : Bytes) →
+  (effect : tx.Effect fd loaded done events prefix seal name expected source rows (some (Ok id))) →
+  Acknowledged prefix seal name expected id effect
+acknowledgement _ _ _ _ _ (inl ((_, bad), _)) = absurd grind_qf
+acknowledgement _ _ _ _ _ (inr (_, _, _, _, inl ((_, bad), _))) = absurd grind_qf
+acknowledgement {events = events} {source} {rows} prefix seal name expected id
+    (inr (pending, ready, _, _, inr (next, mid, visible, final, row, files, order, sync, written, installs))) =
+  let proof = barriers.acknowledged next id sync in
+  (next, proof.0, pending, ready, mid, visible, final, row, files, order,
+   barriers.last-sync next (some (Ok id)) sync proof.1, written,
+   (λ image old. rw proof.1 refl),
+   λ image stable honors small closed later disk future extra.
+     rw proof.0 (power.retained {source = source} {final = final} {rows = rows} {row = row}
+       prefix events seal name expected next written (installs image stable honors small) closed future extra))
+
+receipt-id : (raw : Result Bytes Bytes) (bytes : Bytes) → Ok bytes ≡ lined raw →
+  (id : Bytes) × (raw ≡ Ok id) × (bytes ≡ id ++ [ 10 ])
+receipt-id (Ok id) _ line = (id, refl, grind_qf only line)
+receipt-id (Err _) _ bad = absurd grind_qf
+
+-- The same theorem includes initialization. Its first acknowledgement
+-- starts the run directly, without decoding an empty journal.
+pub cli-durable : {path : Bytes} {cmd : T.cli-Request} {name expected : Bytes} {start end : Trace} →
+  Writer cmd name expected → Exited (T.Repository path cmd) start end 0 →
+  (payload id : Bytes) × (fd : ℕ) × (ready acquired loaded done : Trace) ×
+  (events : List WireEvent) × (prefix seal : Bytes) × (source : Dictionary) × (rows : List Entry) ×
+  Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+  Attached path (is-init cmd) ready acquired (Ok fd) ×
+  Source fd (is-init cmd) acquired loaded events prefix seal × OpenPrefix prefix events seal source rows ×
+  (effect : tx.Effect fd loaded done events prefix seal name expected source rows (some (Ok id))) ×
+  Acknowledged prefix seal name expected id effect × Receipt fd id done end
+cli-durable {path} {cmd} {name} {expected} writer success =
+  let (payload, bytes, ready, closed, accepted, ran, wrote, out) =
+    repository-success {dir = path} {cmd = cmd} success in
+  elim (write-ran {payload = payload} writer ran) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (fd, acquired, done, status, attached, locked, close) ↦ elim locked [
+      inl (_, _, bad) ↦ absurd grind_qf
+    | inr (loaded, rows, seal, prefix, names, table, (events, raw, line, read, opened, effect)) ↦
+      let (id, success, exact) = receipt-id raw bytes line in
+      let action = rw success at effect in
+      (payload, id, fd, ready, acquired, loaded, done, events, prefix, seal, (names, table), rows,
+       accepted, attached, read, opened, action, acknowledgement prefix seal name expected id action,
+       (closed, status, close, rw exact at wrote, rw exact at out))
+    ]
   ]

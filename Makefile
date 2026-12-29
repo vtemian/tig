@@ -674,7 +674,10 @@ evidence:
 	graph=$$(sed -n 's/^Prior graph control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$graph:proofs/Closure.antt" | sed 's/Bounded (image end) → Closed (image start) events/Bounded (image end) → Closed (image start) []/' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/graphhole1/proofs/Closure.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous and $$graph"
+	sync_rev=$$(sed -n 's/^Sync control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$sync_rev:proofs/Barriers.antt" | sed 's/confirmed next reply response/false/g' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/unsynced1/proofs/Barriers.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph and $$sync_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

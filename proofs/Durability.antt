@@ -1,0 +1,96 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Durability ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.specs use Bytes, Entry, Dictionary, WireEvent, decode-journal, update
+from Rattle.kernel.crate.proofs.Extension use Extended
+from Rattle.kernel.crate.proofs.Files use Files, Extends
+from Rattle.kernel.crate.proofs.Reachable use Closed
+from Rattle.kernel.crate.proofs.LogCodec use event
+use Rattle.kernel.crate.proofs.Continuity as history
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Bool use Bool, true, false
+from std.Path use ◌≡◌
+
+-- Each journal travels with a lower bound on its object files.
+-- An installation before the first barrier can leave additional
+-- files which are visible now but may be lost after a power cut.
+abbrev pub Version : Type 0
+Version = Bytes × Files
+
+-- First the last directory sync, then the live journal. There is
+-- at most one intervening replacement because every publication
+-- starts with another successful directory sync.
+abbrev pub State : Type 0
+State = Version × Version
+
+abbrev pub settled : Version → State
+settled v = (v, v)
+
+abbrev pub replaced : Version → Version → Bool → State
+replaced _ new true = settled new
+replaced old new false = (old, new)
+
+-- The first sync protects all installed objects even if the
+-- replacement journal has yet to reach stable storage.
+pub data Step (s : State) : State → Type 0 where
+  quiet : Step s s
+  flushed : (disk : Files) → Extends s.1.1 disk → Step s (settled (s.1.0, disk))
+  published : {source final : Dictionary} {rows : List Entry} {row : Entry} →
+    (old new : Files) (events : List WireEvent) (prefix seal name expected next : Bytes) →
+    Extends s.1.1 old → decode-journal s.1.0 ≡ some (events, seal, prefix) →
+    (written : Extended prefix events seal name expected next source rows final row) →
+    history.InstalledUpdate old new events seal name expected next written.5.3 →
+    (synced : Bool) →
+    Step s (replaced (s.1.0, new) (update prefix seal name expected next, new) synced)
+  prior-journal : Step s (settled s.0)
+  live-journal : Step s (settled s.1)
+
+-- The choice on restart is an assumption on the filesystem. When
+-- settled, both choices give the very same journal and object bound.
+pub data Run (start : Version) : State → Type 0 where
+  initial : Run start (settled start)
+  more : {s t : State} → Run start s → Step s t → Run start t
+
+abbrev pub Follows : Version → Version → Type 0
+Follows start v = history.Trace start.0 start.1 v.0 v.1
+
+abbrev pub Both : Version → State → Type 0
+Both start s = Follows start s.0 × Follows start s.1
+
+either : {start old new : Version} →
+  Follows start old → Follows start new → (synced : Bool) → Both start (replaced old new synced)
+either _ new true = (new, new)
+either old new false = (old, new)
+
+step : {start : Version} {s t : State} → Both start s → Step s t → Both start t
+step past quiet = past
+step past (flushed disk grow) =
+  let synced = history.unchanged past.1 grow in (synced, synced)
+step {start} {s} past (published {source} {final} {rows} {row}
+    old new events prefix seal name expected next grow decoded written files synced) =
+  let before = history.unchanged past.1 grow in
+  let earlier = history.unchanged before files.0 in
+  let later = history.publish {source = source} {final = final} {rows = rows} {row = row}
+    s.1.0 events prefix seal name expected next before decoded written files in
+  either {start = start} {old = (s.1.0, new)} {new = (update prefix seal name expected next, new)}
+    earlier later synced
+step past prior-journal = (past.0, past.0)
+step past live-journal = (past.1, past.1)
+
+pub both : {start : Version} {s : State} → Run start s → Both start s
+both initial = (history.stop, history.stop)
+both {start} (more {s} past update) = step {start = start} {s = s} (both past) update
+
+-- Begin immediately after the final sync of the acknowledged
+-- operation. Initialization needs no earlier decodable journal.
+pub retained : {source final : Dictionary} {rows : List Entry} {row : Entry}
+    {old installed disk : Files} {s : State} →
+  (prefix : Bytes) (events : List WireEvent) (seal name expected next : Bytes) →
+  (written : Extended prefix events seal name expected next source rows final row) →
+  history.InstalledUpdate old installed events seal name expected next written.5.3 → Closed old events →
+  Run (update prefix seal name expected next, installed) s → Extends s.1.1 disk →
+  history.Survived installed disk s.1.0 (events ++ [ event seal name expected next ]) name next
+retained {source} {final} {rows} {row} prefix events seal name expected next written files closed future extra =
+  history.survived {source = source} {final = final} {rows = rows} {row = row}
+    prefix events seal name expected next written files closed (history.unchanged (both future).1 extra)

@@ -1,0 +1,127 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Barriers ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Result, Ok, Err
+from Rattle.kernel.specs use Bytes, Entry, Dictionary, WireEvent, decode, Synced, decode-journal, update
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.crate.proofs.Files use Files, Extends, transitive, Stable, Honors, partial
+from Rattle.kernel.crate.proofs.Links use Bounded
+from Rattle.kernel.crate.proofs.Durability use State, Version, settled, replaced, Step, quiet, flushed, published
+use Rattle.kernel.crate.proofs.Transactions as tx
+use Rattle.kernel.crate.proofs.Visibility as vis
+from std.List use List
+from std.Bool use Bool, true, false
+from std.Logic use inl, inr
+from std.Option use some, none
+from std.Path use ◌≡◌, refl
+
+abbrev ok : Result ℕ ℕ → Bool
+ok (Ok _) = true
+ok (Err _) = false
+
+-- In-flight replies can already contain the result of the final
+-- directory sync. Decode it even if the storage method never returns.
+abbrev pub confirmed : {fd : ℕ} {visible after : Trace} (next : Bytes) (reply : tx.Reply) →
+  tx.Response fd next visible after reply → Bool
+confirmed _ none (inl _) = false
+confirmed _ none (inr call) = ok (decode Ok Err call.call.result)
+confirmed _ (some _) (answer, _, _) = ok answer
+
+success : (answer : Result ℕ ℕ) → ok answer ≡ true → (n : ℕ) × (Ok n ≡ answer)
+success (Ok n) _ = (n, refl)
+success (Err _) bad = absurd grind_qf
+
+pub last-sync : {fd : ℕ} {visible after : Trace} (next : Bytes) (reply : tx.Reply) →
+  (r : tx.Response fd next visible after reply) →
+  confirmed next reply r ≡ true → Synced fd visible after
+last-sync _ none (inl _) bad = absurd grind_qf
+last-sync _ none (inr call) good =
+  let (n, result) = success (decode Ok Err call.call.result) good in (n, (call, result))
+last-sync _ (some _) (Ok n, sync, _) _ = (n, sync)
+last-sync _ (some _) (Err _, _, _) bad = absurd grind_qf
+
+pub acknowledged : {fd : ℕ} {visible after : Trace} (next id : Bytes) →
+  (r : tx.Response fd next visible after (some (Ok id))) →
+  (id ≡ next) × (confirmed next (some (Ok id)) r ≡ true)
+acknowledged _ _ (Ok _, _, same) = (grind_qf only same, refl)
+acknowledged _ _ (Err _, _, bad) = absurd grind_qf
+
+-- Without a journal rename, the first barrier can still make a
+-- previous writer's unconfirmed journal durable.
+abbrev first-sync : {fd : ℕ} {before after : Trace} → vis.Quiet fd before after → Bool
+first-sync vis.done = false
+first-sync (vis.preparing _ _) = false
+first-sync (vis.failed _ _ _) = false
+first-sync (vis.denied _ _ _ _ _ _) = false
+first-sync (vis.syncing-dir call) = ok (decode Ok Err call.call.result)
+first-sync (vis.synced _ _ _) = true
+
+abbrev stopped : State → Files → Bool → State
+stopped s _ false = s
+stopped s disk true = settled (s.1.0, disk)
+
+-- Only model the interval from dispatch until the last exchange under
+-- lock. File data come from the image at completion of installation.
+abbrev pub advance : {fd : ℕ} {before after : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected : Bytes) (reply : tx.Reply)
+    (image : Trace → Files) (s : State) →
+  tx.Effect fd before after events prefix seal name expected source rows reply → State
+advance _ _ _ _ _ _ s (inl _) = s
+advance _ _ _ _ _ image s (inr (_, _, _, _, inl (_, stop))) =
+  stopped s (image stop.0) (first-sync stop.3)
+advance prefix seal name expected reply image s
+    (inr (_, _, _, _, inr (next, mid, _, _, _, _, _, response, _, _))) =
+  replaced (s.1.0, image mid) (update prefix seal name expected next, image mid)
+    (confirmed next reply response)
+
+-- Assumptions only on reads, object renames and unrelated calls.
+-- Changes to journal bytes and the timing of the barriers follow
+-- from the effect, with atomic rename and successful sync semantics.
+abbrev pub Compatible : {fd : ℕ} {before after : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected : Bytes) (reply : tx.Reply)
+    (image : Trace → Files) →
+  tx.Effect fd before after events prefix seal name expected source rows reply → Type 0
+Compatible {before = before} {after} _ _ _ _ _ image (inl _) = Extends (image before) (image after)
+Compatible {fd} {before} {after} _ _ _ _ _ image (inr (_, ready, _, _, result)) =
+  Extends (image before) (image ready) × Stable fd before ready (image ready) ×
+  elim result [
+    inl (_, stop) ↦ Honors image stop.2 × Extends (image stop.0) (image after)
+  | inr (_, mid, _, _, _, files, _, _, _, _) ↦
+      Honors image files × Bounded (image mid) × Extends (image mid) (image after)
+  ]
+
+stop-step : (s : State) (disk final : Files) (sync : Bool) →
+  Extends s.1.1 disk → Extends disk final →
+  Step s (stopped s disk sync) × Extends (stopped s disk sync).1.1 final
+stop-step _ _ _ false grow last = (quiet, transitive grow last)
+stop-step _ disk _ true grow last = (flushed disk grow, last)
+
+after-sync : (old new : Version) (sync : Bool) (disk : Files) →
+  Extends new.1 disk → Extends (replaced old new sync).1.1 disk
+after-sync _ _ false _ grow = grow
+after-sync _ _ true _ grow = grow
+
+pub transition : {fd : ℕ} {before after : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected : Bytes) (reply : tx.Reply)
+    (image : Trace → Files) (s : State) →
+  (effect : tx.Effect fd before after events prefix seal name expected source rows reply) →
+  decode-journal s.1.0 ≡ some (events, seal, prefix) → Extends s.1.1 (image before) →
+  Compatible prefix seal name expected reply image effect →
+  let t = advance prefix seal name expected reply image s effect in
+  Step s t × Extends t.1.1 (image after)
+transition _ _ _ _ _ _ _ (inl _) _ prior same = (quiet, transitive prior same)
+transition _ _ _ _ _ image s (inr (_, ready, _, fresh, inl (_, stop))) _ prior
+    (grow, stable, (honors, last)) =
+  let valid = fresh (image ready) stable in
+  let installed = partial image stop.2 honors valid in
+  stop-step s (image stop.0) _ (first-sync stop.3) (transitive (transitive prior grow) installed) last
+transition {events = events} {source} {rows} prefix seal name expected reply image s
+    (inr (_, ready, _, _, inr (next, mid, _, final, row, _, _, response, written, installs)))
+    decoded prior (grow, stable, (honors, small, last)) =
+  let files = installs image stable honors small in
+  let sync = confirmed next reply response in
+  (published {source = source} {final = final} {rows = rows} {row = row}
+     (image ready) (image mid) events prefix seal name expected next
+     (transitive prior grow) decoded written files sync,
+   after-sync (s.1.0, image mid) (update prefix seal name expected next, image mid) sync _ last)
