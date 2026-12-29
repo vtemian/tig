@@ -15,6 +15,7 @@ from Rattle.std.specs.Collections.BTree use lookup
 from Rattle.core.specs.Traits.Cmp use nat_cmp
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
 from native.Bool use eqb
+from native.List use length
 from std.List use List, [], ◌∷◌, reverse, reverse-append
 from std.Logic use ◌≢◌
 from std.Option use some, none
@@ -55,7 +56,8 @@ Observed disk table i t =
   (id raw first second : Bytes) × (tree : Entries) ×
   (token table id ≡ some i) × Object disk id raw ×
   (decode-snapshot raw ≡ some (first, second, tree)) ×
-  (token table first ≡ some t.1) × (token table second ≡ some t.2)
+  (token table first ≡ some t.1) × (token table second ≡ some t.2) ×
+  (t.0 ≡ 3) × (t.3 ≡ length tree)
 
 abbrev pub at : Targets → ℕ → Target
 at cache i = elim (lookup (nat_cmp i) cache) [
@@ -84,7 +86,7 @@ family {table = table} cache seed observed (r ∷ rows) bound ok known id i name
   by_bool (eqb i r.0.2)
     (λ hit.
       let found : lookup (nat_cmp r.0.2) cache ≡ some r.1 = grind_qf only (bound.0, audited.0) in
-      let (key, raw, first, second, tree, token-key, obj, parsed, left, right) =
+      let (key, raw, first, second, tree, token-key, obj, parsed, left, right, _, _) =
         observed r.0.2 r.1 found in
       let bound-id : token table id ≡ some r.0.2 = grind_qf only (hit, named) in
       let eq = unique-token seed.0 bound-id token-key in

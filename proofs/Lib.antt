@@ -34,6 +34,7 @@ pub mod Closure
 pub mod Payloads
 pub mod Continuity
 pub mod Parents
+pub mod Projection
 pub mod InputIo
 pub mod OutputIo
 pub mod Visibility
@@ -141,6 +142,9 @@ from Rattle.kernel.crate.proofs.Journal use Bound, Legal, checked, latest, proje
 use Rattle.kernel.crate.proofs.Crash as machine
 use Rattle.kernel.crate.proofs.Disk as disk
 use Rattle.kernel.crate.proofs.Seals as seals
+use Rattle.kernel.crate.proofs.Projection as projection
+from Rattle.kernel.crate.proofs.Projection use occurs
+from Rattle.kernel.crate.proofs.LogCodec use cases
 use Rattle.kernel.crate.proofs.Ancestry as ancestors
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 from Rattle.kernel.specs use decide, observe
@@ -1043,10 +1047,6 @@ refs-latest q prior (e ∷ rest) =
 
 -- The ID vector records precisely the distinct snapshot targets used
 -- in the journal. Nothing about unreferenced files is needed here.
-abbrev occurs : ℕ → List Entry → Bool
-occurs _ [] = false
-occurs q (r ∷ rs) = cond (eqb q r.0.2) true (occurs q rs)
-
 after-id : (q key : ℕ) (ids : List ℕ) →
   disk.has q (ids ++ [ key ]) ≡ cond (eqb q key) true (disk.has q ids)
 after-id _ _ [] = refl
@@ -1241,6 +1241,40 @@ published-objects {dir} {start} {end} {events = events} scan id published =
     (wire-roots events) (scan-proof.complete scan) id (grind_qf only (found, published)) in
   proof
 
+pub cache-objects : {dir : ℕ} {start end : Trace} {table : Index} {ordered : List Entry}
+    {cache : Targets} {ids : List ℕ} {disk : FileMap} →
+  Cached dir [] start [] table ordered cache ids end → Stable dir start end disk →
+  (i : ℕ) (t : Target) → lookup (nat_cmp i) cache ≡ some t → parents.Observed disk table i t
+cache-objects loaded stable i t hit =
+  let (key, _, _, token-key, prior, read, later) = (cache-source loaded).1 i t hit in
+  let found = inspect [] key read.0 (between stable prior later) read.4 in
+  (key, read.0, read.1, read.2, read.3, token-key, found, read.5, read.8, read.9, read.6, read.7)
+
+-- Every cache hit names the bytes at its logical key, even in a later
+-- dictionary and file image. The enumerated IDs match snapshot kind
+-- in both directions. The row list determines membership.
+pub projected-roots : {dir : ℕ} {start end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  (facts : Reconstructed dir [] start end events [] [] tail original initial names table rows seal) →
+  (old image : FileMap) (s : projection.Space) (db : Db) → Stable dir start end old →
+  ExtendsFiles old image → projection.Respects table s → projection.Roots (projection.codec s image) db rows →
+  Bound (target (projection.codec s image) db) rows × disk.Exact (projection.codec s image) db facts.0.5
+projected-roots {rows = rows} seed (replayed, cache, loaded) old image s db stable grow kept roots =
+  let c = projection.codec s image in
+  let found = cache-objects loaded stable in
+  let ids = replayed.5 in
+  let listed : (i : ℕ) → disk.has i ids ≡ occurs i rows =
+    λ i. rw replayed.2 (cached-ids loaded i).1 in
+  let observed = λ (i : ℕ) (t : Target) (hit : lookup (nat_cmp i) cache ≡ some t).
+    projection.observed seed kept grow db i t
+      ((roots i).0 (grind_qf only (hit, (cached-ids loaded i).0, listed i))) (found i t hit) in
+  (rw replayed.2 (cache-bound loaded (target c db) (λ i t hit. (observed i t hit).0)),
+   λ i. ((λ snap. rw (listed i) ((roots i).1 snap)),
+     λ member. cases (lookup (nat_cmp i) cache)
+       (λ miss. absurd (grind_qf only (miss, member, (cached-ids loaded i).0)))
+       (λ t hit. (observed i t hit).1)))
+
 -- The target cache and the later reachability scan must see the
 -- same files. No equality of hashes is used to identify two reads.
 pub stored-parents : {dir : ℕ} {start end : List Exchange} {events : List WireEvent}
@@ -1254,12 +1288,7 @@ stored-parents {events = events} {names = names} {table = table} {rows}
   let audit-ok = (checked rows (length ordered, footer) ids ok).0 in
   let bound = cache-bound loaded (parents.at cache) (λ i t hit. rw hit) in
   let (i, named, present) = parents.locate fields (rw (← reversed) audit-ok) id published refl in
-  let inspected = cache-source loaded in
-  let observed : (q : ℕ) (t : Target) → lookup (nat_cmp q) cache ≡ some t →
-      parents.Observed disk table q t = λ q t hit.
-    let (key, _, _, token-key, prior, read, later) = inspected.1 q t hit in
-    let found = inspect [] key read.0 (between stable prior later) read.4 in
-    (key, read.0, read.1, read.2, read.3, token-key, found, read.5, read.8, read.9) in
+  let observed = cache-objects loaded stable in
   let known : (key : Bytes) (q : ℕ) → token table key ≡ some q → seen q rows ≢ 0 →
       published-in key false events ≡ true = λ key q spelling exists.
     recorded-in {id = key} {payload = []} seed replayed
@@ -1368,8 +1397,13 @@ pub cli-recover : {path : Bytes} {start end : List Exchange} →
   (events : List WireEvent) × (tail prefix : Bytes) ×
   Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
   (seal : Bytes) × (original names : List Bytes) × (initial table : Index) × (rows : List Entry) ×
-  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  Seeded names table ×
+  (facts : Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal) ×
   disk.Digests (seals.seal-of names table) rows ×
+  ((image : FileMap) → Stable fd read loaded image →
+    let c = projection.codec (projection.basic names table) image in
+    let db = projection.roots rows in
+    Bound (target c db) rows × disk.Exact c db facts.0.5) ×
   ((q : Bytes) → token table (or-prior (find-path q (wire-refs events)) []) ≡
     numeric-replay rows (token table q)) ×
   ((buckets blobs : Entries) × RootScan fd [] rows (wire-roots events) loaded [] buckets blobs done) ×
@@ -1394,6 +1428,11 @@ cli-recover {path} success =
   (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
    entries-before, valid, fields, seals.digests journal.0 prefix journal.2 valid.0 fields.0,
+   (λ image stable.
+     let s = projection.basic names table in
+     projected-roots valid fields image image s (projection.roots entries-before) stable
+       (λ _ _ h. h) (projection.respects valid.0)
+       (projection.restricted (projection.codec s image) entries-before)),
    map-replay valid fields, (buckets, blobs, rw exact at scanned),
    graph, reachable.recovered {events = events} graph,
    (λ disk stable.
