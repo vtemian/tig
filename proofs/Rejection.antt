@@ -1,0 +1,129 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Rejection ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from native.List use length, length-append, take, drop, take-append-drop, length-take_of_le
+from std.List use [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Path use ◌≡◌, refl, sym, ap, ◌∙◌
+from std.Option use some, none
+from std.Bool use Bool, true, false
+from Rattle.kernel.specs use Bytes, Entries, framed, text, strip, entry, follows, scan, put-entry
+from Rattle.kernel.specs use bucket, snapshot, decode-pairs, decode-bucket, decode-snapshot
+from Rattle.kernel.crate.proofs.RoundTrip use StringField, Valid, pack, finish, tagged, framed-text
+from Rattle.kernel.crate.proofs.LogCodec use cases, piece
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes
+
+abbrev bucket-tag : Bytes
+bucket-tag = [ 98, 117, 99, 107, 101, 116, 0 ]
+
+abbrev snapshot-tag : Bytes
+snapshot-tag = [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ]
+
+-- Any successful bucket has at least one pair of complete text fields.
+first-fields : (body : Bytes) (m : Entries) → decode-pairs false body ≡ some m →
+  0 < length m → (k v rest tail : Bytes) ×
+    (text body ≡ some (k, rest)) × (text rest ≡ some (v, tail))
+first-fields [] _ read many = absurd (grind_qf only (read, many))
+first-fields (x ∷ xs) _ read _ =
+  cases (entry false [] (x ∷ xs)) (λ bad. absurd (grind_qf only (read, bad))) λ pair good.
+  cases (text (x ∷ xs)) (λ bad. absurd (grind_qf only (good, bad))) λ a ha.
+  cases (text a.1) (λ bad. absurd (grind_qf only (good, ha, bad))) λ b hb.
+  (a.0, b.0, a.1, b.1, ha, hb)
+
+extend-text : (raw v rest more : Bytes) → text raw ≡ some (v, rest) →
+  text (raw ++ more) ≡ some (v, rest ++ more)
+extend-text raw v rest more read =
+  let (part, eq, _, accepts) = piece raw v rest read in
+  grind_qf only (eq, append_assoc part rest more, accepts (rest ++ more))
+
+two : (tag a b : Bytes) →
+  framed (framed tag a) b ≡ tag ++ pack a (pack b [])
+two tag a b =
+  sym (append-nil (framed (framed tag a) b)) ∙
+  finish (framed tag a) b [] ∙ finish tag a (pack b [])
+
+-- The first pair consumes the entire body of a singleton. A shorter
+-- accepted input would leave at least the appended suffix unconsumed.
+short-bucket : (kv : Bytes × Bytes) (short extra : Bytes) → Valid false [] [ kv ] →
+  short ++ extra ≡ bucket [ kv ] → 0 < length extra → decode-bucket short ≡ none
+short-bucket kv short extra valid whole nonempty =
+  cases (decode-bucket short) (λ bad. bad) λ m good.
+  cases (strip short bucket-tag) (λ bad. absurd (grind_qf only (good, bad))) λ body stripped.
+  cases (decode-pairs false body) (λ bad. absurd (grind_qf only (good, stripped, bad))) λ rows read.
+  let (k, v, rest, tail, first, second) = first-fields body rows read
+    (grind_qf only (good, stripped, read)) in
+  let front : take (length bucket-tag) short ≡ bucket-tag =
+    equal-bytes _ _ (grind_qf only stripped) in
+  let shape : short ≡ bucket-tag ++ body =
+    grind_qf only (stripped, front, take-append-drop (length bucket-tag) short) in
+  let full = pack kv.0 (pack kv.1 []) in
+  let wire : bucket-tag ++ (body ++ extra) ≡ bucket-tag ++ full =
+    grind_qf only (shape, append_assoc bucket-tag body extra, whole, two bucket-tag kv.0 kv.1) in
+  let same : body ++ extra ≡ full =
+    grind_qf only (wire, tagged bucket-tag (body ++ extra), tagged bucket-tag full) in
+  let middle : rest ++ extra ≡ pack kv.1 [] =
+    grind_qf only (same, extend-text body k rest extra first, framed-text kv.0 (pack kv.1 []) valid.0) in
+  let end : tail ++ extra ≡ [] =
+    grind_qf only (middle, extend-text rest v tail extra second, framed-text kv.1 [] valid.1) in
+  absurd (omega only (nonempty, ap length end, length-append tail extra))
+
+pub truncated : (kv : Bytes × Bytes) (n : ℕ) → Valid false [] [ kv ] →
+  n < length (bucket [ kv ]) → decode-bucket (take n (bucket [ kv ])) ≡ none
+truncated kv n valid smaller =
+  let bytes = bucket [ kv ] in
+  let exact : take n bytes ++ drop n bytes ≡ bytes = grind_qf only (take-append-drop n bytes) in
+  short-bucket kv (take n bytes) (drop n bytes) valid exact
+    (omega only (smaller, ap length exact, length-append (take n bytes) (drop n bytes),
+      length-take_of_le n bytes (omega only smaller)))
+
+four : (tag a b c d rest : Bytes) →
+  framed (framed (framed (framed tag a) b) c) d ++ rest ≡
+  tag ++ pack a (pack b (pack c (pack d rest)))
+four tag a b c d rest =
+  finish (framed (framed (framed tag a) b) c) d rest ∙
+  finish (framed (framed tag a) b) c (pack d rest) ∙
+  finish (framed tag a) b (pack c (pack d rest)) ∙
+  finish tag a (pack b (pack c (pack d rest)))
+
+bad-tail : (root : Bool) (k v rest budget : Bytes) → StringField k → StringField v →
+  ((fuel : Bytes) → scan root k (put-entry [] k v) rest fuel ≡ none) →
+  scan root [] [] (pack k (pack v rest)) budget ≡ none
+bad-tail _ _ _ _ [] _ _ _ = grind_qf
+bad-tail root k v rest (_ ∷ fuel) key val bad =
+  grind_qf only (framed-text k (pack v rest) key, framed-text v rest val, bad fuel)
+
+extra : (k : Bytes) (acc : Entries) (fuel : Bytes) → scan true k acc [ 0 ] fuel ≡ none
+extra _ _ [] = refl
+extra _ _ (_ ∷ _) = refl
+
+wrong : (last k v : Bytes) (acc : Entries) (fuel : Bytes) → StringField k → StringField v →
+  follows k last ≡ false → scan false last acc (pack k (pack v [])) fuel ≡ none
+wrong _ _ _ _ [] _ _ _ = grind_qf
+wrong last k v acc (_ ∷ _) key val bad =
+  grind_qf only (framed-text k (pack v []) key, framed-text v [] val, bad)
+
+pub trailing : (a b k v : Bytes) → StringField a → StringField b → StringField k → StringField v →
+  decode-snapshot (snapshot a b [ (k, v) ] ++ [ 0 ]) ≡ none
+trailing a b k v left right key val =
+  let body = pack k (pack v [ 0 ]) in
+  let tail = pack b body in
+  let bad = bad-tail true k v [ 0 ] body key val (extra k (put-entry [] k v)) in
+  grind_qf only (four snapshot-tag a b k v [ 0 ], tagged snapshot-tag (pack a tail),
+    framed-text a tail left, framed-text b body right, bad)
+
+pub unordered : (a b k v : Bytes) → StringField a → StringField b → StringField k → StringField v →
+  follows k a ≡ false → decode-bucket (bucket [ (a, b), (k, v) ]) ≡ none
+unordered a b k v first val key last order =
+  let tail = pack k (pack v []) in
+  let body = pack a (pack b tail) in
+  let shape = sym (append-nil (bucket [ (a, b), (k, v) ])) ∙ four bucket-tag a b k v [] in
+  let bad = bad-tail false a b tail body first val
+    (λ fuel. wrong a k v (put-entry [] a b) fuel key last order) in
+  grind_qf only (shape, tagged bucket-tag body, bad)
+
+pub missing-first : (id : Bytes) → StringField id → 0 < length id →
+  decode-snapshot (snapshot [] id []) ≡ none
+missing-first id valid nonempty =
+  let tail = pack id [] in
+  grind_qf only (two snapshot-tag [] id, tagged snapshot-tag (pack [] tail),
+    framed-text [] tail (grind_qf, refl), framed-text id [] valid, nonempty)

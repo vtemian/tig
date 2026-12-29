@@ -15,6 +15,7 @@ pub mod Access
 pub mod Recovery
 pub mod PathEffects
 pub mod LogCodec
+pub mod Rejection
 pub mod Extension
 pub mod Restart
 pub mod Files
