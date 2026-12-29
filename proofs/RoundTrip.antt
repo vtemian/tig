@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from native.List use length, length-append, take, drop
 from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
 from std.Path use ◌≡◌, refl, sym, ap, ◌∙◌
-from std.Option use some
+from std.Option use none, some
 from std.Bool use Bool, cond, true, false
 from native.Bool use eqb
 from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
@@ -141,6 +141,14 @@ pub bucket-slot : (entries : Entries) (slot : Bytes) (tag : ℕ) →
 bucket-slot entries slot tag valid nonempty parsed matches =
   grind_qf only (bucket-roundtrip entries valid nonempty, parsed, matches)
 
+snapshot-wire : (first second : Bytes) (entries : Entries) →
+  snapshot first second entries ≡
+    [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ] ++ pack first (pack second (wire entries))
+snapshot-wire first second entries =
+  let tag : Bytes = [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ] in
+  written (framed (framed tag first) second) entries ∙
+  finish (framed tag first) second (wire entries) ∙ finish tag first (pack second (wire entries))
+
 pub snapshot-roundtrip : (first second : Bytes) (entries : Entries) →
   StringField first → StringField second → parents first second ≡ true → Valid true [] entries →
   decode-snapshot (snapshot first second entries) ≡ some (first, second, entries)
@@ -149,8 +157,71 @@ snapshot-roundtrip first second entries left right allowed valid =
   let body = wire entries in
   let tail = pack second body in
   let bytes = pack first tail in
-  let shape : snapshot first second entries ≡ tag ++ bytes =
-    written (framed (framed tag first) second) entries ∙
-    finish (framed tag first) second body ∙ finish tag first tail in
+  let shape = snapshot-wire first second entries in
   grind_qf only (shape, tagged tag bytes, framed-text first tail left, framed-text second body right,
     allowed, pairs true entries valid)
+
+-- An encoded object small enough to fit in one file cannot hide a
+-- different map behind a wrapped field length. Here we start only
+-- with successful decoding, without assuming valid input entries.
+smaller : (tag body : Bytes) → Fits (tag ++ body) → Fits body
+smaller tag body bound = omega only (bound, length-append tag body)
+
+parts : (value rest : Bytes) → Fits (pack value rest) → Fits value × Fits rest
+parts value rest fits =
+  let body = smaller (prefix value) (value ++ rest) fits in
+  (omega only (body, length-append value rest), smaller value rest body)
+
+read-text : (value rest : Bytes) → Fits value →
+  text (pack value rest) ≡ cond (is_utf8 value) (some (value, rest)) none
+read-text value rest fits = grind_qf only (framed-field value rest fits)
+
+accepted : (root : Bool) (last : Bytes) (acc entries : Entries) (budget : Bytes) (got : Entries) →
+  Fits (wire entries) → scan root last acc (wire entries) budget ≡ some got → Valid root last entries
+accepted _ _ _ [] _ _ _ _ = tt
+accepted _ _ _ (_ ∷ _) [] _ _ good = absurd (grind_qf only good)
+accepted root last acc (kv ∷ rest) (_ ∷ budget) got size good =
+  let tail = wire rest in
+  let value = pack kv.1 tail in
+  let key-size = parts kv.0 value size in
+  let pair-size = parts kv.1 tail key-size.1 in
+  let key = read-text kv.0 value key-size.0 in
+  let val = read-text kv.1 tail pair-size.0 in
+  let valid : entry root last (wire (kv ∷ rest)) ≡ some (kv.0, kv.1, tail) =
+    grind_qf only (key, val, good) in
+  ((key-size.0, grind_qf only (key, valid)), (pair-size.0, grind_qf only (key, val, valid)),
+   grind_qf only (key, val, valid), grind_qf only (key, val, valid), grind_qf only (key, val, valid),
+   accepted root kv.0 (put-entry acc kv.0 kv.1) rest budget got pair-size.1
+     (grind_qf only (good, valid)))
+
+pub bucket-exact : (entries got : Entries) → Fits (bucket entries) →
+  decode-bucket (bucket entries) ≡ some got →
+  Valid false [] entries × (got ≡ entries)
+bucket-exact entries got small parsed =
+  let tag : Bytes = [ 98, 117, 99, 107, 101, 116, 0 ] in
+  let shape = written tag entries in
+  let body = smaller tag (wire entries) (rw shape at small) in
+  let read : decode-pairs false (wire entries) ≡ some got =
+    grind_qf only (shape, tagged tag (wire entries), parsed) in
+  let valid = accepted false [] [] entries (wire entries) got body read in
+  (valid, grind_qf only (read, pairs false entries valid))
+
+pub snapshot-exact : (first second : Bytes) (entries : Entries) (a b : Bytes) (got : Entries) →
+  Fits (snapshot first second entries) → decode-snapshot (snapshot first second entries) ≡ some (a, b, got) →
+  Valid true [] entries × (a ≡ first) × (b ≡ second) × (got ≡ entries)
+snapshot-exact first second entries a b got small parsed =
+  let tag : Bytes = [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ] in
+  let tail = pack second (wire entries) in
+  let bytes = pack first tail in
+  let shape = snapshot-wire first second entries in
+  let size = smaller tag bytes (rw shape at small) in
+  let left = parts first tail size in
+  let right = parts second (wire entries) left.1 in
+  let x = read-text first tail left.0 in
+  let y = read-text second (wire entries) right.0 in
+  let names : (a ≡ first) × (b ≡ second) × (decode-pairs true (wire entries) ≡ some got) =
+    (grind_qf only (parsed, shape, tagged tag bytes, x, y),
+     grind_qf only (parsed, shape, tagged tag bytes, x, y),
+     grind_qf only (parsed, shape, tagged tag bytes, x, y)) in
+  let valid = accepted true [] [] entries (wire entries) got right.1 names.2 in
+  (valid, names.0, names.1, grind_qf only (names.2, pairs true entries valid))
