@@ -208,6 +208,16 @@ fn assemble(root: Map, first: String, second: String, changes: Map, inputs: &Inp
     build(root, first, second, steps)
 }
 
+// The journal is newest first. Older events still require an object
+// audit, but must never overwrite a ref that has already been found.
+#[total]
+fn remember(refs: &mut Map, name: &str, tip: &str)
+    ensures { refs.new ≡ specs.remember refs.old name.now tip.now }
+{
+    if refs.get(name).is_some() { return; }
+    refs.insert(String::from(name), String::from(tip));
+}
+
 impl Store {
     #[unconfined]
     pub fn root(&mut self, id: &str) -> Check<Snapshot>
@@ -318,6 +328,10 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × elim result [
+                  Ok refs ↦ specs.ref-map self.old.names [] self.old.rows ≡ Some refs
+                | Err _ ↦ Unit {0}
+                ]
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io { specs.Walk self.old.fd io.old io.new }
@@ -328,9 +342,9 @@ impl Store {
         let mut buckets = BTreeSet::new();
         for &(command, _, _) in &self.rows {
             let name = self.name(command.0)?;
-            let tip = self.name(head(command.0, &self.rows))?;
-            refs.insert(name.to_string(), tip.to_string());
-            roots.insert(self.name(command.2)?.to_string());
+            let tip = self.name(command.2)?;
+            remember(&mut refs, name, tip);
+            roots.insert(String::from(tip));
         }
         for id in roots {
             let mut edges = Vec::new();
