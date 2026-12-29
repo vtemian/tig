@@ -1,7 +1,6 @@
 //! A snapshot rewrites only the buckets touched by its patch.
 #![dialect(Rust)]
 
-use std::collections::BTreeSet;
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
 use crate::store::{Prepared, Store, verify};
@@ -428,20 +427,26 @@ impl Store {
                 ]
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
-        ensures io { specs.Walk self.old.fd io.old io.new }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.Audited self.old.fd self.old.pending self.old.names self.old.rows io.old io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
     {
         let mut refs = Map::new();
-        let mut roots = BTreeSet::new();
+        let mut roots = Map::new();
         let mut blobs = Map::new();
         let mut buckets = Map::new();
         for &(command, _, _) in &self.rows {
             let name = self.name(command.0)?;
             let tip = self.name(command.2)?;
             remember(&mut refs, name, tip);
-            roots.insert(String::from(tip));
+            roots.insert(String::from(tip), String::new());
         }
-        for id in roots {
-            let root = self.root(&id)?;
+        for (id, _) in &roots {
+            let root = self.root(id)?;
             self.audit_slots(&mut buckets, &mut blobs, &root.tree)?;
         }
         Ok(refs)

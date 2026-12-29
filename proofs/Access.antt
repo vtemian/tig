@@ -6,6 +6,7 @@ from RattleGenerated.Prelude use Result, Ok, Err
 from Rattle.kernel.specs use Entries, Bytes, Target, Inspected, Targeted, Walk, still, visited, joined
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.kernel.specs use start-roots, visit-root
 from Rattle.kernel.specs use unvisited, checked-blob, checked-bucket, empty-cache, cached-input
 from Rattle.kernel.specs use put-entry, no-slots, next-slot, start-blobs, start-slots, visit-blob, visit-slot
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -461,17 +462,17 @@ tree-impl-Store-audit_graph-io-returns-in_err-audit_slots k =
   let fd : k.borrow-root.new.fd ≡ k.args.self.old.fd = grind_qf in
   let read = root-walk (rw k.loop-id.invariant.0 at k.root-root.ensures.io) in
   let opened = joined k.loop-id.invariant.6 read in
-  record { plain = grind auto; io = joined opened (rw fd at k.audit_slots.ensures.io.0); }
+  record { plain = grind auto; io = (joined opened (rw fd at k.audit_slots.ensures.io.0), tt); }
 
 pub tree-impl-Store-audit_graph-io-returns-in_err-name {𝓁} :
   needs.tree-impl-Store-audit_graph-io-returns-in_err-name-goal {𝓁}
 tree-impl-Store-audit_graph-io-returns-in_err-name k =
-  record { plain = grind auto; io = still; }
+  record { plain = grind auto; io = (still, tt); }
 
 pub tree-impl-Store-audit_graph-io-returns-in_err-tip {𝓁} :
   needs.tree-impl-Store-audit_graph-io-returns-in_err-tip-goal {𝓁}
 tree-impl-Store-audit_graph-io-returns-in_err-tip k =
-  record { plain = grind auto; io = still; }
+  record { plain = grind auto; io = (still, tt); }
 
 pub tree-impl-Store-audit_graph-io-root-root-always {𝓁} :
   needs.tree-impl-Store-audit_graph-io-root-root-always-goal {𝓁}
@@ -482,25 +483,41 @@ tree-impl-Store-audit_graph-io-root-root-always k =
 pub tree-impl-Store-audit_graph-io-returns-in_err-root {𝓁} :
   needs.tree-impl-Store-audit_graph-io-returns-in_err-root-goal {𝓁}
 tree-impl-Store-audit_graph-io-returns-in_err-root k =
-  record { plain = grind auto; io = joined k.loop-id.invariant.6 (root-walk (rw k.loop-id.invariant.0 at k.root-root.ensures.io)); }
+  record { plain = grind auto; io = (joined k.loop-id.invariant.6 (root-walk (rw k.loop-id.invariant.0 at k.root-root.ensures.io)), tt); }
 
 pub tree-impl-Store-audit_graph-io-loop-id-init {𝓁} :
   needs.tree-impl-Store-audit_graph-io-loop-id-init-goal {𝓁}
 tree-impl-Store-audit_graph-io-loop-id-init k =
-  (refl, refl, refl, refl, refl, refl, rw k.loop-command.invariant.0 still)
+  let start : k.into_iter-2.result.left ≡ k.loop-command.roots = grind auto in
+  let buckets : k.new-buckets.result ≡ [] = grind auto in
+  let blobs : k.new-blobs.result ≡ [] = grind auto in
+  (refl, refl, refl, refl, refl, refl, rw k.loop-command.invariant.0 still, grind auto,
+   rw (k.loop-command.invariant.0, start, buckets, blobs) start-roots)
 
 pub tree-impl-Store-audit_graph-io-loop-id-preserved {𝓁} :
   needs.tree-impl-Store-audit_graph-io-loop-id-preserved-goal {𝓁}
 tree-impl-Store-audit_graph-io-loop-id-preserved k =
   let f = k.root-root.ensures.plain.value in
+  let old = k.loop-id in
+  let id = k.in-Some-next.field-0.0.now in
+  let marker = k.in-Some-next.field-0.1.now in
+  let step : old.id-iterator.left ≡ (id, marker) ∷ k.borrow-next-2.new.left = grind auto in
+  let root = k.in_ok-root.field-0 in
+  let decoded = rw (k.in_ok-root.is, old.invariant.0, old.invariant.1, old.invariant.4, k.deref.ensures.value)
+    at k.root-root.ensures.io in
+  let slots = rw (k.in_ok-audit_slots.is, f.0, f.1, old.invariant.0, old.invariant.1)
+    at k.audit_slots.ensures.io in
   let read = root-walk (rw k.loop-id.invariant.0 at k.root-root.ensures.io) in
   (grind auto, grind auto, grind auto, grind auto, grind auto, grind auto,
-   joined k.loop-id.invariant.6 (joined read (rw (f.0, k.loop-id.invariant.0) at k.audit_slots.ensures.io.0)))
+   joined old.invariant.6 (joined read slots.0), grind auto,
+   visit-root id marker root.first root.second root.tree (rw step at old.invariant.8) decoded slots.1)
 
 pub tree-impl-Store-audit_graph-io-returns {𝓁} :
   needs.tree-impl-Store-audit_graph-io-returns-goal {𝓁}
 tree-impl-Store-audit_graph-io-returns k =
-  record { plain = grind auto; io = k.loop-id.invariant.6; }
+  let done : k.loop-id.id-iterator.left ≡ [] = grind auto in
+  record { plain = grind auto; io = (k.loop-id.invariant.6,
+    (k.loop-command.roots, k.loop-id.buckets, k.loop-id.blobs, grind auto, rw done at k.loop-id.invariant.8)); }
 
 pub tree-impl-Store-check_blobs-io-loop-pair-init {𝓁} :
   needs.tree-impl-Store-check_blobs-io-loop-pair-init-goal {𝓁}

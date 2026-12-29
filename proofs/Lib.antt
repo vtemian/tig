@@ -39,7 +39,7 @@ from Rattle.kernel.specs use Seeded, RowFields, no-events, one-event, WireEvent,
 from Rattle.kernel.specs use current, literal
 from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append-nil
 from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
-from Rattle.kernel.specs use ref-map, wire-refs, remember
+from Rattle.kernel.specs use ref-map, wire-refs, remember, root-map, wire-roots, RootScan
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
@@ -923,6 +923,16 @@ refs-at valid (one-event {rows = rows} event row earlier named _ next _ _ _ _) =
   let tip = (valid event.2 row.0.2).0 next in
   grind_qf only (prior, name, tip, reverse-append rows [ row ])
 
+roots-at : {names : List Bytes} {table : Index} {events rest : List WireEvent}
+    {rows : List Entry} {seal : Bytes} → Faithful names table →
+  RowFields events [] [] table rest rows seal →
+  root-map names (wire-roots rest) (reverse rows) ≡ some (wire-roots events)
+roots-at valid no-events = refl
+roots-at valid (one-event {rows = rows} event row earlier _ _ next _ _ _ _) =
+  let prior = roots-at valid earlier in
+  let tip = (valid event.2 row.0.2).0 next in
+  grind_qf only (prior, tip, reverse-append rows [ row ])
+
 abbrev earlier : Bytes → Entries → Type 0
 earlier k xs = Each (λ (p : Bytes × Bytes). list_cmp nat_cmp k p.0 ≡ Less) xs
 
@@ -956,6 +966,19 @@ refs-sorted [] = tt
 refs-sorted (e ∷ rest) =
   let prior = refs-sorted rest in
   grind_qf only (prior, sorted-put e.0 e.2 (wire-refs rest) prior)
+
+pub roots-sorted : (events : List WireEvent) → Ascends (list_cmp nat_cmp) (wire-roots events)
+roots-sorted [] = tt
+roots-sorted (e ∷ rest) = sorted-put e.2 [] (wire-roots rest) (roots-sorted rest)
+
+pub roots-complete : (q : Bytes) (prior : Bool) (events : List WireEvent) →
+  published-in q prior events ≡ cond (is_some (find-path q (wire-roots events))) true prior
+roots-complete _ _ [] = refl
+roots-complete q prior (e ∷ rest) =
+  let inserted = lookup-inserted text_total e.2 [] q (wire-roots rest) (roots-sorted rest) in
+  let tail = roots-complete q (cond (same e.2 q) true prior) rest in
+  grind_qf only (tail, inserted, equal-bytes q e.2, equal-bytes e.2 q, same-bytes q,
+    list_ties eqb nat_cmp (λ x y. grind_qf) q e.2)
 
 abbrev or-prior : Option Bytes → Bytes → Bytes
 or-prior none prior = prior
@@ -1083,21 +1106,24 @@ pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   ((q : Bytes) → token table (or-prior (find-path q (wire-refs events)) []) ≡
     numeric-replay rows (token table q)) ×
+  ((buckets blobs : Entries) × RootScan fd [] rows (wire-roots events) loaded [] buckets blobs done) ×
   Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
   WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
 cli-recover {path} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, seal, prefix,
        entries-before, original, names, initial, table, accepted, attached, journal, replay, valid, fields,
-       (walked, (entries, mapped, body)), close, wrote, out) =
+       (walked, (entries, (mapped, (roots, buckets, blobs, found, scanned)), body)), close, wrote, out) =
     existing-success {path = path} {cmd = T.Recover} refl success in
   let (_, _, reversed, rows, _, _, _, _) = fields.0 in
   let expected = refs-at valid.0 rows in
+  let exact : roots ≡ wire-roots events = grind_qf only (found, reversed, roots-at valid.0 rows) in
   let reply : bytes ≡ json [ 123 ] true (wire-refs events) ++ [ 10 ] =
     grind_qf only (body, expected, reversed, mapped) in
   (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
-   entries-before, valid, fields, map-replay valid fields, replay, walked, close,
+   entries-before, valid, fields, map-replay valid fields, (buckets, blobs, rw exact at scanned),
+   replay, walked, close,
    rw reply at wrote, rw reply at out)
 
 -- A zero head after audit means there has been no publication on
