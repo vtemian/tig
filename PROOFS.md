@@ -223,6 +223,15 @@ copy falls outside those rules and can pass recovery.
   against that final table, even when a target is reused. `Replayed`
   reverses the rows and ties the footer token used in recovery to the
   decoded footer.
+* [Journal seals](proofs/Seals.antt) derive `Disk.Digests` from the
+  journal bytes. `LogCodec.recognized` checks the chain from the empty
+  seed through the footer. For each row, `rows-sealed` looks up the
+  previous seal, ref, expected ID and next ID in the replay dictionary.
+  Hashing those framed fields gives the exact calculated digest token.
+  `cli-recover` supplies this result for the reader. `published` derives
+  it for the writer's entire extended journal. Neither proof needs
+  collision resistance. In a separate trial at [e78f674](https://github.com/vtemian/tig/tree/e78f6742b2e5955d627c560f8b34e1b9f85d66ef),
+  swapping expected and next in `seal-of` failed at `rows-sealed`.
 * [Replay](proofs/Lib.antt) constructs a target cache and an ID vector
   together. `Reconstructed` ties both to the same chronological rows,
   replay trace, final name table and recovery check. `cache-source`
@@ -723,9 +732,9 @@ copy falls outside those rules and can pass recovery.
    observed on this run. Interpreting repeated reads as one immutable
    object map requires stable files and a single body per address.
    Tokens compare complete identities, with 0 for absence and 1 for main.
-   `Prepared`, `Bound`, `Digests` and `Exact` state
-   obligations on observations. There is no proof that every actual
-   observation satisfies them. We assume no collisions on this workload.
+   The digest condition follows from replay. `Prepared`, `Bound` and
+   `Exact` still impose obligations on object observations in the
+   numeric model. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability and per-path contents at installation, including the
@@ -779,7 +788,7 @@ make test
 
 ## Evidence
 
-[Runtime 9985bc3](https://github.com/vtemian/tig/tree/9985bc33d42be34126b9f8e5f0311ab8ed3a7686)
+[Runtime e78f674](https://github.com/vtemian/tig/tree/e78f6742b2e5955d627c560f8b34e1b9f85d66ef)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -787,7 +796,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/boundids3` the extraction.
+call tables, `inputs` the build inputs and `out/chainids3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were

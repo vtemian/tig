@@ -149,9 +149,23 @@ anchored-log log out good =
   cases (strip log header) (λ bad. absurd (grind_qf only (bad, good))) λ rest stripped.
   final-seal log [] [] rest rest out refl (grind_qf only (good, stripped))
 
+abbrev Match : Bytes → WireEvent → Type 0
+Match prior e = (e.3 ≡ e.4) × (e.4 ≡ address (preimage prior e.0 e.1 e.2))
+
+-- Each digest covers the fields in this event and the previous seal.
+-- The two endpoints include the empty seed and the actual footer.
+abbrev pub Sealed : Bytes → List WireEvent → Bytes → Type 0
+Sealed prior [] last = prior ≡ last
+Sealed prior (e ∷ rest) last = Match prior e × Sealed e.3 rest last
+
+add-seal : (first : Bytes) (xs : List WireEvent) (prior : Bytes) (e : WireEvent) →
+  Sealed first xs prior → Match prior e → Sealed first (xs ++ [ e ]) e.3
+add-seal _ [] _ _ eq ok = (rw eq ok, refl)
+add-seal _ (x ∷ xs) prior e (front, tail) ok = (front, add-seal x.3 xs prior e tail ok)
+
 event-piece : (prior input : Bytes) (e : WireEvent) (rest : Bytes) →
   read-event prior input ≡ some (some e, rest) →
-  (chunk : Bytes) × (input ≡ chunk ++ rest) × Segment prior e chunk
+  (chunk : Bytes) × (input ≡ chunk ++ rest) × Segment prior e chunk × Match prior e
 event-piece prior input e rest good =
   cases (text input) (λ bad. absurd (grind_qf only (bad, good))) λ a ha.
   cases (text a.1) (λ bad. absurd (grind_qf only (bad, good, ha))) λ b hb.
@@ -169,13 +183,14 @@ event-piece prior input e rest good =
    grind_qf only (good, ha, hb, hc, hd, hw, hx, hy, hz, assoc rest),
    (omega only (nz, length-append w (x ++ (y ++ z))), λ suffix.
      grind_qf only (good, ha, hb, hc, hd, assoc suffix, name (x ++ (y ++ (z ++ suffix))),
-       expected (y ++ (z ++ suffix)), next (z ++ suffix), seal suffix)))
+       expected (y ++ (z ++ suffix)), next (z ++ suffix), seal suffix)),
+   (equal-bytes e.3 e.4 (grind_qf only (good, ha, hb, hc, hd)), grind_qf only (good, ha, hb, hc, hd)))
 
 retained : (log prefix prior : Bytes) (events : List WireEvent) (input fuel : Bytes) (out : WireLog) →
-  log ≡ prefix ++ input → Ready prefix events prior →
-  scan-journal log prior events input fuel ≡ some out → Ready out.2 out.0 out.1
-retained _ _ _ _ _ [] _ _ _ good = absurd grind_qf
-retained log prefix prior events input (_ ∷ rest) out exact ready good =
+  log ≡ prefix ++ input → Ready prefix events prior → Sealed [] events prior →
+  scan-journal log prior events input fuel ≡ some out → Ready out.2 out.0 out.1 × Sealed [] out.0 out.1
+retained _ _ _ _ _ [] _ _ _ _ good = absurd grind_qf
+retained log prefix prior events input (_ ∷ rest) out exact ready sealed good =
   cases (read-event prior input) (λ bad. absurd (grind_qf only (good, bad))) λ p got.
   cases p.0
     (λ stop. cases (text p.1) (λ bad. absurd (grind_qf only (got, good, stop, bad))) λ tail parsed.
@@ -185,19 +200,24 @@ retained log prefix prior events input (_ ∷ rest) out exact ready good =
       let same : out.2 ≡ prefix =
         grind_qf only (good, got, stop, parsed, exact, length-ok, (split prefix input).0) in
       let history : out.0 ≡ events = grind_qf only (good, got, stop, parsed) in
-      rw (same, history, value) ready)
+      rw (same, history, value) (ready, sealed))
     (λ event more.
-      let (chunk, eq, witness) = event-piece prior input event p.1 (grind_qf only (got, more)) in
+      let (chunk, eq, witness, checked) = event-piece prior input event p.1 (grind_qf only (got, more)) in
       retained log (prefix ++ chunk) event.3 (events ++ [ event ]) p.1 rest out
         (grind_qf only (exact, eq, append_assoc prefix chunk p.1))
-        (advance ready event chunk witness) (grind_qf only (got, more, good)))
+        (advance ready event chunk witness) (add-seal [] events prior event sealed checked)
+        (grind_qf only (got, more, good)))
 
-pub decoded : (log : Bytes) (out : WireLog) → decode-journal log ≡ some out → Ready out.2 out.0 out.1
-decoded log out good =
+pub recognized : (log : Bytes) (out : WireLog) → decode-journal log ≡ some out →
+  Ready out.2 out.0 out.1 × Sealed [] out.0 out.1
+recognized log out good =
   cases (strip log header) (λ bad. absurd (grind_qf only (bad, good))) λ rest stripped.
   let front : take (length header) log ≡ header = equal-bytes _ _ (grind_qf only stripped) in
   let exact : log ≡ header ++ rest = grind_qf only (stripped, front, take-append-drop (length header) log) in
-  retained log header [] [] rest rest out exact initial (grind_qf only (good, stripped))
+  retained log header [] [] rest rest out exact initial refl (grind_qf only (good, stripped))
+
+pub decoded : (log : Bytes) (out : WireLog) → decode-journal log ≡ some out → Ready out.2 out.0 out.1
+decoded log out good = (recognized log out good).0
 
 pub same-self : (q : Bytes) → same q q ≡ true
 same-self [] = refl
