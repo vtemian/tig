@@ -176,6 +176,7 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {

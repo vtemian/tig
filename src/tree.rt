@@ -225,6 +225,7 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending id.now io.old) io.log }
         ensures io {
@@ -302,6 +303,7 @@ impl Store {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {
@@ -366,11 +368,15 @@ impl Store {
         Ok(refs)
     }
 
+    #[total]
     pub fn expect(&mut self, name: &str, expected: &str) -> Check<()>
         ensures {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
+              × specs.Expected self.new.index self.old.rows name.now expected.now
+                  (specs.failure result (λ e. e.now))
         }
     {
         if !codec::id(expected) { return Err("invalid expected ID"); }
@@ -444,6 +450,7 @@ impl Store {
         ensures {
             (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
               × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {
@@ -467,6 +474,7 @@ impl Store {
         ensures {
             (self.new.fd ≡ self.old.fd) × (self.new.log ≡ self.old.log)
               × (self.new.seal ≡ self.old.seal) × (self.new.rows ≡ self.old.rows)
+              × specs.Grows self.old.names self.old.index self.new.names self.new.index
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {

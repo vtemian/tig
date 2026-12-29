@@ -1453,6 +1453,14 @@ abbrev pub preflight : Cursor → Cursor → ℕ → ℕ → ℕ
 preflight p tail current expected =
   cond (anchored p tail) (cond (eqb current expected) 1 2) 0
 
+abbrev pub Expected : Index → List Entry → Bytes → Bytes → Option Bytes → Type 0
+Expected table rows name expected error = elim (hexword expected 64) [
+    false ↦ error ≡ some (literal "invalid expected ID")
+  | true ↦ (ref id : ℕ) × (token table name ≡ some ref) × (token table expected ≡ some id) ×
+      (error ≡ cond (eqb (cursor rows).0 0) (some (literal "invalid journal"))
+        (cond (eqb (head ref rows) id) none (some (literal "conflict"))))
+]
+
 abbrev pub Candidate : Type 0
 Candidate = Target × Cursor × List Edge
 

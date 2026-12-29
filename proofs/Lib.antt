@@ -41,6 +41,7 @@ from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, M
 from Rattle.kernel.specs use ref-map, wire-refs, remember
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
+from Rattle.kernel.specs use Expected, Grows, hexword
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis
 use Rattle.kernel.crate.proofs.Journal as journal-proof
@@ -1277,3 +1278,31 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, match-guard, plan, tree, approval, files, order,
    (closed, status, close, rw line at wrote, rw line at out))
+
+-- Specialize the preflight contract to a nonempty audited journal.
+-- The result depends solely on the caller's bytes and decoded events.
+pub expected-from-journal : {dir : ℕ} {read loaded : List Exchange} {events : List WireEvent}
+  {tail seal name expected : Bytes} {original names later : List Bytes}
+  {initial table final : Index} {rows : List Entry} {error : Option Bytes} →
+  Seeded names table →
+  Reconstructed dir [] read loaded events [] [] tail original initial names table rows seal →
+  Grows names table later final → Expected final rows name expected error →
+  error ≡ cond (hexword expected 64)
+    (cond (same (last-id name [] events) expected) none (some (literal "conflict")))
+    (some (literal "invalid expected ID"))
+expected-from-journal {events = events} {name = name} {expected} {later = later}
+    {final = final} {rows} seed ((_, ordered, reversed, fields, footer, ids, _, ok), _, _) grew check =
+  by_bool (hexword expected 64)
+    (λ valid.
+      let (ref, id, named, wanted, result) = rw valid at check in
+      let extended : Seeded later final =
+        (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
+      let (last, found, complete) = wire-head extended (lift-rows grew.0 fields) name in
+      let tip : token final (last-id name [] events) ≡ some (head ref rows) =
+        grind_qf only (complete, reversed, named, found) in
+      let matches : head ref rows ≡ id → last-id name [] events ≡ expected =
+        λ eq. unique-token extended.0 (rw eq at tip) wanted in
+      let journal = checked rows (length ordered, footer) ids ok in
+      grind_qf only (valid, result, tip, wanted, matches, journal.2, journal.3,
+                     same-bytes expected, equal-bytes (last-id name [] events) expected))
+    (λ invalid. rw invalid (rw invalid at check))
