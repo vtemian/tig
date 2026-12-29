@@ -41,6 +41,7 @@ pub mod Realize
 pub mod Reservation
 pub mod Retention
 pub mod BatchKeys
+pub mod Batch
 pub mod InputIo
 pub mod OutputIo
 pub mod Visibility
