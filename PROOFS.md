@@ -5,7 +5,7 @@ whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions, the executable is free of undefined behavior
-and panics. The crate requires `#![never_panics]`. All 130 functions marked
+and panics. The crate requires `#![never_panics]`. All 135 functions marked
 `#[total]` have explicit functional postconditions. The entry point
 has no termination claim. Resource exhaustion can still abort a run.
 
@@ -92,9 +92,14 @@ copy falls outside those rules and can pass recovery.
   parsed ones. For `put` and `snapshot`, success supplies exactly the
   bytes read from stdin through EOF. A read error returns a diagnostic
   instead. Other valid commands reach the handoff with empty input and
-  no I/O. Only `check-codec` selects the internal self-test. The self-test
-  can return 0 or 1 without I/O. Its checks are panic-free. Their
-  expected result remains unproved.
+  no I/O. Only `check-codec` selects the internal self-test.
+* [The self-test](proofs/Diagnostic.antt) is total and succeeds.
+  `cli-codec` derives status 0 and an unchanged I/O trace on return.
+  The proof connects the generated IDs and slot to the bucket and
+  snapshot checks. It covers the actual path and identifier cases,
+  invalid UTF-8 with an unchanged cursor, malformed frames, binary
+  payload and exact re-encoding. `make test-codec` also runs the
+  executable with a directory on stdin and checks both output streams.
 * The [input proof](proofs/InputIo.antt) connects the bytes returned by
   `consume` to successive reads on one descriptor. The loop retries
   interruptions, continues after positive short reads and finishes at a
@@ -546,6 +551,14 @@ copy falls outside those rules and can pass recovery.
   than 2⁶⁴ bytes and decoding succeeds, `bucket-exact` and `snapshot-exact`
   recover precisely the input map and, for snapshots, both parents.
   This direction does not assume the map was already valid.
+* [Rejection](proofs/Rejection.antt) proves that no proper prefix of a
+  valid single-entry bucket can decode as a bucket. The first pair
+  must consume the entire body. This statement is specific to one pair.
+  A larger bucket cut at a pair boundary can be a valid smaller one.
+  For UTF-8 fields with representable lengths the proof also rejects
+  two-entry buckets with duplicate or decreasing keys, an empty tree
+  with only a second parent, and a one-slot snapshot followed by a
+  single zero byte.
 * The [journal](src/store.rt) contracts specify the exact hash of the
   supplied event fields and the command, seal and footer bytes appended
   to an existing prefix. `decode_journal` returns the exact chronological
@@ -753,7 +766,7 @@ make test
 
 ## Evidence
 
-[Runtime fbb4a2a](https://github.com/vtemian/tig/tree/fbb4a2a72801e2da39d9b1820b44bd95edefcdf0)
+[Runtime d5d2992](https://github.com/vtemian/tig/tree/d5d2992980a69225606851e473332af7a6fcc545)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -761,7 +774,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/panic3` the extraction.
+call tables, `inputs` the build inputs and `out/harness8` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
