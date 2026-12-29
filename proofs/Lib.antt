@@ -18,6 +18,7 @@ pub mod Extension
 pub mod Restart
 pub mod Files
 pub mod Preparation
+pub mod Immutability
 pub mod InputIo
 pub mod OutputIo
 pub mod Dispatch
@@ -55,12 +56,13 @@ from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as emp
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
 use Rattle.kernel.crate.proofs.Recovery as scan-proof
+use Rattle.kernel.crate.proofs.Immutability as store-proof
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
 use Rattle.kernel.crate.proofs.Journal as journal-proof
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk, target-walk
-from Rattle.kernel.specs use Revised, bucket-id, bucket, address
+from Rattle.kernel.specs use Revised, bucket-id, bucket, address, snapshot
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
 from std.Logic use inl, inr, ◌⊎◌
@@ -1190,7 +1192,9 @@ pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
   (approval : Authorized fd [] (names, table) seal name [] id [] rows [] loaded ready 1) ×
   Extended prefix events seal name [] id (names, table) rows
     (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
-  Installed fd [] ready [] installed × JournalOrder fd (update prefix seal name [] id) installed done ×
+  (files : Installed fd [] ready [] installed) ×
+  store-proof.Stored loaded id approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
+  JournalOrder fd (update prefix seal name [] id) installed done ×
   Answered (closing fd) done closed status × WritesOn 1 (id ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))
 cli-branch {path} {name} {id} success =
@@ -1209,7 +1213,9 @@ cli-branch {path} {name} {id} success =
    valid, absent, published, approval,
    extend {pending = []} {batch = []} prefix seal name [] id [] (open-prefix journal seed facts.0)
      ((λ _ _ h. h), λ h. h) valid refl approval,
-   files, trace, close, rw body at wrote, rw body at out)
+   files, store-proof.stored {table = approval.5} {target = approval.1}
+     id (store-proof.unchanged {pending = []} still) approval.7 files,
+   trace, close, rw body at wrote, rw body at out)
 
 -- The reply always follows a close attempt on the acquired directory.
 -- Its status is separate from the CLI status.
@@ -1258,7 +1264,8 @@ pub cli-init : {path : Bytes} {start end : List Exchange} →
   (approval : Authorized fd pending initial [] (literal "main") [] id [] [] checked ready authorized 1) ×
   Extended (literal "Tig 1" ++ [ 10 ]) [] [] (literal "main") [] id source []
     (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
-  Installed fd pending authorized [] installed ×
+  (files : Installed fd pending authorized [] installed) ×
+  store-proof.Submitted acquired id genesis approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id) installed done ×
   Receipt fd id done end
 cli-init {path} success =
@@ -1286,6 +1293,9 @@ cli-init {path} success =
          extend {pending = pending} {batch = checked}
            (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] (address genesis) []
            (empty-prefix opened.4) grew refl refl verified, files,
+         store-proof.submitted {table = verified.5} {target = verified.1} (address genesis) genesis
+           (store-proof.propose {kind = 3} {tag = 0} {edges = []} {prior = []}
+             (address genesis) genesis (address genesis) (rw exact at proposed)) verified.7 files,
          subst (λ id. JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id)
                       installed done) exact order,
          (closed, status, close, rw body at wrote, rw body at out))
@@ -1357,12 +1367,14 @@ PatchReceipt path name expected reads plan start end =
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
   (plan payload ≡ some (changes, objects)) ×
   StagedBlobs fd [] [] loaded objects [] overlay blobs staged ×
-  BuiltEdit fd overlay blobs rows expected [] changes staged built pending checked receipt ×
+  (built-edit : BuiltEdit fd overlay blobs rows expected [] changes staged built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt [] rows checked built authorized 1) ×
   Extended prefix events seal name expected receipt (names, table) rows
     (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
-  Installed fd pending authorized [] installed ×
+  (files : Installed fd pending authorized [] installed) ×
+  store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
+    approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
@@ -1391,7 +1403,11 @@ patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acqu
    matched.0, matched.1, compiled, prepared, tree, growth, approval,
    extend {pending = pending} {batch = checked} prefix seal name expected receipt [] (open-prefix journal seed facts.0)
      growth named (grind_qf only matched.0) approval,
-   files, order, (closed, status, close, rw line at wrote, rw line at out))
+   files, store-proof.submitted {table = approval.5} {target = approval.1} receipt
+     (snapshot expected [] tree.8)
+     (store-proof.prepare {old = []} {pending = overlay} (store-proof.blobs prepared)
+       (store-proof.edit {prior = blobs} expected [] changes receipt tree)) approval.7 files,
+   order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Snapshot name expected)) start end 0 →
@@ -1494,12 +1510,14 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
   ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
   MergePlan table fd rows events expected incoming loaded planned changes ×
-  BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt ×
+  (built-edit : BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt (required-id guard) rows checked built authorized 1) ×
   Extended prefix events seal name expected receipt (names, table) rows
     (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
-  Installed fd pending authorized [] installed ×
+  (files : Installed fd pending authorized [] installed) ×
+  store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
+    approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, _, events, tail, seal, prefix,
@@ -1517,7 +1535,10 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
    match-guard, plan-inputs seed facts plan, tree, growth, approval,
    extend {pending = pending} {batch = checked} prefix seal name expected receipt (required-id guard)
-     (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval, files, order,
+     (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval,
+   files, store-proof.submitted {table = approval.5} {target = approval.1} receipt
+     (snapshot expected incoming tree.8)
+     (store-proof.edit {prior = []} expected incoming changes receipt tree) approval.7 files, order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
