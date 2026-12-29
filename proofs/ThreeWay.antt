@@ -1,0 +1,108 @@
+from RattleGenerated.Prelude use ThisTarget
+mod ThreeWay ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Entries, Entry, find-path, same, edit-value, effect
+from Rattle.kernel.specs use file-id, decision, save-change, collect, merge-plan, Resolved
+from Rattle.kernel.specs use Manifest, joined, still
+from Rattle.kernel.crate.proofs.Query use Shape, Field, cases, lookup-id, remembered
+from Rattle.kernel.crate.proofs.PathEffects use selected
+from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-put, lookup-covered, equal-bytes, Trace
+from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Extends
+from Rattle.kernel.crate.proofs.Flatten use exact
+from Rattle.kernel.crate.proofs.Closure use Edits
+from Rattle.kernel.crate.proofs.Transactions use manifest
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from native.Bool use eqb
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl, ◌∙◌
+from std.Bool use true, false
+from std.Logic use inl, inr, ◌⊎◌
+
+-- The two passes may visit a path twice. All insertions update an
+-- ordered map, so one lookup gives the final change for that path.
+ordered : (old left right acc paths out : Entries) → Sorted acc →
+  collect old left right acc paths ≡ some out → Sorted out
+ordered _ _ _ acc [] out sorted ok =
+  let eq : out ≡ acc = grind_qf only ok in rw eq sorted
+ordered old left right acc (x ∷ xs) out sorted ok =
+  let code = decision old left right x.0 in
+  let value = file-id right x.0 in
+  let next = save-change acc x.0 value code in
+  let valid : Sorted next = by_bool (eqb code 2)
+    (λ hit. rw hit (sorted-put x.0 value acc sorted)) (λ miss. rw miss sorted) in
+  ordered old left right next xs out valid (grind_qf only ok)
+
+pub planned : (old left right changes : Entries) →
+  merge-plan old left right ≡ some changes → Sorted changes
+planned old left right changes ok =
+  cases (collect old left right [] old) (λ bad. absurd (grind_qf only (ok, bad))) λ first pass.
+    ordered old left right first right changes (ordered old left right [] old first tt pass)
+      (grind_qf only (ok, pass))
+
+-- Only a missing path has an empty ID, even for an empty blob.
+present : (q : Bytes) (m : Entries) → Shape false m →
+  edit-value (file-id m q) ≡ find-path q m
+present q m valid =
+  cases (find-path q m) (λ absent. rw absent refl) λ id found.
+    let hit = lookup-covered (Field false) m valid.1 q (grind_qf only found) in
+    grind_qf only (hit.1, hit.2.1)
+
+-- A change present only on one side wins. If both sides changed
+-- a path, they have to agree. Absence participates as a value.
+abbrev pub Merged : Option Bytes → Option Bytes → Option Bytes → Option Bytes → Type 0
+Merged base ours theirs out =
+  ((ours ≡ base) × (out ≡ theirs)) ⊎ (((theirs ≡ base) ⊎ (ours ≡ theirs)) × (out ≡ ours))
+
+pub decided : (old left right changes : Entries) → Shape false old → Shape false left → Shape false right →
+  Sorted changes → Resolved old left right changes → (q : Bytes) →
+  Merged (find-path q old) (find-path q left) (find-path q right) (effect q (find-path q left) changes)
+decided old left right changes base ours theirs sorted resolved q =
+  let a = file-id old q in
+  let b = file-id left q in
+  let c = file-id right q in
+  let x = present q old base in
+  let y = present q left ours in
+  let z = present q right theirs in
+  let ok = resolved q in
+  let read = selected q (find-path q left) changes sorted in
+  by_bool (same b c)
+    (λ both. inr (inr (grind_qf only (equal-bytes b c both, y, z)), grind_qf only (ok, both, read)))
+    (λ different. by_bool (same b a)
+      (λ take. inl (grind_qf only (equal-bytes b a take, x, y), grind_qf only (ok, different, take, read, z)))
+      (λ keep.
+        let match = equal-bytes c a (grind_qf only (ok, different, keep)) in
+        inr (inl (grind_qf only (match, x, z)), grind_qf only (ok, different, keep, read))))
+
+-- All four queries use the same installed image. Verification must
+-- succeed even on a side where the requested path is absent.
+abbrev pub Outcome : Files → Bytes → Bytes → Bytes → Bytes → Type 0
+Outcome disk base expected incoming receipt =
+  (q : Bytes) → (a b c result : Option Bytes) ×
+  (lookup-id disk base q ≡ some a) × (lookup-id disk expected q ≡ some b) ×
+  (lookup-id disk incoming q ≡ some c) × (lookup-id disk receipt q ≡ some result) ×
+  Merged a b c result
+
+pub installed : {dir : ℕ} {rows : List Entry} {start ancestor ours end : Trace}
+    {old left right changes : Entries} {disk final : Files} →
+  (base expected incoming receipt : Bytes) →
+  Manifest dir [] rows base start ancestor old →
+  Manifest dir [] rows expected ancestor ours left →
+  Manifest dir [] rows incoming ours end right →
+  merge-plan old left right ≡ some changes → Resolved old left right changes →
+  Stable dir start end disk → Extends disk final → Edits disk final expected changes receipt →
+  Outcome final base expected incoming receipt
+installed {old = old} {left} {right} {changes} {disk} {final}
+    base expected incoming receipt root lhs rhs ok resolved stable grow edits =
+  let a = exact base root disk (between stable still (joined (manifest lhs) (manifest rhs))) in
+  let b = exact expected lhs disk (between stable (manifest root) (manifest rhs)) in
+  let c = exact incoming rhs disk (between stable (joined (manifest root) (manifest lhs)) still) in
+  let correct = decided old left right changes a.1 b.1 c.1 (planned old left right changes ok) resolved in
+  λ q.
+    let (v, before, after) = edits q in
+    let eq : v ≡ find-path q left = grind_qf only (before, b.2 q) in
+    (find-path q old, find-path q left, find-path q right, effect q (find-path q left) changes,
+     remembered disk final base a.0 grow q ∙ a.2 q,
+     remembered disk final expected b.0 grow q ∙ b.2 q,
+     remembered disk final incoming c.0 grow q ∙ c.2 q, rw eq at after, correct q)

@@ -1,0 +1,168 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Flatten ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌, ◌%◌, ◌/◌
+from Rattle.kernel.specs use Bytes, Entries, hexword, alphabet, digit, nibble, number, slot, slot-index
+from Rattle.kernel.specs use aligned, validate-bucket, address, same, find-path
+from Rattle.kernel.crate.proofs.Query use cases, contents, get, Shape, Field
+from Rattle.kernel.specs use put-entry, extend
+from Rattle.kernel.crate.proofs.TreeOrigin use inserted
+from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
+from Rattle.kernel.crate.proofs.Files use Files
+from Rattle.kernel.crate.proofs.Recovery use sorted-put, All, earlier, before-all, equal-bytes, lookup-covered
+from Rattle.kernel.crate.proofs.LogCodec use same-self
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering, list_ties, text_total
+from Rattle.core.specs.Traits.Cmp use list_cmp, nat_cmp
+from native.Bool use eqb
+from std.List use [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl
+from std.Bool use true, false
+from RattleGenerated.Prelude use Ok
+from Rattle.kernel.specs use Listed, no-slots, next-slot, Manifest, Entry, joined, still
+from Rattle.kernel.crate.proofs.Query use root-shape, bucket-shape, lookup-id, by-id
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.crate.proofs.Files use Stable, between, inspect
+from Rattle.kernel.crate.proofs.Reachable use Snapshot, Bucket
+from Rattle.kernel.crate.proofs.Links use blob-links
+from Rattle.kernel.crate.proofs.Access use decoded-walk, root-walk
+from Rattle.kernel.crate.proofs.Immutability use children
+from Rattle.kernel.crate.proofs.Transactions use listed
+from std.List use List
+from std.Path use ◌∙◌, sym
+from std.Logic use inl, inr
+
+-- The numeric reader also accepts uppercase. Snapshot decoding
+-- restricts names to the canonical spelling used by path lookup.
+canonical : (x : ℕ) (xs : Bytes) (d : ℕ) →
+  alphabet false (x ∷ xs) ≡ true → digit x ≡ some d →
+  (d < 16) × (nibble d ≡ x) × (alphabet false xs ≡ true)
+canonical x xs d valid read = (grind_qf, grind_qf, grind_qf)
+
+unique : (q k : Bytes) → hexword k 2 ≡ true → number k ≡ some (slot-index q) → slot q ≡ k
+unique q [] _ bad = absurd grind_qf
+unique q (a ∷ []) _ bad = absurd grind_qf
+unique q (a ∷ b ∷ c ∷ rest) _ bad = absurd grind_qf
+unique q [ a, b ] valid ok =
+  cases (digit a) (λ bad. absurd (grind_qf only (ok, bad))) λ hi left.
+  cases (digit b) (λ bad. absurd (grind_qf only (ok, left, bad))) λ lo right.
+    let x = canonical a [ b ] hi valid left in
+    let y = canonical b [] lo x.2 right in
+    let high : slot-index q / 16 ≡ hi = grind_qf only (ok, left, right, y.0) in
+    let low : slot-index q % 16 ≡ lo = grind_qf only (ok, left, right, y.0) in
+    rw (high, low, x.1, y.1) refl
+
+positions : (tag : ℕ) (entries : Entries) → aligned tag entries ≡ true →
+  All (λ path _. slot-index path ≡ tag) entries
+positions _ [] _ = tt
+positions tag (x ∷ xs) agrees = (grind_qf only agrees, positions tag xs (grind_qf only agrees))
+
+pub placement : (raw k : Bytes) (m : Entries) (q id : Bytes) →
+  hexword k 2 ≡ true → validate-bucket raw k ≡ some m → find-path q m ≡ some id → slot q ≡ k
+placement raw k m q id valid parsed found =
+  cases (number k) (λ bad. absurd (grind_qf only (parsed, bad))) λ tag key.
+    let ok : aligned tag m ≡ true = grind_qf only (parsed, key) in
+    let hit = lookup-covered (λ path _. slot-index path ≡ tag) m (positions tag m ok) q
+      (grind_qf only found) in
+    unique q k valid (grind_qf only (key, hit.2))
+
+abbrev pub overlay : Option Bytes → Option Bytes → Option Bytes
+overlay prior none = prior
+overlay _ (some id) = some id
+
+-- Traverse only the query's slot among those still to be listed.
+-- The result has an outer option for an unverified bucket.
+abbrev pub answer : Files → Bytes → Entries → Option Bytes → Option (Option Bytes)
+answer disk q remaining prior = elim (contents disk (slot q) (find-path (slot q) remaining)) [
+    none ↦ none
+  | some m ↦ some (overlay prior (find-path q m))
+  ]
+
+pub start : (disk : Files) (q : Bytes) (tree : Entries) →
+  answer disk q tree none ≡ get disk tree q
+start disk q tree =
+  cases (contents disk (slot q) (find-path (slot q) tree)) (λ bad. rw bad refl) λ m ok.
+    cases (find-path q m) (λ absent. rw (ok, absent) refl) λ _ hit. rw (ok, hit) refl
+
+passed : (q : Bytes) (rest : Entries) → earlier q rest → find-path q rest ≡ none
+passed _ [] _ = refl
+passed q (e ∷ rest) before = rw before.0 refl
+
+-- One iteration of the full scan can be replaced by a single-slot
+-- lookup. No bucket in a different slot can overwrite this answer.
+pub consume : (disk : Files) (q k id raw : Bytes) (m rest : Entries) (prior : Option Bytes) →
+  hexword k 2 ≡ true → earlier k rest → disk id ≡ some raw → id ≡ address raw →
+  validate-bucket raw k ≡ some m →
+  answer disk q rest (overlay prior (find-path q m)) ≡ answer disk q ((k, id) ∷ rest) prior
+consume disk q k id raw m rest prior valid later found hash parsed =
+  let ties = list_ties eqb nat_cmp (λ x y. grind_qf) (slot q) k in
+  let outside : same (slot q) k ≡ false → find-path q m ≡ none = λ miss.
+    cases (find-path q m) (λ absent. absent) λ blob hit.
+      absurd (grind_qf only (miss, placement raw k m q blob valid parsed hit, same-self k)) in
+  by_ordering (list_cmp nat_cmp (slot q) k)
+    (λ lt.
+      let absent = outside (grind_qf only (ties, lt)) in
+      rw (lt, absent, passed (slot q) rest (before-all (slot q) k rest lt later)) refl)
+    (λ eq.
+      let key = equal-bytes (slot q) k (grind_qf only (eq, ties)) in
+      let agrees : same id (address raw) ≡ true = rw hash (same-self (address raw)) in
+      let checked : validate-bucket raw (slot q) ≡ some m = rw key parsed in
+      rw (eq, passed (slot q) rest (rw key later), found, agrees, checked) refl)
+    (λ gt. rw (gt, outside (grind_qf only (ties, gt))) refl)
+
+-- Adding one ordered bucket to the listing preserves all of the
+-- previous entries outside it, and every new ID is still canonical.
+pub add : (acc m : Entries) → Shape false acc → Shape false m →
+  Shape false (extend acc m) × ((q : Bytes) →
+    find-path q (extend acc m) ≡ overlay (find-path q acc) (find-path q m))
+add acc [] valid _ = (valid, λ _. refl)
+add acc (x ∷ xs) valid bucket =
+  let next = put-entry acc x.0 x.1 in
+  let step : Shape false next =
+    (sorted-put x.0 x.1 acc valid.0, inserted (Field false) x.0 x.1 acc bucket.1.0 valid.1) in
+  let tail = add next xs step (bucket.0.1, bucket.1.1) in
+  (tail.0, λ q.
+    let ties = list_ties eqb nat_cmp (λ a b. grind_qf) q x.0 in
+    let at = lookup-inserted text_total x.0 x.1 q acc valid.0 in
+    by_ordering (list_cmp nat_cmp q x.0)
+      (λ lt. grind_qf only (lt, ties, at, tail.1 q, passed q xs (before-all q x.0 xs lt bucket.0.0)))
+      (λ eq.
+        let key = equal-bytes q x.0 (grind_qf only (eq, ties)) in
+        grind_qf only (eq, ties, at, tail.1 q, passed q xs (rw key bucket.0.0)))
+      (λ gt. grind_qf only (gt, ties, at, tail.1 q)))
+
+-- At any point during a listing the already accumulated map plus
+-- the unread suffix answers exactly the original snapshot query.
+scan : {dir : ℕ} {tree : Entries} {before : Trace} {rest acc : Entries} {after : Trace} {disk : Files} →
+  Listed dir [] tree before rest acc after → Stable dir before after disk → Shape true tree →
+  Shape true rest × Shape false acc × (All (Bucket disk) rest → All (Bucket disk) tree) ×
+  ((q : Bytes) → answer disk q rest (find-path q acc) ≡ get disk tree q)
+scan {tree = tree} {disk = disk} no-slots _ shape = (shape, (tt, tt), λ links. links, λ q. start disk q tree)
+scan {disk = disk} (next-slot {rest = rest} {prior} k id m past read checked) stable shape =
+  let prefix = listed past in
+  let opened = decoded-walk {pending = []} {parse = λ b. validate-bucket b k} (Ok m) read in
+  let kids = children checked in
+  let earlier = scan past (between stable still (joined opened kids)) shape in
+  let hit = inspect [] id read.0 (between stable prefix kids) read.1 in
+  let links = blob-links {final = disk} checked (between stable (joined prefix opened) still)
+    (λ _ _ h. h) tt in
+  let step = add prior m earlier.1 (bucket-shape read.0 k m read.2) in
+  ((earlier.0.0.1, earlier.0.1.1), step.0,
+   λ tail. earlier.2 ((read.0, m, hit, read.2, links), tail),
+   λ q. rw (step.1 q) (consume disk q k id read.0 m rest (find-path q prior)
+     earlier.0.1.0.0 earlier.0.0.0 hit.0 hit.1 read.2 ∙ earlier.3 q))
+
+abbrev pub Exact : Files → Bytes → Entries → Type 0
+Exact disk id m = Snapshot disk id × Shape false m ×
+  ((q : Bytes) → lookup-id disk id q ≡ some (find-path q m))
+
+pub exact : {dir : ℕ} {rows : List Entry} {before after : Trace} {m : Entries} →
+  (id : Bytes) → Manifest dir [] rows id before after m →
+  (disk : Files) → Stable dir before after disk → Exact disk id m
+exact id (_, _, _, (_, (_, inl (_, _, bad)), _)) _ _ = absurd grind_qf
+exact id (a, b, tree, (_, (n, inr (seen, read)), walk)) disk stable =
+  let first = root-walk {pending = []} {id = id} {answer = Ok (a, b, tree)} (n, inr (seen, read)) in
+  let hit = inspect [] id read.0 (between stable still (listed walk)) read.1 in
+  let result = scan walk (between stable first still) (root-shape read.0 a b tree read.2) in
+  ((read.0, a, b, tree, hit, read.2, result.2 tt), result.1, λ q.
+    by-id disk id read.0 a b tree hit read.2 q ∙ sym (result.3 q))

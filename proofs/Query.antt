@@ -21,7 +21,7 @@ cases (some x) _ present = present x refl
 
 -- Successful decoding establishes the order required by map queries
 -- and canonical slot names even on input from a different writer.
-abbrev Field : Bool → Bytes → Bytes → Type 0
+abbrev pub Field : Bool → Bytes → Bytes → Type 0
 Field root k v = (cond root (hexword k 2) (path 0 k) ≡ true) × (hexword v 64 ≡ true)
 
 abbrev pub Shape : Bool → Entries → Type 0

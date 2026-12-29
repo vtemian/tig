@@ -172,14 +172,14 @@ patched prefix seal name expected _ opened (_, tested, inr (pass,
     (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
     (blobs staged) tried
 
-listed : {dir : ℕ} {tree : Entries} {start : Trace} {rest acc : Entries} {end : Trace} →
+pub listed : {dir : ℕ} {tree : Entries} {start : Trace} {rest acc : Entries} {end : Trace} →
   Listed dir [] tree start rest acc end → Walk dir start end
 listed no-slots = still
 listed (next-slot key _ bucket prior read checked) =
   joined (listed prior) (joined (decoded-walk {pending = []} {parse = λ b. validate-bucket b key} (Ok bucket) read)
     (children checked))
 
-manifest : {dir : ℕ} {rows : List Entry} {id : Bytes} {start end : Trace} {m : Entries} →
+pub manifest : {dir : ℕ} {rows : List Entry} {id : Bytes} {start end : Trace} {m : Entries} →
   Manifest dir [] rows id start end m → Walk dir start end
 manifest (_, _, _, (_, read, list)) = joined (root-walk {pending = []} read) (listed list)
 

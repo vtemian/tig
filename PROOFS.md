@@ -358,7 +358,13 @@ copy falls outside those rules and can pass recovery.
   and serializes all matching next IDs in order. Both include LF.
   `cli-cat` gives the three digest equalities, lookups, decodes and
   exact unframed blob reply. `cli-list` gives the manifest and ordered
-  JSON bytes with LF. For both commands, `recorded-in` proves that
+  JSON bytes with LF. Under stable reads, [the listing proof](proofs/Flatten.antt)
+  establishes closure of the requested snapshot. It proves that the
+  listed map has strictly ordered paths and canonical blob IDs, and
+  agrees with lookup by snapshot ID for every query. This includes
+  paths absent from the listing. It uses the two lowercase hex digits
+  in each root key to show that a path cannot occur in another slot.
+  For both commands, `recorded-in` proves that
   the requested ID occurs as a publication in the very journal read
   by this invocation. An object left by a failed write cannot by itself
   satisfy that condition.
@@ -424,6 +430,14 @@ copy falls outside those rules and can pass recovery.
   a unique maximal base in that graph.
   Publication uses the edit map resolved from these manifests and both
   supplied parent IDs. A supplied guard must equal the receipt.
+  [ThreeWay](proofs/ThreeWay.antt) connects the three manifests to
+  lookups by their stored IDs and the result to the receipt ID. All
+  four lookups use the same installed image under the file, size and
+  prior closure premises. For each path, a one-sided change wins.
+  If both sides changed it, they must agree and that value wins.
+  Deletion counts as a change to absence. Empty blobs have nonempty IDs.
+  This is a success theorem. The outer CLI proof does not yet identify
+  every failure that originated in a conflicting merge plan.
   Other causes of merge failure include stale heads,
   ambiguous ancestry, invalid guards and read errors.
 * [Tree construction](src/tree.rt) starts at a decoded root, parent IDs,
@@ -621,9 +635,9 @@ copy falls outside those rules and can pass recovery.
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
-   reachability and per-path blob IDs at installation. Connecting the
-   three merge input manifests to snapshot lookups and following input
-   payloads through to later CLI reads remain open. The stored history proof
+   reachability and per-path blob IDs at installation, including the
+   three merge inputs. Following input payloads through to later CLI
+   reads remains open. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The separate
    numeric model still needs the
@@ -671,13 +685,13 @@ make test
 
 ## Evidence
 
-[Runtime baaa10f](https://github.com/vtemian/tig/tree/baaa10f53a7bc3da47ca74578927d5fe784eaf41)
+[Runtime 072bfd0](https://github.com/vtemian/tig/tree/072bfd046ce119788e94b41ee652aa421afab3fc)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/byid2` the extraction. The theorem used
+`inputs` the build inputs and `out/ways3` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -694,6 +708,9 @@ the expected tip as a published snapshot. A fifth control made
 `Barriers` ignore the final sync in both the state computation and
 the transition proof. AnTT rejected the receipt theorem because the
 old journal remained a possible restart state after acknowledgement.
+A sixth control changed the three-way result to keep a local value
+even on an incoming-only edit. AnTT rejected the incoming case of
+`decided` in `ThreeWay.antt`.
 The [measured builds](MEASUREMENTS.md)
 precede this reader. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.
