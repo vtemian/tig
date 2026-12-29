@@ -1639,36 +1639,52 @@ abbrev pub update : Bytes → Bytes → Bytes → Bytes → Bytes → Bytes
 update prefix prior name expected next =
   journal prefix name expected next (address (preimage prior name expected next))
 
--- The checked decision uses the caller's exact history and batch. The tokens
--- for command, frame and guard are still supplied by the interner.
-abbrev pub Checked : ℕ → Entries → Bytes → List Entry → List Candidate →
-  List Exchange → List Exchange → ℕ → Type 0
-Checked dir pending next rows batch before middle code =
+abbrev pub Dictionary : Type 0
+Dictionary = List Bytes × Index
+
+-- The same extension of the input name table interprets both parents,
+-- all journal fields and the optional guard. The seal argument to check
+-- is instantiated with the digest computed by publish.
+abbrev pub Checked : ℕ → Entries → Dictionary → Bytes → Bytes → Bytes → Bytes → Bytes → Bytes →
+  List Entry → List Candidate → List Exchange → List Exchange → ℕ → Type 0
+Checked dir pending initial prior name expected next guard seal rows batch before middle code =
   (command : Command) × (target : Target) × (stamp : Frame) × (required : ℕ) ×
-  (table : Index) × Targeted dir pending next table before middle (Ok target) × (stamp.0 ≡ length rows + 1) ×
+  (names : List Bytes) × (table : Index) × Grows initial.0 initial.1 names table ×
+  Targeted dir pending next table before middle (Ok target) ×
+  (token table name ≡ some command.0) × (token table expected ≡ some command.1) ×
+  (token table next ≡ some command.2) × (stamp.0 ≡ length rows + 1) ×
+  (token table prior ≡ some stamp.1) × (token table seal ≡ some stamp.2) ×
+  (token table seal ≡ some stamp.3) × (token table guard ≡ some required) ×
   (authorize (cursor rows) (command, target, stamp) rows required batch ≡ code)
 
-abbrev pub Committing : ℕ → Entries → Bytes → Bytes → Bytes → List Entry → List Candidate →
-  List Exchange → List Exchange → Type 0
-Committing dir pending log name next rows batch before now =
+abbrev pub Authorized : ℕ → Entries → Dictionary → Bytes → Bytes → Bytes → Bytes → Bytes →
+  List Entry → List Candidate → List Exchange → List Exchange → ℕ → Type 0
+Authorized dir pending initial prior name expected next guard =
+  Checked dir pending initial prior name expected next guard (address (preimage prior name expected next))
+
+abbrev pub Committing : ℕ → Entries → Bytes → Bytes → Bytes → Bytes → Bytes → Bytes →
+  List Entry → List Candidate → List Exchange → List Exchange → Type 0
+Committing dir pending prefix prior name expected next guard rows batch before now =
   (refname name ≡ true) ×
   (Fetching dir pending next before now ⊎
-   ((middle : List Exchange) × Checked dir pending next rows batch before middle 1 ×
-    Persisting dir pending log middle now))
+   ((middle : List Exchange) × (initial : Dictionary) ×
+    Authorized dir pending initial prior name expected next guard rows batch before middle 1 ×
+    Persisting dir pending (update prefix prior name expected next) middle now))
 
 abbrev rejection : ℕ → Bytes
 rejection code = cond (eqb code 2) (literal "conflict")
   (cond (eqb code 3) (literal "conflict") (literal "invalid publication"))
 
-abbrev pub Committed : ℕ → Entries → Bytes → Bytes → Bytes → List Entry → List Candidate →
-  List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Committed dir pending log name next rows batch before after answer =
+abbrev pub Committed : ℕ → Entries → Dictionary → Bytes → Bytes → Bytes → Bytes → Bytes → Bytes →
+  List Entry → List Candidate → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Committed dir pending initial prefix prior name expected next guard rows batch before after answer =
   ((refname name ≡ false) × (after ≡ before) × (answer ≡ Err (literal "invalid ref"))) ⊎
   ((refname name ≡ true) ×
    (((error : Bytes) × Targeted dir pending next [] before after (Err error) × (answer ≡ Err error)) ⊎
-    ((code : ℕ) × (middle : List Exchange) × Checked dir pending next rows batch before middle code ×
+    ((code : ℕ) × (middle : List Exchange) ×
+     Authorized dir pending initial prior name expected next guard rows batch before middle code ×
      (((¬ (code ≡ 1)) × (after ≡ middle) × (answer ≡ Err (rejection code))) ⊎
-      ((code ≡ 1) × Recorded dir pending log next middle after answer)))))
+      ((code ≡ 1) × Recorded dir pending (update prefix prior name expected next) next middle after answer)))))
 
 abbrev pub contains : ℕ → List ℕ → Bool
 contains id [] = false
@@ -1889,7 +1905,7 @@ Editing dir old prior rows prefix seal name expected incoming guard changes befo
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
    (agrees guard next ≡ true) ×
-   Committing dir pending (update prefix seal name expected next) name next rows checked middle now)
+   Committing dir pending prefix seal name expected next guard rows checked middle now)
 
 abbrev pub Edited : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -1898,7 +1914,8 @@ Edited dir old prior rows prefix seal name expected incoming guard changes befor
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
    (agrees guard next ≡ true) ×
-   Committed dir pending (update prefix seal name expected next) name next rows checked middle after answer)
+   (initial : Dictionary) ×
+   Committed dir pending initial prefix seal name expected next guard rows checked middle after answer)
 
 abbrev pub single-plan : Bytes → Bytes → Bool → Option (Entries × Entries)
 single-plan key bytes put = some (compile-patch [] [] [ (key, content put bytes) ])
@@ -1934,7 +1951,7 @@ Initializing dir old prior rows prefix seal before now =
   Fetching dir old id before now ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
-   Committing dir pending (update prefix seal name [] next) name next rows checked middle now)
+   Committing dir pending prefix seal name [] next [] rows checked middle now)
 
 abbrev pub Initialized : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -1945,7 +1962,8 @@ Initialized dir old prior rows prefix seal before after answer =
    Proposed dir old id genesis 3 0 [] prior before after pending checked (Err error)) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
-   Committed dir pending (update prefix seal name [] next) name next rows checked middle after answer)
+   (initial : Dictionary) ×
+   Committed dir pending initial prefix seal name [] next [] rows checked middle after answer)
 
 abbrev pub extend : Entries → Entries → Entries
 extend acc [] = acc
@@ -2015,7 +2033,7 @@ abbrev pub Dispatching : ℕ → Entries → List Candidate → List Entry → B
   T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
 Dispatching dir pending batch rows prefix seal T.Init _ = Initializing dir pending batch rows prefix seal
 Dispatching dir pending batch rows prefix seal (T.Branch name id) _ =
-  Committing dir pending (update prefix seal name [] id) name id rows batch
+  Committing dir pending prefix seal name [] id [] rows batch
 Dispatching dir pending batch rows prefix seal (T.Snapshot name expected) payload =
   Patching dir pending batch rows prefix seal name expected (patch-plan payload)
 Dispatching dir pending batch rows prefix seal (T.Edit name expected key put) payload =
@@ -2042,8 +2060,8 @@ abbrev pub Dispatched : ℕ → Entries → List Candidate → List Entry → By
   List Bytes → Index → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
 Dispatched dir pending batch rows prefix seal _ _ T.Init _ start end =
   Replied (Initialized dir pending batch rows prefix seal start end)
-Dispatched dir pending batch rows prefix seal _ _ (T.Branch name id) _ start end =
-  Replied (Committed dir pending (update prefix seal name [] id) name id rows batch start end)
+Dispatched dir pending batch rows prefix seal names table (T.Branch name id) _ start end =
+  Replied (Committed dir pending (names, table) prefix seal name [] id [] rows batch start end)
 Dispatched dir pending batch rows prefix seal _ _ (T.Snapshot name expected) payload start end =
   Replied (Patched dir pending batch rows prefix seal name expected (patch-plan payload) start end)
 Dispatched dir pending batch rows prefix seal _ _ (T.Edit name expected key put) payload start end =

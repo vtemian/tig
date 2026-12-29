@@ -8,7 +8,8 @@ from Rattle.kernel.specs use removing, cleared, renaming, PreparedFile, Replaced
 from Rattle.kernel.specs use Synced, PublishedJournal, journal-file, Entries, Installed, untouched, placed
 from Rattle.kernel.specs use Persisted, Recorded, journal
 from Rattle.kernel.specs use Initialized, Proposed, genesis, literal
-from Rattle.kernel.specs use Checked, Committed, Entry, Candidate, refname, update, preimage, address
+from Rattle.kernel.specs use Dictionary, Authorized, Committed, Entry, Candidate, refname, update, preimage, address
+from Rattle.kernel.crate.proofs.Access use keep-both, extend-index, grow-both, retarget
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.specs use Bytes, Answered, creating, syncing, closing, Flushed, Saved
 from std.Option use some, none
@@ -158,12 +159,13 @@ pub receipt-order : {dir : ℕ} {objects : Entries} {prefix name expected next s
 receipt-order (persisted, same) =
   let (middle, objects, order) = persist-order persisted in (same, middle, objects, order)
 
-pub publish-order : {dir : ℕ} {pending : Entries} {prefix prior name expected next receipt : Bytes}
+pub publish-order : {dir : ℕ} {pending : Entries} {initial : Dictionary}
+  {prefix prior name expected next guard receipt : Bytes}
   {rows : List Entry} {batch : List Candidate} {before after : List Exchange} →
-  Committed dir pending (update prefix prior name expected next) name next rows batch
+  Committed dir pending initial prefix prior name expected next guard rows batch
     before after (Ok receipt) →
   (refname name ≡ true) × (receipt ≡ next) × (authorized installed : List Exchange) ×
-  Checked dir pending next rows batch before authorized 1 ×
+  Authorized dir pending initial prior name expected next guard rows batch before authorized 1 ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix prior name expected next) installed after
 publish-order (inl (_, _, bad)) = absurd grind_qf
@@ -178,15 +180,47 @@ store-impl-Store-check-io-returns k =
   let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
   let pending : k.borrow-token-3.new.pending ≡ k.args.self.old.pending = grind_qf in
   let got = rw (k.in_ok-target.is, fd, pending) at k.target-target.ensures.io in
+  let a = k.token.ensures.intern in
+  let b = k.token-2.ensures.intern in
+  let c = k.token-3.ensures.intern in
+  let target = k.target-target.ensures.plain.value.6 in
+  let x = k.token-4.ensures.intern in
+  let y = k.token-5.ensures.intern in
+  let z = k.token-6.ensures.intern in
+  let guard = k.token-required.ensures.intern in
+  let command = grow-both (extend-index a) (grow-both (extend-index b) (extend-index c)) in
+  let stamp = grow-both (extend-index x) (grow-both (extend-index y) (extend-index z)) in
+  let suffix = grow-both stamp (extend-index guard) in
+  let preserved = grow-both target suffix in
+  let after-b = keep-both c.2 preserved.0 in
+  let after-y = keep-both z.2 guard.2 in
+  let final = k.borrow-token-7.new in
   record { plain = grind_qf; io =
     ((k.token.result, k.token-2.result, k.token-3.result), k.in_ok-target.field-0,
      (k.len.result + 1, k.token-4.result, k.token-5.result, k.token-6.result),
-     k.token-required.result, k.borrow-target.new.index, got, grind_qf, grind_qf); }
+     k.token-required.result, final.names, final.index, grow-both command preserved,
+     retarget suffix.0 got, (keep-both b.2 after-b) _ _ a.1, after-b _ _ b.1,
+     preserved.0 _ _ c.1, grind_qf, (keep-both y.2 after-y) _ _ (grind auto),
+     after-y _ _ y.1, guard.2 _ _ z.1, guard.1, grind_qf); }
+
+pub store-impl-Store-publish-io-returns-in_2 {𝓁} :
+  needs.store-impl-Store-publish-io-returns-in_2-goal {𝓁}
+store-impl-Store-publish-io-returns-in_2 k =
+  let a = k.args in
+  let seal : k.deref-2.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
+    grind_qf in
+  let got = rw (k.in_ok-check.is, seal) at k.check.ensures.io in
+  record { plain = tt; io =
+    inr (grind_qf, inr (k.in_ok-check.field-0, k.check.io, got,
+      inl (grind_qf, refl, grind_qf))); }
 
 pub store-impl-Store-publish-io-returns-in_default {𝓁} :
   needs.store-impl-Store-publish-io-returns-in_default-goal {𝓁}
 store-impl-Store-publish-io-returns-in_default k =
-  let got = rw k.in_ok-check.is at k.check.ensures.io in
+  let a = k.args in
+  let seal : k.deref-2.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
+    grind_qf in
+  let got = rw (k.in_ok-check.is, seal) at k.check.ensures.io in
   record { plain = tt; io =
     inr (grind_qf, inr (k.in_ok-check.field-0, k.check.io, got,
       inl (grind_qf, refl, grind_qf))); }
@@ -194,17 +228,22 @@ store-impl-Store-publish-io-returns-in_default k =
 pub store-impl-Store-publish-io-record-always {𝓁} :
   needs.store-impl-Store-publish-io-record-always-goal {𝓁}
 store-impl-Store-publish-io-record-always k =
-  let got = rw (k.in_ok-check.is, k.in_1.is) at k.check.ensures.io in
   let a = k.args in
+  let actual : k.deref-2.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
+    grind_qf in
+  let got = rw (k.in_ok-check.is, k.in_1.is, actual) at k.check.ensures.io in
   let seal : k.deref-3.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
     grind_qf in
   let f = k.check.ensures.plain.value in
-  own_steps λ _ writes. (grind_qf, inr (k.check.io, got, rw (f.0, f.1, f.2, seal) at writes))
+  own_steps λ _ writes. (grind_qf, inr (k.check.io, (a.self.names, a.self.index),
+    got, rw (f.0, f.1, f.2, seal) at writes))
 
 pub store-impl-Store-publish-io-returns {𝓁} : needs.store-impl-Store-publish-io-returns-goal {𝓁}
 store-impl-Store-publish-io-returns k =
-  let got = rw (k.in_ok-check.is, k.in_1.is) at k.check.ensures.io in
   let a = k.args in
+  let actual : k.deref-2.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
+    grind_qf in
+  let got = rw (k.in_ok-check.is, k.in_1.is, actual) at k.check.ensures.io in
   let seal : k.deref-3.result.now ≡ address (preimage a.self.seal a.name.now a.expected.now a.next.now) =
     grind_qf in
   let f = k.check.ensures.plain.value in
@@ -235,15 +274,16 @@ pub genesis-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows :
   (receipt ≡ address genesis) ×
   (pending : Entries) × (checked : List Candidate) × (ready authorized installed : List Exchange) ×
   Proposed dir old (address genesis) genesis 3 0 [] prior before ready pending checked (Ok receipt) ×
-  Checked dir pending receipt rows checked ready authorized 1 ×
+  ((initial : Dictionary) ×
+    Authorized dir pending initial seal (literal "main") [] receipt [] rows checked ready authorized 1) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal (literal "main") [] receipt) installed after
 genesis-order (inl (_, bad, _, _, _)) = absurd grind_qf
-genesis-order {seal = seal} (inr (ready, pending, checked, next, proposed, committed)) =
+genesis-order {seal = seal} (inr (ready, pending, checked, next, proposed, initial, committed)) =
   let (_, same, authorized, installed, approval, files, trace)
-    = publish-order {prior = seal} {name = literal "main"} {expected = []} {batch = checked} committed in
+    = publish-order {prior = seal} {name = literal "main"} {expected = []} {guard = []} {batch = checked} committed in
   rw same (proposed.0, pending, checked, ready, authorized, installed,
-     proposed, approval, files, trace)
+     proposed, (initial, approval), files, trace)
 
 pub store-impl-Store-init-io-stage-genesis-always {𝓁} :
   needs.store-impl-Store-init-io-stage-genesis-always-goal {𝓁}
@@ -279,4 +319,5 @@ store-impl-Store-init-io-returns k =
   let id : k.deref.result.now ≡ k.in_ok-genesis.field-0 = grind auto in
   record { plain = tt; io =
     inr (k.stage-genesis.io, k.borrow-stage.new.pending, k.borrow-stage.new.checked,
-      k.in_ok-genesis.field-0, staged, rw (f.0, f.1, f.2, f.3, id) at k.publish.ensures.io); }
+      k.in_ok-genesis.field-0, staged, (k.borrow-stage.new.names, k.borrow-stage.new.index),
+      rw (f.0, f.1, f.2, f.3, id) at k.publish.ensures.io); }

@@ -40,7 +40,9 @@ from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append
 from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
 from Rattle.kernel.specs use ref-map, wire-refs, remember
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
-from Rattle.kernel.specs use Targeted, still, joined
+from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
+from Rattle.kernel.specs use cursor, audit
+use Rattle.kernel.crate.proofs.Journal as journal-proof
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk, target-walk
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
@@ -52,7 +54,7 @@ from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-p
 use Rattle.kernel.crate.needs
 from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
-from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
+from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
 from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited
@@ -144,15 +146,16 @@ pub edit-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : Li
   ((guard ≡ []) ⊎ (guard ≡ receipt)) ×
   (pending : Entries) × (checked : List Candidate) × (ready authorized installed : List Exchange) ×
   BuiltEdit dir old prior rows expected incoming changes before ready pending checked receipt ×
-  Checked dir pending receipt rows checked ready authorized 1 ×
+  ((initial : Dictionary) ×
+    Authorized dir pending initial seal name expected receipt guard rows checked ready authorized 1) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after
 edit-order (inl (_, bad, _)) = absurd grind_qf
-edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agreed, committed)) =
+edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agreed, initial, committed)) =
   let (_, same-id, authorized, installed, approval, files, order)
-    = publish-order {prior = seal} {batch = checked} committed in
+    = publish-order {prior = seal} {guard = guard} {batch = checked} committed in
   rw same-id (guard-matches guard next agreed, pending, checked, ready, authorized, installed,
-     built, approval, files, order)
+     built, (initial, approval), files, order)
 
 -- The receipt names the staged snapshot from the exact patch plan.
 pub patch-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
@@ -164,7 +167,8 @@ pub patch-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : L
   (staged ready authorized installed : List Exchange) ×
   StagedBlobs dir old prior before objects [] overlay blobs staged ×
   BuiltEdit dir overlay blobs rows expected [] changes staged ready pending checked receipt ×
-  Checked dir pending receipt rows checked ready authorized 1 ×
+  ((initial : Dictionary) ×
+    Authorized dir pending initial seal name expected receipt [] rows checked ready authorized 1) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after
 patch-order (inl (_, bad, _)) = absurd grind_qf
@@ -557,7 +561,8 @@ pub merge-order : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : L
   (planned ready authorized installed : List Exchange) ×
   Planned dir old rows expected incoming before planned changes ×
   BuiltEdit dir old prior rows expected incoming changes planned ready pending checked receipt ×
-  Checked dir pending receipt rows checked ready authorized 1 ×
+  ((initial : Dictionary) ×
+    Authorized dir pending initial seal name expected receipt (required-id guard) rows checked ready authorized 1) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after
 merge-order (inl (_, bad, _)) = absurd grind_qf
@@ -1024,3 +1029,102 @@ cli-recover {path} success =
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
    entries-before, valid, fields, map-replay valid fields, replay, walked, close,
    rw reply at wrote, rw reply at out)
+
+-- An extended dictionary can interpret the original journal even for
+-- a branch name that was first interned during authorization.
+pub lift-rows : {old new : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  Keeps old new → RowFields events [] [] old rest rows seal → RowFields events [] [] new rest rows seal
+lift-rows _ no-events = no-events
+lift-rows keep (one-event e r past name expected next seq prior seal actual) =
+  one-event e r (lift-rows keep past) (keep _ _ name) (keep _ _ expected) (keep _ _ next)
+    seq (keep _ _ prior) (keep _ _ seal) (keep _ _ actual)
+
+abbrev pub published-in : Bytes → Bool → List WireEvent → Bool
+published-in _ prior [] = prior
+published-in id prior (e ∷ rest) = published-in id (cond (same e.2 id) true prior) rest
+
+seen-in : {table : Index} {names : List Bytes} {events rest : List WireEvent}
+  {rows : List Entry} {seal : Bytes} → Faithful names table →
+  RowFields events [] [] table rest rows seal → (id : Bytes) (i : ℕ) →
+  token table id ≡ some i → i ≢ 0 →
+  published-in id (eqb (seen i (reverse rows)) i) rest ≡ published-in id false events
+seen-in valid no-events _ _ _ nz = grind_qf
+seen-in valid (one-event {rows = rows} e r past _ _ next _ _ _ _) id i named nz =
+  let prior = seen-in valid past id i named nz in
+  let ties : r.0.2 ≡ i → e.2 ≡ id = λ same. unique-token valid (rw same at next) named in
+  grind_qf only (prior, reverse-append rows [ r ], ties, equal-bytes e.2 id,
+                 next, named, same-bytes id)
+
+-- A zero head after audit means there has been no publication on
+-- this ref at all, even if a hypothetical wire ID could be empty.
+never-named : {table : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  RowFields events [] [] table rest rows seal → audit (reverse rows) ≡ true →
+  (name : Bytes) (n : ℕ) → token table name ≡ some n → head n (reverse rows) ≡ 0 →
+  (prior : Bytes) → last-id name prior rest ≡ last-id name prior events
+never-named no-events _ _ _ _ _ _ = refl
+never-named (one-event {rows = rows} e r past key _ _ _ _ _ _) ok name n named empty prior =
+  let added = reverse-append rows [ r ] in
+  let step = journal-proof.split r (reverse rows) (rw added at ok) in
+  let nonzero = (journal-proof.snapshot r (observe r (reverse rows))
+    (journal-proof.accepted (cursor (reverse rows)) r (observe r (reverse rows)) 0 step.0).2).1 in
+  let skip : same name e.0 ≡ false =
+    grind_qf only (nonzero, empty, added, key, named, equal-bytes name e.0) in
+  let before : head n (reverse rows) ≡ 0 = grind_qf only (nonzero, empty, added) in
+  grind_qf only (skip, never-named past step.1 name n named before prior)
+
+pub branch-source : {dir : ℕ} {read loaded ready : List Exchange} {events : List WireEvent}
+  {tail seal name id : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed dir [] read loaded events [] [] tail original initial names table rows seal →
+  Authorized dir [] (names, table) seal name [] id [] rows [] loaded ready 1 →
+  (find-path name (wire-refs events) ≡ none) × (published-in id false events ≡ true)
+branch-source {events = events} {name = name} {id} {rows = rows} seed
+    ((_, ordered, reversed, fields, footer, ids, _, ok), _, _)
+    (cmd, t, stamp, guard, names, final, grew, _, named, expected, next, _, _, _, _, _, approved) =
+  let extended : Seeded names final =
+    (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
+  let lifted = lift-rows grew.0 fields in
+  let good = checked rows (length ordered, footer) ids ok in
+  let accepted = journal-proof.accepted (cursor rows) (cmd, t, stamp)
+    (observe (cmd, t, stamp) rows) guard (grind_qf only approved) in
+  let absent : cmd.1 ≡ 0 = grind_qf only (expected, extended.1) in
+  let unused = never-named lifted (rw reversed at good.0) name cmd.0 named
+    (grind_qf only (reversed, accepted.0, absent)) in
+  let earlier = journal-proof.branch (cmd, t, stamp) (observe (cmd, t, stamp) rows)
+    accepted.2 (grind_qf only (good.2, good.3, accepted.1)) absent in
+  let nonzero = (journal-proof.snapshot (cmd, t, stamp) (observe (cmd, t, stamp) rows) accepted.2).1 in
+  let seen = seen-in extended.0 lifted id cmd.2 next nonzero in
+  (grind_qf only (unused [], unused [ 0 ], refs-latest name [] events, refs-latest name [ 0 ] events),
+   grind_qf only (earlier, reversed, seen))
+
+replied-id : {body : Bytes} (contract : Result Bytes Bytes → Type 0) →
+  Replied contract (Ok body) → (id : Bytes) × contract (Ok id) × (body ≡ id ++ [ 10 ])
+replied-id _ (Err _, _, bad) = absurd grind_qf
+replied-id _ (Ok id, proved, line) = (id, proved, grind_qf only line)
+
+pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Branch name id)) start end 0 →
+  (fd : ℕ) × (acquired read loaded ready installed done closed : List Exchange) ×
+  (status : Result ℕ ℕ) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
+  (original names : List Bytes) × (initial table : Index) × (rows : List Entry) ×
+  Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
+  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  (refname name ≡ true) × (find-path name (wire-refs events) ≡ none) × (published-in id false events ≡ true) ×
+  Authorized fd [] (names, table) seal name [] id [] rows [] loaded ready 1 ×
+  Installed fd [] ready [] installed × JournalOrder fd (update prefix seal name [] id) installed done ×
+  Answered (closing fd) done closed status × WritesOn 1 (id ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))
+cli-branch {path} {name} {id} success =
+  let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, seal, prefix,
+       rows, original, names, initial, table, accepted, attached, journal, _, seed, facts,
+       dispatched, close, wrote, out) =
+    existing-success {path = path} {cmd = T.Branch name id} refl success in
+  let (receipt, committed, line) =
+    replied-id (Committed fd [] (names, table) prefix seal name [] id [] rows [] loaded done) dispatched in
+  let (valid, exact, ready, installed, approval, files, trace) =
+    publish-order {prior = seal} {name = name} {expected = []} {guard = []} {batch = []} committed in
+  let (absent, published) = branch-source {name = name} {id = id} seed facts approval in
+  let body : bytes ≡ id ++ [ 10 ] = grind_qf only (line, exact) in
+  (fd, acquired, read, loaded, ready, installed, done, closed, status, events, tail, seal, prefix,
+   original, names, initial, table, rows, grind_qf only (accepted, attached), journal, seed, facts,
+   valid, absent, published, approval, files, trace, close, rw body at wrote, rw body at out)
