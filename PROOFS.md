@@ -5,7 +5,7 @@ whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions the executable has no undefined behavior.
-All 127 functions marked `#[total]` have explicit functional postconditions. The entry point
+All 128 functions marked `#[total]` have explicit functional postconditions. The entry point
 permits panic and has no termination claim.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
@@ -76,8 +76,8 @@ copy falls outside those rules and can pass recovery.
   early usage and input failures. When the store opens, dispatch starts
   with its rows, prefix and seal and empty pending and candidate lists.
   Mutating commands return their method's ID plus LF. Cat preserves the
-  raw payload. Listing serializes the checked manifest. Recovery checks
-  the form of the reply but leaves the returned map unspecified.
+  raw payload. Listing serializes the checked manifest. Recovery serializes
+  the latest tips of all refs in byte order.
 * [CLI selection](src/cli.rt) reads the process argument vector. The
   total function `invocation` rejects any invalid UTF-8 word, including
   the executable name. Otherwise it drops that name, recognizes help,
@@ -134,8 +134,7 @@ copy falls outside those rules and can pass recovery.
   successful listing, `Manifest` starts with the requested snapshot ID,
   consumes every decoded slot in order, validates the referenced bucket
   there and checks every blob before inserting all its path and ID pairs.
-  Graph recovery still lacks a proof of complete enumeration and of
-  its returned map.
+  Complete object enumeration during graph recovery remains open.
 * [Store opening](proofs/Access.antt) starts with a directory descriptor.
   Creation initializes an empty store with the format header and no I/O.
   An existing store must read the journal through the same file reader.
@@ -221,8 +220,14 @@ copy falls outside those rules and can pass recovery.
   and serializes all matching next IDs in order. Both include LF.
   `cli-cat` gives the three digest equalities, lookups, decodes and
   exact unframed blob reply. `cli-list` gives the manifest and ordered
-  JSON bytes with LF. These results concern the output written after
-  the close attempt.
+  JSON bytes with LF. `cli-recover` gives the exact JSON object with LF
+  built from the chronological events. `refs-sorted` proves that its
+  keys strictly ascend. `refs-latest` shows that looking up any key
+  with any default value gives the same answer as folding all events
+  in time order from that default, including absent keys. The executable
+  scans newest first and keeps only the first tip per ref. The race
+  test compares the entire reply for main and twelve concurrent branches.
+  These results concern the output written after the close attempt.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -398,13 +403,13 @@ make test
 
 ## Evidence
 
-[Runtime b6529f4](https://github.com/vtemian/tig/tree/b6529f42aaab4903b65ca0db4b919adcbb9a7c49)
+[Runtime a0965ea](https://github.com/vtemian/tig/tree/a0965eaac2b89a10b764604cb030b1b3f806f41d)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/rawlog6` the extraction. The theorem used
+`inputs` the build inputs and `out/maprefs5` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction

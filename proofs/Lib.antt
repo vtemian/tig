@@ -26,8 +26,8 @@ from Rattle.kernel.crate.needs use codec-same-returns-goal, store-verify-returns
     store-verify-returns-goal, store-reuse-returns-then-eq-goal, store-reuse-returns-goal
 from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
 from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each
-from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total
-from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, by_ordering, flipped
+from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp, Less
 from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
     effect, same, find-path, group-at, put-entry, slot, Groups, routed
 from std.Path use sym
@@ -38,6 +38,7 @@ from Rattle.kernel.specs use Seeded, RowFields, no-events, one-event, WireEvent,
 from Rattle.kernel.specs use current, literal
 from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append-nil
 from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
+from Rattle.kernel.specs use ref-map, wire-refs, remember
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
@@ -830,3 +831,84 @@ cli-list {path} {id} success =
        _, _, _, _, _, _, (walked, (entries, manifest, body)), close, wrote, out) =
     existing-success {path = path} {cmd = T.List id} refl success in
   (fd, loaded, done, closed, status, rows, entries, manifest, walked, close, rw body at wrote, rw body at out)
+
+-- At any replay boundary the newer events take precedence. Applying
+-- the older numeric rows to their ref map completes exactly the wire fold.
+refs-at : {names : List Bytes} {table : Index} {events rest : List WireEvent}
+    {rows : List Entry} {seal : Bytes} → Faithful names table →
+  RowFields events [] [] table rest rows seal →
+  ref-map names (wire-refs rest) (reverse rows) ≡ some (wire-refs events)
+refs-at valid no-events = refl
+refs-at valid (one-event {rows = rows} event row earlier named _ next _ _ _ _) =
+  let prior = refs-at valid earlier in
+  let name = (valid event.0 row.0.0).0 named in
+  let tip = (valid event.2 row.0.2).0 next in
+  grind_qf only (prior, name, tip, reverse-append rows [ row ])
+
+pub cli-recover : {path : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path T.Recover) start end 0 →
+  (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) ×
+  Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
+  Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
+  WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
+cli-recover {path} success =
+  let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, _, prefix,
+       _, _, _, _, _, accepted, attached, journal, replay, valid, fields,
+       (walked, (entries, mapped, body)), close, wrote, out) =
+    existing-success {path = path} {cmd = T.Recover} refl success in
+  let (_, _, reversed, rows, _, _, _, _) = fields in
+  let expected = refs-at valid.0 rows in
+  let reply : bytes ≡ json [ 123 ] true (wire-refs events) ++ [ 10 ] =
+    grind_qf only (body, expected, reversed, mapped) in
+  (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
+   grind_qf only (accepted, attached), journal, replay, walked, close, rw reply at wrote, rw reply at out)
+
+abbrev earlier : Bytes → Entries → Type 0
+earlier k xs = Each (λ (p : Bytes × Bytes). list_cmp nat_cmp k p.0 ≡ Less) xs
+
+before-all : (a b : Bytes) (xs : Entries) → list_cmp nat_cmp a b ≡ Less →
+  earlier b xs → earlier a xs
+before-all _ _ [] _ _ = tt
+before-all a b (x ∷ xs) lt prior =
+  (text_total.trans a b x.0 lt prior.0, before-all a b xs lt prior.1)
+
+before-put : (a name id : Bytes) (xs : Entries) → list_cmp nat_cmp a name ≡ Less →
+  earlier a xs → earlier a (put-entry xs name id)
+before-put _ _ _ [] lt _ = (lt, tt)
+before-put a name id (x ∷ xs) lt prior =
+  by_ordering (list_cmp nat_cmp name x.0)
+    (λ p. rw p (lt, prior))
+    (λ p. rw p prior)
+    (λ p. rw p (prior.0, before-put a name id xs lt prior.1))
+
+sorted-put : (name id : Bytes) (xs : Entries) → Ascends (list_cmp nat_cmp) xs →
+  Ascends (list_cmp nat_cmp) (put-entry xs name id)
+sorted-put _ _ [] _ = (tt, tt)
+sorted-put name id (x ∷ xs) prior =
+  by_ordering (list_cmp nat_cmp name x.0)
+    (λ p. rw p ((p, before-all name x.0 xs p prior.0), prior))
+    (λ p. rw p prior)
+    (λ p. rw p (before-put x.0 name id xs (flipped text_total {x = name} {y = x.0} p) prior.0,
+                 sorted-put name id xs prior.1))
+
+pub refs-sorted : (events : List WireEvent) → Ascends (list_cmp nat_cmp) (wire-refs events)
+refs-sorted [] = tt
+refs-sorted (e ∷ rest) =
+  let prior = refs-sorted rest in
+  grind_qf only (prior, sorted-put e.0 e.2 (wire-refs rest) prior)
+
+abbrev or-prior : Option Bytes → Bytes → Bytes
+or-prior none prior = prior
+or-prior (some id) _ = id
+
+-- Every initial value works, so absence is distinguished even when an
+-- unvalidated wire event has an empty ID.
+pub refs-latest : (q prior : Bytes) (events : List WireEvent) →
+  or-prior (find-path q (wire-refs events)) prior ≡ last-id q prior events
+refs-latest _ _ [] = refl
+refs-latest q prior (e ∷ rest) =
+  let inserted = lookup-inserted text_total e.0 e.2 q (wire-refs rest) (refs-sorted rest) in
+  let later = refs-latest q (cond (same q e.0) e.2 prior) rest in
+  grind_qf only (later, inserted, equal-bytes q e.0, list_ties eqb nat_cmp (λ x y. grind_qf) q e.0)

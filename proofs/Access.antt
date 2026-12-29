@@ -312,15 +312,10 @@ pub tree-impl-Store-audit_graph-io-returns-in_err-tip {𝓁} :
 tree-impl-Store-audit_graph-io-returns-in_err-tip k =
   record { plain = grind auto; io = still; }
 
-pub tree-impl-Store-audit_graph-io-returns-in_err-name-2 {𝓁} :
-  needs.tree-impl-Store-audit_graph-io-returns-in_err-name-2-goal {𝓁}
-tree-impl-Store-audit_graph-io-returns-in_err-name-2 k =
-  record { plain = grind auto; io = still; }
-
 pub tree-impl-Store-audit_graph-io-root-always {𝓁} :
   needs.tree-impl-Store-audit_graph-io-root-always-goal {𝓁}
 tree-impl-Store-audit_graph-io-root-always k =
-  own_steps λ _ read. (k.loop-id.io, k.loop-id.invariant.6, k.deref-2.result.now, read.0,
+  own_steps λ _ read. (k.loop-id.io, k.loop-id.invariant.6, k.deref.result.now, read.0,
     rw k.loop-id.invariant.0 at read.2)
 
 pub tree-impl-Store-audit_graph-io-returns-in_err-root {𝓁} :
@@ -401,7 +396,7 @@ tree-impl-Store-audit_graph-io-returns-then-object-ne1-2 k =
 pub tree-impl-Store-audit_graph-io-loop-id-init {𝓁} :
   needs.tree-impl-Store-audit_graph-io-loop-id-init-goal {𝓁}
 tree-impl-Store-audit_graph-io-loop-id-init k =
-  (refl, refl, refl, refl, refl, refl, rw k.loop-command.invariant still)
+  (refl, refl, refl, refl, refl, refl, rw k.loop-command.invariant.0 still)
 
 pub tree-impl-Store-audit_graph-io-loop-id-preserved {𝓁} :
   needs.tree-impl-Store-audit_graph-io-loop-id-preserved-goal {𝓁}

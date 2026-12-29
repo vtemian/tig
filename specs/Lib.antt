@@ -1515,6 +1515,26 @@ wire-history name out first (event ∷ rest) =
     (wire-history name (quote (cond first out (out ++ [ 44 ])) event.2) false rest)
     (wire-history name out first rest)
 
+abbrev pub remember : Entries → Bytes → Bytes → Entries
+remember refs name tip = elim (find-path name refs) [
+    none ↦ put-entry refs name tip
+  | some _ ↦ refs
+]
+
+abbrev pub ref-map : List Bytes → Entries → List Entry → Option Entries
+ref-map _ refs [] = some refs
+ref-map names refs (row ∷ rows) = elim (spelling names row.0.0) [
+    Err _ ↦ none
+  | Ok name ↦ elim (spelling names row.0.2) [
+        Err _ ↦ none
+      | Ok tip ↦ ref-map names (remember refs name tip) rows
+    ]
+]
+
+abbrev pub wire-refs : List WireEvent → Entries
+wire-refs [] = []
+wire-refs (e ∷ rest) = remember (wire-refs rest) e.0 e.2
+
 abbrev pub Replayed : List WireEvent → List Entry → Bytes → Bytes → List Bytes → Index →
   List Bytes → Index → List Entry → Bytes → Type 0
 Replayed events prior first tail names table next updated rows seal =
@@ -2000,8 +2020,8 @@ Dispatched dir pending batch rows prefix seal _ _ (T.Merge name expected incomin
 Dispatched dir pending _ rows _ _ _ _ (T.Cat id path) _ start end = Looked dir pending rows id path start end
 Dispatched dir pending _ rows _ _ _ _ (T.List id) _ start end =
   λ answer. Walk dir start end × MapReply (Manifest dir pending rows id start end) answer
-Dispatched dir _ _ _ _ _ _ _ T.Recover _ start end =
-  λ answer. Walk dir start end × MapReply (λ _. Unit {0}) answer
+Dispatched dir _ _ rows _ _ names _ T.Recover _ start end =
+  λ answer. Walk dir start end × MapReply (λ refs. ref-map names [] rows ≡ some refs) answer
 Dispatched _ _ _ rows _ _ names table (T.Head name) _ start end =
   λ answer. (end ≡ start) × (answer ≡ elim (current names table rows name) [
     Ok pair ↦ Ok (pair.1 ++ [ 10 ]) | Err e ↦ Err e ])

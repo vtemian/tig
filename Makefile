@@ -303,9 +303,12 @@ test-races: test-retry
 	done; \
 	for i in {1..12}; do wait "$${pid[i]}"; done; \
 	t recover > "$$d/refs"; test "$$(t head main)" = "$$tip"; \
+	{ printf '{"main":"%s"' "$$tip"; \
+	  for i in 1 10 11 12 {2..9}; do printf ',"w%s":"%s"' "$$i" "$$(cat "$$d/out$$i")"; done; \
+	  printf '}\n'; } | cmp - "$$d/refs"; \
 	for i in {1..12}; do \
 	  id=$$(cat "$$d/out$$i"); test "$$(t head "w$$i")" = "$$id"; \
-	  grep -Fq "\"w$$i\":\"$$id\"" "$$d/refs"; t cat "$$id" k | cmp - "$$d/input$$i"; \
+	  t cat "$$id" k | cmp - "$$d/input$$i"; \
 	done; echo 'Same parent: 1 commit, 11 conflicts. Independent refs: 12 commits.'
 
 # All new objects fit under 256 bytes. The next journal cannot fit.
