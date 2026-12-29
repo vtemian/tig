@@ -1,7 +1,6 @@
 //! A snapshot rewrites only the buckets touched by its patch.
 #![dialect(Rust)]
 
-use std::collections::BTreeSet;
 use std::lang::rust::native::BTreeMap;
 use crate::codec::{self, Check, Map, Snapshot, slot};
 use crate::store::{Prepared, Store, verify};
@@ -218,6 +217,17 @@ fn remember(refs: &mut Map, name: &str, tip: &str)
     refs.insert(String::from(name), String::from(tip));
 }
 
+// A bucket digest checked in one slot never authorizes reuse in another.
+#[total]
+fn hit(cache: &Map, id: &String, tag: &str) -> bool
+    ensures { result ≡ specs.hit cache.now id.now tag.now }
+{
+    match cache.get(id) {
+        Some(saved) => codec::same(saved, tag),
+        None => false,
+    }
+}
+
 impl Store {
     #[unconfined]
     pub fn root(&mut self, id: &str) -> Check<Snapshot>
@@ -338,6 +348,74 @@ impl Store {
     }
 
     #[unconfined]
+    fn visit_blob(&self, cache: &mut Map, id: &String) -> Check<()>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.BlobVisit self.now.fd self.now.pending id.now cache.old io.old cache.new io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        if hit(cache, id, "") { return Ok(()); }
+        self.blob(id)?;
+        cache.insert(id.clone(), String::new());
+        Ok(())
+    }
+
+    #[unconfined]
+    fn audit_blobs(&self, cache: &mut Map, bucket: &Map) -> Check<()>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.BlobScan self.now.fd self.now.pending bucket.now cache.old io.old [] cache.new io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        for pair in bucket { self.visit_blob(cache, pair.1)?; }
+        Ok(())
+    }
+
+    #[unconfined]
+    fn visit_bucket(&self, buckets: &mut Map, blobs: &mut Map,
+                    key: &String, id: &String) -> Check<()>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.BucketVisit self.now.fd self.now.pending key.now id.now buckets.old blobs.old
+                io.old buckets.new blobs.new io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        if hit(buckets, id, key) { return Ok(()); }
+        let bucket = self.bucket(id, key)?;
+        self.audit_blobs(blobs, &bucket)?;
+        buckets.insert(id.clone(), key.clone());
+        Ok(())
+    }
+
+    #[unconfined]
+    fn audit_slots(&self, buckets: &mut Map, blobs: &mut Map, tree: &Map) -> Check<()>
+        always io { specs.Own (specs.Walking self.now.fd io.old) io.log }
+        ensures io {
+            specs.Walk self.now.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.SlotScan self.now.fd self.now.pending tree.now buckets.old blobs.old
+                io.old [] buckets.new blobs.new io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
+    {
+        for pair in tree { self.visit_bucket(buckets, blobs, pair.0, pair.1)?; }
+        Ok(())
+    }
+
+    #[unconfined]
     pub fn audit_graph(&mut self) -> Check<Map>
         ensures {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
@@ -349,34 +427,27 @@ impl Store {
                 ]
         }
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
-        ensures io { specs.Walk self.old.fd io.old io.new }
+        ensures io {
+            specs.Walk self.old.fd io.old io.new ×
+            elim result [
+              Ok _ ↦ specs.Audited self.old.fd self.old.pending self.old.names self.old.rows io.old io.new
+            | Err _ ↦ Unit {0}
+            ]
+        }
     {
         let mut refs = Map::new();
-        let mut roots = BTreeSet::new();
-        let mut blobs = BTreeSet::new();
-        let mut buckets = BTreeSet::new();
+        let mut roots = Map::new();
+        let mut blobs = Map::new();
+        let mut buckets = Map::new();
         for &(command, _, _) in &self.rows {
             let name = self.name(command.0)?;
             let tip = self.name(command.2)?;
             remember(&mut refs, name, tip);
-            roots.insert(String::from(tip));
+            roots.insert(String::from(tip), String::new());
         }
-        for id in roots {
-            let mut edges = Vec::new();
-            for (key, child) in &self.root(&id)?.tree {
-                // Check the tag at each use, even for an already visited bucket.
-                if buckets.insert((key.clone(), child.clone())) {
-                    for blob in self.bucket(child, key)?.values() {
-                        if blobs.insert(blob.clone()) {
-                            self.blob(blob)?;
-                            if object(1, 1, 1, 1, 1, 0, &[]) != 1 { return Err("invalid blob"); }
-                        }
-                    }
-                }
-                let tag = number(key)?;
-                edges.push((tag, 2, tag));
-            }
-            if object(1, 1, 1, 1, 3, 0, &edges) != 1 { return Err("invalid root"); }
+        for (id, _) in &roots {
+            let root = self.root(id)?;
+            self.audit_slots(&mut buckets, &mut blobs, &root.tree)?;
         }
         Ok(refs)
     }

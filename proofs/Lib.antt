@@ -11,6 +11,7 @@ pub mod Crash
 pub mod Hash
 pub mod Slots
 pub mod Access
+pub mod Recovery
 pub mod Preparation
 pub mod InputIo
 pub mod OutputIo
@@ -27,8 +28,8 @@ from Rattle.kernel.crate.needs use codec-same-returns-goal, store-verify-returns
     store-verify-returns-goal, store-reuse-returns-then-eq-goal, store-reuse-returns-goal
 from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
 from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each, lookup, is_some
-from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, by_ordering, by_bool, flipped
-from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp, Less
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, by_bool
+from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
 from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
     effect, same, find-path, group-at, put-entry, slot, Groups, routed
 from std.Path use sym, subst
@@ -39,11 +40,13 @@ from Rattle.kernel.specs use Seeded, RowFields, no-events, one-event, WireEvent,
 from Rattle.kernel.specs use current, literal
 from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append-nil
 from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
-from Rattle.kernel.specs use ref-map, wire-refs, remember
+from Rattle.kernel.specs use ref-map, wire-refs, remember, root-map, wire-roots, RootScan
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
 from Rattle.kernel.crate.proofs.Access use grow-both
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
+use Rattle.kernel.crate.proofs.Recovery as scan-proof
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
 use Rattle.kernel.crate.proofs.Journal as journal-proof
@@ -111,14 +114,6 @@ tree-build-loop-step-preserved k =
       grind (auto, appended)
   | inr removed ↦ grind auto
   ]
-
-equal-bytes : (x y : Bytes) → same x y ≡ true → x ≡ y
-equal-bytes [] [] _ = refl
-equal-bytes [] (_ ∷ _) eq = absurd grind_qf
-equal-bytes (_ ∷ _) [] eq = absurd grind_qf
-equal-bytes (x ∷ xs) (y ∷ ys) eq =
-  let tail = equal-bytes xs ys (grind_qf only eq) in
-  grind_qf only (eq, tail)
 
 same-bytes : (x : Bytes) → same x x ≡ true
 same-bytes [] = refl
@@ -923,39 +918,34 @@ refs-at valid (one-event {rows = rows} event row earlier named _ next _ _ _ _) =
   let tip = (valid event.2 row.0.2).0 next in
   grind_qf only (prior, name, tip, reverse-append rows [ row ])
 
-abbrev earlier : Bytes → Entries → Type 0
-earlier k xs = Each (λ (p : Bytes × Bytes). list_cmp nat_cmp k p.0 ≡ Less) xs
-
-before-all : (a b : Bytes) (xs : Entries) → list_cmp nat_cmp a b ≡ Less →
-  earlier b xs → earlier a xs
-before-all _ _ [] _ _ = tt
-before-all a b (x ∷ xs) lt prior =
-  (text_total.trans a b x.0 lt prior.0, before-all a b xs lt prior.1)
-
-before-put : (a name id : Bytes) (xs : Entries) → list_cmp nat_cmp a name ≡ Less →
-  earlier a xs → earlier a (put-entry xs name id)
-before-put _ _ _ [] lt _ = (lt, tt)
-before-put a name id (x ∷ xs) lt prior =
-  by_ordering (list_cmp nat_cmp name x.0)
-    (λ p. rw p (lt, prior))
-    (λ p. rw p prior)
-    (λ p. rw p (prior.0, before-put a name id xs lt prior.1))
-
-sorted-put : (name id : Bytes) (xs : Entries) → Ascends (list_cmp nat_cmp) xs →
-  Ascends (list_cmp nat_cmp) (put-entry xs name id)
-sorted-put _ _ [] _ = (tt, tt)
-sorted-put name id (x ∷ xs) prior =
-  by_ordering (list_cmp nat_cmp name x.0)
-    (λ p. rw p ((p, before-all name x.0 xs p prior.0), prior))
-    (λ p. rw p prior)
-    (λ p. rw p (before-put x.0 name id xs (flipped text_total {x = name} {y = x.0} p) prior.0,
-                 sorted-put name id xs prior.1))
+roots-at : {names : List Bytes} {table : Index} {events rest : List WireEvent}
+    {rows : List Entry} {seal : Bytes} → Faithful names table →
+  RowFields events [] [] table rest rows seal →
+  root-map names (wire-roots rest) (reverse rows) ≡ some (wire-roots events)
+roots-at valid no-events = refl
+roots-at valid (one-event {rows = rows} event row earlier _ _ next _ _ _ _) =
+  let prior = roots-at valid earlier in
+  let tip = (valid event.2 row.0.2).0 next in
+  grind_qf only (prior, tip, reverse-append rows [ row ])
 
 pub refs-sorted : (events : List WireEvent) → Ascends (list_cmp nat_cmp) (wire-refs events)
 refs-sorted [] = tt
 refs-sorted (e ∷ rest) =
   let prior = refs-sorted rest in
   grind_qf only (prior, sorted-put e.0 e.2 (wire-refs rest) prior)
+
+pub roots-sorted : (events : List WireEvent) → Ascends (list_cmp nat_cmp) (wire-roots events)
+roots-sorted [] = tt
+roots-sorted (e ∷ rest) = sorted-put e.2 [] (wire-roots rest) (roots-sorted rest)
+
+pub roots-complete : (q : Bytes) (prior : Bool) (events : List WireEvent) →
+  published-in q prior events ≡ cond (is_some (find-path q (wire-roots events))) true prior
+roots-complete _ _ [] = refl
+roots-complete q prior (e ∷ rest) =
+  let inserted = lookup-inserted text_total e.2 [] q (wire-roots rest) (roots-sorted rest) in
+  let tail = roots-complete q (cond (same e.2 q) true prior) rest in
+  grind_qf only (tail, inserted, equal-bytes q e.2, equal-bytes e.2 q, same-bytes q,
+    list_ties eqb nat_cmp (λ x y. grind_qf) q e.2)
 
 abbrev or-prior : Option Bytes → Bytes → Bytes
 or-prior none prior = prior
@@ -1074,6 +1064,16 @@ map-replay {events = events} {table = table} valid loaded q =
   let tip = replay-head valid loaded.0 q in
   grind only (tip, refs-latest q [] events, replay-checked loaded)
 
+pub published-objects : {dir : ℕ} {start end : List Exchange} {rows : List Entry}
+    {events : List WireEvent} {buckets blobs : Entries} →
+  RootScan dir [] rows (wire-roots events) start [] buckets blobs end →
+  (id : Bytes) → published-in id false events ≡ true → scan-proof.Snapshot dir start end id []
+published-objects {dir} {start} {end} {events = events} scan id published =
+  let found = roots-complete id false events in
+  let (_, _, proof) = scan-proof.lookup-covered (scan-proof.Snapshot dir start end)
+    (wire-roots events) (scan-proof.complete scan) id (grind_qf only (found, published)) in
+  proof
+
 pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Exited (T.Repository path T.Recover) start end 0 →
   (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
@@ -1083,21 +1083,25 @@ pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   ((q : Bytes) → token table (or-prior (find-path q (wire-refs events)) []) ≡
     numeric-replay rows (token table q)) ×
+  ((buckets blobs : Entries) × RootScan fd [] rows (wire-roots events) loaded [] buckets blobs done) ×
+  ((id : Bytes) → published-in id false events ≡ true → scan-proof.Snapshot fd loaded done id []) ×
   Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
   WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
 cli-recover {path} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, seal, prefix,
        entries-before, original, names, initial, table, accepted, attached, journal, replay, valid, fields,
-       (walked, (entries, mapped, body)), close, wrote, out) =
+       (walked, (entries, (mapped, (roots, buckets, blobs, found, scanned)), body)), close, wrote, out) =
     existing-success {path = path} {cmd = T.Recover} refl success in
   let (_, _, reversed, rows, _, _, _, _) = fields.0 in
   let expected = refs-at valid.0 rows in
+  let exact : roots ≡ wire-roots events = grind_qf only (found, reversed, roots-at valid.0 rows) in
   let reply : bytes ≡ json [ 123 ] true (wire-refs events) ++ [ 10 ] =
     grind_qf only (body, expected, reversed, mapped) in
   (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
-   entries-before, valid, fields, map-replay valid fields, replay, walked, close,
+   entries-before, valid, fields, map-replay valid fields, (buckets, blobs, rw exact at scanned),
+   published-objects {events = events} (rw exact at scanned), replay, walked, close,
    rw reply at wrote, rw reply at out)
 
 -- A zero head after audit means there has been no publication on

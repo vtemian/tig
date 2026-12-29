@@ -10,6 +10,7 @@ from native.List use length
 from Rattle.kernel.crate.given use codec-alphabet-given, codec-path-given
 from Rattle.kernel.crate.given use tree-impl-Store-entries-io-given, tree-extend-given
 from Rattle.kernel.crate.given use tree-impl-Store-audit_graph-given, tree-impl-Store-audit_graph-io-given
+from Rattle.kernel.crate.given use tree-impl-Store-audit_blobs-io-given, tree-impl-Store-audit_slots-io-given
 from Rattle.kernel.crate.given use tree-assemble-given
 from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-build-given, tree-bucket_edges-given
 from Rattle.kernel.crate.given use store-decode_journal-given, store-persist-given, store-persist-io-given
@@ -313,22 +314,36 @@ tree-impl-Store-audit_graph = record {
     (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.pending ≡ n.args.self.old.pending) ×
     (n.self.old.log ≡ n.args.self.old.log) × (n.self.old.seal ≡ n.args.self.old.seal) ×
     (n.self.old.rows ≡ n.args.self.old.rows) × (n.self.old.checked ≡ n.args.self.old.checked);
-  loop-key = λ _. Unit {0};
-  loop-blob = λ _. Unit {0};
 }
 
 abbrev pub tree-impl-Store-audit_graph-io {𝓁} : tree-impl-Store-audit_graph-io-given {𝓁, _}
 tree-impl-Store-audit_graph-io = record {
   loop-command = λ n. (n.io.now ≡ n.io.old) ×
     (model.ref-map n.self.old.names n.refs n.command-iterator ≡
-     model.ref-map n.args.self.old.names [] n.args.self.old.rows);
+     model.ref-map n.args.self.old.names [] n.args.self.old.rows) ×
+    (model.root-map n.self.old.names n.roots n.command-iterator ≡
+     model.root-map n.args.self.old.names [] n.args.self.old.rows);
   loop-id = λ n.
     (n.self.old.fd ≡ n.args.self.old.fd) × (n.self.old.pending ≡ n.args.self.old.pending) ×
     (n.self.old.log ≡ n.args.self.old.log) × (n.self.old.seal ≡ n.args.self.old.seal) ×
     (n.self.old.rows ≡ n.args.self.old.rows) × (n.self.old.checked ≡ n.args.self.old.checked) ×
-    model.Walk n.args.self.old.fd n.io.old n.io.now;
-  loop-key = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
-  loop-blob = λ n. model.Walk n.args.self.old.fd n.io.old n.io.now;
+    model.Walk n.args.self.old.fd n.io.old n.io.now × IsExact n.id-iterator ×
+    model.RootScan n.args.self.old.fd n.args.self.old.pending n.args.self.old.rows n.roots n.io.old
+      n.id-iterator.left n.buckets n.blobs n.io.now;
+}
+
+abbrev pub tree-impl-Store-audit_blobs-io {𝓁} : tree-impl-Store-audit_blobs-io-given {𝓁, _}
+tree-impl-Store-audit_blobs-io = record {
+  loop-pair = λ n. IsExact n.pair-iterator × model.Walk n.args.self.now.fd n.io.old n.io.now ×
+    model.BlobScan n.args.self.now.fd n.args.self.now.pending n.args.bucket.now n.args.cache.old n.io.old
+      n.pair-iterator.left n.cache.old n.io.now;
+}
+
+abbrev pub tree-impl-Store-audit_slots-io {𝓁} : tree-impl-Store-audit_slots-io-given {𝓁, _}
+tree-impl-Store-audit_slots-io = record {
+  loop-pair = λ n. IsExact n.pair-iterator × model.Walk n.args.self.now.fd n.io.old n.io.now ×
+    model.SlotScan n.args.self.now.fd n.args.self.now.pending n.args.tree.now n.args.buckets.old n.args.blobs.old
+      n.io.old n.pair-iterator.left n.buckets.old n.blobs.old n.io.now;
 }
 
 abbrev pub tree-impl-Store-prefetch-io {𝓁} : tree-impl-Store-prefetch-io-given {𝓁, _}

@@ -1,0 +1,208 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Recovery ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from Rattle.kernel.specs use Entries, Entry, Bytes, Walk, joined, still, Loaded, Inspected
+from Rattle.kernel.specs use address, same, hit, put-entry, find-path, hexword
+from Rattle.kernel.specs use decode-blob, decode-snapshot, validate-bucket
+from Rattle.kernel.specs use BlobScan, start-blobs, visit-blob, SlotScan, start-slots, visit-slot
+from Rattle.kernel.specs use RootScan, start-roots, visit-root
+from Rattle.kernel.crate.proofs.Access use decoded-walk
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
+from Rattle.std.specs.Collections.BTree use Ascends, Each, is_some
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, by_ordering, by_bool, flipped
+from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp, Less
+from native.Bool use eqb
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use ◌≡◌, refl
+from std.Bool use true, false
+from std.Logic use inl, inr
+
+pub equal-bytes : (x y : Bytes) → same x y ≡ true → x ≡ y
+equal-bytes [] [] _ = refl
+equal-bytes [] (_ ∷ _) eq = absurd grind_qf
+equal-bytes (_ ∷ _) [] eq = absurd grind_qf
+equal-bytes (x ∷ xs) (y ∷ ys) eq =
+  let tail = equal-bytes xs ys (grind_qf only eq) in
+  grind_qf only (eq, tail)
+
+abbrev earlier : Bytes → Entries → Type 0
+earlier k xs = Each (λ (p : Bytes × Bytes). list_cmp nat_cmp k p.0 ≡ Less) xs
+
+before-all : (a b : Bytes) (xs : Entries) → list_cmp nat_cmp a b ≡ Less →
+  earlier b xs → earlier a xs
+before-all _ _ [] _ _ = tt
+before-all a b (x ∷ xs) lt prior =
+  (text_total.trans a b x.0 lt prior.0, before-all a b xs lt prior.1)
+
+before-put : (a name id : Bytes) (xs : Entries) → list_cmp nat_cmp a name ≡ Less →
+  earlier a xs → earlier a (put-entry xs name id)
+before-put _ _ _ [] lt _ = (lt, tt)
+before-put a name id (x ∷ xs) lt prior =
+  by_ordering (list_cmp nat_cmp name x.0)
+    (λ p. rw p (lt, prior))
+    (λ p. rw p prior)
+    (λ p. rw p (prior.0, before-put a name id xs lt prior.1))
+
+pub sorted-put : (name id : Bytes) (xs : Entries) → Ascends (list_cmp nat_cmp) xs →
+  Ascends (list_cmp nat_cmp) (put-entry xs name id)
+sorted-put _ _ [] _ = (tt, tt)
+sorted-put name id (x ∷ xs) prior =
+  by_ordering (list_cmp nat_cmp name x.0)
+    (λ p. rw p ((p, before-all name x.0 xs p prior.0), prior))
+    (λ p. rw p prior)
+    (λ p. rw p (before-put x.0 name id xs (flipped text_total {x = name} {y = x.0} p) prior.0,
+                 sorted-put name id xs prior.1))
+
+-- Every observation is a descriptor-relative load inside this scan.
+-- Neither a pending overlay nor a successful digest comparison alone
+-- can supply the witness.
+abbrev pub Trace : Type 0
+Trace = List Exchange
+
+abbrev pub Read : ℕ → Trace → Trace → Bytes → Bytes → Type 0
+Read dir start end id raw =
+  (before after : Trace) × Walk dir start before × Loaded dir (id ++ [ 0 ]) before after (Ok (some raw)) ×
+  Walk dir after end × (hexword id 64 ≡ true) × (id ≡ address raw)
+
+pub read : {dir : ℕ} {start before after end : Trace} {id raw : Bytes} →
+  Walk dir start before → Inspected dir [] id before after (Ok raw) →
+  Walk dir after end → Read dir start end id raw
+read _ (_, (_, inl (_, _, bad), req), checked, _) _ = absurd grind_qf
+read _ (_, (_, inr (_, inl (_, impossible, _, _)), req), checked, _) _ = absurd grind_qf
+read {before = before} {after} {raw = raw} prior
+    (_, (_, inr (valid, inr (_, disk, loaded, reply)), req), checked, digest) suffix =
+  let exact : disk ≡ Ok (some raw) = grind_qf only (reply, req, checked) in
+  (before, after, prior, rw exact at loaded, suffix, valid, digest)
+
+abbrev pub All : (Bytes → Bytes → Type 0) → Entries → Type 0
+All _ [] = Unit
+All check (kv ∷ rest) = check kv.0 kv.1 × All check rest
+
+abbrev pub Blob : ℕ → Trace → Trace → Bytes → Bytes → Type 0
+Blob dir start end _ id =
+  (raw payload : Bytes) × Read dir start end id raw × (decode-blob raw ≡ some payload)
+
+abbrev pub Bucket : ℕ → Trace → Trace → Bytes → Bytes → Type 0
+Bucket dir start end slot id =
+  (raw : Bytes) × (entries : Entries) × Read dir start end id raw ×
+  (validate-bucket raw slot ≡ some entries) × All (Blob dir start end) entries
+
+abbrev pub Snapshot : ℕ → Trace → Trace → Bytes → Bytes → Type 0
+Snapshot dir start end id _ =
+  (raw first second : Bytes) × (tree : Entries) × Read dir start end id raw ×
+  (decode-snapshot raw ≡ some (first, second, tree)) × All (Bucket dir start end) tree
+
+-- A cache entry is justified at the instant it is inserted, for any
+-- continuation. Instantiating that continuation with still prevents
+-- a later read from serving as justification for an earlier hit.
+abbrev Predicate : Type 1
+Predicate = Trace → Bytes → Bytes → Type 0
+
+abbrev By : ℕ → Predicate → Trace → Bytes → Bytes → Type 0
+By dir P now key id = (end : Trace) → Walk dir now end → P end key id
+
+abbrev Valid : ℕ → Predicate → Trace → Entries → Type 0
+Valid dir P now cache = Ascends (list_cmp nat_cmp) cache ×
+  ((id key : Bytes) → hit cache id key ≡ true → By dir P now key id)
+
+advance : {dir : ℕ} {P : Predicate} {before after : Trace} {cache : Entries} →
+  Valid dir P before cache → Walk dir before after → Valid dir P after cache
+advance prior step = (prior.0, λ id key hit end more. prior.1 id key hit end (joined step more))
+
+save : {dir : ℕ} {P : Predicate} {now : Trace} {cache : Entries} →
+  Valid dir P now cache → (id key : Bytes) → By dir P now key id →
+  Valid dir P now (put-entry cache id key)
+save {cache = cache} prior id key checked =
+  (sorted-put id key cache prior.0, λ q slot found.
+    let inserted = lookup-inserted text_total id key q cache prior.0 in
+    let ties = list_ties eqb nat_cmp (λ x y. grind_qf) q id in
+    by_bool (same q id)
+      (λ equal.
+        let identity = equal-bytes q id equal in
+        let tag = equal-bytes key slot (grind_qf only (found, inserted, ties, equal)) in
+        rw (identity, ← tag) checked)
+      (λ other. prior.1 q slot (grind_qf only (found, inserted, ties, other))))
+
+abbrev Passed : ℕ → Predicate → Entries → Entries → Trace → Type 0
+Passed dir P all rest now = (end : Trace) → Walk dir now end → All (P end) rest → All (P end) all
+
+blobs : {dir : ℕ} {start before : Trace} {bucket cache rest updated : Entries} {now : Trace} →
+  BlobScan dir [] bucket cache before rest updated now →
+  Walk dir start before → Valid dir (Blob dir start) before cache →
+  Walk dir before now × Valid dir (Blob dir start) now updated ×
+  Passed dir (Blob dir start) bucket rest now
+blobs start-blobs _ initial = (still, initial, λ _ _ tail. tail)
+blobs (visit-blob key id past (inl (found, same, equal))) prefix initial =
+  let (walk, valid, done) = blobs past prefix initial in
+  rw (same, equal) (walk, valid, λ end after tail. done end after (valid.1 id [] found end after, tail))
+blobs {dir} {start} (visit-blob {end = now} key id past (inr (_, payload, (raw, file, parsed), same))) prefix initial =
+  let (walk, valid, done) = blobs past prefix initial in
+  let step = decoded-walk {dir = dir} {pending = []} {id = id} {parse = decode-blob} (Ok payload) (raw, file, parsed) in
+  let proved : By dir (Blob dir start) now [] id = λ end suffix.
+    (raw, payload, read (joined prefix walk) file suffix, parsed) in
+  (joined walk step, rw same (save (advance valid step) id [] proved),
+   λ end more tail. done end (joined step more) (proved end more, tail))
+
+slots : {dir : ℕ} {start before : Trace} {tree buckets cache rest updated checked : Entries} {now : Trace} →
+  SlotScan dir [] tree buckets cache before rest updated checked now →
+  Walk dir start before → Valid dir (Bucket dir start) before buckets → Valid dir (Blob dir start) before cache →
+  Walk dir before now × Valid dir (Bucket dir start) now updated × Valid dir (Blob dir start) now checked ×
+  Passed dir (Bucket dir start) tree rest now
+slots start-slots _ valid known = (still, valid, known, λ _ _ tail. tail)
+slots (visit-slot key id past (inl (found, same, equal, prior))) prefix buckets cache =
+  let (walk, valid, known, done) = slots past prefix buckets cache in
+  rw (same, equal, prior) (walk, valid, known,
+    λ end after tail. done end after (valid.1 id key found end after, tail))
+slots {dir} {start} (visit-slot {end = now} key id past
+    (inr (_, entries, _, (raw, file, parsed), scan, same))) prefix buckets cache =
+  let (walk, valid, known, done) = slots past prefix buckets cache in
+  let step = decoded-walk {dir = dir} {pending = []} {id = id} {parse = λ b. validate-bucket b key} (Ok entries) (raw, file, parsed) in
+  let prior = joined prefix walk in
+  let (child, checked, covered) = blobs scan (joined prior step) (advance known step) in
+  let full = joined step child in
+  let proved : By dir (Bucket dir start) now key id = λ end suffix.
+    (raw, entries, read prior file (joined child suffix), parsed, covered end suffix tt) in
+  (joined walk full, rw same (save (advance valid full) id key proved), checked,
+   λ end more tail. done end (joined full more) (proved end more, tail))
+
+roots : {dir : ℕ} {rows : List Entry} {start : Trace} {targets rest buckets cache : Entries} {now : Trace} →
+  RootScan dir [] rows targets start rest buckets cache now →
+  Walk dir start now × Valid dir (Bucket dir start) now buckets × Valid dir (Blob dir start) now cache ×
+  Passed dir (Snapshot dir start) targets rest now
+roots start-roots =
+  (still, (tt, λ _ _ bad. absurd grind_qf), (tt, λ _ _ bad. absurd grind_qf), λ _ _ tail. tail)
+roots (visit-root _ _ _ _ _ _ (_, inl (_, _, bad)) _) = absurd grind_qf
+roots {dir} {start = start} (visit-root id _ first second tree past
+    (_, inr (_, (raw, file, parsed))) scan) =
+  let (walk, valid, known, done) = roots past in
+  let opened = decoded-walk {dir = dir} {pending = []} {id = id} {parse = decode-snapshot} (Ok (first, second, tree)) (raw, file, parsed) in
+  let prefix = joined walk opened in
+  let (child, updated, checked, covered) =
+    slots scan prefix (advance valid opened) (advance known opened) in
+  (joined prefix child, updated, checked, λ end more tail.
+    done end (joined opened (joined child more))
+      ((raw, first, second, tree, read walk file (joined child more), parsed, covered end more tt), tail))
+
+pub complete : {dir : ℕ} {rows : List Entry} {start end : Trace} {targets buckets cache : Entries} →
+  RootScan dir [] rows targets start [] buckets cache end → All (Snapshot dir start end) targets
+complete {end = end} scan = (roots scan).3 end still tt
+
+-- Pick any successful map lookup. The result carries its own proof
+-- even when other paths or slots refer to the same object.
+pub lookup-covered : (P : Bytes → Bytes → Type 0) (xs : Entries) → All P xs →
+  (q : Bytes) → is_some (find-path q xs) ≡ true →
+  (id : Bytes) × (find-path q xs ≡ some id) × P q id
+lookup-covered _ [] _ _ found = absurd grind_qf
+lookup-covered P (kv ∷ xs) checked q found =
+  by_ordering (list_cmp nat_cmp q kv.0)
+    (λ lt. absurd grind_qf)
+    (λ eq.
+      let same = equal-bytes q kv.0 (grind_qf only (eq, list_ties eqb nat_cmp (λ x y. grind_qf) q kv.0)) in
+      (kv.1, grind_qf, rw same checked.0))
+    (λ gt.
+      let (id, match, evidence) = lookup-covered P xs checked.1 q grind_qf in
+      (id, grind_qf only (gt, match), evidence))

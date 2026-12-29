@@ -5,7 +5,7 @@ whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions the executable has no undefined behavior.
-All 129 functions marked `#[total]` have explicit functional postconditions. The entry point
+All 130 functions marked `#[total]` have explicit functional postconditions. The entry point
 permits panic and has no termination claim.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
@@ -126,15 +126,30 @@ copy falls outside those rules and can pass recovery.
   supplied ID. Its entry at the path's slot is the hash of a bucket
   validated for that slot. That bucket maps the path to the hash of a
   blob decoding to the returned bytes. These equalities need no collision
-  assumption. They do not prove that the name table identified the
-  right publication token. On success or failure `cat-walk` accounts for
+  assumption. The CLI proof below also connects the requested ID to
+  the journal. On success or failure `cat-walk` accounts for
   all I/O as object probes on the same directory descriptor. The same
   read-only trace property holds for listing and graph recovery. Their
   loops preserve the journal, pending objects and candidate list. On
   successful listing, `Manifest` starts with the requested snapshot ID,
   consumes every decoded slot in order, validates the referenced bucket
   there and checks every blob before inserting all its path and ID pairs.
-  Complete object enumeration during graph recovery remains open.
+* [Recovery coverage](proofs/Recovery.antt) starts with the journal
+  loaded during this invocation. `roots-sorted` and `roots-complete`
+  give a strictly ordered map of exactly the distinct published IDs,
+  including superseded targets. `RootScan`, `SlotScan` and `BlobScan`
+  consume all entries in the root map, each decoded tree and each
+  newly checked bucket. The bucket cache records the validated slot
+  with the ID. A different slot requires another check. Each cache
+  starts empty. A hit is justified by reads up to that point.
+  `published-objects` gives a `Snapshot` witness for any published ID
+  on a successful `recover`. For the root and every reachable bucket
+  and blob it gives a successful descriptor-relative load inside this
+  scan, address equality and the decoding result. `lookup-covered`
+  specializes the evidence to any successful slot or path lookup.
+  This proof allows shared objects and needs no collision assumption.
+  It concerns the bytes observed during the scan. It makes no claim
+  about unreachable files or changes to the store after a read.
 * [Store opening](proofs/Access.antt) starts with a directory descriptor.
   Creation initializes an empty store with the format header and no I/O.
   An existing store must read the journal through the same file reader.
@@ -412,9 +427,9 @@ copy falls outside those rules and can pass recovery.
 
 ## Trusted boundary
 
-1. **Bytes to observations.** Replay enumerates the distinct journal
-   targets. Complete enumeration of reachable buckets and blobs and a
-   stable mapping from every digest to its bytes remain assumptions.
+1. **Bytes to observations.** Recovery covers the reachable graph
+   observed on this run. Interpreting repeated reads as one immutable
+   object map requires stable files and a single body per address.
    Tokens compare complete identities, with 0 for absence and 1 for main.
    `Prepared`, `Bound`, `Digests` and `Exact` state
    obligations on observations. There is no proof that every actual
@@ -466,13 +481,13 @@ make test
 
 ## Evidence
 
-[Runtime 6f94847](https://github.com/vtemian/tig/tree/6f9484753ee28ec94c0733877c7a3f066419cf9e)
+[Runtime bb874ef](https://github.com/vtemian/tig/tree/bb874effa392be10b673cb1f5807d9a0f1eccdb8)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/ancestry9` the extraction. The theorem used
+`inputs` the build inputs and `out/coverage8` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -529,7 +544,13 @@ one journal open followed by one open per snapshot during `head`.
 A bad header stops before object access and a missing first snapshot
 stops before the second. A successful `cat` then opens the selected
 snapshot, bucket and blob with names computed independently. A missing
-slot stops at the snapshot. These counts are observations on this fixture.
+slot stops at the snapshot. A separate recovery fixture has four
+distinct snapshots and a duplicate branch tip. It checks all 16
+repository file opens, one for the journal, two per snapshot, one
+per distinct bucket (four) and one per distinct blob (three).
+Removing a blob used only by an intermediate snapshot fails recovery
+even though the latest version remains readable. These counts are
+observations on the fixtures.
 It injects ENOENT while reading and closing an existing blob and
 checks that the journal stays unchanged and no receipt is returned.
 It compares the rename destinations to independently hashed files for
