@@ -35,6 +35,7 @@ pub mod Payloads
 pub mod Continuity
 pub mod Parents
 pub mod Projection
+pub mod Namespace
 pub mod InputIo
 pub mod OutputIo
 pub mod Visibility

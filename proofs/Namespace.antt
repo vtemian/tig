@@ -1,0 +1,154 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Namespace ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+from native.List use length, get_elem?
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some, none
+from std.Bool use true, false, cond
+from std.Path use ◌≡◌, refl
+from std.Logic use ◌≢◌
+from Rattle.kernel.specs use Bytes, Entries, Index, Faithful, token, WireEvent, same
+from Rattle.kernel.specs use decode-snapshot, validate-bucket, address
+from Rattle.kernel.crate.proofs.Seals use bytes-of
+from Rattle.kernel.crate.proofs.Files use Files
+from Rattle.kernel.crate.proofs.Projection use Space, Respects
+from Rattle.kernel.crate.proofs.LogCodec use cases, same-self, address-id
+from Rattle.kernel.crate.proofs.Recovery use All, equal-bytes
+from Rattle.kernel.crate.proofs.Reachable use Blob, Bucket, Object, Closed, published-in
+from Rattle.kernel.crate.proofs.Closure use still-published
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+
+-- Extend the spelling list in the proof only. Repeated IDs use the
+-- original token if present and otherwise the first extra occurrence.
+abbrev position : Bytes → List Bytes → ℕ
+position _ [] = 0
+position id (x ∷ xs) = cond (same id x) 0 (suc (position id xs))
+
+found : (id : Bytes) (xs : List Bytes) (i : ℕ) → get_elem? xs i ≡ some id →
+  get_elem? xs (position id xs) ≡ some id
+found _ [] _ hit = absurd grind_qf
+found id (x ∷ xs) zero hit = grind_qf only (hit, same-self id)
+found id (x ∷ xs) (suc i) hit =
+  by_bool (same id x)
+    (λ yes. rw (yes, equal-bytes id x yes) refl)
+    (λ no. rw no (found id xs i hit))
+
+prefix : (id : Bytes) (xs extra : List Bytes) (i : ℕ) →
+  get_elem? xs i ≡ some id → get_elem? (xs ++ extra) i ≡ some id
+prefix _ [] _ _ hit = absurd grind_qf
+prefix _ (_ ∷ _) _ zero hit = hit
+prefix id (_ ∷ xs) extra (suc i) hit = prefix id xs extra i hit
+
+suffix : (xs extra : List Bytes) (i : ℕ) →
+  get_elem? (xs ++ extra) (length xs + i) ≡ get_elem? extra i
+suffix [] _ i = grind_qf
+suffix (_ ∷ xs) extra i = grind_qf only (suffix xs extra i)
+
+abbrev pub extend : List Bytes → Index → List Bytes → Space
+extend names table extra =
+  ((λ id. elim (token table id) [
+      some i ↦ i | none ↦ length names + position id extra
+    ]), bytes-of (names ++ extra))
+
+pub kept : {names : List Bytes} {table : Index} → Faithful names table →
+  (extra : List Bytes) → Respects table (extend names table extra)
+kept {names} valid extra id i hit =
+  (rw hit refl, rw (prefix id names extra i ((valid id i).0 hit)) refl)
+
+abbrev pub Named : Space → Bytes → Type 0
+Named s id = s.1 (s.0 id) ≡ id
+
+pub interned : {table : Index} {s : Space} {id : Bytes} {i : ℕ} →
+  Respects table s → token table id ≡ some i → Named s id
+interned {id = id} {i} kept hit =
+  let ok = kept id i hit in rw ok.0 ok.1
+
+pub distinct : {s : Space} (x y : Bytes) → Named s x → Named s y → s.0 x ≡ s.0 y → x ≡ y
+distinct x y named other same = grind_qf
+
+pub positive : {s : Space} {id raw : Bytes} →
+  s.1 0 ≡ [] → Named s id → id ≡ address raw → s.0 id ≢ 0
+positive {raw = raw} absent named exact missing =
+  absurd (grind_qf only (absent, named, exact, missing, address-id raw))
+
+abbrev Includes : Space → List Bytes → Type 0
+Includes _ [] = Unit
+Includes s (id ∷ rest) = Named s id × Includes s rest
+
+include-all : (s : Space) (xs : List Bytes) →
+  ((id : Bytes) (i : ℕ) → get_elem? xs i ≡ some id → Named s id) → Includes s xs
+include-all _ [] _ = tt
+include-all s (id ∷ rest) all =
+  (all id 0 refl, include-all s rest (λ q i. all q (suc i)))
+
+included : {names : List Bytes} {table : Index} → Faithful names table →
+  (extra : List Bytes) → Includes (extend names table extra) extra
+included {names} {table} valid extra =
+  include-all (extend names table extra) extra λ id i hit.
+  cases (token table id)
+    (λ miss. rw (miss, suffix names extra (position id extra), found id extra i hit) refl)
+    (λ n present. interned (kept valid extra) present)
+
+split : (s : Space) (xs ys : List Bytes) → Includes s (xs ++ ys) → Includes s xs × Includes s ys
+split _ [] _ names = (tt, names)
+split s (_ ∷ xs) ys (name, names) =
+  let (a, b) = split s xs ys names in ((name, a), b)
+
+-- Collect a finite list from the decoded graph, with no assumption
+-- that the process interned children or enumerated the directory.
+abbrev pub Leaf : Space → Files → Bytes → Bytes → Type 0
+Leaf s disk path id = Named s id × Blob disk path id
+
+abbrev pub Branch : Space → Files → Bytes → Bytes → Type 0
+Branch s disk slot id =
+  Named s id × (raw : Bytes) × (m : Entries) × Object disk id raw ×
+  (validate-bucket raw slot ≡ some m) × All (Leaf s disk) m
+
+abbrev pub Root : Space → Files → Bytes → Type 0
+Root s disk id =
+  Named s id × (raw first second : Bytes) × (tree : Entries) × Object disk id raw ×
+  (decode-snapshot raw ≡ some (first, second, tree)) × All (Branch s disk) tree
+
+abbrev pub Covers : Space → Files → List WireEvent → Type 0
+Covers s disk events = (id : Bytes) → published-in id false events ≡ true → Root s disk id
+
+leaves : {disk : Files} (xs : Entries) → All (Blob disk) xs →
+  (ids : List Bytes) × ((s : Space) → Includes s ids → All (Leaf s disk) xs)
+leaves [] _ = ([], λ _ _. tt)
+leaves {disk} (pair ∷ rest) (blob, tail) =
+  let (ids, checked) = leaves {disk = disk} rest tail in
+  (pair.1 ∷ ids, λ s names. ((names.0, blob), checked s names.1))
+
+branches : {disk : Files} (xs : Entries) → All (Bucket disk) xs →
+  (ids : List Bytes) × ((s : Space) → Includes s ids → All (Branch s disk) xs)
+branches [] _ = ([], λ _ _. tt)
+branches {disk} (pair ∷ rest) ((raw, m, obj, parsed, blobs), tail) =
+  let (a, files) = leaves {disk = disk} m blobs in
+  let (b, buckets) = branches {disk = disk} rest tail in
+  (pair.1 ∷ (a ++ b), λ s names.
+    let (left, right) = split s a b names.1 in
+    ((names.0, raw, m, obj, parsed, files s left), buckets s right))
+
+gather : {disk : Files} (events : List WireEvent) → Closed disk events →
+  (ids : List Bytes) × ((s : Space) → Includes s ids → Covers s disk events)
+gather [] _ = ([], λ _ _ _ bad. absurd grind_qf)
+gather {disk} (e ∷ rest) closed =
+  let (raw, first, second, tree, obj, parsed, buckets) =
+    closed e.2 (rw (same-self e.2) (still-published e.2 rest)) in
+  let (a, children) = branches {disk = disk} tree buckets in
+  let (b, later) = gather {disk = disk} rest (λ id hit.
+    by_bool (same e.2 id) (λ yes. closed id (rw yes (still-published id rest))) (λ no. closed id (rw no hit))) in
+  (e.2 ∷ (a ++ b), λ s names id published.
+    let (left, right) = split s a b names.1 in
+    by_bool (same e.2 id)
+      (λ yes. rw (← equal-bytes e.2 id yes) (names.0, raw, first, second, tree, obj, parsed, children s left))
+      (λ no. later s right id (rw no at published)))
+
+pub complete : {names : List Bytes} {table : Index} {disk : Files} {events : List WireEvent} →
+  Faithful names table → Closed disk events →
+  (s : Space) × Respects table s × Covers s disk events
+complete {names} {table} {disk} {events} valid closed =
+  let (ids, ok) = gather {disk = disk} events closed in
+  let s = extend names table ids in
+  (s, kept valid ids, ok s (included valid ids))

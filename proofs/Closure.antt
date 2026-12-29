@@ -30,9 +30,9 @@ from std.Option use Option, some
 from Rattle.kernel.specs use effect
 from std.Bool use true, false, cond
 
-seen : (id : Bytes) (events : List WireEvent) → published-in id true events ≡ true
-seen _ [] = refl
-seen id (e ∷ rest) = grind_qf only (seen id rest)
+pub still-published : (id : Bytes) (events : List WireEvent) → published-in id true events ≡ true
+still-published _ [] = refl
+still-published id (e ∷ rest) = grind_qf only (still-published id rest)
 
 -- If the tip changed from a different value to id, some event named id.
 pub previous : (q prior id : Bytes) (events : List WireEvent) →
@@ -40,7 +40,7 @@ pub previous : (q prior id : Bytes) (events : List WireEvent) →
 previous _ prior id [] different tip = absurd (different tip)
 previous q prior id (e ∷ rest) different tip =
   by_bool (same e.2 id)
-    (λ hit. rw hit (seen id rest))
+    (λ hit. rw hit (still-published id rest))
     (λ miss.
       let other : cond (same q e.0) e.2 prior ≢ id =
         λ eq. absurd (grind_qf only (eq, miss, different, same-self id)) in
