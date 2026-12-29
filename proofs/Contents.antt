@@ -1,0 +1,97 @@
+from RattleGenerated.Prelude use ThisTarget, Ok
+mod Contents ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Entries, Entry, Looked, still, joined
+from Rattle.kernel.specs use same, slot, address, find-path, decode-snapshot, validate-bucket, decode-blob
+from Rattle.kernel.crate.proofs.Access use decoded-walk
+from Rattle.kernel.crate.proofs.Recovery use Trace, All, lookup-covered
+from Rattle.kernel.crate.proofs.Files use Files, Stable, between, inspect, Extends
+from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket, Snapshot
+from Rattle.kernel.crate.proofs.Query use cases, lookup-id, by-id, remembered
+from Rattle.kernel.crate.proofs.LogCodec use same-self
+from std.List use List, []
+from std.Logic use inl, inr
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl
+from std.Bool use true, cond
+
+-- Distinguish broken verification, verified absence and actual bytes.
+-- The empty blob is some (some []).
+abbrev pub fetch : Files → Option Bytes → Option (Option Bytes)
+fetch _ none = some none
+fetch disk (some id) = elim (disk id) [
+    none ↦ none
+  | some raw ↦ cond (same id (address raw))
+      (elim (decode-blob raw) [ none ↦ none | some body ↦ some (some body) ]) none
+  ]
+
+abbrev pub read-file : Files → Bytes → Bytes → Option (Option Bytes)
+read-file disk id q = elim (lookup-id disk id q) [
+    none ↦ none
+  | some key ↦ fetch disk key
+  ]
+
+pub body : (disk : Files) (id raw payload : Bytes) →
+  Object disk id raw → decode-blob raw ≡ some payload → fetch disk (some id) ≡ some (some payload)
+body disk id raw payload (hit, hash) parsed =
+  let ok : same id (address raw) ≡ true = rw hash (same-self (address raw)) in
+  rw (hit, ok, parsed) refl
+
+-- Use only the three actual reads. A successful cat need not have
+-- observed any of the other children of this snapshot.
+pub observed : {dir : ℕ} {rows : List Entry} {before after : Trace} →
+  (id q payload : Bytes) → Looked dir [] rows id q before after (Ok payload) →
+  (disk : Files) → Stable dir before after disk → read-file disk id q ≡ some (some payload)
+observed _ _ _ (inl (_, _, bad)) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _)) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), inl (_, _, bad))) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), inr (_, _, inl (_, _, bad)))) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), inr (_, _, inr (_, _, _, inl (_, _, bad))))) _ _ =
+  absurd grind_qf
+observed id q payload (inr (_, a, b, tree, (_, inr (_, root)),
+    inr (child, index, inr (_, bucket, node, inr (blob, found, leaf))))) disk stable =
+  let first = decoded-walk {pending = []} {parse = decode-snapshot} (Ok (a, b, tree)) root in
+  let second = decoded-walk {pending = []} {parse = λ raw. validate-bucket raw (slot q)} (Ok bucket) node in
+  let third = decoded-walk {pending = []} {parse = decode-blob} (Ok payload) leaf in
+  let file = inspect [] id root.0 (between stable still (joined second third)) root.1 in
+  let middle = inspect [] child node.0 (between stable first third) node.1 in
+  let last = inspect [] blob leaf.0 (between stable (joined first second) still) leaf.1 in
+  let hash : same child (address node.0) ≡ true = rw middle.1 (same-self (address node.0)) in
+  rw (by-id disk id root.0 a b tree file root.2 q, index, middle.0, hash, node.2, found)
+    (body disk blob leaf.0 payload last leaf.2)
+
+-- A verified directory tree supplies the bytes for every positive
+-- lookup. An extension need only retain the old object files.
+abbrev pub Value : Files → Option Bytes → Type 0
+Value disk key = (v : Option Bytes) ×
+  ((final : Files) → Extends disk final → fetch final key ≡ some v)
+
+leaf : (disk : Files) (q : Bytes) (m : Entries) → All (Blob disk) m →
+  Value disk (find-path q m)
+leaf disk q m linked =
+  cases (find-path q m) (λ absent. rw absent (none, λ _ _. refl)) λ id found.
+    let (key, named, (raw, payload, file, parsed)) =
+      lookup-covered (Blob disk) m linked q (grind_qf only found) in
+    rw named (some payload, λ final grow.
+      body final key raw payload (grow key raw file.0, file.1) parsed)
+
+pub resolved : (disk : Files) (id q : Bytes) → Snapshot disk id →
+  (key : Option Bytes) × (lookup-id disk id q ≡ some key) × Value disk key
+resolved disk id q (raw, a, b, tree, file, parsed, buckets) =
+  let read = by-id disk id raw a b tree file parsed q in
+  cases (find-path (slot q) tree)
+    (λ absent. (none, rw (read, absent) refl, (none, λ _ _. refl)))
+    λ child found.
+      let (key, named, (bytes, m, obj, checked, blobs)) =
+        lookup-covered (Bucket disk) tree buckets (slot q) (grind_qf only found) in
+      let hash : same key (address bytes) ≡ true = rw obj.1 (same-self (address bytes)) in
+      (find-path q m, rw (read, named, obj.0, hash, checked) refl, leaf disk q m blobs)
+
+pub retained : (disk : Files) (id q : Bytes) → Snapshot disk id →
+  (v : Option Bytes) × (read-file disk id q ≡ some v) ×
+  ((final : Files) → Extends disk final → read-file final id q ≡ some v)
+retained disk id q closed =
+  let (key, lookup, (v, kept)) = resolved disk id q closed in
+  (v, rw lookup (kept disk (λ _ _ h. h)), λ final grow.
+    rw (remembered disk final id closed grow q, lookup) (kept final grow))

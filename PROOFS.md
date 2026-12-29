@@ -357,7 +357,16 @@ copy falls outside those rules and can pass recovery.
   `cli-log` filters those same events by the requested ref's bytes
   and serializes all matching next IDs in order. Both include LF.
   `cli-cat` gives the three digest equalities, lookups, decodes and
-  exact unframed blob reply. `cli-list` gives the manifest and ordered
+  exact unframed blob reply. Under stable reads, [Contents](proofs/Contents.antt)
+  ties all three file observations to lookup by the supplied snapshot
+  ID. No other bucket needs to be present for that result. For a closed
+  snapshot, every path has a definite answer, either absence or bytes.
+  The answer persists through any extension of the object map.
+  `Readback` specializes this result to a later successful `cat` of
+  that ID and path. The file observations must agree with the extended
+  image. The stdout payload must then be the same, and absence rules
+  out a successful exit. This does not guarantee a read will succeed.
+  `cli-list` gives the manifest and ordered
   JSON bytes with LF. Under stable reads, [the listing proof](proofs/Flatten.antt)
   establishes closure of the requested snapshot. It proves that the
   listed map has strictly ordered paths and canonical blob IDs, and
@@ -436,6 +445,8 @@ copy falls outside those rules and can pass recovery.
   prior closure premises. For each path, a one-sided change wins.
   If both sides changed it, they must agree and that value wins.
   Deletion counts as a change to absence. Empty blobs have nonempty IDs.
+  `MergeReadback` also proves the same rule for payloads and binds
+  all four versions to the stdout bytes of subsequent successful reads.
   This is a success theorem. The outer CLI proof does not yet identify
   every failure that originated in a conflicting merge plan.
   Other causes of merge failure include stale heads,
@@ -612,6 +623,16 @@ copy falls outside those rules and can pass recovery.
   installation and the receipt ID afterward. The successful CLI proofs
   for `put`, `rm` and `snapshot` use the compiled changes. For `merge`
   the equality uses the changes returned by the planner.
+* [Payloads](proofs/Payloads.antt) specifies the effect on any path by
+  folding the decoded edits over its old contents. Matching paths take
+  the new bytes or become absent on deletion. Other paths retain their
+  previous contents. Every prepared blob is present byte for byte
+  after installation, including reuse of existing or repeated objects.
+  `PatchReceipt` connects this fold to `Readback` of the returned ID
+  for `snapshot`, `put` and `rm`. The inputs are the decoded JSON patch
+  or a single edit with arbitrary stdin bytes or a deletion. This
+  argument uses equality of the stored bytes at each address and
+  requires no assumption that the hash function is injective.
 * [Edit receipts](proofs/Lib.antt) follow the same state through
   publication. `edit-order` binds a successful receipt to the exact
   snapshot bytes with the requested parents, authorization of the
@@ -635,9 +656,9 @@ copy falls outside those rules and can pass recovery.
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
-   reachability and per-path blob IDs at installation, including the
-   three merge inputs. Following input payloads through to later CLI
-   reads remains open. The stored history proof
+   reachability and per-path contents at installation, including the
+   three merge inputs. The readback theorem assumes a later stable
+   view that preserves the installed files. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The separate
    numeric model still needs the
@@ -685,13 +706,13 @@ make test
 
 ## Evidence
 
-[Runtime 072bfd0](https://github.com/vtemian/tig/tree/072bfd046ce119788e94b41ee652aa421afab3fc)
+[Runtime 4e95c67](https://github.com/vtemian/tig/tree/4e95c6795f2d7148fd5aa81836d5ba2df584fc38)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/ways3` the extraction. The theorem used
+`inputs` the build inputs and `out/lift2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction

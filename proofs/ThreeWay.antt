@@ -11,6 +11,7 @@ from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-put, lookup-covered,
 from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Extends
 from Rattle.kernel.crate.proofs.Flatten use exact
 from Rattle.kernel.crate.proofs.Closure use Edits
+from Rattle.kernel.crate.proofs.Contents use fetch, read-file
 from Rattle.kernel.crate.proofs.Transactions use manifest
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
 from native.Bool use eqb
@@ -106,3 +107,24 @@ installed {old = old} {left} {right} {changes} {disk} {final}
      remembered disk final base a.0 grow q ∙ a.2 q,
      remembered disk final expected b.0 grow q ∙ b.2 q,
      remembered disk final incoming c.0 grow q ∙ c.2 q, rw eq at after, correct q)
+
+-- Fetch is a function on complete IDs in a single directory image.
+-- Only equality in this direction is needed to lift the merge rule.
+lift : (disk : Files) (old left right next a b c r : Option Bytes) →
+  fetch disk old ≡ some a → fetch disk left ≡ some b → fetch disk right ≡ some c →
+  fetch disk next ≡ some r → Merged old left right next → Merged a b c r
+lift _ _ _ _ _ _ _ _ _ base ours theirs out (inl (eq, chosen)) =
+  inl (grind_qf only (base, ours, eq), grind_qf only (out, theirs, chosen))
+lift _ _ _ _ _ _ _ _ _ base ours theirs out (inr (inl eq, chosen)) =
+  inr (inl (grind_qf only (base, theirs, eq)), grind_qf only (out, ours, chosen))
+lift _ _ _ _ _ _ _ _ _ base ours theirs out (inr (inr eq, chosen)) =
+  inr (inr (grind_qf only (ours, theirs, eq)), grind_qf only (out, ours, chosen))
+
+pub payloads : (disk : Files) (base expected incoming receipt : Bytes) →
+  Outcome disk base expected incoming receipt → (q : Bytes) (a b c r : Option Bytes) →
+  read-file disk base q ≡ some a → read-file disk expected q ≡ some b →
+  read-file disk incoming q ≡ some c → read-file disk receipt q ≡ some r → Merged a b c r
+payloads disk base expected incoming receipt outcome q a b c r first second third last =
+  let (old, left, right, next, x, y, z, t, chosen) = outcome q in
+  lift disk old left right next a b c r (rw x at first) (rw y at second)
+    (rw z at third) (rw t at last) chosen

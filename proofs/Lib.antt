@@ -23,9 +23,11 @@ pub mod Immutability
 pub mod Reachable
 pub mod TreeOrigin
 pub mod Query
+pub mod Contents
 pub mod Links
 pub mod Assembly
 pub mod Closure
+pub mod Payloads
 pub mod Continuity
 pub mod Parents
 pub mod InputIo
@@ -78,6 +80,10 @@ use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
 use Rattle.kernel.crate.proofs.Flatten as listing
+use Rattle.kernel.crate.proofs.Contents as contents
+use Rattle.kernel.crate.proofs.Payloads as payloads
+from Rattle.kernel.specs use patch, content, Patch, compile-patch
+from Rattle.kernel.crate.proofs.Files use fresh as empty-files, transitive as grow-files
 use Rattle.kernel.crate.proofs.ThreeWay as three
 use Rattle.kernel.crate.proofs.InFlight as flight
 use Rattle.kernel.crate.proofs.Durability as power
@@ -903,6 +909,7 @@ pub cli-cat : {path id key : Bytes} {start end : List Exchange} →
   (id ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
   (find-path (slot key) tree ≡ some (address child)) × (validate-bucket child (slot key) ≡ some bucket) ×
   (find-path key bucket ≡ some (address blob)) × (decode-blob blob ≡ some payload) ×
+  ((disk : FileMap) → Stable fd loaded done disk → contents.read-file disk id key ≡ some (some payload)) ×
   WritesOn 1 payload closed end [] × (bytes_out 1 end ≡ bytes_out 1 closed ++ payload)
 cli-cat {path} {id} {key} success =
   let (fd, _, acquired, journal-end, loaded, done, closed, status, _, bytes, events, tail, _, prefix, rows, _, _, _, _,
@@ -915,7 +922,34 @@ cli-cat {path} {id} {key} success =
    recorded-in {id = id} {payload = bytes} seed fields.0 known,
    raw, first, second, tree, child, bucket, blob, bytes,
    cat-walk {dir = fd} {pending = []} {rows = rows} {id = id} {path = key} {before = loaded} {after = done}
-     {answer = Ok bytes} read, close, root, decoded, slot-id, valid, found, body, wrote, out)
+     {answer = Ok bytes} read, close, root, decoded, slot-id, valid, found, body,
+   contents.observed {rows = rows} id key bytes read, wrote, out)
+
+-- An actual later cat of this ID must return the same payload.
+-- A verified absence precludes status zero on such a read.
+abbrev pub Readback : FileMap → Bytes → Bytes → Option Bytes → Type 0
+Readback disk id q value =
+  (contents.read-file disk id q ≡ some value) ×
+  ((path : Bytes) (start end : List Exchange) →
+   Exited (T.Repository path (T.Cat id q)) start end 0 →
+   (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+   (events : List WireEvent) × (tail prefix payload : Bytes) × Attached path false start acquired (Ok fd) ×
+   JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded × Walk fd loaded done ×
+   Answered (closing fd) done closed status × WritesOn 1 payload closed end [] ×
+   (bytes_out 1 end ≡ bytes_out 1 closed ++ payload) ×
+   ((final : FileMap) → ExtendsFiles disk final → Stable fd loaded done final → value ≡ some payload))
+
+pub readback : (disk : FileMap) (id q : Bytes) → reachable.Snapshot disk id →
+  (value : Option Bytes) × Readback disk id q value
+readback disk id q snapshot =
+  let (value, at, later) = contents.retained disk id q snapshot in
+  (value, (at, λ path start end success.
+    let (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
+         attached, journal, replay, _, _, _, _, _, _, _, _, payload, walked, close,
+         _, _, _, _, _, _, actual, wrote, out) = cli-cat {path = path} {id = id} {key = q} success in
+    (fd, acquired, read, loaded, done, closed, status, events, tail, prefix, payload, attached,
+     journal, replay, walked, close, wrote, out,
+     λ final growth stable. grind_qf only (later final growth, actual final stable))))
 
 pub cli-list : {path id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.List id)) start end 0 →
@@ -1469,9 +1503,9 @@ input-bytes true (inr (_, _, _, _, _, bad)) = absurd grind_qf
 
 -- Snapshot, put and rm share everything after conversion to a plan.
 -- The input mode distinguishes a zero-byte stdin from no read at all.
-abbrev pub PatchReceipt : Bytes → Bytes → Bytes → Bool → (Bytes → Option (Entries × Entries)) →
+abbrev pub PatchReceipt : Bytes → Bytes → Bytes → Bool → (Bytes → Option Patch) →
   List Exchange → List Exchange → Type 0
-PatchReceipt path name expected reads plan start end =
+PatchReceipt path name expected reads parse start end =
   (fd : ℕ) × (payload receipt : Bytes) × (ready acquired read loaded staged built authorized installed done : List Exchange) ×
   (events : List WireEvent) × (tail seal prefix : Bytes) × (rows : List Entry) ×
   (original names : List Bytes) × (initial table : Index) ×
@@ -1480,7 +1514,7 @@ PatchReceipt path name expected reads plan start end =
   JournalRead fd acquired read (Ok (events, tail, prefix)) × Seeded names table ×
   Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
-  (plan payload ≡ some (changes, objects)) ×
+  (edits : Patch) × (parse payload ≡ some edits) × (compile-patch [] [] edits ≡ (changes, objects)) ×
   StagedBlobs fd [] [] loaded objects [] overlay blobs staged ×
   (built-edit : BuiltEdit fd overlay blobs rows expected [] changes staged built pending checked receipt) ×
   Preserves (names, table) source ×
@@ -1491,34 +1525,40 @@ PatchReceipt path name expected reads plan start end =
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   closure.InstalledEdit loaded events seal name expected changes receipt files ×
+  ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
+    Honors image files → Bounded (image installed) → reachable.Closed (image authorized) events →
+    (q : Bytes) → (prior : Option Bytes) × (contents.read-file (image authorized) expected q ≡ some prior) ×
+    Readback (image installed) receipt q (payloads.update q prior edits)) ×
   Installs loaded events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
-  (plan : Bytes → Option (Entries × Entries)) →
+  (parse : Bytes → Option Patch) →
   {fd : ℕ} {payload body : Bytes} {ready acquired read loaded done closed : List Exchange}
   {events : List WireEvent} {tail seal prefix : Bytes} {rows : List Entry}
   {original names : List Bytes} {initial table : Index} {status : Result ℕ ℕ} →
   Input reads start ready payload → Attached path false ready acquired (Ok fd) →
   JournalRead fd acquired read (Ok (events, tail, prefix)) → Seeded names table →
   Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
-  Replied (Patched (names, table) fd [] [] rows prefix seal name expected (plan payload) loaded done) (Ok body) →
+  Replied (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) loaded done) (Ok body) →
   Answered (closing fd) done closed status → WritesOn 1 body closed end [] →
-  bytes_out 1 end ≡ bytes_out 1 closed ++ body → PatchReceipt path name expected reads plan start end
-patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acquired} {read}
+  bytes_out 1 end ≡ bytes_out 1 closed ++ body → PatchReceipt path name expected reads parse start end
+patch-receipt {name = name} {expected} parse {fd} {payload} {ready = ready} {acquired} {read}
     {loaded} {done} {closed} {events} {tail} {seal} {prefix} {rows} {original} {names} {initial}
     {table} {status} input attached journal seed facts dispatch close wrote out =
   let (receipt, result, line) =
-    replied-id (Patched (names, table) fd [] [] rows prefix seal name expected (plan payload) loaded done) dispatch in
+    replied-id (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) loaded done) dispatch in
   let (pass, changes, objects, compiled, overlay, pending, blobs, checked, staged, built, authorized, installed,
        prepared, tree, (source, growth, approval), files, order, named) =
-    patch-order {prior = []} {seal = seal} {work = plan payload} result in
+    patch-order {prior = []} {seal = seal} {work = payloads.work (parse payload)} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
   let earlier = store-proof.blobs prepared in
+  let (edits, parsed, mapped) = payloads.unpack (parse payload) changes objects compiled in
+  let build = store-proof.edit {prior = blobs} expected [] changes receipt tree in
+  let last = target-walk {table = approval.5} (Ok approval.1) approval.7 in
   let stored = store-proof.submitted {table = approval.5} {target = approval.1} receipt
     (snapshot expected [] tree.8)
-    (store-proof.prepare {old = []} {pending = overlay} earlier
-      (store-proof.edit {prior = blobs} expected [] changes receipt tree)) approval.7 files in
+    (store-proof.prepare {old = []} {pending = overlay} earlier build) approval.7 files in
   let graph = closure.publication {prior = blobs} {table = approval.5} {target = approval.1}
     events seal name expected [] changes receipt matched.0 matched.1 earlier tree approval.7 files stored in
   let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt []
@@ -1526,31 +1566,50 @@ patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acqu
   (fd, payload, receipt, ready, acquired, read, loaded, staged, built, authorized, installed, done,
    events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
    blobs, checked, source, input, attached, journal, seed, facts,
-   matched.0, matched.1, compiled, prepared, tree, growth, approval,
+   matched.0, matched.1, edits, parsed, mapped, prepared, tree, growth, approval,
    written.0,
-   files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
+   files, stored, graph,
+   (λ image stable honors small closed q.
+     let old = image authorized in
+     let final = image installed in
+     let prefix = between stable still (joined build.0.0 last) in
+     let valid = (earlier.1 old prefix (empty-files old)).0 in
+     let saved = stored.0 image stable honors in
+     let kept = (build.0.1 old (between stable earlier.0 last) valid).1 in
+     let objects-on-disk = payloads.staged {final = final} prepared prefix (empty-files old)
+       (grow-files kept (λ id raw hit. saved.1 id ∙ hit)) tt in
+     let history = graph image stable honors small closed in
+     let seen = closure.previous name [] expected events (λ bad. absurd grind_qf) matched.1 in
+     let (prior, before, after) = payloads.result old final expected receipt edits changes objects mapped
+       (closed expected seen) saved.0 objects-on-disk history.1 q in
+     let event = wire-event seal name expected receipt in
+     let published = history.0 receipt (rw (reachable.last receipt false events event, same-bytes receipt) refl) in
+     let (value, reads) = readback final receipt q published in
+     let exact : value ≡ payloads.update q prior edits = grind_qf only (reads.0, after) in
+     (prior, before, rw exact at reads)),
+   rw written.1 (connect {events = events} {seal = seal} {name = name}
      {expected = expected} {files = files} stored.0
        (λ image stable honors small closed. (graph image stable honors small closed).0)),
    order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Snapshot name expected)) start end 0 →
-  PatchReceipt path name expected true patch-plan start end
+  PatchReceipt path name expected true patch start end
 cli-snapshot {path} {name} {expected} {start} success =
   let (fd, _, _, _, _, _, _, _, payload, _, _, _, _, _, _, _, _, _, _,
        accepted, attached, journal, _, seed, facts, dispatch, close, wrote, out) =
     existing-success {path = path} {cmd = T.Snapshot name expected} refl success in
-  patch-receipt {name = name} {expected = expected} {reads = true} {start = start} patch-plan {payload = payload}
+  patch-receipt {name = name} {expected = expected} {reads = true} {start = start} patch {payload = payload}
     (input-bytes true accepted) attached journal seed facts dispatch close wrote out
 
 pub cli-edit : {path name expected key : Bytes} {put : Bool} {start end : List Exchange} →
   Exited (T.Repository path (T.Edit name expected key put)) start end 0 →
-  PatchReceipt path name expected put (λ input. single-plan key input put) start end
+  PatchReceipt path name expected put (λ input. some [ (key, content put input) ]) start end
 cli-edit {path} {name} {expected} {key} {put} success =
   let (fd, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
        accepted, attached, journal, _, seed, facts, dispatch, close, wrote, out) =
     existing-success {path = path} {cmd = T.Edit name expected key put} refl success in
-  patch-receipt {name = name} {expected = expected} (λ input. single-plan key input put)
+  patch-receipt {name = name} {expected = expected} (λ input. some [ (key, content put input) ])
     (input-bytes put accepted) attached journal seed facts dispatch close wrote out
 
 -- A published token is already present at the end of replay, even
@@ -1623,6 +1682,26 @@ plan-inputs {expected = expected} {incoming} {rows} seed (replayed, cache, scann
    source original (base x y rows) (third.0 _ _ reverse) ancestor-seen,
    (at, bound, unique), root, lhs, rhs, plan, resolved)
 
+-- Relate every subsequent successful read of the four versions at
+-- this path to the exact payloads used by the three-way rule.
+abbrev pub MergeReadback : FileMap → Bytes → Bytes → Bytes → Bytes → Type 0
+MergeReadback disk base expected incoming receipt =
+  (q : Bytes) → (a b c result : Option Bytes) ×
+  Readback disk base q a × Readback disk expected q b ×
+  Readback disk incoming q c × Readback disk receipt q result × three.Merged a b c result
+
+merge-readback : (disk : FileMap) (base expected incoming receipt : Bytes) →
+  reachable.Snapshot disk base → reachable.Snapshot disk expected →
+  reachable.Snapshot disk incoming → reachable.Snapshot disk receipt →
+  three.Outcome disk base expected incoming receipt → MergeReadback disk base expected incoming receipt
+merge-readback disk base expected incoming receipt old left right next outcome q =
+  let (a, x) = readback disk base q old in
+  let (b, y) = readback disk expected q left in
+  let (c, z) = readback disk incoming q right in
+  let (r, t) = readback disk receipt q next in
+  (a, b, c, r, x, y, z, t,
+   three.payloads disk base expected incoming receipt outcome q a b c r x.0 y.0 z.0 t.0)
+
 pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Merge name expected incoming guard)) start end 0 →
   (fd : ℕ) × (receipt : Bytes) × (acquired read loaded planned built authorized installed done : List Exchange) ×
@@ -1645,7 +1724,8 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   closure.InstalledEdit planned events seal name expected changes receipt files ×
   ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
     Honors image files → Bounded (image installed) → reachable.Closed (image authorized) events →
-    three.Outcome (image installed) inputs.2 expected incoming receipt) ×
+    three.Outcome (image installed) inputs.2 expected incoming receipt ×
+    MergeReadback (image installed) inputs.2 expected incoming receipt) ×
   Installs planned events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
@@ -1676,8 +1756,15 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    written.0, files, stored, graph,
    (λ image stable honors small closed.
      let suffix = between stable (tx.planned plan.2) still in
-     three.installed inputs.2 expected incoming receipt inputs.13 inputs.14 inputs.15 inputs.16 inputs.17
-       (between stable still store) (stored.0 image suffix honors).0 (graph image suffix honors small closed).1),
+     let grow = (stored.0 image suffix honors).0 in
+     let history = graph image suffix honors small closed in
+     let outcome = three.installed inputs.2 expected incoming receipt inputs.13 inputs.14 inputs.15
+       inputs.16 inputs.17 (between stable still store) grow history.1 in
+     let kept = reachable.preserved {events = events} closed grow in
+     let event = wire-event seal name expected receipt in
+     let published = history.0 receipt (rw (reachable.last receipt false events event, same-bytes receipt) refl) in
+     (outcome, merge-readback (image installed) inputs.2 expected incoming receipt
+       (kept inputs.2 inputs.11.2) (kept expected inputs.9.2) (kept incoming inputs.10.2) published outcome)),
    rw written.1 (connect {events = events} {seal = seal} {name = name}
      {expected = expected} {files = files} stored.0
        (λ image stable honors small closed. (graph image stable honors small closed).0)), order,

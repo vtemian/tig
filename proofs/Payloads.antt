@@ -1,0 +1,117 @@
+from RattleGenerated.Prelude use ThisTarget, Ok
+mod Payloads ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Entries, Candidate, Patch, address, same, find-path, put-entry
+from Rattle.kernel.specs use edit-value, compile-patch, StagedBlobs, no-blobs, next-blob, still
+from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Fresh, view, Extends, reserve, transitive
+from Rattle.kernel.crate.proofs.Immutability use blobs
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Recovery use All, Trace, Sorted, sorted-put
+from Rattle.kernel.crate.proofs.PathEffects use delta, selected
+from Rattle.kernel.crate.proofs.Contents use fetch, body, read-file, resolved
+from Rattle.kernel.crate.proofs.Reachable use Snapshot
+from Rattle.kernel.crate.proofs.Closure use Edits
+from Rattle.kernel.crate.proofs.RoundTrip use blob
+from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
+from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, list_ties
+from Rattle.core.specs.Traits.Cmp use nat_cmp
+from native.Bool use eqb
+from native.List use length
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl, ap, ◌∙◌
+from std.Bool use cond
+
+abbrev pub Saved : Files → Entries → Type 0
+Saved final objects = All (λ id raw. final id ≡ some raw) objects
+
+-- Reservations check exact bytes in both the fresh and reuse cases.
+-- This permits different paths to refer to one stored object.
+pub staged : {dir : ℕ} {old : Entries} {prior : List Candidate} {before : Trace}
+    {objects rest pending : Entries} {batch : List Candidate} {after : Trace} {disk final : Files} →
+  StagedBlobs dir old prior before objects rest pending batch after →
+  Stable dir before after disk → Fresh disk old → Extends (view disk pending) final →
+  Saved final rest → Saved final objects
+staged no-blobs _ _ _ suffix = suffix
+staged {disk = disk} (next-blob id raw answer past proposed) stable valid grow suffix =
+  let left = blobs past in
+  let prefix = between stable still (proposed-walk (Ok answer) proposed) in
+  let prior = (left.1 disk prefix valid).0 in
+  let added = reserve id raw (between stable left.0 still) prior proposed.2 in
+  staged past prefix valid (transitive added.1 grow) (grow id raw added.2, suffix)
+
+-- A reference update on payloads, with no object IDs or tree layout.
+abbrev pub update : Bytes → Option Bytes → Patch → Option Bytes
+update _ prior [] = prior
+update q prior (p ∷ rest) = update q (cond (same q p.0) p.1 prior) rest
+
+split : (disk : Files) (objects : Entries) (id raw : Bytes) →
+  Saved disk (objects ++ [ (id, raw) ]) → Saved disk objects × (disk id ≡ some raw)
+split _ [] _ _ saved = (tt, saved.0)
+split disk (p ∷ rest) id raw saved =
+  let tail = split disk rest id raw saved.1 in ((saved.0, tail.0), tail.1)
+
+abbrev applied : Files → Entries → Bytes → Option Bytes → Option (Option Bytes)
+applied disk changes q base = fetch disk (delta base (find-path q changes))
+
+insert : (disk : Files) (changes : Entries) (k id : Bytes) (value : Option Bytes) →
+  Sorted changes → fetch disk (edit-value id) ≡ some value →
+  (q : Bytes) (base prior : Option Bytes) → applied disk changes q base ≡ some prior →
+  applied disk (put-entry changes k id) q base ≡ some (cond (same q k) value prior)
+insert disk changes k id value sorted stored q base prior initial =
+  let hit = lookup-inserted text_total k id q changes sorted in
+  grind_qf only (hit, list_ties eqb nat_cmp (λ x y. grind_qf) q k, stored, initial)
+
+named : (id : Bytes) → length id ≡ 64 → edit-value id ≡ some id
+named id width = rw width refl
+
+-- The compiler accumulates a sorted map of IDs and a list of tagged
+-- bodies. Consume the evidence for the bodies in reverse append order.
+compiled : (disk : Files) (changes objects : Entries) (patch : Patch) →
+  Sorted changes → Saved disk (compile-patch changes objects patch).1 →
+  Sorted (compile-patch changes objects patch).0 × Saved disk objects ×
+  ((q : Bytes) (base prior : Option Bytes) → applied disk changes q base ≡ some prior →
+    applied disk (compile-patch changes objects patch).0 q base ≡ some (update q prior patch))
+compiled _ _ _ [] sorted saved = (sorted, saved, λ _ _ _ h. h)
+compiled disk changes objects ((k, none) ∷ rest) sorted saved =
+  let tail = compiled disk (put-entry changes k []) objects rest (sorted-put k [] changes sorted) saved in
+  (tail.0, tail.1, λ q base prior initial.
+    tail.2 q base _ (insert disk changes k [] none sorted refl q base prior initial))
+compiled disk changes objects ((k, some payload) ∷ rest) sorted saved =
+  let raw = [ 98, 108, 111, 98, 0 ] ++ payload in
+  let id = address raw in
+  let tail = compiled disk (put-entry changes k id) (objects ++ [ (id, raw) ]) rest
+    (sorted-put k id changes sorted) saved in
+  let known = split disk objects id raw tail.1 in
+  let width : length id ≡ 64 = refl in
+  let stored : fetch disk (edit-value id) ≡ some (some payload) =
+    ap (fetch disk) (named id width) ∙ body disk id raw payload (known.1, refl) (blob payload) in
+  (tail.0, known.0, λ q base prior initial.
+    tail.2 q base _ (insert disk changes k id (some payload) sorted stored q base prior initial))
+
+-- Unlike a statement about blob IDs alone this uses possession of
+-- the exact emitted bytes, with no injectivity premise for address.
+pub result : (disk final : Files) (expected receipt : Bytes) (patch : Patch) (changes objects : Entries) →
+  compile-patch [] [] patch ≡ (changes, objects) → Snapshot disk expected → Extends disk final →
+  Saved final objects → Edits disk final expected changes receipt →
+  (q : Bytes) → (prior : Option Bytes) × (read-file disk expected q ≡ some prior) ×
+    (read-file final receipt q ≡ some (update q prior patch))
+result disk final expected receipt patch changes objects plan closed grow saved edits q =
+  let output = compile-patch [] [] patch in
+  let stored : Saved final output.1 = rw plan saved in
+  let built = compiled final [] [] patch tt stored in
+  let sorted : Sorted changes = rw plan at built.0 in
+  let (base, old, (prior, known)) = resolved disk expected q closed in
+  let (v, before, after) = edits q in
+  let eq : v ≡ base = grind_qf only (old, before) in
+  let actual = built.2 q base prior (known final grow) in
+  (prior, rw old (known disk (λ _ _ h. h)), rw (after, eq, selected q base changes sorted) (rw plan at actual))
+
+abbrev pub work : Option Patch → Option (Entries × Entries)
+work parsed = elim parsed [ none ↦ none | some edits ↦ some (compile-patch [] [] edits) ]
+
+pub unpack : (parsed : Option Patch) (changes objects : Entries) → work parsed ≡ some (changes, objects) →
+  (edits : Patch) × (parsed ≡ some edits) × (compile-patch [] [] edits ≡ (changes, objects))
+unpack none _ _ bad = absurd grind_qf
+unpack (some edits) _ _ ok = (edits, refl, grind_qf only ok)
