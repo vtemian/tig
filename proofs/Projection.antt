@@ -1,0 +1,115 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Projection ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, true, false
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl
+from std.Logic use ◌≢◌
+from Rattle.kernel.specs use Bytes, Entries, Entry, Target, Index, token, Seeded, Faithful
+from Rattle.kernel.specs use address, number, slot-index, decode-blob, decode-bucket, decode-snapshot
+from Rattle.kernel.crate.proofs.Seals use bytes-of
+from Rattle.kernel.crate.proofs.Files use Files, Extends
+from Rattle.kernel.crate.proofs.Parents use Observed
+from Rattle.kernel.crate.proofs.LogCodec use address-id
+from Rattle.kernel.crate.proofs.Extension use unique-token
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, Key, target, kind
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+
+-- Recovery interns snapshot IDs and their parents. A larger namespace
+-- for the children can use the same decoder if it preserves those tokens.
+abbrev pub Space : Type 0
+Space = (Bytes → ℕ) × (ℕ → Bytes)
+
+abbrev pub Respects : Index → Space → Type 0
+Respects table space = (id : Bytes) (i : ℕ) → token table id ≡ some i →
+  (space.0 id ≡ i) × (space.1 i ≡ id)
+
+abbrev value : Option ℕ → ℕ
+value none = 0
+value (some n) = n
+
+abbrev pub basic : List Bytes → Index → Space
+basic names table = ((λ id. value (token table id)), bytes-of names)
+
+pub respects : {names : List Bytes} {table : Index} →
+  Faithful names table → Respects table (basic names table)
+respects valid id i hit = (rw hit refl, rw ((valid id i).0 hit) refl)
+
+abbrev pub children : (Bytes → ℕ) → Space → Entries → List Key
+children _ _ [] = []
+children tag space (pair ∷ rest) = (tag pair.0, space.0 pair.1) ∷ children tag space rest
+
+width : (tag : Bytes → ℕ) (space : Space) (m : Entries) → length (children tag space m) ≡ length m
+width _ _ [] = refl
+width tag space (_ ∷ rest) = grind_qf only (width tag space rest)
+
+abbrev pub slot : Bytes → ℕ
+slot key = value (number key)
+
+abbrev pub Info : Type 0
+Info = ℕ × ℕ × Key × List Key
+
+abbrev pub bucket : Space → Entries → Info
+bucket _ [] = (0, 0, (0, 0), [])
+bucket s (pair ∷ rest) = (2, slot-index pair.0, (0, 0), children slot-index s (pair ∷ rest))
+
+abbrev pub decode : Space → Bytes → Info
+decode s raw = elim (decode-snapshot raw) [
+    some root ↦ (3, 0, (s.0 root.0, s.0 root.1), children slot s root.2)
+  | none ↦ elim (decode-bucket raw) [
+      some pairs ↦ bucket s pairs
+    | none ↦ elim (decode-blob raw) [
+        some _ ↦ (1, 0, (0, 0), []) | none ↦ (0, 0, (0, 0), [])
+      ]
+    ]
+]
+
+abbrev pub info : Space → Files → ℕ → Info
+info s disk i = elim (disk (s.1 i)) [
+    none ↦ (0, 0, (0, 0), []) | some raw ↦ decode s raw
+]
+
+abbrev pub codec : Space → Files → Codec
+codec s disk =
+  ((λ i. elim (disk (s.1 i)) [ none ↦ 0 | some raw ↦ s.0 (address raw) ]),
+   (λ i. (info s disk i).0), (λ i. (info s disk i).1),
+   (λ i. (info s disk i).2), (λ i. (info s disk i).3))
+
+abbrev pub occurs : ℕ → List Entry → Bool
+occurs _ [] = false
+occurs q (r ∷ rs) = cond (eqb q r.0.2) true (occurs q rs)
+
+-- Only snapshot membership is fixed. Other objects may be omitted
+-- from this projection, or included when proving graph closure.
+abbrev pub Roots : Codec → Db → List Entry → Type 0
+Roots c db rows = (i : ℕ) →
+  (occurs i rows ≡ true → db i ≡ i) × (kind c (db i) ≡ 3 → occurs i rows ≡ true)
+
+abbrev pub roots : List Entry → Db
+roots rows i = cond (occurs i rows) i 0
+
+pub restricted : (c : Codec) (rows : List Entry) → Roots c (roots rows) rows
+restricted c rows i =
+  (λ hit. rw hit refl, λ snap. by_bool (occurs i rows) (λ yes. yes)
+    (λ miss. absurd (grind_qf only (miss, snap))))
+
+-- The body token of a published snapshot is its key. The codec
+-- consults the bytes at that key, independently of the replay cache.
+pub observed : {table : Index} {names : List Bytes} {old disk : Files} {s : Space} →
+  Seeded names table → Respects table s → Extends old disk →
+  (db : Db) (i : ℕ) (t : Target) → db i ≡ i → Observed old table i t →
+  (target (codec s disk) db i ≡ t) × (kind (codec s disk) (db i) ≡ 3)
+observed {disk = disk} {s} seed kept grow db i t hit
+    (id, raw, first, second, tree, named, obj, parsed, left, right, snap, count) =
+  let nz : i ≢ 0 = λ zero.
+    let empty = unique-token {a = id} {b = []} seed.0 (rw zero at named) seed.1 in
+    absurd (grind_qf only (empty, obj.1, address-id raw)) in
+  let body = grow id raw obj.0 in
+  let shape : info s disk i ≡ (3, 0, (t.1, t.2), children slot s tree) =
+    rw ((kept id i named).1, body, parsed, (kept first t.1 left).0, (kept second t.2 right).0) refl in
+  (grind_qf only (nz, hit, shape, snap, count, width slot s tree),
+   grind_qf only (nz, hit, shape))

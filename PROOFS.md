@@ -243,6 +243,16 @@ copy falls outside those rules and can pass recovery.
   row to the final cache and `replay-checked` applies the reference
   replay theorem for every numeric ref. The syscall test revisits
   two targets in nonadjacent events and checks the exact open sequence.
+* [Snapshot projection](proofs/Projection.antt) decodes files by the full
+  ID spelled by each token. Under stable reads during replay, `cli-recover`
+  gives `Journal.Bound` and `Disk.Exact` for the index of published
+  snapshots. A row's kind, ordered parents and bucket count match the
+  file. An ID is in the loader's enumeration exactly when its logical
+  entry is a snapshot. The index takes membership from journal rows,
+  excluding orphan snapshots. `projected-roots` also applies to a
+  larger index with the same snapshot membership, preserved tokens and
+  preserved files. A separate trial at [5572014](https://github.com/vtemian/tig/tree/55720146095a655afc4606905c9b57110e2e3cb8)
+  reversing the decoded parents failed at `Projection.observed`.
 * On normal exits after locking an existing repository, `cli-preflight`
   exposes a load failure as `Unloaded`. A journal read or decode
   failure stops before replay. Otherwise a failed replay stops at the
@@ -732,9 +742,11 @@ copy falls outside those rules and can pass recovery.
    observed on this run. Interpreting repeated reads as one immutable
    object map requires stable files and a single body per address.
    Tokens compare complete identities, with 0 for absence and 1 for main.
-   The digest condition follows from replay. `Prepared`, `Bound` and
-   `Exact` still impose obligations on object observations in the
-   numeric model. We assume no collisions on this workload.
+   The digest condition follows from replay. Snapshot bindings and
+   enumeration follow for the snapshot index under stable reads. That
+   index alone omits child objects and does not establish `Graph.Well`.
+   `Authorize.Prepared` still requires faithful observations of the old
+   index and child links. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability and per-path contents at installation, including the
@@ -788,7 +800,7 @@ make test
 
 ## Evidence
 
-[Runtime e78f674](https://github.com/vtemian/tig/tree/e78f6742b2e5955d627c560f8b34e1b9f85d66ef)
+[Runtime 5572014](https://github.com/vtemian/tig/tree/55720146095a655afc4606905c9b57110e2e3cb8)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -796,7 +808,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/chainids3` the extraction.
+call tables, `inputs` the build inputs and `out/roots3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
