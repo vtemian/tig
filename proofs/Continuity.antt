@@ -1,0 +1,160 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Continuity ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.kernel.specs use Bytes, Entries, Entry, WireEvent, Dictionary, JournalRead, Installed
+from Rattle.kernel.specs use decode-snapshot, decode-journal, update, last-id, same
+from Rattle.kernel.crate.proofs.Files use Files, Extends, transitive, Stable, Honors
+from Rattle.kernel.crate.proofs.Immutability use Stored
+from Rattle.kernel.crate.proofs.Links use Bounded
+from Rattle.kernel.crate.proofs.Closure use PreservesGraph
+from Rattle.kernel.crate.proofs.Reachable use Snapshot, Closed, Object, preserved, keep-snapshot
+from Rattle.kernel.crate.proofs.Extension use Extended
+from Rattle.kernel.crate.proofs.LogCodec use event, same-self
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes
+from Rattle.kernel.crate.proofs.Closure use previous
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+use Rattle.kernel.crate.proofs.Restart as journal
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl
+from std.Option use some
+from std.Logic use ◌≢◌
+
+-- The raw argument will be the exact observation in the writer's
+-- Extended transition. An arbitrary preimage of the ID would not suffice.
+abbrev pub InstalledUpdate : Files → Files → List WireEvent → Bytes → Bytes → Bytes → Bytes → Bytes → Type 0
+InstalledUpdate old new events seal name expected next raw =
+  Extends old new × (new next ≡ some raw) ×
+  (Closed old events → Closed new (events ++ [ event seal name expected next ]))
+
+abbrev pub Installs : {fd : ℕ} {pending : Entries} {start end : List Exchange} →
+  List Exchange → List WireEvent → Bytes → Bytes → Bytes → Bytes → Bytes →
+  Installed fd pending start [] end → Type 0
+Installs {fd} {start = start} {end} before events seal name expected next raw files =
+  (image : List Exchange → Files) → Stable fd before start (image start) → Honors image files →
+  Bounded (image end) → InstalledUpdate (image start) (image end) events seal name expected next raw
+
+pub connect : {fd : ℕ} {pending : Entries} {before start end : List Exchange}
+    {events : List WireEvent} {seal name expected next raw first second : Bytes} {tree : Entries}
+    {files : Installed fd pending start [] end} →
+  Stored before next raw first second tree files → PreservesGraph before events seal name expected next files →
+  Installs before events seal name expected next raw files
+connect stored closed image stable honors small =
+  let result = stored image stable honors in
+  (result.0, result.2, closed image stable honors small)
+
+-- A crash with the old journal visible may leave extra objects behind.
+-- A visible replacement requires all of its object installations, even
+-- if a crash or output failure prevented receipt delivery.
+pub data Trace (start : Bytes) (initial : Files) : Bytes → Files → Type 0 where
+  stop : Trace start initial start initial
+  unchanged : {bytes : Bytes} {old new : Files} →
+    Trace start initial bytes old → Extends old new → Trace start initial bytes new
+  publish : {source final : Dictionary} {rows : List Entry} {row : Entry} {old new : Files} →
+    (bytes : Bytes) (events : List WireEvent) (prefix seal name expected next : Bytes) →
+    Trace start initial bytes old → decode-journal bytes ≡ some (events, seal, prefix) →
+    (ext : Extended prefix events seal name expected next source rows final row) →
+    InstalledUpdate old new events seal name expected next ext.5.3 →
+    Trace start initial (update prefix seal name expected next) new
+
+pub projected : {start : Bytes} {initial : Files} {end : Bytes} {final : Files} →
+  Trace start initial end final → journal.Trace start end × Extends initial final
+projected stop = (journal.stop, λ _ _ h. h)
+projected (unchanged past grow) =
+  let prior = projected past in (prior.0, transitive prior.1 grow)
+projected (publish {source} {final} {rows} {row} bytes events prefix seal name expected next past read ext files) =
+  let prior = projected past in
+  (journal.publish {source = source} {final = final} {rows = rows} {row = row}
+    bytes events prefix seal name expected next prior.0 read ext, transitive prior.1 files.0)
+
+-- The receipt and all subsequent first-parent edges exist in one
+-- common image. A separate Closed witness covers buckets and blobs.
+pub data Path (disk : Files) (receipt : Bytes) : Bytes → Type 0 where
+  origin : Snapshot disk receipt → Path disk receipt receipt
+  child : (old next raw second : Bytes) (tree : Entries) → Path disk receipt old →
+    Object disk next raw → decode-snapshot raw ≡ some (old, second, tree) → Path disk receipt next
+
+keep-path : {a b : Files} {receipt tip : Bytes} →
+  Extends a b → Path a receipt tip → Path b receipt tip
+keep-path {receipt = receipt} grow (origin root) = origin (keep-snapshot grow receipt root)
+keep-path grow (child old next raw second tree prior (found, hash) decoded) =
+  child old next raw second tree (keep-path grow prior) (grow next raw found, hash) decoded
+
+abbrev At : Files → Bytes → Bytes → List WireEvent → Type 0
+At disk q receipt events = Closed disk events × (last-id q [] events ≢ []) ×
+  Path disk receipt (last-id q [] events)
+
+abbrev Along : Files → Bytes → Bytes → Bytes → Type 0
+Along disk q receipt bytes = (events : List WireEvent) (seal prefix : Bytes) →
+  decode-journal bytes ≡ some (events, seal, prefix) → At disk q receipt events
+
+advanced : {prefix seal name expected next : Bytes} {events : List WireEvent}
+    {source final : Dictionary} {rows : List Entry} {row : Entry} {old new : Files} →
+  (q receipt : Bytes) (ext : Extended prefix events seal name expected next source rows final row) →
+  InstalledUpdate old new events seal name expected next ext.5.3 → At old q receipt events →
+  At new q receipt (events ++ [ event seal name expected next ])
+advanced {seal = seal} {name} {expected} {next} {events} q receipt ext files (closed, present, prior) =
+  let path = keep-path files.0 prior in
+  let change = ext.1 q in
+  let tip = ext.5 in
+  by_bool (same q name)
+    (λ hit.
+      let eq : last-id q [] events ≡ expected = grind_qf only (tip.0, hit, equal-bytes q name) in
+      let parent = tip.9 (rw eq at present) in
+      let edge = child expected next tip.3 tip.5 tip.6 (rw eq at path)
+        (files.1, tip.7) (rw parent at tip.8) in
+      (files.2 closed, rw (change, hit) tip.2, rw (change, hit) edge))
+    (λ miss. (files.2 closed, rw (change, miss) present, rw (change, miss) path))
+
+continue : {start q receipt : Bytes} {initial : Files} {end : Bytes} {final : Files} →
+  Along initial q receipt start → Trace start initial end final → Along final q receipt end
+continue initial stop events seal prefix read = initial events seal prefix read
+continue {q = q} {receipt} initial (unchanged past grow) events seal prefix read =
+  let old = continue {q = q} {receipt = receipt} initial past events seal prefix read in
+  (preserved {events = events} old.0 grow, old.1, keep-path grow old.2)
+continue {q = q} {receipt} initial
+    (publish {source} {final} {rows} {row} bytes events prefix seal name expected next past read ext files)
+    later last front decoded =
+  let eq : later ≡ events ++ [ event seal name expected next ] = grind_qf only (ext.0, decoded) in
+  let old = continue {q = q} {receipt = receipt} initial past events seal prefix read in
+  rw eq (advanced {prefix = prefix} {seal = seal} {name = name} {expected = expected} {next = next}
+    {source = source} {final = final} {rows = rows} {row = row} q receipt ext files old)
+
+abbrev pub Survived : Files → Files → Bytes → List WireEvent → Bytes → Bytes → Type 0
+Survived initial final end history name receipt =
+  Extends initial final × journal.Kept history name receipt end × Along final name receipt end
+
+pub survived : {source final : Dictionary} {rows : List Entry} {row : Entry} {end : Bytes}
+    {old installed disk : Files} →
+  (prefix : Bytes) (events : List WireEvent) (seal name expected next : Bytes) →
+  (ext : Extended prefix events seal name expected next source rows final row) →
+  InstalledUpdate old installed events seal name expected next ext.5.3 → Closed old events →
+  Trace (update prefix seal name expected next) installed end disk →
+  Survived installed disk end (events ++ [ event seal name expected next ]) name next
+survived {source} {final} {rows} {row} {installed = installed}
+    prefix events seal name expected next ext files prior future =
+  let history = events ++ [ event seal name expected next ] in
+  let latest : last-id name [] history ≡ next = grind_qf only (ext.1 name, same-self name) in
+  let closed = files.2 prior in
+  let seen = previous name [] next history (λ empty. absurd (ext.5.2 (grind_qf only empty))) latest in
+  let at : At installed name next history =
+    (closed, rw latest ext.5.2, rw latest (origin (closed next seen))) in
+  let start : Along installed name next (update prefix seal name expected next) = λ rows tail front read.
+    let eq : rows ≡ history = grind_qf only (ext.0, read) in rw eq at in
+  let projected = projected future in
+  (projected.1, journal.survived {source = source} {final = final} {rows = rows} {row = row}
+    prefix events seal name expected next ext projected.0,
+   continue {q = name} {receipt = next} start future)
+
+pub reloaded : {fd : ℕ} {acquired read : List Exchange} {history events : List WireEvent}
+    {seal prefix q receipt end : Bytes} {initial final : Files} →
+  Survived initial final end history q receipt →
+  (observed : JournalRead fd acquired read (Ok (events, seal, prefix))) → observed.0 ≡ end →
+  (suffix : List WireEvent) × (events ≡ history ++ suffix) × Closed final events ×
+  Path final receipt (last-id q [] events)
+reloaded {history = history} {events} {seal} {prefix} {q} {receipt} result observed same =
+  let prefix-proof = journal.reloaded {history = history} {q = q} {receipt = receipt} result.1 observed same in
+  let state = result.2 events seal prefix (rw same at observed.2) in
+  (prefix-proof.0, prefix-proof.1, state.0, state.2)

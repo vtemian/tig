@@ -23,6 +23,8 @@ pub mod Reachable
 pub mod TreeOrigin
 pub mod Links
 pub mod Closure
+pub mod Continuity
+pub mod Parents
 pub mod InputIo
 pub mod OutputIo
 pub mod Dispatch
@@ -63,8 +65,11 @@ use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
+from Rattle.kernel.crate.proofs.Continuity use Installs, connect, InstalledUpdate
+use Rattle.kernel.crate.proofs.Continuity as continuity
 pub from Rattle.kernel.crate.proofs.Reachable use published-in
-from Rattle.kernel.crate.proofs.Files use Stable, Files as FileMap, Honors
+from Rattle.kernel.crate.proofs.Files use Stable, Files as FileMap, Honors, between, inspect
+use Rattle.kernel.crate.proofs.Parents as parents
 from Rattle.kernel.crate.proofs.LogCodec use event as wire-event
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
@@ -1081,6 +1086,32 @@ published-objects {dir} {start} {end} {events = events} scan id published =
     (wire-roots events) (scan-proof.complete scan) id (grind_qf only (found, published)) in
   proof
 
+-- The target cache and the later reachability scan must see the
+-- same files. No equality of hashes is used to identify two reads.
+pub stored-parents : {dir : ℕ} {start end : List Exchange} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed dir [] start end events [] [] tail original initial names table rows seal →
+  (disk : FileMap) → Stable dir start end disk → parents.Complete disk events
+stored-parents {events = events} {names = names} {table = table} {rows}
+    seed (replayed, cache, loaded) disk stable id published =
+  let (_, ordered, reversed, fields, footer, ids, _, ok) = replayed in
+  let audit-ok = (checked rows (length ordered, footer) ids ok).0 in
+  let bound = cache-bound loaded (parents.at cache) (λ i t hit. rw hit) in
+  let (i, named, present) = parents.locate fields (rw (← reversed) audit-ok) id published refl in
+  let inspected = cache-source loaded in
+  let observed : (q : ℕ) (t : Target) → lookup (nat_cmp q) cache ≡ some t →
+      parents.Observed disk table q t = λ q t hit.
+    let (key, _, _, token-key, prior, read, later) = inspected.1 q t hit in
+    let found = inspect [] key read.0 (between stable prior later) read.4 in
+    (key, read.0, read.1, read.2, read.3, token-key, found, read.5, read.8, read.9) in
+  let known : (key : Bytes) (q : ℕ) → token table key ≡ some q → seen q rows ≢ 0 →
+      published-in key false events ≡ true = λ key q spelling exists.
+    recorded-in {id = key} {payload = []} seed replayed
+      ((names, table), ((λ _ _ h. h), λ h. h), (q, spelling, exists)) in
+  parents.family {events = events} cache seed observed rows (rw reversed bound) audit-ok
+    known id i named (rw reversed present)
+
 pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Exited (T.Repository path T.Recover) start end 0 →
   (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
@@ -1093,6 +1124,8 @@ pub cli-recover : {path : Bytes} {start end : List Exchange} →
   ((buckets blobs : Entries) × RootScan fd [] rows (wire-roots events) loaded [] buckets blobs done) ×
   ((id : Bytes) → published-in id false events ≡ true → scan-proof.Snapshot fd loaded done id []) ×
   ((disk : FileMap) → Stable fd loaded done disk → reachable.Closed disk events) ×
+  ((disk : FileMap) → Stable fd read done disk →
+    reachable.Closed disk events × parents.Complete disk events) ×
   Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
   WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
@@ -1110,7 +1143,11 @@ cli-recover {path} success =
   (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
    entries-before, valid, fields, map-replay valid fields, (buckets, blobs, rw exact at scanned),
-   graph, reachable.recovered {events = events} graph, replay, walked, close,
+   graph, reachable.recovered {events = events} graph,
+   (λ disk stable.
+     (reachable.recovered {events = events} graph disk (between stable replay still),
+      stored-parents valid fields disk (between stable still walked))),
+   replay, walked, close,
    rw reply at wrote, rw reply at out)
 
 -- A zero head after audit means there has been no publication on
@@ -1169,6 +1206,32 @@ field-seal empty no-events = empty
 field-seal _ (one-event {rows = rows} _ r _ _ _ _ _ _ named _) =
   rw (reverse-append rows [ r ]) named
 
+pub seal-agrees : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal → seal ≡ tail
+seal-agrees {seal = seal} {rows} seed (_, ordered, reversed, fields, footer, ids, named, ok) =
+  let good = checked rows (length ordered, footer) ids ok in
+  let current = field-seal seed.1 fields in
+  unique-token {i = footer} {a = seal} seed.0 (grind_qf only (current, reversed, good.2)) named
+
+-- Extend a history directly with the journal read and installation
+-- witnesses of a writer. Each such invocation has its own dictionary.
+pub continue-history : {fd : ℕ} {acquired read : List Exchange} {start tail : Bytes}
+    {initial old new : FileMap} {original names : List Bytes} {index table : Index}
+    {final : Dictionary} {rows : List Entry} {row : Entry} →
+  (events : List WireEvent) (prefix seal name expected next : Bytes) →
+  (journal : JournalRead fd acquired read (Ok (events, tail, prefix))) →
+  Seeded names table → Replayed events [] [] tail original index names table rows seal →
+  (written : Extended prefix events seal name expected next (names, table) rows final row) →
+  InstalledUpdate old new events seal name expected next written.5.3 →
+  continuity.Trace start initial journal.0 old →
+  continuity.Trace start initial (update prefix seal name expected next) new
+continue-history {names = names} {table = table} {final} {rows} {row}
+    events prefix seal name expected next journal seed replay written installed prior =
+  continuity.publish {source = (names, table)} {final = final} {rows = rows} {row = row}
+    journal.0 events prefix seal name expected next prior (rw (seal-agrees seed replay) journal.2)
+    written installed
+
 pub open-prefix : {dir : ℕ} {acquired read : List Exchange} {events : List WireEvent}
     {prefix tail seal : Bytes} {rows : List Entry}
     {original names : List Bytes} {initial table : Index} →
@@ -1176,10 +1239,10 @@ pub open-prefix : {dir : ℕ} {acquired read : List Exchange} {events : List Wir
   Replayed events [] [] tail original initial names table rows seal →
   OpenPrefix prefix events seal (names, table) rows
 open-prefix {events = events} {prefix} {tail} {seal} {rows = rows} (raw, _, parsed) seed
-    (_, ordered, reversed, fields, footer, ids, named, ok) =
+    (growth, ordered, reversed, fields, footer, ids, named, ok) =
   let good = checked rows (length ordered, footer) ids ok in
-  let current = field-seal seed.1 fields in
-  let eq = unique-token {i = footer} {a = seal} seed.0 (grind_qf only (current, reversed, good.2)) named in
+  let eq = seal-agrees {events = events} {tail = tail} {seal = seal} {rows = rows}
+    seed (growth, ordered, reversed, fields, footer, ids, named, ok) in
   (rw eq (decoded raw (events, tail, prefix) parsed), seed, good.0, ordered, reversed,
    grind_qf only (good.2, journal-proof.sequence rows good.0), fields,
    λ later grew q id named.
@@ -1197,13 +1260,14 @@ pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
   Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   (refname name ≡ true) × (find-path name (wire-refs events) ≡ none) × (published-in id false events ≡ true) ×
   (approval : Authorized fd [] (names, table) seal name [] id [] rows [] loaded ready 1) ×
-  Extended prefix events seal name [] id (names, table) rows
-    (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
+  (written : Extended prefix events seal name [] id (names, table) rows
+    (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd [] ready [] installed) ×
   store-proof.Stored loaded id approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   ((image : List Exchange → FileMap) → Stable fd loaded ready (image ready) → Honors image files →
     reachable.Closed (image ready) events →
     reachable.Closed (image installed) (events ++ [ wire-event seal name [] id ])) ×
+  Installs loaded events seal name [] id written.5.3 files ×
   JournalOrder fd (update prefix seal name [] id) installed done ×
   Answered (closing fd) done closed status × WritesOn 1 (id ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))
@@ -1220,14 +1284,19 @@ cli-branch {path} {name} {id} success =
   let body : bytes ≡ id ++ [ 10 ] = grind_qf only (line, exact) in
   let stored = store-proof.stored {table = approval.5} {target = approval.1}
     id (store-proof.unchanged {pending = []} still) approval.7 files in
+  let written = extend {pending = []} {batch = []} prefix seal name [] id [] (open-prefix journal seed facts.0)
+     ((λ _ _ h. h), λ h. h) valid refl approval in
   (fd, acquired, read, loaded, ready, installed, done, closed, status, events, tail, seal, prefix,
    original, names, initial, table, rows, grind_qf only (accepted, attached), journal, seed, facts,
    valid, absent, published, approval,
-   extend {pending = []} {batch = []} prefix seal name [] id [] (open-prefix journal seed facts.0)
-     ((λ _ _ h. h), λ h. h) valid refl approval,
+   written.0,
    files, stored,
    (λ image stable honors prior. reachable.branch {events = events} (wire-event seal name [] id)
      prior (stored image stable honors).0 published),
+   (λ image stable honors _.
+     let result = stored image stable honors in
+     (result.0, rw written.1 result.2, λ prior. reachable.branch {events = events} (wire-event seal name [] id)
+       prior result.0 published)),
    trace, close, rw body at wrote, rw body at out)
 
 -- The reply always follows a close attempt on the acquired directory.
@@ -1275,12 +1344,13 @@ pub cli-init : {path : Bytes} {start end : List Exchange} →
   ((bytes : Bytes) × Inspected fd pending id ready authorized (Ok bytes) ×
     (decode-snapshot bytes ≡ some ([], [], []))) ×
   (approval : Authorized fd pending initial [] (literal "main") [] id [] [] checked ready authorized 1) ×
-  Extended (literal "Tig 1" ++ [ 10 ]) [] [] (literal "main") [] id source []
-    (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
+  (written : Extended (literal "Tig 1" ++ [ 10 ]) [] [] (literal "main") [] id source []
+    (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted acquired id genesis approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   ((image : List Exchange → FileMap) → Stable fd acquired authorized (image authorized) → Honors image files →
     reachable.Closed (image installed) [ wire-event [] (literal "main") [] id ]) ×
+  Installs acquired [] [] (literal "main") [] id written.5.3 files ×
   JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id) installed done ×
   Receipt fd id done end
 cli-init {path} success =
@@ -1305,16 +1375,22 @@ cli-init {path} success =
         let submitted = store-proof.submitted {table = verified.5} {target = verified.1} (address genesis) genesis
           (store-proof.propose {kind = 3} {tag = 0} {edges = []} {prior = []}
             (address genesis) genesis (address genesis) (rw exact at proposed)) verified.7 files in
+        let written = extend {pending = pending} {batch = checked}
+           (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] (address genesis) []
+           (empty-prefix opened.4) grew refl refl verified in
         (fd, acquired, prepared, authorized, installed, done, pending, checked, (names, table), initial,
          grind_qf only (accepted, attached), opened.4, grew, rw exact at proposed,
          genesis-read {pending = pending} {source = initial} {batch = checked} valid verified, verified,
-         extend {pending = pending} {batch = checked}
-           (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] (address genesis) []
-           (empty-prefix opened.4) grew refl refl verified, files,
+         written.0, files,
          submitted, (λ image stable honors.
            let stored = submitted.0 image stable honors in
            reachable.initialized {disk = image installed} (wire-event [] (literal "main") [] (address genesis))
              refl (rw (submitted.1 (image authorized) stable) at stored.2)),
+         (λ image stable honors _.
+           let stored = submitted.0 image stable honors in
+           (stored.0, rw written.1 stored.2, λ _. reachable.initialized {disk = image installed}
+             (wire-event [] (literal "main") [] (address genesis))
+             refl (rw (submitted.1 (image authorized) stable) at stored.2))),
          subst (λ id. JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id)
                       installed done) exact order,
          (closed, status, close, rw body at wrote, rw body at out))
@@ -1389,12 +1465,13 @@ PatchReceipt path name expected reads plan start end =
   (built-edit : BuiltEdit fd overlay blobs rows expected [] changes staged built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt [] rows checked built authorized 1) ×
-  Extended prefix events seal name expected receipt (names, table) rows
-    (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
+  (written : Extended prefix events seal name expected receipt (names, table) rows
+    (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   closure.PreservesGraph loaded events seal name expected receipt files ×
+  Installs loaded events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
@@ -1422,15 +1499,17 @@ patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acqu
     (snapshot expected [] tree.8)
     (store-proof.prepare {old = []} {pending = overlay} earlier
       (store-proof.edit {prior = blobs} expected [] changes receipt tree)) approval.7 files in
+  let graph = closure.publication {prior = blobs} {table = approval.5} {target = approval.1}
+    events seal name expected [] changes receipt matched.0 matched.1 earlier tree approval.7 files stored in
+  let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt []
+     (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval in
   (fd, payload, receipt, ready, acquired, read, loaded, staged, built, authorized, installed, done,
    events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
    blobs, checked, source, input, attached, journal, seed, facts,
    matched.0, matched.1, compiled, prepared, tree, growth, approval,
-   extend {pending = pending} {batch = checked} prefix seal name expected receipt [] (open-prefix journal seed facts.0)
-     growth named (grind_qf only matched.0) approval,
-   files, stored,
-   closure.publication {prior = blobs} {table = approval.5} {target = approval.1}
-     events seal name expected [] changes receipt matched.0 matched.1 earlier tree approval.7 files stored,
+   written.0,
+   files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
+     {expected = expected} {files = files} stored.0 graph),
    order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
@@ -1537,12 +1616,13 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (built-edit : BuiltEdit fd [] [] rows expected incoming changes planned built pending checked receipt) ×
   Preserves (names, table) source ×
   (approval : Authorized fd pending source seal name expected receipt (required-id guard) rows checked built authorized 1) ×
-  Extended prefix events seal name expected receipt (names, table) rows
-    (approval.4, approval.5) (approval.0, approval.1, approval.2) ×
+  (written : Extended prefix events seal name expected receipt (names, table) rows
+    (approval.4, approval.5) (approval.0, approval.1, approval.2)) ×
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   closure.PreservesGraph planned events seal name expected receipt files ×
+  Installs planned events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, _, events, tail, seal, prefix,
@@ -1558,16 +1638,18 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   let stored = store-proof.submitted {table = approval.5} {target = approval.1} receipt
     (snapshot expected incoming tree.8)
     (store-proof.edit {prior = []} expected incoming changes receipt tree) approval.7 files in
+  let graph = closure.publication {prior = []} {table = approval.5} {target = approval.1}
+    events seal name expected incoming changes receipt matched.0 matched.1
+    (store-proof.unchanged {pending = []} still) tree approval.7 files stored in
+  let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt (required-id guard)
+     (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval in
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
    match-guard, plan-inputs seed facts plan, tree, growth, approval,
-   extend {pending = pending} {batch = checked} prefix seal name expected receipt (required-id guard)
-     (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval,
-   files, stored,
-   closure.publication {prior = []} {table = approval.5} {target = approval.1}
-     events seal name expected incoming changes receipt matched.0 matched.1
-     (store-proof.unchanged {pending = []} still) tree approval.7 files stored, order,
+   written.0,
+   files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
+     {expected = expected} {files = files} stored.0 graph), order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
