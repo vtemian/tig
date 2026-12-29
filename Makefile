@@ -358,8 +358,12 @@ test-retry: test-patch
 	printf x | t put main "$$base" k && exit 1 || test $$? = 1; \
 	cmp "$$d/old" "$$d/repo/journal"; mv "$$d/root" "$$d/repo/$$id"; \
 	test "$$(printf x | t put main "$$base" k)" = "$$id"; test ! -e "$$d/repo/pending"; \
+	head -c -80 "$$d/repo/journal" >"$$d/accepted"; \
 	printf y | t put main "$$id" k > /dev/full && exit 1 || test $$? = 1; \
 	tip=$$(t head main); test "$$(t cat "$$tip" k)" = y; \
+	cmp -n "$$(stat -c %s "$$d/accepted")" "$$d/accepted" "$$d/repo/journal"; \
+	printf '%s' "$$id" | cmp - <(dd if="$$d/repo/$$tip" bs=1 skip=17 count=64 status=none); \
+	cp "$$d/repo/journal" "$$d/superseded"; \
 	( trap '' XFSZ; prlimit --fsize=17:17 -- $(TIG) -d "$$d/repo" head main > "$$d/short" ) \
 	  && exit 1 || test $$? = 1; \
 	printf '%.17s' "$$tip" | cmp - "$$d/short"; \
@@ -367,6 +371,7 @@ test-retry: test-patch
 	printf y | t put main "$$id" k > "$$d/ack" 2>"$$d/error" && exit 1 || test $$? = 3; \
 	test ! -s "$$d/ack"; printf 'conflict\n' | cmp - "$$d/error"; \
 	t rm main "$$id" k 2>/dev/full && exit 1 || test $$? = 3; \
+	cmp "$$d/superseded" "$$d/repo/journal"; \
 	t invalid 2>/dev/full && exit 1 || test $$? = 2; \
 	$(TIG) --help >/dev/full && exit 1 || test $$? = 1; \
 	$(TIG) sha256 </dev/null >/dev/full && exit 1 || test $$? = 1; \

@@ -12,11 +12,22 @@ from Rattle.std.specs.System.Io use Exchange
 from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Index, Dictionary, Keeps, Preserves
 from Rattle.kernel.specs use Seeded, token, literal, RowFields, no-events, one-event, WireEvent
 from Rattle.kernel.specs use audit, covered, cursor, observe, recover, Replayed, Authorized
+from Rattle.kernel.specs use address, decode-snapshot, Faithful, head
 from Rattle.kernel.specs use decode-journal, update, hexword, refname, last-id, same
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.crate.proofs.LogCodec use Ready, header, initial, event, retained-prefix
 from Rattle.kernel.crate.proofs.LogCodec use ExpectedId, address-id, appended
 use Rattle.kernel.crate.proofs.Journal as journal
+
+pub unique-token : {names : List Bytes} {table : Index} {i : ℕ} {a b : Bytes} →
+  Faithful names table → token table a ≡ some i → token table b ≡ some i → a ≡ b
+unique-token {i = i} {a} {b} valid one two =
+  grind_qf only ((valid a i).0 one, (valid b i).0 two)
+
+abbrev pub NamesTip : List WireEvent → Dictionary → List Entry → Type 0
+NamesTip events source rows = (later : Dictionary) → Preserves source later →
+  (q : Bytes) (id : ℕ) → token later.1 q ≡ some id →
+  token later.1 (last-id q [] events) ≡ some (head id rows)
 
 -- A decoded prefix and a matching audit in the writer's dictionary.
 -- This also admits the empty prefix used by init.
@@ -24,11 +35,11 @@ abbrev pub OpenPrefix : Bytes → List WireEvent → Bytes → Dictionary → Li
 OpenPrefix prefix events prior source rows =
   Ready prefix events prior × Seeded source.0 source.1 × (audit rows ≡ true) ×
   (ordered : List Entry) × (rows ≡ reverse ordered) × (length ordered ≡ length rows) ×
-  RowFields events [] [] source.1 [] ordered prior
+  RowFields events [] [] source.1 [] ordered prior × NamesTip events source rows
 
 pub fresh : {names : List Bytes} {table : Index} →
   Seeded names table → OpenPrefix header [] [] (names, table) []
-fresh seed = (initial, seed, refl, [], refl, refl, no-events)
+fresh seed = (initial, seed, refl, [], refl, refl, no-events, λ _ step _ _ _. step.0 [] 0 seed.1)
 
 -- Lift old rows through table growth and leave the new event unread.
 more : {old new : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
@@ -64,6 +75,14 @@ pub after : (q prior : Bytes) (events : List WireEvent) (e : WireEvent) →
 after q prior [] e = refl
 after q prior (x ∷ xs) e = after q (cond (same q x.0) x.2 prior) xs e
 
+-- The old and new IDs are independent of this process's token assignment.
+abbrev pub Transition : List WireEvent → Bytes → Bytes → Bytes → Type 0
+Transition events name expected next =
+  (last-id name [] events ≡ expected) × (expected ≢ next) × (next ≢ []) ×
+  (raw first second : Bytes) × (tree : Entries) ×
+  (next ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
+  (expected ≢ [] → first ≡ expected)
+
 -- The row and final dictionary are the actual ones in the authorization.
 -- This is a replay witness, not a claim about a future process's numbering.
 abbrev pub Extended : Bytes → List WireEvent → Bytes → Bytes → Bytes → Bytes →
@@ -76,7 +95,7 @@ Extended prefix events prior name expected next source rows final row =
   ((q : Bytes) → last-id q [] written ≡ cond (same q name) next (last-id q [] events)) ×
   Seeded final.0 final.1 ×
   (replayed : Replayed written [] [] e.3 source.0 source.1 final.0 final.1 (row ∷ rows) e.3) ×
-  (replayed.5 ≡ targets (row ∷ rows))
+  (replayed.5 ≡ targets (row ∷ rows)) × Transition events name expected next
 
 pub extend : {fd : ℕ} {pending : Entries} {source staged : Dictionary} {events : List WireEvent}
     {rows : List Entry} {batch : List Candidate} {before done : List Exchange} →
@@ -87,7 +106,7 @@ pub extend : {fd : ℕ} {pending : Entries} {source staged : Dictionary} {events
   Extended prefix events prior name expected next source rows (approved.4, approved.5)
     (approved.0, approved.1, approved.2)
 extend {events = events} {rows} prefix prior name expected next guard
-    (ready, seed, audited, ordered, reversed, size, fields) kept valid old
+    (ready, seed, audited, ordered, reversed, size, fields, tips) kept valid old
     (cmd, t, stamp, required, names, final, grew, target,
      ref, was, now, seq, previous, seal, actual, _, approved) =
   let step = grow-both kept grew in
@@ -95,6 +114,16 @@ extend {events = events} {rows} prefix prior name expected next guard
   let r : Entry = (cmd, t, stamp) in
   let id : hexword next 64 ≡ true = rw target.4.3 (address-id target.0) in
   let ok = (journal.append r rows required 0 audited (grind_qf only approved)).0 in
+  let eligible = journal.accepted (cursor rows) r (observe r rows) required (grind_qf only approved) in
+  let snap = journal.snapshot r (observe r rows) eligible.2 in
+  let bound = tips (names, final) step name cmd.0 ref in
+  let faithful = step.1 seed.0 in
+  let absent = step.0 [] 0 seed.1 in
+  let tip = unique-token faithful (rw eligible.0 at bound) was in
+  let parent : expected ≢ [] → target.1 ≡ expected = λ exists.
+    let present : cmd.1 ≢ 0 = λ zero. exists (unique-token faithful (rw zero at was) absent) in
+    let eq = (journal.update r (observe r rows) eligible.2 present).0 in
+    unique-token faithful (rw eq at target.8) was in
   let extension = one-event e r (more e step.0 fields) ref was now
     (grind_qf only (size, seq)) previous seal actual in
   let recovered : recover (length (ordered ++ [ r ]), stamp.2) (r ∷ rows) (targets (r ∷ rows)) ≡ true =
@@ -102,4 +131,7 @@ extend {events = events} {rows} prefix prior name expected next guard
   (appended prefix prior name expected next ready valid old id, λ q. after q [] events e,
    (step.1 seed.0, step.0 [] 0 seed.1, step.0 (literal "main") 1 seed.2),
    (step, ordered ++ [ r ], grind_qf only (reversed, reverse-append ordered [ r ]), extension,
-    stamp.2, targets (r ∷ rows), seal, recovered), refl)
+    stamp.2, targets (r ∷ rows), seal, recovered), refl,
+   (tip, λ same. absurd (grind_qf only (same, snap.2, was, now)),
+    λ empty. absurd (grind_qf only (empty, snap.1, now, absent)),
+    target.0, target.1, target.2, target.3, target.4.3, target.5, parent))

@@ -15,6 +15,7 @@ pub mod Access
 pub mod Recovery
 pub mod LogCodec
 pub mod Extension
+pub mod Restart
 pub mod Preparation
 pub mod InputIo
 pub mod OutputIo
@@ -48,6 +49,7 @@ from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, r
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded
+pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
@@ -640,11 +642,6 @@ token-roundtrip {key = key} {i} valid step =
   let found = (step.3 valid key i).0 step.1 in
   grind_qf only found
 
-pub unique-token : {names : List Bytes} {table : Index} {i : ℕ} {a b : Bytes} →
-  Faithful names table → token table a ≡ some i → token table b ≡ some i → a ≡ b
-unique-token {i = i} {a} {b} valid one two =
-  grind_qf only ((valid a i).0 one, (valid b i).0 two)
-
 pub store-impl-Store-name-returns-then-n-truncating_cast {𝓁} :
   needs.store-impl-Store-name-returns-then-n-truncating_cast-goal {𝓁}
 store-impl-Store-name-returns-then-n-truncating_cast k =
@@ -1174,7 +1171,12 @@ open-prefix {events = events} {prefix} {tail} {seal} {rows = rows} (raw, _, pars
   let current = field-seal seed.1 fields in
   let eq = unique-token {i = footer} {a = seal} seed.0 (grind_qf only (current, reversed, good.2)) named in
   (rw eq (decoded raw (events, tail, prefix) parsed), seed, good.0, ordered, reversed,
-   grind_qf only (good.2, journal-proof.sequence rows good.0), fields)
+   grind_qf only (good.2, journal-proof.sequence rows good.0), fields,
+   λ later grew q id named.
+     let valid : Seeded later.0 later.1 =
+       (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
+     let (_, tip, exact) = wire-head valid (lift-rows grew.0 fields) q in
+     grind_qf only (tip, exact, named, reversed))
 
 pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Branch name id)) start end 0 →
@@ -1666,3 +1668,20 @@ cli-preflight {path} {cmd = cmd} change (inr (inr (d, c, payload, ready, closed,
           ])
       ])
   ]
+
+-- Compose two CLI results. The only inter-process equality is between
+-- the journal bytes installed by the winner and read by the next writer.
+pub conflict-after : {source final : Dictionary} {rows : List Entry} {row : Entry}
+    {fd : ℕ} {acquired read loaded done closed end : List Exchange}
+    {later : List WireEvent} {tail front : Bytes} {answer : Result Bytes Bytes} {status : ℕ} →
+  (prefix : Bytes) (events : List WireEvent) (seal name expected next : Bytes) →
+  hexword expected 64 ≡ true →
+  Extended prefix events seal name expected next source rows final row →
+  (observed : JournalRead fd acquired read (Ok (later, tail, front))) →
+  observed.0 ≡ update prefix seal name expected next →
+  Decision name expected later loaded done closed end answer status →
+  (done ≡ loaded) × Rejected (literal "conflict") 3 closed end answer status
+conflict-after prefix events seal name expected next valid ext observed bytes (inl (_, same)) =
+  absurd (grind_qf only (same, observed.2, bytes, ext.0, ext.1 name, same-bytes name, ext.5.1))
+conflict-after _ _ _ _ _ _ valid _ _ _ (inr (_, inl (bad, _))) = absurd grind_qf
+conflict-after _ _ _ _ _ _ _ _ _ _ (inr (stop, inr (_, _, result))) = (stop, result)
