@@ -1508,6 +1508,13 @@ last-id name prior [] = prior
 last-id name prior (event ∷ rest) =
   last-id name (cond (same name event.0) event.2 prior) rest
 
+abbrev pub wire-history : Bytes → Bytes → Bool → List WireEvent → Bytes
+wire-history _ out _ [] = out ++ [ 93 ]
+wire-history name out first (event ∷ rest) =
+  cond (same name event.0)
+    (wire-history name (quote (cond first out (out ++ [ 44 ])) event.2) false rest)
+    (wire-history name out first rest)
+
 abbrev pub Replayed : List WireEvent → List Entry → Bytes → Bytes → List Bytes → Index →
   List Bytes → Index → List Entry → Bytes → Type 0
 Replayed events prior first tail names table next updated rows seal =
