@@ -150,6 +150,31 @@ copy falls outside those rules and can pass recovery.
   This proof allows shared objects and needs no collision assumption.
   It concerns the bytes observed during the scan. It makes no claim
   about unreachable files or changes to the store after a read.
+* The [object directory model](proofs/Files.antt) maps a filename to
+  optional bytes. The journal and scratch file are separate. `Stable`
+  assumes successful reads within a locked phase agree with one map.
+  Only ENOENT on opening the object observes absence. `Honors` assumes
+  each successful staged replacement updates just its destination.
+  `reserve` proves that staging preserves existing objects and places
+  only absent names in the pending map. `installed` proves the ordered
+  renames realize that overlay at every key.
+* [Installation](proofs/Immutability.antt) threads this result through
+  the blob, bucket and snapshot staging loops. Given those filesystem
+  premises, every successful CLI publication preserves every existing
+  file in the object map and stores the exact snapshot inspected at
+  authorization under the receipt ID. For init, edits and merge,
+  `Submitted` also proves that the inspected bytes equal the ones
+  constructed for this request. A reused object must match byte for
+  byte. These results concern the file image after object installation,
+  before journal replacement and its durability barrier.
+* [Reachability](proofs/Reachable.antt) defines `Closed` on the byte
+  names and stored contents. Every published snapshot, each bucket it
+  names and every blob in those buckets must exist, decode and hash to
+  the referenced ID. Each bucket must also validate for the slot that
+  names it. Under stable reads, successful
+  CLI recovery establishes this property. Under the read and replacement
+  premises, init establishes it and branch preserves it. Any extension
+  of the object map preserves it for all prior events.
 * [Store opening](proofs/Access.antt) starts with a directory descriptor.
   Creation initializes an empty store with the format header and no I/O.
   An existing store must read the journal through the same file reader.
@@ -481,9 +506,9 @@ copy falls outside those rules and can pass recovery.
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
-   We still need to connect candidate tokens
-   to the actual object graph and derive the abstract storage and
-   recovery premises from a successful publication on a stable store.
+   The byte-level graph proof still needs closure of each new snapshot
+   after edits and merges. The separate numeric model still needs the
+   link from candidate tokens to its graph and storage premises.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -527,13 +552,13 @@ make test
 
 ## Evidence
 
-[Runtime f99b2f1](https://github.com/vtemian/tig/tree/f99b2f1970852cdb277e24bdde523b21412b986d)
+[Runtime af7434a](https://github.com/vtemian/tig/tree/af7434a296f227b9ad68458444142e34e94b9d0e)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/restart4` the extraction. The theorem used
+`inputs` the build inputs and `out/closed3` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
