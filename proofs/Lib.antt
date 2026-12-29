@@ -13,6 +13,8 @@ pub mod Slots
 pub mod RoundTrip
 pub mod Access
 pub mod Recovery
+pub mod LogCodec
+from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes
 pub mod Preparation
 pub mod InputIo
 pub mod OutputIo
@@ -115,10 +117,6 @@ tree-build-loop-step-preserved k =
       grind (auto, appended)
   | inr removed ↦ grind auto
   ]
-
-same-bytes : (x : Bytes) → same x x ≡ true
-same-bytes [] = refl
-same-bytes (b ∷ rest) = grind_qf only (same-bytes rest)
 
 pub identical-files : (base id : Bytes) → choose-file base id id ≡ 1
 identical-files base id = grind_qf only (same-bytes id)
