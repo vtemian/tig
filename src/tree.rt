@@ -549,7 +549,9 @@ impl Store {
             specs.Walk self.old.fd io.old io.new ×
             elim result [
               Ok _ ↦ specs.StagedBuckets self.old.fd self.old.pending self.old.checked io.old
-                (specs.outputs out (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new
+                (specs.outputs out (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new ×
+                specs.Named self.new.index self.old.checked
+                  (specs.bucket-ids (specs.outputs out (λ obj. (obj.id, obj.bytes)))) [] self.new.checked
             | Err _ ↦ Unit {0}
             ]
         }

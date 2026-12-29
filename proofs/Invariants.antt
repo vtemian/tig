@@ -385,7 +385,10 @@ patch-impl-Store-stage_blobs-io = record {
       (model.blobs n.args.objects (λ obj. (obj.id, obj.bytes)))
       (model.blobs n.item-iterator (λ obj. (obj.id, obj.bytes)))
       n.self.old.pending n.self.old.checked n.io.now ×
-    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index;
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index ×
+    model.Named n.self.old.index n.args.self.old.checked
+      (model.blob-ids (model.blobs n.args.objects (λ obj. (obj.id, obj.bytes))))
+      (model.blob-ids (model.blobs n.item-iterator (λ obj. (obj.id, obj.bytes)))) n.self.old.checked;
 }
 
 abbrev pub tree-impl-Store-stage_buckets {𝓁} : tree-impl-Store-stage_buckets-given {𝓁, _}
@@ -406,5 +409,8 @@ tree-impl-Store-stage_buckets-io = record {
       (model.outputs n.args.out (λ obj. (obj.id, obj.bytes)))
       (model.outputs n.key-iterator (λ obj. (obj.id, obj.bytes)))
       n.self.old.pending n.self.old.checked n.io.now ×
-    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index;
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index ×
+    model.Named n.self.old.index n.args.self.old.checked
+      (model.bucket-ids (model.outputs n.args.out (λ obj. (obj.id, obj.bytes))))
+      (model.bucket-ids (model.outputs n.key-iterator (λ obj. (obj.id, obj.bytes)))) n.self.old.checked;
 }
