@@ -132,7 +132,10 @@ store-impl-Store-replay-io = record {
     (n.self.old.checked ≡ n.args.self.old.checked) ×
     (model.last-seal n.self.old.seal n.event-iterator ≡ model.last-seal n.args.self.old.seal n.args.events) ×
     (length n.self.old.rows + length n.event-iterator ≡ length n.args.self.old.rows + length n.args.events) ×
-    model.Walk n.args.self.old.fd n.io.old n.io.now;
+    model.Walk n.args.self.old.fd n.io.old n.io.now ×
+    model.Grows n.args.self.old.names n.args.self.old.index n.self.old.names n.self.old.index ×
+    model.Indexed n.args.events n.args.self.old.rows n.args.self.old.seal n.self.old.index
+      n.event-iterator n.self.old.rows n.self.old.seal;
 }
 
 abbrev pub store-decode_journal {𝓁} : store-decode_journal-given {𝓁, _}

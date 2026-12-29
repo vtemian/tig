@@ -34,6 +34,12 @@ from std.Path use sym
 from native.Bool use eqb
 from native.List use length, get_elem?, get_elem?-eq-none
 from Rattle.kernel.specs use Index, token, Faithful, Interned, spelling
+from Rattle.kernel.specs use Seeded, RowFields, no-events, one-event, WireEvent, last-id, Replayed
+from Rattle.kernel.specs use current, literal
+from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append-nil
+from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
+from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
+from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
@@ -45,7 +51,11 @@ from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Checked, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, JournalOrder
-from Rattle.std.specs.System.Io use Exchange
+from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
+from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited
+from Rattle.kernel.specs use Started, Dispatched, is-init
+from Rattle.kernel.crate.proofs.Dispatch use repository-success
+use Rattle.kernel.types as T
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
     merged, origin, publish, replay, resolve, third, tip, updated
@@ -617,3 +627,206 @@ pub store-impl-Store-name-returns-then-n-truncating_cast {𝓁} :
 store-impl-Store-name-returns-then-n-truncating_cast k =
   let missing = get_elem?-eq-none k.args.self.now.names {n = k.args.n} (grind auto) in
   grind (auto, missing)
+
+abbrev ref-id : Index → List Entry → Bytes → ℕ
+ref-id table rows query = elim (token table query) [ none ↦ 0 | some n ↦ head n rows ]
+
+after-event : {names : List Bytes} {table : Index} → Faithful names table →
+  (query : Bytes) (row : Entry) (event : WireEvent) (rows : List Entry) →
+  token table event.0 ≡ some row.0.0 →
+  ref-id table (row ∷ rows) query ≡ cond (same query event.0) row.0.2 (ref-id table rows query)
+after-event {table = table} valid query row event rows named =
+  let matches : token table query ≡ some row.0.0 → query ≡ event.0 =
+    λ h. unique-token valid h named in
+  grind_qf only (matches, named, equal-bytes query event.0, same-bytes event.0)
+
+-- The rest of the events is a suffix of the original journal. Finishing
+-- the byte-level fold over it gives the same answer at every replay step.
+wire-head : {names : List Bytes} {table : Index} {events rest : List WireEvent}
+    {rows : List Entry} {seal : Bytes} → Seeded names table →
+  RowFields events [] [] table rest rows seal → (q : Bytes) →
+  (prior : Bytes) × (token table prior ≡ some (ref-id table (reverse rows) q)) ×
+  (last-id q prior rest ≡ last-id q [] events)
+wire-head seed no-events q = ([], grind_qf only seed.1, refl)
+wire-head {table = table} seed
+  (one-event {rows = rows} event row earlier named _ next _ _ _ _) q =
+  let (prior, found, result) = wire-head seed earlier q in
+  let change = after-event seed.0 q row event (reverse rows) named in
+  (cond (same q event.0) event.2 prior,
+   grind_qf only (found, next, change, reverse-append rows [ row ]), result)
+
+pub replay-head : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (q : Bytes) → token table (last-id q [] events) ≡ some (ref-id table rows q)
+replay-head valid (_, _, reversed, fields, _, _, _, _) q =
+  let (_, found, last) = wire-head valid fields q in
+  grind_qf only (found, last, reversed)
+
+abbrev head-reply : Result (ℕ × Bytes) Bytes → Result Bytes Bytes
+head-reply result = elim result [ Ok pair ↦ Ok (pair.1 ++ [ 10 ]) | Err e ↦ Err e ]
+
+pub head-from-events : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (q : Bytes) →
+  head-reply (current names table rows q) ≡
+    cond (same (last-id q [] events) []) (Err (literal "unknown ref")) (Ok (last-id q [] events ++ [ 10 ]))
+head-from-events {events} {rows = rows} {table = table} valid replayed q =
+  let id = last-id q [] events in
+  let code = ref-id table rows q in
+  let tip = replay-head valid replayed q in
+  let bytes = (valid.0 id code).0 tip in
+  let zero : token table id ≡ some 0 → id ≡ [] = λ h. unique-token valid.0 h valid.1 in
+  grind_qf only (tip, bytes, zero, equal-bytes id [], same-bytes [], valid.1)
+
+-- Keep the same descriptor, event stream, table and response through all
+-- successful commands on an existing store, including the close attempt.
+pub existing-success : {path : Bytes} {cmd : T.cli-Request} {start end : List Exchange} →
+  is-init cmd ≡ false → Exited (T.Repository path cmd) start end 0 →
+  (fd : ℕ) × (ready acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (payload bytes : Bytes) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
+  (rows : List Entry) × (original names : List Bytes) × (initial table : Index) ×
+  Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+  Attached path false ready acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  Seeded names table × Replayed events [] [] tail original initial names table rows seal ×
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done (Ok bytes) ×
+  Answered (closing fd) done closed status × WritesOn 1 bytes closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ bytes)
+existing-success {path} {cmd} existing success =
+  let (payload, bytes, ready, closed, accepted, ran, wrote, out) =
+    repository-success {dir = path} {cmd = cmd} success in
+  elim ran [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (fd, acquired, done, status, attached, locked, close) ↦
+    elim locked [
+      inl (_, _, bad) ↦ absurd grind_qf
+    | inr (loaded, rows, seal, prefix, names, table, opened, dispatch) ↦
+        let (read, events, tail, journal, walked, _, _, _, valid, original, initial, _, fields) =
+          rw existing at opened in
+        (fd, ready, acquired, read, loaded, done, closed, status, payload, bytes,
+         events, tail, seal, prefix, rows, original, names, initial, table,
+         accepted, rw existing at attached, journal, walked, valid, fields, dispatch, close, wrote, out)
+    ]
+  ]
+
+-- From the entry-point postcondition all the way to the decoded journal.
+pub cli-head : {path q : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Head q)) start end 0 →
+  (fd : ℕ) × (acquired read loaded closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) ×
+  Attached path false start acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  Answered (closing fd) loaded closed status × (last-id q [] events ≢ []) ×
+  WritesOn 1 (last-id q [] events ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (last-id q [] events ++ [ 10 ]))
+cli-head {path} {q} success =
+  let (fd, _, acquired, read, loaded, _, closed, status, _, bytes, events, tail,
+       _, prefix, rows, _, names, _, table, accepted, attached, journal, walked,
+       valid, fields, (finished, reply), close, wrote, out) =
+    existing-success {path = path} {cmd = T.Head q} refl success in
+  let mapped = head-from-events valid fields q in
+  let actual : Ok bytes ≡ head-reply (current names table rows q) = reply in
+  let body : bytes ≡ last-id q [] events ++ [ 10 ] = grind_qf only (mapped, actual) in
+  (fd, acquired, read, loaded, closed, status, events, tail, prefix,
+   grind_qf only (accepted, attached), journal, walked, rw finished at close,
+   grind_qf only (mapped, actual, same-bytes []), rw body at wrote, rw body at out)
+
+-- Extend the still-unprocessed suffix by one row. The filter compares
+-- bytes on the wire and numeric tokens in the implementation.
+log-step : {names : List Bytes} {table : Index} {q : Bytes} {id : ℕ} →
+  Faithful names table → token table q ≡ some id →
+  (row : Entry) (event : WireEvent) (more : List Entry) (rest : List WireEvent) →
+  token table event.0 ≡ some row.0.0 → token table event.2 ≡ some row.0.2 →
+  ((out : Bytes) (first : Bool) → history-tail names id out first more ≡ Ok (wire-history q out first rest)) →
+  (out : Bytes) (first : Bool) →
+  history-tail names id out first (row ∷ more) ≡ Ok (wire-history q out first (event ∷ rest))
+log-step {q = q} {id} valid key row event more rest named next tail out first =
+  let matches : row.0.0 ≡ id → q ≡ event.0 =
+    λ eq. unique-token valid key (rw eq at named) in
+  let bytes = (valid event.2 row.0.2).0 next in
+  let added = quote (cond first out (out ++ [ 44 ])) event.2 in
+  grind_qf only (matches, equal-bytes q event.0, named, key, bytes, same-bytes event.0,
+    tail out first, tail added false)
+
+log-rows : {names : List Bytes} {table : Index} {q : Bytes} {id : ℕ} →
+  {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  Faithful names table → token table q ≡ some id →
+  RowFields events [] [] table rest rows seal → (more : List Entry) →
+  ((out : Bytes) (first : Bool) → history-tail names id out first more ≡ Ok (wire-history q out first rest)) →
+  (out : Bytes) (first : Bool) →
+  history-tail names id out first (rows ++ more) ≡ Ok (wire-history q out first events)
+log-rows valid key no-events more tail = tail
+log-rows {rest = rest} valid key (one-event {rows = rows} event row earlier named _ next _ _ _ _) more tail =
+  rw (append_assoc rows [ row ] more)
+    (log-rows valid key earlier (row ∷ more) (log-step valid key row event more rest named next tail))
+
+pub log-from-events : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (q : Bytes) → history names table rows q ≡
+    cond (same (last-id q [] events) []) (Err (literal "unknown ref")) (Ok (wire-history q [ 91 ] true events))
+log-from-events {events} {rows = rows} {names = names} {table} valid replayed q =
+  let (_, ordered, reversed, fields, _, _, _, _) = replayed in
+  let history-of : (id : ℕ) → token table q ≡ some id →
+      history-tail names id [ 91 ] true (reverse rows) ≡ Ok (wire-history q [ 91 ] true events) =
+    λ id key.
+      let projected = log-rows valid.0 key fields [] (λ _ _. refl) [ 91 ] true in
+      grind_qf only (projected, append-nil ordered, reversed, reverse-reverse ordered) in
+  let head = head-from-events valid replayed q in
+  grind (head, history-of)
+
+pub cli-log : {path q : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Log q)) start end 0 →
+  (fd : ℕ) × (acquired read loaded closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) ×
+  Attached path false start acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  Answered (closing fd) loaded closed status × (last-id q [] events ≢ []) ×
+  WritesOn 1 (wire-history q [ 91 ] true events ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (wire-history q [ 91 ] true events ++ [ 10 ]))
+cli-log {path} {q} success =
+  let (fd, _, acquired, read, loaded, _, closed, status, _, bytes, events, tail,
+       _, prefix, _, _, _, _, _, accepted, attached, journal, walked,
+       valid, fields, (finished, reply), close, wrote, out) =
+    existing-success {path = path} {cmd = T.Log q} refl success in
+  let mapped = log-from-events valid fields q in
+  let body : bytes ≡ wire-history q [ 91 ] true events ++ [ 10 ] = grind_qf only (mapped, reply) in
+  (fd, acquired, read, loaded, closed, status, events, tail, prefix,
+   grind_qf only (accepted, attached), journal, walked, rw finished at close,
+   grind_qf only (mapped, reply, same-bytes []), rw body at wrote, rw body at out)
+
+-- A successful cat writes the decoded blob without formatting. The two
+-- map lookups and all three digest equalities refer to this invocation.
+pub cli-cat : {path id key : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.Cat id key)) start end 0 →
+  (fd : ℕ) × (loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (raw first second : Bytes) × (tree : Entries) × (child : Bytes) × (bucket : Entries) ×
+  (blob payload : Bytes) × Walk fd loaded done × Answered (closing fd) done closed status ×
+  (id ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
+  (find-path (slot key) tree ≡ some (address child)) × (validate-bucket child (slot key) ≡ some bucket) ×
+  (find-path key bucket ≡ some (address blob)) × (decode-blob blob ≡ some payload) ×
+  WritesOn 1 payload closed end [] × (bytes_out 1 end ≡ bytes_out 1 closed ++ payload)
+cli-cat {path} {id} {key} success =
+  let (fd, _, _, _, loaded, done, closed, status, _, bytes, _, _, _, _, rows, _, _, _, _,
+       _, _, _, _, _, _, read, close, wrote, out) =
+    existing-success {path = path} {cmd = T.Cat id key} refl success in
+  let (raw, first, second, tree, child, bucket, blob, root, decoded, slot-id, valid, found, body) =
+    cat-success {dir = fd} {pending = []} {rows = rows} {id = id} {path = key} {payload = bytes} {before = loaded} {after = done} read in
+  (fd, loaded, done, closed, status, raw, first, second, tree, child, bucket, blob, bytes,
+   cat-walk {dir = fd} {pending = []} {rows = rows} {id = id} {path = key} {before = loaded} {after = done}
+     {answer = Ok bytes} read, close, root, decoded, slot-id, valid, found, body, wrote, out)
+
+pub cli-list : {path id : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path (T.List id)) start end 0 →
+  (fd : ℕ) × (loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (rows : List Entry) × (entries : Entries) × Manifest fd [] rows id loaded done entries ×
+  Walk fd loaded done × Answered (closing fd) done closed status ×
+  WritesOn 1 (json [ 123 ] true entries ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true entries ++ [ 10 ]))
+cli-list {path} {id} success =
+  let (fd, _, _, _, loaded, done, closed, status, _, _, _, _, _, _, rows, _, _, _, _,
+       _, _, _, _, _, _, (walked, (entries, manifest, body)), close, wrote, out) =
+    existing-success {path = path} {cmd = T.List id} refl success in
+  (fd, loaded, done, closed, status, rows, entries, manifest, walked, close, rw body at wrote, rw body at out)

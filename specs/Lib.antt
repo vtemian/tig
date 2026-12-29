@@ -1475,6 +1475,55 @@ abbrev pub last-seal : Bytes → List WireEvent → Bytes
 last-seal prior [] = prior
 last-seal _ (e ∷ rest) = last-seal e.3 rest
 
+abbrev pub Grows : List Bytes → Index → List Bytes → Index → Type 0
+Grows names table next updated =
+  Keeps table updated × (Faithful names table → Faithful next updated)
+
+abbrev pub Seeded : List Bytes → Index → Type 0
+Seeded names table = Faithful names table × (token table [] ≡ some 0) ×
+  (token table (literal "main") ≡ some 1)
+
+-- Every consumed event names exactly the command and chain tokens in
+-- its row. The load cache supplies the target, independently of these fields.
+pub data RowFields (all : List WireEvent) (initial : List Entry) (first : Bytes) (table : Index) :
+    List WireEvent → List Entry → Bytes → Type 0 where
+  no-events : RowFields all initial first table all initial first
+  one-event : {remaining : List WireEvent} {rows : List Entry} {prior : Bytes} →
+    (event : WireEvent) (row : Entry) →
+    RowFields all initial first table (event ∷ remaining) rows prior →
+    token table event.0 ≡ some row.0.0 → token table event.1 ≡ some row.0.1 →
+    token table event.2 ≡ some row.0.2 → row.2.0 ≡ length rows + 1 →
+    token table prior ≡ some row.2.1 → token table event.3 ≡ some row.2.2 →
+    token table event.4 ≡ some row.2.3 →
+    RowFields all initial first table remaining (rows ++ [ row ]) event.3
+
+abbrev pub Indexed : List WireEvent → List Entry → Bytes → Index →
+  List WireEvent → List Entry → Bytes → Type 0
+Indexed all initial first table rest rows last = (later : Index) → Keeps table later →
+  RowFields all initial first later rest rows last
+
+-- Project the chronological wire events directly, without numeric tokens.
+abbrev pub last-id : Bytes → Bytes → List WireEvent → Bytes
+last-id name prior [] = prior
+last-id name prior (event ∷ rest) =
+  last-id name (cond (same name event.0) event.2 prior) rest
+
+abbrev pub wire-history : Bytes → Bytes → Bool → List WireEvent → Bytes
+wire-history _ out _ [] = out ++ [ 93 ]
+wire-history name out first (event ∷ rest) =
+  cond (same name event.0)
+    (wire-history name (quote (cond first out (out ++ [ 44 ])) event.2) false rest)
+    (wire-history name out first rest)
+
+abbrev pub Replayed : List WireEvent → List Entry → Bytes → Bytes → List Bytes → Index →
+  List Bytes → Index → List Entry → Bytes → Type 0
+Replayed events prior first tail names table next updated rows seal =
+  Grows names table next updated ×
+  (ordered : List Entry) × (rows ≡ reverse ordered) ×
+  RowFields events prior first updated [] ordered seal ×
+  (footer : ℕ) × (ids : List ℕ) × (token updated tail ≡ some footer) ×
+  (recover (length ordered, footer) rows ids ≡ true)
+
 abbrev pub AcceptedRows : List Entry → Type 0
 AcceptedRows rows =
   (footer : ℕ) × (ids : List ℕ) × (recover (length rows, footer) rows ids ≡ true)
@@ -1486,13 +1535,17 @@ StartingStore dir before now =
    Walking dir middle now)
 
 abbrev pub Opened : ℕ → Bool → List Exchange → List Exchange →
-  Result (List Entry × Bytes × Bytes) Bytes → Type 0
-Opened _ true before after answer =
-  (after ≡ before) × (answer ≡ Ok ([], [], literal "Tig 1" ++ [ 10 ]))
-Opened dir false before after (Ok (rows, seal, prefix)) =
+  Result (List Entry × Bytes × Bytes × List Bytes × Index) Bytes → Type 0
+Opened _ true before after (Ok (rows, seal, prefix, names, table)) =
+  (after ≡ before) × (rows ≡ []) × (seal ≡ []) × (prefix ≡ literal "Tig 1" ++ [ 10 ]) ×
+  Seeded names table
+Opened _ true _ _ (Err _) = ⊥
+Opened dir false before after (Ok (rows, seal, prefix, names, table)) =
   (middle : List Exchange) × (events : List WireEvent) × (tail : Bytes) ×
   JournalRead dir before middle (Ok (events, tail, prefix)) × Walk dir middle after ×
-  (length rows ≡ length events) × (seal ≡ last-seal [] events) × AcceptedRows rows
+  (length rows ≡ length events) × (seal ≡ last-seal [] events) × AcceptedRows rows ×
+  Seeded names table × (original : List Bytes) × (seed : Index) × Seeded original seed ×
+  Replayed events [] [] tail original seed names table rows seal
 Opened dir false before after (Err error) =
   JournalRead dir before after (Err error) ⊎
   ((middle : List Exchange) × (decoded : WireLog) × JournalRead dir before middle (Ok decoded) ×
@@ -1965,15 +2018,16 @@ abbrev pub UnderLock : ℕ → T.cli-Request → Bytes → List Exchange → Lis
 UnderLock dir cmd payload start now =
   ((is-init cmd ≡ false) × StartingStore dir start now) ⊎
   ((loaded : List Exchange) × (rows : List Entry) × (seal prefix : Bytes) ×
-   Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix)) ×
+   (names : List Bytes) × (table : Index) ×
+   Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix, names, table)) ×
    Dispatching dir [] [] rows prefix seal cmd payload loaded now)
 
 abbrev pub Locked : ℕ → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
 Locked dir cmd payload start end answer =
   ((error : Bytes) × Opened dir (is-init cmd) start end (Err error) × (answer ≡ Err error)) ⊎
   ((loaded : List Exchange) × (rows : List Entry) × (seal prefix : Bytes) ×
-   Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix)) ×
    (names : List Bytes) × (table : Index) ×
+   Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix, names, table)) ×
    Dispatched dir [] [] rows prefix seal names table cmd payload loaded end answer)
 
 abbrev pub Running : Bytes → T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
