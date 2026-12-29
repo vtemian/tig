@@ -21,6 +21,7 @@ pub mod Files
 pub mod Preparation
 pub mod Immutability
 pub mod Reachable
+pub mod Readability
 pub mod TreeOrigin
 pub mod Query
 pub mod Contents
@@ -77,6 +78,8 @@ from Rattle.kernel.crate.proofs.PathEffects use one-edit
 use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
+use Rattle.kernel.crate.proofs.Readability as io-proof
+from Rattle.kernel.crate.proofs.Access use decoded-walk
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
 use Rattle.kernel.crate.proofs.Flatten as listing
@@ -1124,14 +1127,15 @@ Unloaded fd acquired done error =
      RowFields events [] [] table (event ∷ rest) ordered seal ×
      Cached fd [] read [] table ordered cache ids now ×
      (token table event.2 ≡ some key) × (occurs key (reverse ordered) ≡ false) ×
-     Targeted fd [] event.2 table now done (Err error)) ⊎
+     Targeted fd [] event.2 table now done (Err error) × (published-in event.2 false events ≡ true) ×
+     ((disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd now done disk → ⊥)) ⊎
     (RowFields events [] [] table [] ordered seal × Cached fd [] read [] table ordered cache ids done ×
      (error ≡ literal "journal rejected") × BadRow (reverse ordered))))
 
 pub load-failure : {fd : ℕ} {acquired done : Trace} {error : Bytes} →
   Opened fd false acquired done (Err error) → Unloaded fd acquired done error
 load-failure (inl failed) = inl failed
-load-failure (inr (read, log, journal, walk, _, _, seed,
+load-failure {error = error} (inr (read, log, journal, walk, _, _, seed,
     (names, table, grew, ordered, seal, cache, ids, problem))) =
   let kept : Seeded names table =
     (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
@@ -1139,7 +1143,9 @@ load-failure (inr (read, log, journal, walk, _, _, seed,
     elim problem [
       inl (event, rest, now, key, fields, loaded, named, miss, failure) ↦
         inl (event, rest, now, key, fields, loaded, named,
-          grind_qf only (cached-ids loaded key, miss), failure)
+          grind_qf only (cached-ids loaded key, miss), failure, io-proof.next event fields,
+          λ disk closed reads. io-proof.readable-root {error = error} reads
+            (closed event.2 (io-proof.next event fields)) failure)
     | inr (footer, fields, loaded, named, bad, error) ↦
         let actual = anchored-log journal.0 log journal.2 in
         let position = stamp fields in
@@ -1310,6 +1316,42 @@ failed-audit {events = events} {rows = rows} valid ((_, ordered, reversed, field
         | inr (_, read) ↦ read
         ], failed)
     ])
+
+-- If all files of a closed graph load successfully, each of the
+-- failures exposed by failed-audit contradicts a specific object.
+pub intact : {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {start end : Trace} {error : Bytes} {disk : FileMap} →
+  reachable.Closed disk events → io-proof.Reads fd start end disk →
+  Damaged fd rows events start end error → ⊥
+intact {error = error} closed reads (id, _, _, _, _, _, published, scan, inl failed) =
+  io-proof.readable-root {error = error} (io-proof.within reads (scan-proof.roots-walk scan) still)
+    (closed id published) failed
+intact {error = error} {disk} closed reads
+    (id, _, _, _, _, _, published, scan, inr (_, first, second, tree, read, failed)) =
+  let (_, a, b, slots, object, parsed, children) = closed id published in
+  let prefix = scan-proof.roots-walk scan in
+  let opened = decoded-walk {pending = []} {id = id} {parse = decode-snapshot} (Ok (first, second, tree)) read in
+  let (suffix, impossible) = io-proof.failed-slots {error = error} failed in
+  let ok = io-proof.decoded decode-snapshot (a, b, slots) (io-proof.within reads prefix suffix)
+    object parsed (Ok (first, second, tree)) read in
+  let exact : tree ≡ slots = grind_qf only ok in
+  impossible disk (io-proof.within reads (joined prefix opened) still) (rw exact children)
+
+pub answered-audit : {fd : ℕ} {read loaded done : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  (answer : Result Bytes Bytes) → Dispatched fd [] [] rows [] seal names table T.Recover [] loaded done answer →
+  (disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk →
+  answer ≡ Ok (json [ 123 ] true (wire-refs events) ++ [ 10 ])
+answered-audit valid ((_, _, reversed, fields, _, _, _, _), _, _)
+    (Ok _) (_, (_, (mapped, _), body)) _ _ _ =
+  grind_qf only (reversed, refs-at valid.0 fields, mapped, body)
+answered-audit {events = events} {tail} {seal} {original} {names} {initial} valid reconstructed
+    (Err error) (_, failed) disk closed reads =
+  absurd (intact {events = events} {error = error} closed reads
+    (failed-audit {tail = tail} {error = error} {original = original} {initial = initial}
+      valid reconstructed failed))
 
 pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Exited (T.Repository path T.Recover) start end 0 →
@@ -2197,6 +2239,8 @@ pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
        Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer ×
        ((error : Bytes) → cmd ≡ T.Recover → answer ≡ Err error →
          Damaged fd rows events loaded done error × (status ≢ 0)) ×
+       (cmd ≡ T.Recover → (disk : FileMap) → reachable.Closed disk events →
+         io-proof.Reads fd loaded done disk → answer ≡ Ok (json [ 123 ] true (wire-refs events) ++ [ 10 ])) ×
        ((name expected : Bytes) → Changing name expected cmd →
         Decision name expected events loaded done closed end answer status ×
         ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
@@ -2241,6 +2285,8 @@ cli-preflight {path} {cmd} ordinary (inr (inr (d, c, payload, ready, closed, ans
                       inl ok ↦ grind_qf only (err, ok.0)
                     | inr bad ↦ grind_qf only (err, bad.0)
                     ])),
+                 (λ recovery. answered-audit {tail = tail} {original = original} {initial = initial}
+                    seed facts answer (rw recovery at dispatch)),
                  λ name expected change.
                  let test = gate {fd = fd} {prefix = prefix} {seal = seal} {payload = payload} change dispatch in
                  (decision-at {tail = tail} {original = original} {initial = initial} seed facts test sent,

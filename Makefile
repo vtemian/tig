@@ -172,6 +172,8 @@ test-replay:
 	blob_id() { printf 'blob\0%s' "$$1" | sha256sum | cut -d' ' -f1; }; \
 	bucket_id() { printf 'bucket\0\002\0\0\0\0\0\0\0%s@\0\0\0\0\0\0\0%s' "$$1" "$$(blob_id "$$2")" | sha256sum | cut -d' ' -f1; }; \
 	traced recover; test ! -s "$$d/err"; \
+	printf '{"duplicate":"%s","main":"%s"}\n' "$$last" "$$last" >"$$d/expected"; \
+	cmp "$$d/expected" "$$d/out"; \
 	{ printf '%s\n' journal "$$base" "$$both" "$$middle" "$$last" "$$base" "$$both" "$$middle" "$$last"; \
 	  printf '%s\n' "$$(bucket_id k2 A)" "$$(bucket_id k7 A)" "$$(bucket_id k2 B)" "$$(bucket_id k2 C)"; \
 	  printf '%s\n' "$$(blob_id A)" "$$(blob_id B)" "$$(blob_id C)"; } | sort | cmp - <(files | sort); \
@@ -188,7 +190,7 @@ test-replay:
 	  fi; \
 	  t ls "$$last" >/dev/null; test "$$(t cat "$$last" k2)" = C; \
 	  mv "$$d/saved" "$$dir/$$missing"; \
-	done; t recover >/dev/null; cmp "$$dir/journal" "$$d/prior"
+	done; t recover | cmp - "$$d/expected"; cmp "$$dir/journal" "$$d/prior"
 
 .PHONY: test-parent
 test-parent:

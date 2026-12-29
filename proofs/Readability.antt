@@ -1,0 +1,137 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Readability ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err, Result
+from Rattle.kernel.specs use Bytes, Entries, Entry, Index, WireEvent, RowFields, no-events, one-event
+from Rattle.kernel.specs use Walk, joined, still, Loaded, Inspected, Decoded, hexword
+from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
+from Rattle.kernel.specs use BlobScan, start-blobs, visit-blob, SlotScan, start-slots, visit-slot
+from Rattle.kernel.specs use FailedBlobs, FailedSlots
+from Rattle.kernel.crate.proofs.Files use Files
+from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket, Snapshot, published-in
+from Rattle.kernel.crate.proofs.Recovery use Trace, All
+from Rattle.kernel.crate.proofs.LogCodec use address-id, same-self
+from Rattle.kernel.crate.proofs.Access use decoded-walk
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some
+from std.Path use ◌≡◌, refl
+from std.Bool use true, false
+from std.Logic use inl, inr
+
+-- Only constrain actual loads of existing objects in this locked interval.
+-- Stable permits I/O failures. Here every such load must return its bytes.
+abbrev pub Reads : ℕ → Trace → Trace → Files → Type 0
+Reads dir start end disk =
+  (id raw : Bytes) (a b : Trace) (result : Result (Option Bytes) ℕ) →
+  Walk dir start a → hexword id 64 ≡ true → disk id ≡ some raw →
+  Loaded dir (id ++ [ 0 ]) a b result → Walk dir b end → result ≡ Ok (some raw)
+
+pub within : {dir : ℕ} {start a b end : Trace} {disk : Files} →
+  Reads dir start end disk → Walk dir start a → Walk dir b end → Reads dir a b disk
+within reads prefix suffix id raw left right result before valid file load after =
+  reads id raw left right result (joined prefix before) valid file load (joined after suffix)
+
+inspected : {dir : ℕ} {start end : Trace} {disk : Files} {id raw : Bytes} →
+  Reads dir start end disk → Object disk id raw →
+  (result : Result Bytes Bytes) → Inspected dir [] id start end result → result ≡ Ok raw
+inspected {raw = raw} _ (_, hash) _ (_, (_, inl (bad, _, _), _), _, _) =
+  absurd (grind_qf only (hash, bad, address-id raw))
+inspected _ _ _ (_, (_, inr (_, inl (_, hit, _, _)), _), _, _) = absurd grind_qf
+inspected {id = id} {raw} reads (file, hash) _
+    (_, (_, inr (valid, inr (_, result, load, answer)), req), checked, _) =
+  let ok = reads id raw _ _ result still valid file load still in
+  grind_qf only (ok, answer, req, checked, hash, same-self id)
+
+pub decoded : {A : Type 0} {dir : ℕ} {start end : Trace} {disk : Files} {id raw : Bytes} →
+  (parse : Bytes → Option A) (value : A) → Reads dir start end disk →
+  Object disk id raw → parse raw ≡ some value →
+  (answer : Result A Bytes) → Decoded dir [] id parse start end answer → answer ≡ Ok value
+decoded _ _ reads object exact (Ok _) (raw, file, parsed) =
+  grind_qf only (inspected reads object (Ok raw) file, exact, parsed)
+decoded _ _ reads object _ (Err error) (inl file) =
+  absurd (grind_qf only (inspected reads object (Err error) file))
+decoded _ _ reads object exact (Err _) (inr (raw, file, parsed)) =
+  absurd (grind_qf only (inspected reads object (Ok raw) file, exact, parsed))
+
+-- A partial scan drops a prefix. It cannot introduce a new edge.
+blobs : {dir : ℕ} {before : Trace} {bucket cache rest updated : Entries} {now : Trace} →
+  BlobScan dir [] bucket cache before rest updated now →
+  Walk dir before now × ((disk : Files) → All (Blob disk) bucket → All (Blob disk) rest)
+blobs start-blobs = (still, λ _ h. h)
+blobs (visit-blob _ _ past (inl (_, _, eq))) =
+  let (walk, tail) = blobs past in
+  (rw eq walk, λ disk all. (tail disk all).1)
+blobs (visit-blob _ id past (inr (_, payload, read, _))) =
+  let (walk, tail) = blobs past in
+  (joined walk (decoded-walk {pending = []} {id = id} {parse = decode-blob} (Ok payload) read),
+   λ disk all. (tail disk all).1)
+
+slots : {dir : ℕ} {before : Trace} {tree buckets cache rest updated checked : Entries} {now : Trace} →
+  SlotScan dir [] tree buckets cache before rest updated checked now →
+  Walk dir before now × ((disk : Files) → All (Bucket disk) tree → All (Bucket disk) rest)
+slots start-slots = (still, λ _ h. h)
+slots (visit-slot _ _ past (inl (_, _, _, eq))) =
+  let (walk, tail) = slots past in
+  (rw eq walk, λ disk all. (tail disk all).1)
+slots (visit-slot key id past (inr (_, bucket, _, read, scan, _))) =
+  let (walk, tail) = slots past in
+  let opened = decoded-walk {pending = []} {id = id} {parse = λ b. validate-bucket b key} (Ok bucket) read in
+  (joined walk (joined opened (blobs scan).0), λ disk all. (tail disk all).1)
+
+failed-blobs : {dir : ℕ} {start end : Trace} {bucket cache : Entries} {error : Bytes} →
+  FailedBlobs dir [] bucket cache start end error → Walk dir start end ×
+  ((disk : Files) → Reads dir start end disk → All (Blob disk) bucket → ⊥)
+failed-blobs {error = error} (_, id, _, _, _, scan, (_, failed)) =
+  let (prefix, tail) = blobs scan in
+  (joined prefix (decoded-walk {pending = []} {id = id} {parse = decode-blob} (Err error) failed),
+   λ disk reads all.
+     let (_, payload, object, parsed) = (tail disk all).0 in
+     let ok = decoded decode-blob payload (within reads prefix still) object parsed (Err error) failed in
+     absurd (grind_qf only ok))
+
+pub failed-slots : {dir : ℕ} {start end : Trace} {tree buckets cache : Entries} {error : Bytes} →
+  FailedSlots dir [] tree buckets cache start end error → Walk dir start end ×
+  ((disk : Files) → Reads dir start end disk → All (Bucket disk) tree → ⊥)
+failed-slots {error = error} (key, id, _, _, _, _, scan, (_, inl failed)) =
+  let (prefix, tail) = slots scan in
+  let parse = λ (b : Bytes). validate-bucket b key in
+  (joined prefix (decoded-walk {pending = []} {id = id} {parse = parse} (Err error) failed),
+   λ disk reads all.
+     let (_, entries, object, parsed, _) = (tail disk all).0 in
+     let ok = decoded parse entries (within reads prefix still) object parsed (Err error) failed in
+     absurd (grind_qf only ok))
+failed-slots {error = error} (key, id, _, _, _, _, scan, (_, inr (bucket, _, read, failed))) =
+  let (prefix, tail) = slots scan in
+  let parse = λ (b : Bytes). validate-bucket b key in
+  let opened = decoded-walk {pending = []} {id = id} {parse = parse} (Ok bucket) read in
+  let (suffix, impossible) = failed-blobs {error = error} failed in
+  (joined prefix (joined opened suffix), λ disk reads all.
+    let (_, entries, object, parsed, children) = (tail disk all).0 in
+    let ok = decoded parse entries (within reads prefix suffix) object parsed (Ok bucket) read in
+    let exact : bucket ≡ entries = grind_qf only ok in
+    impossible disk (within reads (joined prefix opened) still) (rw exact children))
+
+-- A target not yet loaded is still a member of the decoded log.
+stays : (id : Bytes) (events : List WireEvent) → published-in id true events ≡ true
+stays _ [] = refl
+stays id (e ∷ rest) = grind_qf only (stays id rest)
+
+in-log : {table : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  RowFields events [] [] table rest rows seal → (id : Bytes) →
+  published-in id false rest ≡ true → published-in id false events ≡ true
+in-log no-events _ h = h
+in-log (one-event {remaining} e _ past _ _ _ _ _ _ _) id found =
+  in-log past id (grind_qf only (found, stays id remaining))
+
+pub next : {table : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  (e : WireEvent) → RowFields events [] [] table (e ∷ rest) rows seal →
+  published-in e.2 false events ≡ true
+next {rest = rest} e fields = in-log fields e.2 (grind_qf only (same-self e.2, stays e.2 rest))
+
+pub readable-root : {dir : ℕ} {before after : Trace} {id error : Bytes} {disk : Files} →
+  Reads dir before after disk → Snapshot disk id →
+  Decoded dir [] id decode-snapshot before after (Err error) → ⊥
+readable-root {error = error} reads (_, a, b, slots, object, parsed, _) failed =
+  let ok = decoded decode-snapshot (a, b, slots) reads object parsed (Err error) failed in
+  absurd (grind_qf only ok)

@@ -242,6 +242,17 @@ copy falls outside those rules and can pass recovery.
   cannot cause an unpublished snapshot rejection. These witnesses
   include read errors, so they do not establish persistent damage.
   A failed `ls` similarly retains its manifest failure.
+* [Readability](proofs/Readability.antt) gives the converse after
+  replay. `Reads` requires each attempted load of an existing object
+  in this interval to return its bytes. `Stable` alone permits
+  I/O errors and constrains observations of absence too. For a closed
+  graph under `Reads`, every edge remaining in a partial scan leads
+  to a file whose digest and decoder check must succeed. In
+  [the CLI proof](proofs/Lib.antt), `intact` rules out each audit failure
+  and `answered-audit` gives the exact JSON ref map with LF before
+  delivery. Output can still fail. The same file condition also rules
+  out a failed snapshot load during replay. It leaves journal loading,
+  decoding and transaction validity as separate checks.
 * [Object reservation](src/store.rt) checks the pending map, then the
   same descriptor-relative file as a read. [The insertion proof](proofs/InputIo.antt)
   derives a valid ID, a pending map miss, ENOENT on the exact open
@@ -739,7 +750,7 @@ make test
 
 ## Evidence
 
-[Runtime c563955](https://github.com/vtemian/tig/tree/c5639558cf6dd3b339f10fb3794a4cd16065e221)
+[Runtime e3b5252](https://github.com/vtemian/tig/tree/e3b5252073924d4243e763d2ddd47c60706ce372)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -747,7 +758,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/damaged5` the extraction.
+call tables, `inputs` the build inputs and `out/readable4` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -831,7 +842,8 @@ repository file opens, one for the journal, two per snapshot, one
 per distinct bucket (four) and one per distinct blob (three).
 Removing a bucket or blob used only by an intermediate snapshot stops
 recovery at its first open of the missing file. The journal and latest
-snapshot remain readable. Restoring the file allows recovery to finish.
+snapshot remain readable. The test compares the exact JSON ref map
+before damage and after restoring the file.
 These counts are observations on the fixtures.
 It injects ENOENT while reading and closing an existing blob and
 checks that the journal stays unchanged and no receipt is returned.
