@@ -1980,16 +1980,16 @@ Initializing dir old prior rows prefix seal before now =
    Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
    Committing dir pending prefix seal name [] next [] rows checked middle now)
 
-abbrev pub Initialized : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+abbrev pub Initialized : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Initialized dir old prior rows prefix seal before after answer =
+Initialized source dir old prior rows prefix seal before after answer =
   let name = literal "main" in
   let id = address genesis in
   ((error : Bytes) × (answer ≡ Err error) × (pending : Entries) × (checked : List Candidate) ×
    Proposed dir old id genesis 3 0 [] prior before after pending checked (Err error)) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    Proposed dir old id genesis 3 0 [] prior before middle pending checked (Ok next) ×
-   (initial : Dictionary) ×
+   (initial : Dictionary) × Preserves source initial ×
    Committed dir pending initial prefix seal name [] next [] rows checked middle after answer)
 
 abbrev pub extend : Entries → Entries → Entries
@@ -2087,8 +2087,8 @@ MapReply _ (Err _) = Unit {0}
 
 abbrev pub Dispatched : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   List Bytes → Index → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Dispatched dir pending batch rows prefix seal _ _ T.Init _ start end =
-  Replied (Initialized dir pending batch rows prefix seal start end)
+Dispatched dir pending batch rows prefix seal names table T.Init _ start end =
+  Replied (Initialized (names, table) dir pending batch rows prefix seal start end)
 Dispatched dir pending batch rows prefix seal names table (T.Branch name id) _ start end =
   Replied (Committed dir pending (names, table) prefix seal name [] id [] rows batch start end)
 Dispatched dir pending batch rows prefix seal names table (T.Snapshot name expected) payload start end =

@@ -556,7 +556,7 @@ impl Store {
               io.old) io.log
         }
         ensures io {
-            specs.Initialized self.fd self.pending self.checked self.rows self.log self.seal
+            specs.Initialized (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {

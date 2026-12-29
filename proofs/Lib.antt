@@ -44,7 +44,7 @@ from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Repl
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
-from Rattle.kernel.specs use Initialized, Proposed, genesis
+from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
 use Rattle.kernel.crate.proofs.Journal as journal-proof
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk, target-walk
@@ -1152,13 +1152,42 @@ Receipt fd id done end =
   WritesOn 1 (id ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (id ++ [ 10 ]))
 
+pub seeded-after : {source final : Dictionary} → Seeded source.0 source.1 → Preserves source final →
+  Seeded final.0 final.1
+seeded-after seed grew =
+  (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2)
+
+pub genesis-decoded : decode-snapshot genesis ≡ some ([], [], [])
+genesis-decoded = refl
+
+-- The snapshot actually inspected by authorization must also have
+-- empty parents and no slots, without assuming the digest is injective.
+pub genesis-read : {dir : ℕ} {pending : Entries} {source : Dictionary} {id : Bytes}
+    {batch : List Candidate} {before after : List Exchange} →
+  Seeded source.0 source.1 →
+  Authorized dir pending source [] (literal "main") [] id [] [] batch before after 1 →
+  (bytes : Bytes) × Inspected dir pending id before after (Ok bytes) ×
+  (decode-snapshot bytes ≡ some ([], [], []))
+genesis-read {source = source} seed
+    (cmd, t, stamp, guard, names, final, grew, (bytes, first, second, tree, read, parsed, _, width, left, right),
+     _, _, _, seq, _, _, _, _, approved) =
+  let valid = seeded-after {source = source} {final = (names, final)} seed grew in
+  let e : Entry = (cmd, t, stamp) in
+  let allowed = journal-proof.accepted (0, 0) e (observe e []) guard (grind_qf only approved) in
+  let empty = journal-proof.genesis e (observe e []) allowed.2 seq in
+  let a = unique-token {b = []} valid.0 (rw empty.2 at left) valid.1 in
+  let b = unique-token {b = []} valid.0 (rw empty.3 at right) valid.1 in
+  (bytes, read, grind_qf only (a, b, parsed, empty.4, width))
+
 pub cli-init : {path : Bytes} {start end : List Exchange} →
   Exited (T.Repository path T.Init) start end 0 →
   let id = address genesis in
   (fd : ℕ) × (acquired ready authorized installed done : List Exchange) ×
-  (pending : Entries) × (checked : List Candidate) × (initial : Dictionary) ×
-  Attached path true start acquired (Ok fd) ×
+  (pending : Entries) × (checked : List Candidate) × (source initial : Dictionary) ×
+  Attached path true start acquired (Ok fd) × Seeded source.0 source.1 × Preserves source initial ×
   Proposed fd [] id genesis 3 0 [] [] acquired ready pending checked (Ok id) ×
+  ((bytes : Bytes) × Inspected fd pending id ready authorized (Ok bytes) ×
+    (decode-snapshot bytes ≡ some ([], [], []))) ×
   Authorized fd pending initial [] (literal "main") [] id [] [] checked ready authorized 1 ×
   Installed fd pending authorized [] installed ×
   JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id) installed done ×
@@ -1171,18 +1200,20 @@ cli-init {path} success =
   | inr (fd, acquired, done, status, attached, locked, close) ↦
     elim locked [
       inl (_, _, bad) ↦ absurd grind_qf
-    | inr (loaded, rows, seal, prefix, _, _, opened, dispatch) ↦
+    | inr (loaded, rows, seal, prefix, names, table, opened, dispatch) ↦
         let run = rw (opened.0, opened.1, opened.2, opened.3) at dispatch in
         let (receipt, fresh, line) =
-          replied-id (Initialized fd [] [] [] (literal "Tig 1" ++ [ 10 ]) [] acquired done) run in
-        let (exact, pending, checked, prepared, authorized, installed, proposed, (initial, approval),
+          replied-id (Initialized (names, table) fd [] [] [] (literal "Tig 1" ++ [ 10 ]) [] acquired done) run in
+        let (exact, pending, checked, prepared, authorized, installed, proposed, (initial, grew, approval),
              files, order) = genesis-order {prior = []} {rows = []}
                {prefix = literal "Tig 1" ++ [ 10 ]} {seal = []} fresh in
         let body : bytes ≡ address genesis ++ [ 10 ] = grind_qf only (line, exact) in
-        (fd, acquired, prepared, authorized, installed, done, pending, checked, initial,
-         grind_qf only (accepted, attached), rw exact at proposed,
-         subst (λ id. Authorized fd pending initial [] (literal "main") [] id [] [] checked
-                      prepared authorized 1) exact approval, files,
+        let verified = subst (λ id. Authorized fd pending initial [] (literal "main") [] id [] [] checked
+                      prepared authorized 1) exact approval in
+        let valid = seeded-after {source = (names, table)} {final = initial} opened.4 grew in
+        (fd, acquired, prepared, authorized, installed, done, pending, checked, (names, table), initial,
+         grind_qf only (accepted, attached), opened.4, grew, rw exact at proposed,
+         genesis-read {pending = pending} {source = initial} {batch = checked} valid verified, verified, files,
          subst (λ id. JournalOrder fd (update (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id)
                       installed done) exact order,
          (closed, status, close, rw body at wrote, rw body at out))
