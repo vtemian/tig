@@ -1,14 +1,14 @@
-revision af7434a296f227b9ad68458444142e34e94b9d0e
-tree f11f910049cec79a2f673ab4732bcb621e509e56
+revision 7ae50d9213aa2ac2d8a7a990f0d794f2fb4d50e9
+tree a1c45844e508513b276c19bff615243f6c151e34
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux x86_64
 theorem + verdict exit 0
-Tue Dec 29 05:19:42 UTC 2026
+Tue Dec 29 05:48:33 UTC 2026
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 be82103a538c4ced0f4503bb9c11d129db93cb15ebcbf6b39858e1d604bd12de  kernel
-ba01c797731b2668e37b07124d431cb21747eef3b2d0e2d83c9e8c42a70898b5  kernel.theorem
+9015f5143f22092f8c74a79b618e0476d580d865e6bf602cb990fa59e40f6737  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -42,3 +42,13 @@ error: list the fact that is missing, such as a lemma at its arguments; or call 
     |
 223 |      let safe : conflict ≡ false = grind_qf only (hit, nz) in
     |                                    ^^^^^^^^^^^^^^^^^^^^^^^
+
+Prior graph control at 7ae50d9213aa2ac2d8a7a990f0d794f2fb4d50e9. In proofs/Closure.antt require closure only for an empty history.
+Focused theorem diagnostic with --trial --no-callees --only codec-. No artifact emitted.
+7e992ed13da1dda75cf297a7909aaf52d14836204b959f945d777f275944f38b  out/graphhole1/proofs/Closure.antt
+diagnostic exit 1
+error: expected type `published-in expected false [] ≡ true`, but this has type `published-in expected false events ≡ true`
+   --> out/graphhole1/proofs/Closure.antt:115:64
+    |
+115 |     (between stable earlier.0 last) fresh-old (closed expected published)
+    |                                                                ^^^^^^^^^

@@ -175,6 +175,23 @@ copy falls outside those rules and can pass recovery.
   CLI recovery establishes this property. Under the read and replacement
   premises, init establishes it and branch preserves it. Any extension
   of the object map preserves it for all prior events.
+* [Tree assembly](proofs/TreeOrigin.antt) proves that a property of
+  slot and ID pairs holds throughout the result if it holds for the
+  original root and every emitted bucket. Deleting the last entry in
+  a bucket removes the slot. [Staging](proofs/Links.antt) connects the
+  two passes over the graph. Every new bucket's blobs are checked before
+  it is staged. The final pass checks every bucket in its slot.
+  Unchanged buckets inherit their blob checks from the prior graph.
+* [Publication](proofs/Closure.antt) proves `PreservesGraph` on successful
+  CLI snapshot, put, rm and merge. The prior graph must be closed for
+  the journal read by this invocation. Object reads must be stable from
+  staging through authorization (after planning for merge), replacements
+  must honor their destinations and each resulting object file must
+  be shorter than 2⁶⁴ bytes. Then the files installed before journal
+  replacement form a closed graph for the exact extended event list.
+  The proof matches stored bytes directly, including reused objects.
+  It does not need hash injectivity or assume any unchanged blob was
+  read again during the edit.
 * [Store opening](proofs/Access.antt) starts with a directory descriptor.
   Creation initializes an empty store with the format header and no I/O.
   An existing store must read the journal through the same file reader.
@@ -410,8 +427,10 @@ copy falls outside those rules and can pass recovery.
   two-digit slot keys, and 64-digit lowercase hex values. Buckets must
   be nonempty. For bucket validation, every path must also hash to the
   supplied slot. Snapshots require a valid parent pair and can have an
-  empty tree. The proofs do not establish that every caller constructs
-  a map satisfying these premises.
+  empty tree. Conversely, if a bucket or snapshot encoding is shorter
+  than 2⁶⁴ bytes and decoding succeeds, `bucket-exact` and `snapshot-exact`
+  recover precisely the input map and, for snapshots, both parents.
+  This direction does not assume the map was already valid.
 * The [journal](src/store.rt) contracts specify the exact hash of the
   supplied event fields and the command, seal and footer bytes appended
   to an existing prefix. `decode_journal` returns the exact chronological
@@ -506,9 +525,11 @@ copy falls outside those rules and can pass recovery.
    obligations on observations. There is no proof that every actual
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
-   The byte-level graph proof still needs closure of each new snapshot
-   after edits and merges. The separate numeric model still needs the
-   link from candidate tokens to its graph and storage premises.
+   The byte-level graph proof covers snapshot, bucket and blob
+   reachability. It still needs to connect per-path effects to the
+   installed bytes across the complete CLI and link stored parents
+   across restarts. The separate numeric model still needs the link
+   from candidate tokens to its graph and storage premises.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -552,13 +573,13 @@ make test
 
 ## Evidence
 
-[Runtime af7434a](https://github.com/vtemian/tig/tree/af7434a296f227b9ad68458444142e34e94b9d0e)
+[Runtime 7ae50d9](https://github.com/vtemian/tig/tree/7ae50d9213aa2ac2d8a7a990f0d794f2fb4d50e9)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/closed3` the extraction. The theorem used
+`inputs` the build inputs and `out/graph3` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -569,6 +590,9 @@ A focused theorem diagnostic rejected the return proof and the
 in the implementation and its fold in the spec to return the first
 candidate on ambiguity. A focused check rejected `selection` in
 `Ancestry.antt` because a nonzero result no longer ruled out a conflict.
+A fourth control weakened the prior graph premise in `PreservesGraph`
+to require closure only for an empty history. AnTT rejected the use of
+the expected tip as a published snapshot.
 The [measured builds](MEASUREMENTS.md)
 precede this reader. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.
