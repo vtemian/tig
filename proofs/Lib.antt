@@ -25,8 +25,8 @@ from Rattle.kernel.crate.needs use codec-utf8-returns-goal
 from Rattle.kernel.crate.needs use codec-same-returns-goal, store-verify-returns-then-same-goal,
     store-verify-returns-goal, store-reuse-returns-then-eq-goal, store-reuse-returns-goal
 from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
-from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each
-from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, by_ordering, flipped
+from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each, lookup, is_some
+from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, by_ordering, by_bool, flipped
 from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp, Less
 from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
     effect, same, find-path, group-at, put-entry, slot, Groups, routed
@@ -39,8 +39,10 @@ from Rattle.kernel.specs use current, literal
 from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append-nil
 from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
 from Rattle.kernel.specs use ref-map, wire-refs, remember
+from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
+from Rattle.kernel.specs use Targeted, still, joined
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
-from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk
+from Rattle.kernel.crate.proofs.Access use cat-success, cat-walk, target-walk
 from Rattle.kernel.specs use Revised, bucket-id, bucket, address
 from Rattle.kernel.crate.needs use tree-replace-returns-in-Some-goal, tree-replace-returns-in-None-goal
 from Rattle.kernel.crate.needs use tree-replace-returns-goal, tree-route-returns-goal
@@ -691,7 +693,8 @@ pub existing-success : {path : Bytes} {cmd : T.cli-Request} {start end : List Ex
   Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
   Attached path false ready acquired (Ok fd) ×
   JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
-  Seeded names table × Replayed events [] [] tail original initial names table rows seal ×
+  Seeded names table ×
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
   Dispatched fd [] [] rows prefix seal names table cmd payload loaded done (Ok bytes) ×
   Answered (closing fd) done closed status × WritesOn 1 bytes closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ bytes)
@@ -727,7 +730,7 @@ cli-head {path} {q} success =
        _, prefix, rows, _, names, _, table, accepted, attached, journal, walked,
        valid, fields, (finished, reply), close, wrote, out) =
     existing-success {path = path} {cmd = T.Head q} refl success in
-  let mapped = head-from-events valid fields q in
+  let mapped = head-from-events valid fields.0 q in
   let actual : Ok bytes ≡ head-reply (current names table rows q) = reply in
   let body : bytes ≡ last-id q [] events ++ [ 10 ] = grind_qf only (mapped, actual) in
   (fd, acquired, read, loaded, closed, status, events, tail, prefix,
@@ -792,7 +795,7 @@ cli-log {path} {q} success =
        _, prefix, _, _, _, _, _, accepted, attached, journal, walked,
        valid, fields, (finished, reply), close, wrote, out) =
     existing-success {path = path} {cmd = T.Log q} refl success in
-  let mapped = log-from-events valid fields q in
+  let mapped = log-from-events valid fields.0 q in
   let body : bytes ≡ wire-history q [ 91 ] true events ++ [ 10 ] = grind_qf only (mapped, reply) in
   (fd, acquired, read, loaded, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, walked, rw finished at close,
@@ -845,26 +848,6 @@ refs-at valid (one-event {rows = rows} event row earlier named _ next _ _ _ _) =
   let tip = (valid event.2 row.0.2).0 next in
   grind_qf only (prior, name, tip, reverse-append rows [ row ])
 
-pub cli-recover : {path : Bytes} {start end : List Exchange} →
-  Exited (T.Repository path T.Recover) start end 0 →
-  (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
-  (events : List WireEvent) × (tail prefix : Bytes) ×
-  Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
-  Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
-  WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
-  (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
-cli-recover {path} success =
-  let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, _, prefix,
-       _, _, _, _, _, accepted, attached, journal, replay, valid, fields,
-       (walked, (entries, mapped, body)), close, wrote, out) =
-    existing-success {path = path} {cmd = T.Recover} refl success in
-  let (_, _, reversed, rows, _, _, _, _) = fields in
-  let expected = refs-at valid.0 rows in
-  let reply : bytes ≡ json [ 123 ] true (wire-refs events) ++ [ 10 ] =
-    grind_qf only (body, expected, reversed, mapped) in
-  (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
-   grind_qf only (accepted, attached), journal, replay, walked, close, rw reply at wrote, rw reply at out)
-
 abbrev earlier : Bytes → Entries → Type 0
 earlier k xs = Each (λ (p : Bytes × Bytes). list_cmp nat_cmp k p.0 ≡ Less) xs
 
@@ -912,3 +895,132 @@ refs-latest q prior (e ∷ rest) =
   let inserted = lookup-inserted text_total e.0 e.2 q (wire-refs rest) (refs-sorted rest) in
   let later = refs-latest q (cond (same q e.0) e.2 prior) rest in
   grind_qf only (later, inserted, equal-bytes q e.0, list_ties eqb nat_cmp (λ x y. grind_qf) q e.0)
+
+-- The ID vector records precisely the distinct snapshot targets used
+-- in the journal. Nothing about unreferenced files is needed here.
+abbrev occurs : ℕ → List Entry → Bool
+occurs _ [] = false
+occurs q (r ∷ rs) = cond (eqb q r.0.2) true (occurs q rs)
+
+after-id : (q key : ℕ) (ids : List ℕ) →
+  disk.has q (ids ++ [ key ]) ≡ cond (eqb q key) true (disk.has q ids)
+after-id _ _ [] = refl
+after-id q key (x ∷ xs) = grind_qf only (after-id q key xs)
+
+mod _ {dir : ℕ} {pending : Entries} {start : List Exchange} {index : Index} where
+  pub cached-ids : {rows : List Entry} {cache : Targets} {ids : List ℕ} {end : List Exchange} →
+    Cached dir pending start [] index rows cache ids end → (q : ℕ) →
+    (disk.has q ids ≡ is_some (lookup (nat_cmp q) cache)) ×
+    (disk.has q ids ≡ occurs q (reverse rows))
+  cached-ids cold _ = (refl, refl)
+  cached-ids (hit-target {rows} r past hit) q =
+    let prior = cached-ids past q in
+    (prior.0, grind_qf only (prior, hit, reverse-append rows [ r ]))
+  cached-ids (read-target {rows} {cache} {ids} r _ past sorted _ _ _) q =
+    let prior = cached-ids past q in
+    let inserted = lookup-inserted nat_total r.0.2 r.1 q cache sorted in
+    let added = after-id q r.0.2 ids in
+    (grind_qf only (prior, added, inserted), grind_qf only (prior, added, reverse-append rows [ r ]))
+
+  -- Inserting only on a miss preserves the observation for every
+  -- previous row, even across intervening publications to other refs.
+  pub cache-bound : {rows : List Entry} {cache : Targets} {ids : List ℕ} {end : List Exchange} →
+    Cached dir pending start [] index rows cache ids end →
+    (at : ℕ → Target) → ((i : ℕ) (t : Target) → lookup (nat_cmp i) cache ≡ some t → at i ≡ t) →
+    Bound at (reverse rows)
+  cache-bound cold _ _ = tt
+  cache-bound (hit-target {rows} r past hit) at keep =
+    rw (reverse-append rows [ r ]) (keep r.0.2 r.1 hit, cache-bound past at keep)
+  cache-bound (read-target {rows} {cache} r _ past sorted missing _ _) at keep =
+    let inserted = lookup-inserted nat_total r.0.2 r.1 in
+    rw (reverse-append rows [ r ])
+      (keep r.0.2 r.1 (grind_qf only (inserted r.0.2 cache sorted)),
+       cache-bound past at (λ i t hit. keep i t (grind_qf only (inserted i cache sorted, missing, hit))))
+
+pub data Distinct : List ℕ → Type 0 where
+  no-ids : Distinct []
+  new-id : {ids : List ℕ} (id : ℕ) → Distinct ids → disk.has id ids ≡ false → Distinct (ids ++ [ id ])
+
+pub unique-ids : {dir : ℕ} {pending : Entries} {start : List Exchange} {index : Index}
+  {rows : List Entry} {cache : Targets} {ids : List ℕ} {end : List Exchange} →
+  Cached dir pending start [] index rows cache ids end → Distinct ids
+unique-ids cold = no-ids
+unique-ids (hit-target _ past _) = unique-ids past
+unique-ids (read-target r _ past _ miss _ _) =
+  new-id r.0.2 (unique-ids past) (grind_qf only ((cached-ids past r.0.2).0, miss))
+
+pub replay-checked : {dir : ℕ} {start end : List Exchange} {events : List WireEvent}
+  {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Reconstructed dir [] start end events [] [] tail original initial names table rows seal →
+  (name : ℕ) → replay (project name rows) ≡ some (head name rows)
+replay-checked {rows = rows} ((_, ordered, reversed, _, footer, ids, _, ok), cache, loaded) name =
+  let at : ℕ → Target = λ i. elim (lookup (nat_cmp i) cache) [
+      none ↦ (0, 0, 0, 0) | some target ↦ target
+    ] in
+  let bound = cache-bound loaded at (λ i t hit. rw hit) in
+  refinement at name rows (length ordered, footer) ids (rw reversed bound) ok
+
+-- An arbitrary hit in the final cache is backed by an actual read
+-- between the journal load and dispatch, with both parents resolved.
+pub cache-source : {dir : ℕ} {start : List Exchange} {index : Index} {end : List Exchange}
+    {rows : List Entry} {cache : Targets} {ids : List ℕ} →
+  Cached dir [] start [] index rows cache ids end →
+  Walk dir start end ×
+  ((q : ℕ) (t : Target) → lookup (nat_cmp q) cache ≡ some t →
+   (id : Bytes) × (before after : List Exchange) × (token index id ≡ some q) ×
+   Walk dir start before × Targeted dir [] id index before after (Ok t) × Walk dir after end)
+cache-source cold = (still, λ _ _ hit. absurd grind_qf)
+cache-source (hit-target _ past _) = cache-source past
+cache-source (read-target {cache = cache} {now} {end} r id past sorted _ named read) =
+  let prior = cache-source past in
+  let step = target-walk {pending = []} (Ok r.1) read in
+  (joined prior.0 step, λ q t hit.
+    let inserted = lookup-inserted nat_total r.0.2 r.1 q cache sorted in
+    by_bool (eqb q r.0.2)
+      (λ same.
+        let eq : t ≡ r.1 = grind_qf only (same, hit, inserted) in
+        (id, now, end, grind_qf only (same, named), prior.0, rw eq read, still))
+      (λ other.
+        let (key, a, b, found, prefix, actual, suffix) =
+          prior.1 q t (grind_qf only (other, inserted, hit)) in
+        (key, a, b, found, prefix, actual, joined suffix step)))
+
+abbrev numeric-replay : List Entry → Option ℕ → Option ℕ
+numeric-replay _ none = some 0
+numeric-replay rows (some n) = replay (project n rows)
+
+pub map-replay : {dir : ℕ} {start end : List Exchange} {events : List WireEvent}
+  {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed dir [] start end events [] [] tail original initial names table rows seal →
+  (q : Bytes) → token table (or-prior (find-path q (wire-refs events)) []) ≡
+    numeric-replay rows (token table q)
+map-replay {events = events} {table = table} valid loaded q =
+  let tip = replay-head valid loaded.0 q in
+  grind only (tip, refs-latest q [] events, replay-checked loaded)
+
+pub cli-recover : {path : Bytes} {start end : List Exchange} →
+  Exited (T.Repository path T.Recover) start end 0 →
+  (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
+  (events : List WireEvent) × (tail prefix : Bytes) ×
+  Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
+  (seal : Bytes) × (original names : List Bytes) × (initial table : Index) × (rows : List Entry) ×
+  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  ((q : Bytes) → token table (or-prior (find-path q (wire-refs events)) []) ≡
+    numeric-replay rows (token table q)) ×
+  Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
+  WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
+  (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
+cli-recover {path} success =
+  let (fd, _, acquired, read, loaded, done, closed, status, _, bytes, events, tail, seal, prefix,
+       entries-before, original, names, initial, table, accepted, attached, journal, replay, valid, fields,
+       (walked, (entries, mapped, body)), close, wrote, out) =
+    existing-success {path = path} {cmd = T.Recover} refl success in
+  let (_, _, reversed, rows, _, _, _, _) = fields.0 in
+  let expected = refs-at valid.0 rows in
+  let reply : bytes ≡ json [ 123 ] true (wire-refs events) ++ [ 10 ] =
+    grind_qf only (body, expected, reversed, mapped) in
+  (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
+   grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
+   entries-before, valid, fields, map-replay valid fields, replay, walked, close,
+   rw reply at wrote, rw reply at out)

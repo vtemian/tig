@@ -91,6 +91,7 @@ test-replay:
 	  /^renameat/ {print "unexpected rename"}' "$$d/trace"; }; \
 	base=$$(t init); t branch fork "$$base" >/dev/null; \
 	tip=$$(printf content | t put main "$$base" k); t branch copy "$$tip" >/dev/null; \
+	t branch revisit "$$base" >/dev/null; t branch latest "$$tip" >/dev/null; \
 	cp "$$dir/journal" "$$d/prior"; traced head main; printf '%s\n' "$$tip" | cmp - "$$d/out"; \
 	printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); \
 	blob=$$(printf 'blob\0content' | sha256sum | cut -d' ' -f1); \
@@ -105,7 +106,8 @@ test-replay:
 	printf 'bad' >"$$dir/journal"; traced head main && exit 1 || test $$? = 1; \
 	printf 'journal\n' | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'unknown Tig format\n' | cmp - "$$d/err"; mv "$$d/prior" "$$dir/journal"; \
-	test "$$(t head copy)" = "$$tip"; test "$$(t head fork)" = "$$base"
+	test "$$(t head copy)" = "$$tip"; test "$$(t head fork)" = "$$base"; \
+	test "$$(t head revisit)" = "$$base"; test "$$(t head latest)" = "$$tip"
 
 .PHONY: test-parent
 test-parent:

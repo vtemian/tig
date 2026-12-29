@@ -181,7 +181,7 @@ store-impl-Store-check-io-returns k =
   record { plain = grind_qf; io =
     ((k.token.result, k.token-2.result, k.token-3.result), k.in_ok-target.field-0,
      (k.len.result + 1, k.token-4.result, k.token-5.result, k.token-6.result),
-     k.token-required.result, got, grind_qf, grind_qf); }
+     k.token-required.result, k.borrow-target.new.index, got, grind_qf, grind_qf); }
 
 pub store-impl-Store-publish-io-returns-in_default {𝓁} :
   needs.store-impl-Store-publish-io-returns-in_default-goal {𝓁}
