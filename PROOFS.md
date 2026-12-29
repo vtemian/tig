@@ -249,7 +249,11 @@ copy falls outside those rules and can pass recovery.
   and serializes all matching next IDs in order. Both include LF.
   `cli-cat` gives the three digest equalities, lookups, decodes and
   exact unframed blob reply. `cli-list` gives the manifest and ordered
-  JSON bytes with LF. `cli-recover` gives the exact JSON object with LF
+  JSON bytes with LF. For both commands, `recorded-in` proves that
+  the requested ID occurs as a publication in the very journal read
+  by this invocation. An object left by a failed write cannot by itself
+  satisfy that condition.
+  `cli-recover` gives the exact JSON object with LF
   built from the chronological events. `refs-sorted` proves that its
   keys strictly ascend. `refs-latest` shows that looking up any key
   with any default value gives the same answer as folding all events
@@ -271,7 +275,7 @@ copy falls outside those rules and can pass recovery.
   installation. Snapshot and put consume stdin through EOF. Remove
   supplies an empty input without reading. `cli-merge` binds the
   three-manifest plan, both supplied parents and any result guard to
-  the receipt. The choice of ancestor is still open. Successful edits
+  the receipt. Successful edits
   and merges require the expected ID to be exactly the latest published
   ID. All write commands preserve the original token assignments
   through authorization.
@@ -293,12 +297,13 @@ copy falls outside those rules and can pass recovery.
   `plan-conflict` and `conflicting-files` locate a divergent path when
   planning fails. A successful plan excludes any such conflict.
 * `merge-order` starts at `Store::merge`. A successful receipt requires
-  a nonzero numeric base, a manifest for some ancestor ID, manifests
-  for the supplied expected and incoming IDs and the exact edit map
-  resolved from all three. Publication uses those changes and both
-  supplied parent IDs. A supplied guard must equal the receipt. The
-  proof does not bind the numeric inputs or chosen ancestor ID to the
-  name table. Other causes of merge failure include stale heads,
+  a nonzero numeric base and a manifest for each of the three inputs.
+  `plan-inputs` proves that the supplied heads map to the two operands
+  of `base` and the ancestor ID maps to its result in the original
+  replay table. All three are published IDs in the decoded journal.
+  Publication uses the edit map resolved from these manifests and both
+  supplied parent IDs. A supplied guard must equal the receipt.
+  Other causes of merge failure include stale heads,
   ambiguous ancestry, invalid guards and read errors.
 * [Tree construction](src/tree.rt) starts at a decoded root, parent IDs,
   a path-to-ID edit map and an untrusted ID-to-bytes map. `assemble`
@@ -404,8 +409,7 @@ copy falls outside those rules and can pass recovery.
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    It remains to connect the ancestry folds to the mathematical
-   maximal-common-ancestor relation and show that the name table
-   supplies the right ancestor. It remains to connect candidate tokens
+   maximal-common-ancestor relation. We also need to connect candidate tokens
    to the actual object graph and derive the abstract storage and
    recovery premises from a successful publication on a stable store.
    Ordinary operations assume a valid initial store. Run recovery before
@@ -451,13 +455,13 @@ make test
 
 ## Evidence
 
-[Runtime 5a38da7](https://github.com/vtemian/tig/tree/5a38da7203d10d433dd4abedc093b961a99e18ce)
+[Runtime fa6f518](https://github.com/vtemian/tig/tree/fa6f5184b1b220aa3cca76a5eb3d6b4c02379981)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/seedorigin4` the extraction. The theorem used
+`inputs` the build inputs and `out/boundbase4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -505,7 +509,7 @@ It checks that a failed lock closes the descriptor without opening
 the journal, and that close precedes output on success, a load error
 and a conflict after loading. It injects failures at parent open, sync and
 close and checks that creation leaves an empty directory without returning a receipt.
-On a four-event journal with two distinct snapshots, the test observes
+On a six-event journal with two distinct snapshots, the test observes
 one journal open followed by one open per snapshot during `head`.
 A bad header stops before object access and a missing first snapshot
 stops before the second. A successful `cat` then opens the selected
