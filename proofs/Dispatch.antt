@@ -1,0 +1,16 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Dispatch ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.kernel.specs use outcome
+from std.Path use ◌≡◌, refl
+use Rattle.kernel.crate.needs
+
+pub cli-dispatch-io-returns-in-Branch {𝓁} :
+  needs.cli-dispatch-io-returns-in-Branch-goal {𝓁}
+cli-dispatch-io-returns-in-Branch k =
+  let arg0 : k.deref-in-Branch.result.now ≡ k.in-Branch.field-0 = grind auto in
+  let arg1 : k.deref-in-Branch-2.result.now ≡ k.in-Branch.field-1 = grind auto in
+  record { plain = tt; io = rw k.in-Branch.is
+    (outcome k.publish.result (λ e. e.now), rw (arg0, arg1) at k.publish.ensures.io,
+     k.receipt-in-Branch.ensures.value); }

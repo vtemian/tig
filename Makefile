@@ -145,13 +145,16 @@ test-directory:
 test-lock:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
 	base=$$($(TIG) -d "$$dir" init); cp "$$dir/journal" "$$d/prior"; \
-	traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write -o "$$d/trace" "$$@" \
-	  $(TIG) -d "$$dir" head main >"$$d/out" 2>"$$d/err"; }; \
+	cmd=(head main); traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write -o "$$d/trace" "$$@" \
+	  $(TIG) -d "$$dir" "$${cmd[@]}" >"$$d/out" 2>"$$d/err"; }; \
 	order() { awk -v dir="<$$dir>" '/^flock\(/ && index($$0,dir) && /LOCK_EX/ {printf "L"} \
 	  /^openat\(/ && index($$0,dir) && /"journal"/ {printf "J"} \
 	  /^close\(/ && index($$0,dir) {printf "C"} \
 	  /^write\([12]</ {printf "W"}' "$$d/trace"; }; \
 	traced; test "$$(order)" = LJCW; printf '%s\n' "$$base" | cmp - "$$d/out"; \
+	cmd=(branch main "$$base"); traced && exit 1 || test $$? = 3; \
+	test "$$(order)" = LJCW; test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; \
+	cmp "$$d/prior" "$$dir/journal"; cmd=(head main); \
 	traced -e inject=flock:error=EIO:when=1 && exit 1 || test $$? = 1; \
 	test "$$(order)" = LCW; test ! -s "$$d/out"; grep -q 'EIO .*INJECTED' "$$d/trace"; \
 	printf 'cannot acquire repository lock\n' | cmp - "$$d/err"; cmp "$$d/prior" "$$dir/journal"; \

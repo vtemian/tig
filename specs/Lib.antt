@@ -1902,3 +1902,91 @@ Merged dir pending checked rows prefix seal name expected incoming guard before 
   ((valid-guard guard ≡ true) × (ready : List Exchange) × (changes : Entries) ×
    Planned dir pending rows expected incoming before ready changes ×
    Edited dir pending checked rows prefix seal name expected incoming (required-id guard) changes ready after answer)
+
+-- Repository commands start after Store::open. Read-only commands cannot
+-- call the installation or publication routines.
+abbrev pub Dispatching : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
+Dispatching dir pending batch rows prefix seal T.Init _ = Initializing dir pending batch rows prefix seal
+Dispatching dir pending batch rows prefix seal (T.Branch name id) _ =
+  Committing dir pending (update prefix seal name [] id) name id rows batch
+Dispatching dir pending batch rows prefix seal (T.Snapshot name expected) payload =
+  Patching dir pending batch rows prefix seal name expected (patch-plan payload)
+Dispatching dir pending batch rows prefix seal (T.Edit name expected key put) payload =
+  Patching dir pending batch rows prefix seal name expected (single-plan key payload put)
+Dispatching dir pending batch rows prefix seal (T.Merge name expected incoming guard) _ =
+  Merging dir pending batch rows prefix seal name expected incoming guard
+Dispatching dir pending _ rows _ _ (T.Cat id path) _ = Looking dir pending rows id path
+Dispatching dir _ _ _ _ _ (T.List _) _ = Walking dir
+Dispatching dir _ _ _ _ _ T.Recover _ = Walking dir
+Dispatching _ _ _ _ _ _ _ _ = λ _ _. ⊥
+
+abbrev pub lined : Result Bytes Bytes → Result Bytes Bytes
+lined (Ok id) = Ok (id ++ [ 10 ])
+lined (Err e) = Err e
+
+abbrev pub Replied : (Result Bytes Bytes → Type 0) → Result Bytes Bytes → Type 0
+Replied contract answer = (raw : Result Bytes Bytes) × contract raw × (answer ≡ lined raw)
+
+abbrev pub MapReply : (Entries → Type 0) → Result Bytes Bytes → Type 0
+MapReply valid (Ok bytes) = (entries : Entries) × valid entries × (bytes ≡ json [ 123 ] true entries ++ [ 10 ])
+MapReply _ (Err _) = Unit {0}
+
+abbrev pub Dispatched : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
+  List Bytes → Index → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Dispatched dir pending batch rows prefix seal _ _ T.Init _ start end =
+  Replied (Initialized dir pending batch rows prefix seal start end)
+Dispatched dir pending batch rows prefix seal _ _ (T.Branch name id) _ start end =
+  Replied (Committed dir pending (update prefix seal name [] id) name id rows batch start end)
+Dispatched dir pending batch rows prefix seal _ _ (T.Snapshot name expected) payload start end =
+  Replied (Patched dir pending batch rows prefix seal name expected (patch-plan payload) start end)
+Dispatched dir pending batch rows prefix seal _ _ (T.Edit name expected key put) payload start end =
+  Replied (Patched dir pending batch rows prefix seal name expected (single-plan key payload put) start end)
+Dispatched dir pending batch rows prefix seal _ _ (T.Merge name expected incoming guard) _ start end =
+  Replied (Merged dir pending batch rows prefix seal name expected incoming guard start end)
+Dispatched dir pending _ rows _ _ _ _ (T.Cat id path) _ start end = Looked dir pending rows id path start end
+Dispatched dir pending _ rows _ _ _ _ (T.List id) _ start end =
+  λ answer. Walk dir start end × MapReply (Manifest dir pending rows id start end) answer
+Dispatched dir _ _ _ _ _ _ _ T.Recover _ start end =
+  λ answer. Walk dir start end × MapReply (λ _. Unit {0}) answer
+Dispatched _ _ _ rows _ _ names table (T.Head name) _ start end =
+  λ answer. (end ≡ start) × (answer ≡ elim (current names table rows name) [
+    Ok pair ↦ Ok (pair.1 ++ [ 10 ]) | Err e ↦ Err e ])
+Dispatched _ _ _ rows _ _ names table (T.Log name) _ start end =
+  λ answer. (end ≡ start) × (answer ≡ lined (history names table rows name))
+Dispatched _ _ _ _ _ _ _ _ T.Invalid _ start end =
+  λ answer. (end ≡ start) × (answer ≡ Err (literal "usage"))
+
+abbrev pub is-init : T.cli-Request → Bool
+is-init T.Init = true
+is-init _ = false
+
+abbrev pub UnderLock : ℕ → T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
+UnderLock dir cmd payload start now =
+  ((is-init cmd ≡ false) × StartingStore dir start now) ⊎
+  ((loaded : List Exchange) × (rows : List Entry) × (seal prefix : Bytes) ×
+   Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix)) ×
+   Dispatching dir [] [] rows prefix seal cmd payload loaded now)
+
+abbrev pub Locked : ℕ → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Locked dir cmd payload start end answer =
+  ((error : Bytes) × Opened dir (is-init cmd) start end (Err error) × (answer ≡ Err error)) ⊎
+  ((loaded : List Exchange) × (rows : List Entry) × (seal prefix : Bytes) ×
+   Opened dir (is-init cmd) start loaded (Ok (rows, seal, prefix)) ×
+   (names : List Bytes) × (table : Index) ×
+   Dispatched dir [] [] rows prefix seal names table cmd payload loaded end answer)
+
+abbrev pub Running : Bytes → T.cli-Request → Bytes → List Exchange → List Exchange → Type 0
+Running name cmd payload start now =
+  Attaching name (is-init cmd) start now ⊎
+  ((dir : ℕ) × (acquired : List Exchange) × Attached name (is-init cmd) start acquired (Ok dir) ×
+   (UnderLock dir cmd payload acquired now ⊎
+    ((done : List Exchange) × (answer : Result Bytes Bytes) × Locked dir cmd payload acquired done answer ×
+     linux.Appends (closing dir) done now)))
+
+abbrev pub Ran : Bytes → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Ran name cmd payload start end answer =
+  ((error : Bytes) × Attached name (is-init cmd) start end (Err error) × (answer ≡ Err error)) ⊎
+  ((dir : ℕ) × (acquired done : List Exchange) × (closed : Result ℕ ℕ) ×
+   Attached name (is-init cmd) start acquired (Ok dir) × Locked dir cmd payload acquired done answer ×
+   Answered (closing dir) done end closed)
