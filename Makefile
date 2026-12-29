@@ -521,6 +521,10 @@ test-store: test-codec
 	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
 	test "$$base" = "$$(t branch worker "$$base")"; \
 	test "$$base" = "$$(t head worker)"; \
+	test "$$(t branch "$$base" "$$base")" = "$$base"; \
+	tip=$$(printf content | t put "$$base" "$$base" file); \
+	test "$$(t head "$$base")" = "$$tip"; test "$$(t head main)" = "$$base"; \
+	test "$$(t log "$$base")" = "[\"$$base\",\"$$tip\"]"; \
 	t branch worker "$$base" && exit 1 || test $$? = 3; \
 	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
 	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \

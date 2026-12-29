@@ -327,10 +327,10 @@ impl Store {
         let mut blobs = BTreeSet::new();
         let mut buckets = BTreeSet::new();
         for &(command, _, _) in &self.rows {
-            let name = self.name(command.0);
-            let tip = self.name(head(command.0, &self.rows));
+            let name = self.name(command.0)?;
+            let tip = self.name(head(command.0, &self.rows))?;
             refs.insert(name.to_string(), tip.to_string());
-            roots.insert(self.name(command.2).to_string());
+            roots.insert(self.name(command.2)?.to_string());
         }
         for id in roots {
             let mut edges = Vec::new();

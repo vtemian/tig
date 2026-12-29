@@ -1,6 +1,6 @@
 from Prim.Native.Nat use ℕ, ◌+◌, zero, suc
 from native.Bool use eqb
-from native.List use length, get_or, set, replicate
+from native.List use length, get_or, get_elem?, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌, map
 from std.Path use ◌≡◌
@@ -73,6 +73,33 @@ Bytes = List ℕ
 
 abbrev pub Entries : Type 0
 Entries = List (Bytes × Bytes)
+
+abbrev pub Index : Type 0
+Index = List (Bytes × ℕ)
+
+abbrev pub token : Index → Bytes → Option ℕ
+token table key = lookup (list_cmp nat_cmp key) table
+
+abbrev pub Faithful : List Bytes → Index → Type 0
+Faithful names table = (q : Bytes) (i : ℕ) →
+  ((token table q ≡ some i) → get_elem? names i ≡ some q) ×
+  ((get_elem? names i ≡ some q) → token table q ≡ some i)
+
+abbrev pub Keeps : Index → Index → Type 0
+Keeps prior table = (q : Bytes) (i : ℕ) → token prior q ≡ some i → token table q ≡ some i
+
+abbrev pub intern : List Bytes → Index → Bytes → ℕ × List Bytes × Index
+intern names table key = elim (token table key) [
+  some i ↦ (i, names, table)
+  | none ↦
+    let i = length names in
+    (i, names ++ [ key ], altered (list_cmp nat_cmp key) (some (key, i)) (some i) table)
+]
+
+abbrev pub Interned : List Bytes → Index → Bytes → ℕ → List Bytes → Index → Type 0
+Interned names table key i next updated =
+  (intern names table key ≡ (i, next, updated)) × (token updated key ≡ some i) ×
+  Keeps table updated × (Faithful names table → Faithful next updated)
 
 abbrev pub emit : Bytes → Entries → Bytes
 emit out [] = out
@@ -494,6 +521,12 @@ abbrev pub patch-plan : Bytes → Option (Entries × Entries)
 patch-plan bytes = elim (patch bytes) [
     none ↦ none
   | some edits ↦ some (compile-patch [] [] edits)
+]
+
+abbrev pub spelling : List Bytes → ℕ → Result Bytes Bytes
+spelling names n = elim (get_elem? names n) [
+    some key ↦ Ok key
+  | none ↦ Err (literal "invalid token")
 ]
 
 abbrev pub request : List Bytes → T.cli-Request

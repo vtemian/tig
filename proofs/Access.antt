@@ -235,6 +235,21 @@ tree-impl-Store-entries-io-returns k =
   record { plain = grind auto; io =
     (k.loop-key.invariant.1, (root.first, root.second, root.tree, rw done at k.loop-key.invariant.2)); }
 
+pub tree-impl-Store-audit_graph-io-returns-in_err-name {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-name-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-name k =
+  record { plain = grind auto; io = still; }
+
+pub tree-impl-Store-audit_graph-io-returns-in_err-tip {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-tip-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-tip k =
+  record { plain = grind auto; io = still; }
+
+pub tree-impl-Store-audit_graph-io-returns-in_err-name-2 {𝓁} :
+  needs.tree-impl-Store-audit_graph-io-returns-in_err-name-2-goal {𝓁}
+tree-impl-Store-audit_graph-io-returns-in_err-name-2 k =
+  record { plain = grind auto; io = still; }
+
 pub tree-impl-Store-audit_graph-io-root-always {𝓁} :
   needs.tree-impl-Store-audit_graph-io-root-always-goal {𝓁}
 tree-impl-Store-audit_graph-io-root-always k =

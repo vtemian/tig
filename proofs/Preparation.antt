@@ -303,6 +303,11 @@ pub merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 {𝓁} :
 merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 k =
   record { plain = grind auto; io = (still, tt); }
 
+pub merge-impl-Store-merge_changes-io-returns-in_err-name {𝓁} :
+  needs.merge-impl-Store-merge_changes-io-returns-in_err-name-goal {𝓁}
+merge-impl-Store-merge_changes-io-returns-in_err-name k =
+  record { plain = grind auto; io = (still, tt); }
+
 pub merge-impl-Store-merge_changes-io-entries-left-always {𝓁} :
   needs.merge-impl-Store-merge_changes-io-entries-left-always-goal {𝓁}
 merge-impl-Store-merge_changes-io-entries-left-always k =

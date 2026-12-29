@@ -191,7 +191,7 @@ impl Store {
         let y = self.token(incoming);
         let ancestor = base(x, y, &self.rows);
         if ancestor == 0 { return Err("conflict"); }
-        let original = self.name(ancestor).to_string();
+        let original = self.name(ancestor)?.to_string();
         let old = self.entries(&original)?;
         let left = self.entries(expected)?;
         let right = self.entries(incoming)?;

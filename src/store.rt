@@ -67,7 +67,7 @@ fn leaf(id: &str) -> Option<Vec<u8>>
 pub struct Store {
     fd: u32,
     names: Vec<String>,
-    index: BTreeMap<String, u64>,
+    index: Overlay<String, u64>,
     pub rows: Vec<Entry>,
     log: Vec<u8>,
     seal: String,
@@ -290,7 +290,7 @@ impl Store {
     {
         let mut s = Self {
             fd,
-            names: Vec::new(), index: BTreeMap::new(),
+            names: Vec::new(), index: Overlay::new(),
             rows: Vec::new(), log: MAGIC.to_vec(), seal: String::new(),
             checked: Vec::new(), pending: Overlay::new(),
         };
@@ -303,22 +303,36 @@ impl Store {
         Ok(s)
     }
 
+    #[total]
     pub fn token(&mut self, name: &str) -> u64
-        ensures {
+        ensures intern {
+            specs.Interned self.old.names self.old.index name.now result self.new.names self.new.index
+        }
+        ensures value {
             (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
               × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
               × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
         }
     {
         if let Some(&v) = self.index.get(name) { return v; }
+        let key = String::from(name);
         let v = self.names.len() as u64;
-        self.names.push(name.to_string());
-        self.index.insert(name.to_string(), v);
+        self.names.push(key.clone());
+        self.index.insert(key, v);
         v
     }
 
-    pub fn name(&self, n: u64) -> &str {
-        &self.names[n as usize]
+    #[total]
+    pub fn name(&self, n: u64) -> Check<&str>
+        ensures {
+            specs.spelling self.now.names n ≡ elim result [
+              Ok s ↦ Ok s.now | Err e ↦ Err e.now
+            ]
+        }
+    {
+        // Compare before narrowing so a large token cannot wrap on 32-bit targets.
+        if n >= self.names.len() as u64 { return Err("invalid token"); }
+        Ok(&self.names[n as usize])
     }
 
     pub fn current(&mut self, name: &str) -> Check<String>
@@ -331,7 +345,7 @@ impl Store {
         let n = self.token(name);
         let tip = head(n, &self.rows);
         if tip == 0 { return Err("unknown ref"); }
-        Ok(self.name(tip).to_string())
+        Ok(self.name(tip)?.to_string())
     }
 
     // Prefetch may supply only untrusted bytes. Verify them before interpreting them.

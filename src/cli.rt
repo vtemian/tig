@@ -185,10 +185,10 @@ fn locked(fd: u32, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
             let mut log = b"[".to_vec();
             let mut first = true;
             for &(command, _, _) in repo.rows.iter().rev() {
-                if codec::same(repo.name(command.0), &name) {
+                if codec::same(repo.name(command.0)?, &name) {
                     if !first { log.push(b','); }
                     first = false;
-                    quote(&mut log, repo.name(command.2));
+                    quote(&mut log, repo.name(command.2)?);
                 }
             }
             log.push(b']');
