@@ -107,7 +107,20 @@ test-replay:
 	printf 'journal\n' | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'unknown Tig format\n' | cmp - "$$d/err"; mv "$$d/prior" "$$dir/journal"; \
 	test "$$(t head copy)" = "$$tip"; test "$$(t head fork)" = "$$base"; \
-	test "$$(t head revisit)" = "$$base"; test "$$(t head latest)" = "$$tip"
+	test "$$(t head revisit)" = "$$base"; test "$$(t head latest)" = "$$tip"; \
+	dir="$$d/shared"; base=$$(t init); \
+	both=$$(printf '%s' '{"k2":"A","k7":"A"}' | t snapshot main "$$base"); \
+	middle=$$(printf B | t put main "$$both" k2); last=$$(printf C | t put main "$$middle" k2); \
+	t branch duplicate "$$last" >/dev/null; \
+	blob_id() { printf 'blob\0%s' "$$1" | sha256sum | cut -d' ' -f1; }; \
+	bucket_id() { printf 'bucket\0\002\0\0\0\0\0\0\0%s@\0\0\0\0\0\0\0%s' "$$1" "$$(blob_id "$$2")" | sha256sum | cut -d' ' -f1; }; \
+	traced recover; test ! -s "$$d/err"; \
+	{ printf '%s\n' journal "$$base" "$$both" "$$middle" "$$last" "$$base" "$$both" "$$middle" "$$last"; \
+	  printf '%s\n' "$$(bucket_id k2 A)" "$$(bucket_id k7 A)" "$$(bucket_id k2 B)" "$$(bucket_id k2 C)"; \
+	  printf '%s\n' "$$(blob_id A)" "$$(blob_id B)" "$$(blob_id C)"; } | sort | cmp - <(files | sort); \
+	rm "$$dir/$$(blob_id B)"; test "$$(t cat "$$last" k2)" = C; \
+	traced recover && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	printf 'missing object\n' | cmp - "$$d/err"
 
 .PHONY: test-parent
 test-parent:

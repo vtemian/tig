@@ -1802,6 +1802,41 @@ Decoded dir pending id parse before after (Err error) =
   Inspected dir pending id before after (Err error) ⊎
   ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
 
+-- Recovery may reuse an earlier successful read. A bucket hit requires
+-- both its address and its slot. The separate blob cache uses empty tags.
+abbrev pub hit : Entries → Bytes → Bytes → Bool
+hit cache id tag = elim (find-path id cache) [ none ↦ false | some saved ↦ same saved tag ]
+
+abbrev pub BlobVisit : ℕ → Entries → Bytes → Entries → List Exchange → Entries → List Exchange → Type 0
+BlobVisit dir pending id cache start updated end =
+  ((hit cache id [] ≡ true) × (updated ≡ cache) × (end ≡ start)) ⊎
+  ((hit cache id [] ≡ false) × (payload : Bytes) ×
+   Decoded dir pending id decode-blob start end (Ok payload) × (updated ≡ put-entry cache id []))
+
+pub data BlobScan (dir : ℕ) (pending bucket cache : Entries) (start : List Exchange) :
+    Entries → Entries → List Exchange → Type 0 where
+  start-blobs : BlobScan dir pending bucket cache start bucket cache start
+  visit-blob : {rest prior updated : Entries} {middle end : List Exchange} → (path id : Bytes) →
+    BlobScan dir pending bucket cache start ((path, id) ∷ rest) prior middle →
+    BlobVisit dir pending id prior middle updated end →
+    BlobScan dir pending bucket cache start rest updated end
+
+abbrev pub BucketVisit : ℕ → Entries → Bytes → Bytes → Entries → Entries → List Exchange →
+  Entries → Entries → List Exchange → Type 0
+BucketVisit dir pending key id buckets blobs start updated checked end =
+  ((hit buckets id key ≡ true) × (updated ≡ buckets) × (checked ≡ blobs) × (end ≡ start)) ⊎
+  ((hit buckets id key ≡ false) × (bucket : Entries) × (opened : List Exchange) ×
+   Decoded dir pending id (λ b. validate-bucket b key) start opened (Ok bucket) ×
+   BlobScan dir pending bucket blobs opened [] checked end × (updated ≡ put-entry buckets id key))
+
+pub data SlotScan (dir : ℕ) (pending tree buckets blobs : Entries) (start : List Exchange) :
+    Entries → Entries → Entries → List Exchange → Type 0 where
+  start-slots : SlotScan dir pending tree buckets blobs start tree buckets blobs start
+  visit-slot : {rest prior cache updated checked : Entries} {middle end : List Exchange} → (key id : Bytes) →
+    SlotScan dir pending tree buckets blobs start ((key, id) ∷ rest) prior cache middle →
+    BucketVisit dir pending key id prior cache middle updated checked end →
+    SlotScan dir pending tree buckets blobs start rest updated checked end
+
 abbrev pub Known : Index → List Entry → Bytes → Type 0
 Known table rows id = (n : ℕ) × (token table id ≡ some n) × (¬ (seen n rows ≡ 0))
 
