@@ -36,7 +36,13 @@ from Rattle.std.specs.System.Descriptors use ReadsFrom
 from Rattle.std.specs.System.Io.Streams use Received
 from Rattle.kernel.crate.given use cli-arguments-given, input-consume-given, input-consume-io-given
 
-from Rattle.kernel.crate.given use cli-quote-given, cli-json-given
+from Rattle.kernel.crate.given use cli-quote-given, cli-json-given, cli-history-given
+
+abbrev pub cli-history {𝓁} : cli-history-given {𝓁, _}
+cli-history = record {
+  loop-row = λ n. model.history-tail n.repo.names n.id n.log n.first n.row-iterator ≡
+    model.history n.args.repo.names n.args.repo.index n.args.repo.rows n.args.name.now;
+}
 
 abbrev pub cli-quote {𝓁} : cli-quote-given {𝓁, _}
 cli-quote = record {

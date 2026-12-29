@@ -525,6 +525,11 @@ test-store: test-codec
 	tip=$$(printf content | t put "$$base" "$$base" file); \
 	test "$$(t head "$$base")" = "$$tip"; test "$$(t head main)" = "$$base"; \
 	test "$$(t log "$$base")" = "[\"$$base\",\"$$tip\"]"; \
+	t log worker >"$$d/list"; printf '["%s"]\n' "$$base" | cmp - "$$d/list"; \
+	for op in head log; do for name in missing "$$tip"; do \
+	  t "$$op" "$$name" >"$$d/list" 2>"$$d/error" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/list"; printf 'unknown ref\n' | cmp - "$$d/error"; \
+	done; done; \
 	t branch worker "$$base" && exit 1 || test $$? = 3; \
 	if t init; then exit 1; fi; test "$$base" = "$$(t head main)"; \
 	cp "$$d/repo/journal" "$$d/good"; printf 'W' | dd of="$$d/repo/journal" bs=1 seek=178 conv=notrunc status=none; \

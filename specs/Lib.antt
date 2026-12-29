@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, zero, suc
 from native.Bool use eqb
 from native.List use length, get_or, get_elem?, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌, ◌++◌, map
+from std.List use List, [], ◌∷◌, ◌++◌, map, reverse
 from std.Path use ◌≡◌
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use Result, Ok, Err
@@ -1401,6 +1401,31 @@ cursor (e ∷ _) = (e.2.0, e.2.2)
 abbrev pub head : ℕ → List Entry → ℕ
 head name [] = 0
 head name (e ∷ rest) = cond (eqb name e.0.0) e.0.2 (head name rest)
+
+abbrev pub current : List Bytes → Index → List Entry → Bytes → Result (ℕ × Bytes) Bytes
+current names table rows name = elim (token table name) [
+    none ↦ Err (literal "unknown ref")
+  | some id ↦
+    let tip = head id rows in
+    cond (eqb tip 0) (Err (literal "unknown ref"))
+      (elim (spelling names tip) [ Ok s ↦ Ok (id, s) | Err e ↦ Err e ])
+]
+
+abbrev pub history-tail : List Bytes → ℕ → Bytes → Bool → List Entry → Result Bytes Bytes
+history-tail names id out first [] = Ok (out ++ [ 93 ])
+history-tail names id out first (row ∷ rest) =
+  cond (eqb row.0.0 id)
+    (elim (spelling names row.0.2) [
+        Ok tip ↦ history-tail names id (quote (cond first out (out ++ [ 44 ])) tip) false rest
+      | Err e ↦ Err e
+    ])
+    (history-tail names id out first rest)
+
+abbrev pub history : List Bytes → Index → List Entry → Bytes → Result Bytes Bytes
+history names table rows name = elim (current names table rows name) [
+    Ok pair ↦ history-tail names pair.0 [ 91 ] true (reverse rows)
+  | Err e ↦ Err e
+]
 
 abbrev pub seen : ℕ → List Entry → ℕ
 seen id [] = 0

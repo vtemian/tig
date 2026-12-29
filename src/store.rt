@@ -335,17 +335,17 @@ impl Store {
         Ok(&self.names[n as usize])
     }
 
-    pub fn current(&mut self, name: &str) -> Check<String>
+    #[total]
+    pub fn current(&self, name: &str) -> Check<(u64, String)>
         ensures {
-            (self.new.fd ≡ self.old.fd) × (self.new.pending ≡ self.old.pending)
-              × (self.new.log ≡ self.old.log) × (self.new.seal ≡ self.old.seal)
-              × (self.new.rows ≡ self.old.rows) × (self.new.checked ≡ self.old.checked)
+            specs.outcome result (λ e. e.now) ≡
+              specs.current self.now.names self.now.index self.now.rows name.now
         }
     {
-        let n = self.token(name);
+        let Some(&n) = self.index.get(name) else { return Err("unknown ref"); };
         let tip = head(n, &self.rows);
         if tip == 0 { return Err("unknown ref"); }
-        Ok(self.name(tip)?.to_string())
+        Ok((n, String::from(self.name(tip)?)))
     }
 
     // Prefetch may supply only untrusted bytes. Verify them before interpreting them.
