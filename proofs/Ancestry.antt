@@ -31,7 +31,7 @@ older at (e ∷ rows) bound ok i p present link =
   let past = older at rows bound.1 prior.1 i p in
   grind_qf only (past, bound.0, prior.0, head-seen e.0.0 rows, present, link)
 
-earlier : (at : ℕ → Target) (e : Entry) (rows : List Entry) →
+pub earlier : (at : ℕ → Target) (e : Entry) (rows : List Entry) →
   Bound at (e ∷ rows) → audit (e ∷ rows) ≡ true →
   (p : ℕ) → edge e.1 p ≡ true → seen p rows ≢ 0
 earlier at e rows bound ok p link =

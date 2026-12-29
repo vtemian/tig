@@ -24,6 +24,7 @@ pub mod TreeOrigin
 pub mod Links
 pub mod Closure
 pub mod Continuity
+pub mod Parents
 pub mod InputIo
 pub mod OutputIo
 pub mod Dispatch
@@ -67,7 +68,8 @@ use Rattle.kernel.crate.proofs.Closure as closure
 from Rattle.kernel.crate.proofs.Continuity use Installs, connect, InstalledUpdate
 use Rattle.kernel.crate.proofs.Continuity as continuity
 pub from Rattle.kernel.crate.proofs.Reachable use published-in
-from Rattle.kernel.crate.proofs.Files use Stable, Files as FileMap, Honors
+from Rattle.kernel.crate.proofs.Files use Stable, Files as FileMap, Honors, between, inspect
+use Rattle.kernel.crate.proofs.Parents as parents
 from Rattle.kernel.crate.proofs.LogCodec use event as wire-event
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
@@ -1084,6 +1086,32 @@ published-objects {dir} {start} {end} {events = events} scan id published =
     (wire-roots events) (scan-proof.complete scan) id (grind_qf only (found, published)) in
   proof
 
+-- The target cache and the later reachability scan must see the
+-- same files. No equality of hashes is used to identify two reads.
+pub stored-parents : {dir : ℕ} {start end : List Exchange} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed dir [] start end events [] [] tail original initial names table rows seal →
+  (disk : FileMap) → Stable dir start end disk → parents.Complete disk events
+stored-parents {events = events} {names = names} {table = table} {rows}
+    seed (replayed, cache, loaded) disk stable id published =
+  let (_, ordered, reversed, fields, footer, ids, _, ok) = replayed in
+  let audit-ok = (checked rows (length ordered, footer) ids ok).0 in
+  let bound = cache-bound loaded (parents.at cache) (λ i t hit. rw hit) in
+  let (i, named, present) = parents.locate fields (rw (← reversed) audit-ok) id published refl in
+  let inspected = cache-source loaded in
+  let observed : (q : ℕ) (t : Target) → lookup (nat_cmp q) cache ≡ some t →
+      parents.Observed disk table q t = λ q t hit.
+    let (key, _, _, token-key, prior, read, later) = inspected.1 q t hit in
+    let found = inspect [] key read.0 (between stable prior later) read.4 in
+    (key, read.0, read.1, read.2, read.3, token-key, found, read.5, read.8, read.9) in
+  let known : (key : Bytes) (q : ℕ) → token table key ≡ some q → seen q rows ≢ 0 →
+      published-in key false events ≡ true = λ key q spelling exists.
+    recorded-in {id = key} {payload = []} seed replayed
+      ((names, table), ((λ _ _ h. h), λ h. h), (q, spelling, exists)) in
+  parents.family {events = events} cache seed observed rows (rw reversed bound) audit-ok
+    known id i named (rw reversed present)
+
 pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Exited (T.Repository path T.Recover) start end 0 →
   (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
@@ -1096,6 +1124,8 @@ pub cli-recover : {path : Bytes} {start end : List Exchange} →
   ((buckets blobs : Entries) × RootScan fd [] rows (wire-roots events) loaded [] buckets blobs done) ×
   ((id : Bytes) → published-in id false events ≡ true → scan-proof.Snapshot fd loaded done id []) ×
   ((disk : FileMap) → Stable fd loaded done disk → reachable.Closed disk events) ×
+  ((disk : FileMap) → Stable fd read done disk →
+    reachable.Closed disk events × parents.Complete disk events) ×
   Walk fd read loaded × Walk fd loaded done × Answered (closing fd) done closed status ×
   WritesOn 1 (json [ 123 ] true (wire-refs events) ++ [ 10 ]) closed end [] ×
   (bytes_out 1 end ≡ bytes_out 1 closed ++ (json [ 123 ] true (wire-refs events) ++ [ 10 ]))
@@ -1113,7 +1143,11 @@ cli-recover {path} success =
   (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
    grind_qf only (accepted, attached), journal, seal, original, names, initial, table,
    entries-before, valid, fields, map-replay valid fields, (buckets, blobs, rw exact at scanned),
-   graph, reachable.recovered {events = events} graph, replay, walked, close,
+   graph, reachable.recovered {events = events} graph,
+   (λ disk stable.
+     (reachable.recovered {events = events} graph disk (between stable replay still),
+      stored-parents valid fields disk (between stable still walked))),
+   replay, walked, close,
    rw reply at wrote, rw reply at out)
 
 -- A zero head after audit means there has been no publication on

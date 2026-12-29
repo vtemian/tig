@@ -1,0 +1,99 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Parents ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Entries, Entry, WireEvent, Target, Targets, Index
+from Rattle.kernel.specs use audit, seen, same, decode-snapshot, Seeded, token
+from Rattle.kernel.specs use RowFields, no-events, one-event
+from Rattle.kernel.crate.proofs.Files use Files
+from Rattle.kernel.crate.proofs.Reachable use Object, published-in
+from Rattle.kernel.crate.proofs.Extension use unique-token
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes
+from Rattle.kernel.crate.proofs.Journal use Bound, split
+from Rattle.kernel.crate.proofs.Ancestry use earlier
+from Rattle.std.specs.Collections.BTree use lookup
+from Rattle.core.specs.Traits.Cmp use nat_cmp
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from native.Bool use eqb
+from std.List use List, [], ◌∷◌, reverse, reverse-append
+from std.Logic use ◌≢◌
+from std.Option use some, none
+from std.Path use ◌≡◌, refl
+from std.Bool use true, false
+
+-- Each nonempty parent has its own finite derivation from bytes in
+-- this same directory image, including second parents of merge commits.
+pub data Family (disk : Files) (events : List WireEvent) : Bytes → Type 0 where
+  node : (id raw first second : Bytes) (tree : Entries) →
+    published-in id false events ≡ true → Object disk id raw →
+    decode-snapshot raw ≡ some (first, second, tree) →
+    (first ≢ [] → Family disk events first) → (second ≢ [] → Family disk events second) →
+    Family disk events id
+
+abbrev pub Complete : Files → List WireEvent → Type 0
+Complete disk events = (id : Bytes) → published-in id false events ≡ true → Family disk events id
+
+-- A publication in the consumed prefix has a nonzero token in a
+-- replayed row. Work backwards from the remaining suffix.
+pub locate : {table : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  RowFields events [] [] table rest rows seal → audit (reverse rows) ≡ true →
+  (id : Bytes) → published-in id false events ≡ true → published-in id false rest ≡ false →
+  (i : ℕ) × (token table id ≡ some i) × (seen i (reverse rows) ≢ 0)
+locate no-events _ _ present missing = absurd grind_qf
+locate (one-event {rows = rows} e r past _ _ named _ _ _ _) ok id present missing =
+  let back = reverse-append rows [ r ] in
+  let checked = split r (reverse rows) (rw back at ok) in
+  let nz : r.0.2 ≢ 0 = grind_qf only checked.0 in
+  by_bool (same e.2 id)
+    (λ hit. (r.0.2, rw (← equal-bytes e.2 id hit) named, grind_qf only (back, nz)))
+    (λ miss.
+      let (i, token-id, found) = locate past checked.1 id present (rw miss missing) in
+      (i, token-id, grind_qf only (back, nz, found)))
+
+abbrev pub Observed : Files → Index → ℕ → Target → Type 0
+Observed disk table i t =
+  (id raw first second : Bytes) × (tree : Entries) ×
+  (token table id ≡ some i) × Object disk id raw ×
+  (decode-snapshot raw ≡ some (first, second, tree)) ×
+  (token table first ≡ some t.1) × (token table second ≡ some t.2)
+
+abbrev pub at : Targets → ℕ → Target
+at cache i = elim (lookup (nat_cmp i) cache) [
+    none ↦ (0, 0, 0, 0) | some target ↦ target
+  ]
+
+nonempty : {names : List Bytes} {table : Index} {id : Bytes} {i : ℕ} →
+  Seeded names table → token table id ≡ some i → id ≢ [] → i ≢ 0
+nonempty seed named exists zero = exists (unique-token seed.0 (rw zero at named) seed.1)
+
+-- Decrease the journal prefix for both parents, even when the most
+-- recent publication reuses an older snapshot as a branch origin.
+pub family : {disk : Files} {names : List Bytes} {table : Index} {events : List WireEvent} →
+  (cache : Targets) → Seeded names table →
+  ((i : ℕ) (t : Target) → lookup (nat_cmp i) cache ≡ some t → Observed disk table i t) →
+  (rows : List Entry) → Bound (at cache) rows → audit rows ≡ true →
+  ((id : Bytes) (i : ℕ) → token table id ≡ some i → seen i rows ≢ 0 →
+    published-in id false events ≡ true) →
+  (id : Bytes) (i : ℕ) → token table id ≡ some i → seen i rows ≢ 0 → Family disk events id
+family _ _ _ [] _ _ _ _ _ _ present = absurd (present refl)
+family {table = table} cache seed observed (r ∷ rows) bound ok known id i named present =
+  let audited = split r rows ok in
+  let nz : r.0.2 ≢ 0 = grind_qf only audited.0 in
+  let prior = family cache seed observed rows bound.1 audited.1
+    (λ q n token-q seen-q. known q n token-q (grind_qf only (nz, seen-q))) in
+  by_bool (eqb i r.0.2)
+    (λ hit.
+      let found : lookup (nat_cmp r.0.2) cache ≡ some r.1 = grind_qf only (bound.0, audited.0) in
+      let (key, raw, first, second, tree, token-key, obj, parsed, left, right) =
+        observed r.0.2 r.1 found in
+      let bound-id : token table id ≡ some r.0.2 = grind_qf only (hit, named) in
+      let eq = unique-token seed.0 bound-id token-key in
+      let older = earlier (at cache) r rows bound ok in
+      node id raw first second tree (known id i named present) (rw eq obj) parsed
+        (λ exists.
+          let valid : r.1.1 ≢ 0 = nonempty seed left exists in
+          prior first r.1.1 left (older r.1.1 (grind_qf only valid)))
+        (λ exists.
+          let valid : r.1.2 ≢ 0 = nonempty seed right exists in
+          prior second r.1.2 right (older r.1.2 (grind_qf only valid))))
+    (λ miss. prior id i named (grind_qf only (miss, present)))
