@@ -1,0 +1,155 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Immutability ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Edge, Output, Index, Target
+from Rattle.kernel.specs use Walk, joined, still, visited, Installed, Proposed, Targeted
+from Rattle.kernel.specs use StagedBlobs, no-blobs, next-blob, StagedBuckets, no-buckets, next-bucket
+from Rattle.kernel.specs use Prefetched, empty-cache, cached-input, BuiltEdit, snapshot
+from Rattle.kernel.specs use Children, unvisited, checked-blob, checked-bucket, address
+from Rattle.kernel.specs use decode-blob, validate-bucket, decode-snapshot
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.crate.proofs.Access use target-walk, root-walk, decoded-walk
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Fresh, fresh, view, Extends
+from Rattle.kernel.crate.proofs.Files use Honors, inspect, installed, reserve, transitive
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌, refl, ◌∙◌
+from std.Bool use Bool
+from std.Option use some
+
+-- Each staging phase may read the store but changes only the pending
+-- overlay. The same locked filesystem image must explain every read.
+abbrev pub Stage : ℕ → Trace → Trace → Entries → Entries → Type 0
+Stage dir before after old new =
+  Walk dir before after ×
+  ((disk : Files) → Stable dir before after disk → Fresh disk old →
+   Fresh disk new × Extends (view disk old) (view disk new))
+
+pub unchanged : {dir : ℕ} {before after : Trace} {pending : Entries} →
+  Walk dir before after → Stage dir before after pending pending
+unchanged walk = (walk, λ _ _ valid. (valid, λ _ _ h. h))
+
+pub then-stage : {dir : ℕ} {before middle after : Trace} {old pending new : Entries} →
+  Stage dir before middle old pending → Stage dir middle after pending new →
+  Stage dir before after old new
+then-stage first second =
+  (joined first.0 second.0, λ disk stable start.
+    let a = first.1 disk (between stable still second.0) start in
+    let b = second.1 disk (between stable first.0 still) a.0 in
+    (b.0, transitive a.1 b.1))
+
+abbrev pub Produced : ℕ → Trace → Trace → Entries → Entries → Bytes → Bytes → Type 0
+Produced dir before after old new id raw =
+  Stage dir before after old new ×
+  ((disk : Files) → Stable dir before after disk → Fresh disk old → view disk new id ≡ some raw)
+
+pub prepare : {dir : ℕ} {before middle after : Trace} {old pending new : Entries} {id raw : Bytes} →
+  Stage dir before middle old pending → Produced dir middle after pending new id raw →
+  Produced dir before after old new id raw
+prepare first second =
+  (then-stage first second.0, λ disk stable start.
+    let a = first.1 disk (between stable still second.0.0) start in
+    second.1 disk (between stable first.0 still) a.0)
+
+pub propose : {dir : ℕ} {old new : Entries} {kind tag : ℕ} {edges : List Edge}
+    {prior checked : List Candidate} {before after : Trace} →
+  (id raw answer : Bytes) →
+  Proposed dir old id raw kind tag edges prior before after new checked (Ok answer) →
+  Produced dir before after old new answer raw
+propose id raw answer proposed =
+  ((proposed-walk (Ok answer) proposed, λ disk stable valid.
+    let added = reserve id raw stable valid proposed.2 in (added.0, added.1)),
+   λ disk stable valid. rw proposed.0 (reserve id raw stable valid proposed.2).2)
+
+pub prefetch : {dir : ℕ} {pending : Entries} {before : Trace} {inputs : Entries} {after : Trace} →
+  Prefetched dir pending before inputs after → Walk dir before after
+prefetch empty-cache = still
+prefetch {pending = pending} (cached-input id raw prior (seen, probe, _)) =
+  joined (prefetch prior) (visited pending id seen probe)
+
+pub children : {root : Bool} {dir : ℕ} {pending entries : Entries} {before : Trace}
+    {rest : Entries} {edges : List Edge} {after : Trace} →
+  Children root dir pending entries before rest edges after → Walk dir before after
+children unvisited = still
+children (checked-blob _ _ raw _ prior read) =
+  joined (children prior) (decoded-walk {parse = decode-blob} (Ok raw) read)
+children (checked-bucket key _ _ bucket _ prior read _) =
+  joined (children prior) (decoded-walk {parse = λ b. validate-bucket b key} (Ok bucket) read)
+
+pub blobs : {dir : ℕ} {old : Entries} {prior : List Candidate} {before : Trace}
+    {objects rest pending : Entries} {batch : List Candidate} {after : Trace} →
+  StagedBlobs dir old prior before objects rest pending batch after →
+  Stage dir before after old pending
+blobs no-blobs = unchanged still
+blobs (next-blob id raw answer prior proposed) =
+  then-stage (blobs prior) (propose id raw answer proposed).0
+
+pub buckets : {dir : ℕ} {old : Entries} {prior : List Candidate} {before : Trace}
+    {objects rest : List Output} {pending : Entries} {batch : List Candidate} {after : Trace} →
+  StagedBuckets dir old prior before objects rest pending batch after →
+  Stage dir before after old pending
+buckets no-buckets = unchanged still
+buckets (next-bucket _ _ id raw answer _ prior links _ proposed) =
+  then-stage (buckets prior) (then-stage (unchanged (children links)) (propose id raw answer proposed).0)
+
+pub edit : {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+    {before after : Trace} {pending : Entries} {batch : List Candidate} →
+  (expected incoming : Bytes) (changes : Entries) (next : Bytes) →
+  (built : BuiltEdit dir old prior rows expected incoming changes before after pending batch next) →
+  Produced dir before after old pending next (snapshot expected incoming built.8)
+edit expected incoming changes next
+    (_, _, _, _, _, _, _, _, tree, _, _, _, _, root, loaded, _, staged, verified, (_, proposed)) =
+  let read = joined (root-walk root) (prefetch loaded) in
+  let bytes = snapshot expected incoming tree in
+  prepare (unchanged read) (prepare (buckets staged)
+    (prepare (unchanged (children verified)) (propose (address bytes) bytes next proposed)))
+
+-- A receipt names precisely the snapshot read during authorization.
+-- The filesystem premise is local to the individual loads and renames.
+abbrev pub Stored : {dir : ℕ} {pending : Entries} {start end : Trace} →
+  (before : Trace) (id raw first second : Bytes) (tree : Entries) →
+  Installed dir pending start [] end → Type 0
+Stored {dir} {pending} {start} {end} before id raw first second tree trace =
+  (image : Trace → Files) → Stable dir before start (image start) → Honors image trace →
+  Extends (image start) (image end) ×
+  ((q : Bytes) → image end q ≡ view (image start) pending q) ×
+  (image end id ≡ some raw) × (id ≡ address raw) ×
+  (decode-snapshot raw ≡ some (first, second, tree))
+
+pub stored : {dir : ℕ} {pending : Entries} {before ready start end : Trace}
+    {table : Index} {target : Target} →
+  (id : Bytes) → Stage dir before ready [] pending →
+  (read : Targeted dir pending id table ready start (Ok target)) →
+  (trace : Installed dir pending start [] end) →
+  Stored before id read.0 read.1 read.2 read.3 trace
+stored {pending = pending} {table = table} {target} id stage read trace image stable honors =
+  let walk = target-walk {table = table} (Ok target) read in
+  let valid = stage.1 _ (between stable still walk) (fresh _) in
+  let hit = inspect pending id read.0 (between stable stage.0 still) read.4 in
+  let exact = installed image trace honors valid.0 in
+  (exact.1, exact.0, exact.0 id ∙ hit.0, hit.1, read.5)
+
+-- A successful reservation checks an occupied name byte for byte.
+-- Even if two distinct inputs could hash alike, authorization must
+-- inspect the specific bytes just constructed for this receipt.
+abbrev pub Submitted : {dir : ℕ} {pending : Entries} {start end : Trace} →
+  (before : Trace) (id encoded raw first second : Bytes) (tree : Entries) →
+  Installed dir pending start [] end → Type 0
+Submitted {dir} {start = start} before id encoded raw first second tree trace =
+  Stored before id raw first second tree trace ×
+  ((disk : Files) → Stable dir before start disk → raw ≡ encoded)
+
+pub submitted : {dir : ℕ} {pending : Entries} {before ready start end : Trace}
+    {table : Index} {target : Target} →
+  (id encoded : Bytes) → Produced dir before ready [] pending id encoded →
+  (read : Targeted dir pending id table ready start (Ok target)) →
+  (trace : Installed dir pending start [] end) →
+  Submitted before id encoded read.0 read.1 read.2 read.3 trace
+submitted {pending = pending} {table = table} {target} id encoded stage read trace =
+  (stored {table = table} {target = target} id stage.0 read trace, λ disk stable.
+    let walk = target-walk {table = table} (Ok target) read in
+    let built = stage.1 disk (between stable still walk) (fresh disk) in
+    let hit = inspect pending id read.0 (between stable stage.0.0 still) read.4 in
+    grind_qf only (built, hit.0))

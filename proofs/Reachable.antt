@@ -1,0 +1,111 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Reachable ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Entries, WireEvent, same, address, genesis
+from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
+from Rattle.kernel.crate.proofs.Files use Files, Stable, Extends
+from Rattle.kernel.crate.proofs.Recovery use Trace, All, equal-bytes
+use Rattle.kernel.crate.proofs.Recovery as scan
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl
+from std.Option use some
+from std.Bool use Bool, cond, true, false
+
+-- Byte-addressed graph. A published root must have its exact typed
+-- children in this image. Unreachable files are unconstrained.
+abbrev pub Object : Files → Bytes → Bytes → Type 0
+Object disk id raw = (disk id ≡ some raw) × (id ≡ address raw)
+
+abbrev pub Blob : Files → Bytes → Bytes → Type 0
+Blob disk _ id =
+  (raw payload : Bytes) × Object disk id raw × (decode-blob raw ≡ some payload)
+
+abbrev pub Bucket : Files → Bytes → Bytes → Type 0
+Bucket disk slot id =
+  (raw : Bytes) × (entries : Entries) × Object disk id raw ×
+  (validate-bucket raw slot ≡ some entries) × All (Blob disk) entries
+
+abbrev pub Snapshot : Files → Bytes → Type 0
+Snapshot disk id =
+  (raw first second : Bytes) × (tree : Entries) × Object disk id raw ×
+  (decode-snapshot raw ≡ some (first, second, tree)) × All (Bucket disk) tree
+
+abbrev pub published-in : Bytes → Bool → List WireEvent → Bool
+published-in _ prior [] = prior
+published-in id prior (e ∷ rest) = published-in id (cond (same e.2 id) true prior) rest
+
+abbrev pub Closed : Files → List WireEvent → Type 0
+Closed disk events = (id : Bytes) → published-in id false events ≡ true → Snapshot disk id
+
+pub every : {P Q : Bytes → Bytes → Type 0} (xs : Entries) →
+  ((k v : Bytes) → P k v → Q k v) → All P xs → All Q xs
+every [] _ _ = tt
+every (x ∷ xs) act facts = (act x.0 x.1 facts.0, every xs act facts.1)
+
+observed : {dir : ℕ} {start end : Trace} {disk : Files} →
+  Stable dir start end disk → (id raw : Bytes) → scan.Read dir start end id raw → Object disk id raw
+observed stable id raw (left, right, prior, file, later, valid, exact) =
+  (stable id (some raw) left right prior valid file later, exact)
+
+read-blob : {dir : ℕ} {start end : Trace} {disk : Files} →
+  Stable dir start end disk → (path id : Bytes) → scan.Blob dir start end path id → Blob disk path id
+read-blob stable path id (raw, bytes, read, parsed) = (raw, bytes, observed stable id raw read, parsed)
+
+read-bucket : {dir : ℕ} {start end : Trace} {disk : Files} →
+  Stable dir start end disk → (slot id : Bytes) → scan.Bucket dir start end slot id → Bucket disk slot id
+read-bucket stable slot id (raw, m, read, parsed, blobs) =
+  (raw, m, observed stable id raw read, parsed, every m (read-blob stable) blobs)
+
+pub recovered : {dir : ℕ} {start end : Trace} {events : List WireEvent} →
+  ((id : Bytes) → published-in id false events ≡ true → scan.Snapshot dir start end id []) →
+  (disk : Files) → Stable dir start end disk → Closed disk events
+recovered checked disk stable id published =
+  let (raw, first, second, tree, read, parsed, buckets) = checked id published in
+  (raw, first, second, tree, observed stable id raw read, parsed, every tree (read-bucket stable) buckets)
+
+-- Immutability of individual filenames lifts through every reference.
+pub keep-blob : {old new : Files} → Extends old new →
+  (path id : Bytes) → Blob old path id → Blob new path id
+keep-blob grow path id (raw, bytes, (found, hash), parsed) =
+  (raw, bytes, (grow id raw found, hash), parsed)
+
+pub keep-bucket : {old new : Files} → Extends old new →
+  (slot id : Bytes) → Bucket old slot id → Bucket new slot id
+keep-bucket grow slot id (raw, m, (found, hash), parsed, blobs) =
+  (raw, m, (grow id raw found, hash), parsed, every m (keep-blob grow) blobs)
+
+pub keep-snapshot : {old new : Files} → Extends old new →
+  (id : Bytes) → Snapshot old id → Snapshot new id
+keep-snapshot grow id (raw, first, second, tree, (found, hash), parsed, buckets) =
+  (raw, first, second, tree, (grow id raw found, hash), parsed, every tree (keep-bucket grow) buckets)
+
+pub preserved : {old new : Files} {events : List WireEvent} →
+  Closed old events → Extends old new → Closed new events
+preserved closed grow id published = keep-snapshot grow id (closed id published)
+
+last : (id : Bytes) (prior : Bool) (events : List WireEvent) (e : WireEvent) →
+  published-in id prior (events ++ [ e ]) ≡ cond (same e.2 id) true (published-in id prior events)
+last _ _ [] _ = refl
+last id prior (x ∷ xs) e = last id (cond (same x.2 id) true prior) xs e
+
+pub append : {disk : Files} {events : List WireEvent} →
+  (e : WireEvent) → Closed disk events → Snapshot disk e.2 → Closed disk (events ++ [ e ])
+append {disk} {events} e old next id published =
+  choose (same e.2 id) refl
+  where
+    choose : (hit : Bool) → hit ≡ same e.2 id → Snapshot disk id
+    choose true matched = rw (← equal-bytes e.2 id (grind_qf only matched)) next
+    choose false miss = old id (grind_qf only (last id false events e, miss, published))
+
+pub branch : {old new : Files} {events : List WireEvent} →
+  (e : WireEvent) → Closed old events → Extends old new → published-in e.2 false events ≡ true →
+  Closed new (events ++ [ e ])
+branch {events = events} e closed grow published =
+  let retained = preserved {events = events} closed grow in
+  append {events = events} e retained (retained e.2 published)
+
+pub initialized : {disk : Files} → (e : WireEvent) → e.2 ≡ address genesis →
+  disk e.2 ≡ some genesis → Closed disk [ e ]
+initialized e exact present =
+  append {events = []} e (λ _ impossible. absurd grind_qf) (genesis, [], [], [], (present, exact), refl, tt)
