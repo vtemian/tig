@@ -1,0 +1,164 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Query ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.specs use Bytes, Entries, hexword, path, text, entry, scan, strip, decode-pairs
+from Rattle.kernel.specs use decode-snapshot, decode-bucket, validate-bucket, put-entry, find-path
+from Rattle.kernel.specs use address, same, slot, previous
+from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-put, All, lookup-covered
+from Rattle.kernel.crate.proofs.TreeOrigin use inserted
+from Rattle.kernel.crate.proofs.Reachable use Object, Bucket, Snapshot, keep-bucket, every
+from Rattle.kernel.crate.proofs.Files use Files, Extends
+from Rattle.kernel.crate.proofs.LogCodec use same-self
+from std.Option use Option, some, none
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌, refl
+from std.Bool use Bool, cond, true, false
+
+pub cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
+  (p ≡ none → Goal) → ((x : A) → p ≡ some x → Goal) → Goal
+cases none absent _ = absent refl
+cases (some x) _ present = present x refl
+
+-- Successful decoding establishes the order required by map queries
+-- and canonical slot names even on input from a different writer.
+abbrev Field : Bool → Bytes → Bytes → Type 0
+Field root k v = (cond root (hexword k 2) (path 0 k) ≡ true) × (hexword v 64 ≡ true)
+
+abbrev pub Shape : Bool → Entries → Type 0
+Shape root entries = Sorted entries × All (Field root) entries
+
+pair : (root : Bool) (last raw k v rest : Bytes) →
+  entry root last raw ≡ some (k, v, rest) → Field root k v
+pair root last raw k v rest parsed =
+  cases (text raw) (λ bad. absurd (grind_qf only (parsed, bad))) λ key first.
+  cases (text key.1) (λ bad. absurd (grind_qf only (parsed, first, bad))) λ value second.
+  (grind_qf only (parsed, first, second), grind_qf only (parsed, first, second))
+
+ordered : (root : Bool) (last : Bytes) (acc : Entries) (input budget : Bytes) (result : Entries) →
+  Shape root acc → scan root last acc input budget ≡ some result → Shape root result
+ordered _ _ acc _ [] result valid ok =
+  let eq : result ≡ acc = grind_qf only ok in rw eq valid
+ordered _ _ acc [] (_ ∷ _) result valid ok =
+  let eq : result ≡ acc = grind_qf only ok in rw eq valid
+ordered root last acc (x ∷ xs) (_ ∷ budget) result valid ok =
+  let input = x ∷ xs in
+  cases (entry root last input) (λ bad. absurd (grind_qf only (ok, bad))) λ kv good.
+    let field = pair root last input kv.0 kv.1 kv.2 good in
+    ordered root kv.0 (put-entry acc kv.0 kv.1) kv.2 budget result
+      (sorted-put kv.0 kv.1 acc valid.0, inserted (Field root) kv.0 kv.1 acc field valid.1)
+      (grind_qf only (ok, good))
+
+pub root-shape : (raw first second : Bytes) (tree : Entries) →
+  decode-snapshot raw ≡ some (first, second, tree) → Shape true tree
+root-shape raw first second tree parsed =
+  cases (strip raw [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ])
+    (λ bad. absurd (grind_qf only (parsed, bad))) λ rest tag.
+  cases (text rest) (λ bad. absurd (grind_qf only (parsed, tag, bad))) λ a left.
+  cases (text a.1) (λ bad. absurd (grind_qf only (parsed, tag, left, bad))) λ b right.
+    let got : decode-pairs true b.1 ≡ some tree = grind_qf only (parsed, tag, left, right) in
+    ordered true [] [] b.1 b.1 tree (tt, tt) got
+
+pub bucket-shape : (raw key : Bytes) (entries : Entries) →
+  validate-bucket raw key ≡ some entries → Shape false entries
+bucket-shape raw key entries validated =
+  let parsed : decode-bucket raw ≡ some entries = grind_qf only validated in
+  cases (strip raw [ 98, 117, 99, 107, 101, 116, 0 ])
+    (λ bad. absurd (grind_qf only (parsed, bad))) λ rest tag.
+    let got : decode-pairs false rest ≡ some entries = grind_qf only (parsed, tag) in
+    ordered false [] [] rest rest entries (tt, tt) got
+
+-- none means that the named bucket failed verification. An absent
+-- slot is a valid empty map. A decoded map can itself lack the path.
+abbrev pub contents : Files → Bytes → Option Bytes → Option Entries
+contents _ _ none = some []
+contents disk key (some id) = elim (disk id) [
+    none ↦ none
+  | some raw ↦ cond (same id (address raw)) (validate-bucket raw key) none
+  ]
+
+abbrev pub get : Files → Entries → Bytes → Option (Option Bytes)
+get disk root q = elim (contents disk (slot q) (find-path (slot q) root)) [
+    none ↦ none
+  | some entries ↦ some (find-path q entries)
+  ]
+
+-- Intermediate roots may already point at outputs that have not
+-- been decoded yet. The final tree walk supplies those observations.
+abbrev pub Reads : Files → Bytes → Option Bytes → Option Bytes → Type 0
+Reads _ _ none value = none ≡ value
+Reads disk q (some id) value = (raw : Bytes) (m : Entries) → disk id ≡ some raw →
+  validate-bucket raw (slot q) ≡ some m → find-path q m ≡ value
+
+pub observe-path : (disk : Files) (root : Entries) (q : Bytes) →
+  All (Bucket disk) root → (value : Option Bytes) × (get disk root q ≡ some value) ×
+  ((final : Files) → Extends disk final → Reads final q (find-path (slot q) root) value)
+observe-path disk root q linked =
+  cases (find-path (slot q) root)
+    (λ empty. (none, rw empty refl, λ _ _. rw empty refl))
+    λ id found.
+      let (key, named, (raw, m, object, validated, _)) =
+        lookup-covered (Bucket disk) root linked (slot q) (grind_qf only found) in
+      let hash : same key (address raw) ≡ true = rw object.1 (same-self (address raw)) in
+      (find-path q m, rw (named, object.0, hash, validated) refl,
+        λ final grow. rw named (λ bytes entries hit checked.
+          grind_qf only (hit, checked, grow key raw object.0, validated)))
+
+pub result : (disk : Files) (root : Entries) (q : Bytes) (value : Option Bytes) →
+  All (Bucket disk) root → Reads disk q (find-path (slot q) root) value →
+  get disk root q ≡ some value
+result disk root q value linked reads =
+  cases (find-path (slot q) root)
+    (λ empty. rw empty (grind_qf only (rw empty at reads)))
+    λ id found.
+      let (key, named, (raw, m, object, validated, _)) =
+        lookup-covered (Bucket disk) root linked (slot q) (grind_qf only found) in
+      let hash : same key (address raw) ≡ true = rw object.1 (same-self (address raw)) in
+      let exact = rw named at reads in
+      let got = exact raw m object.0 validated in
+      rw (named, object.0, hash, validated, got) refl
+
+-- A slot that was actually prefetched must yield the value at the
+-- beginning of the edit, including when a file is absent.
+pub loaded : (disk : Files) (root inputs old : Entries) (q : Bytes) (value : Option Bytes) →
+  All (λ id bytes. disk id ≡ some bytes) inputs →
+  Reads disk q (find-path (slot q) root) value → previous root (slot q) inputs ≡ some old →
+  Sorted old × (find-path q old ≡ value)
+loaded disk root inputs old q value cache reads parsed =
+  cases (find-path (slot q) root)
+    (λ empty.
+      let nil : old ≡ [] = grind_qf only (empty, parsed) in
+      rw nil (tt, rw empty at reads))
+    λ id found.
+      cases (find-path id inputs) (λ bad. absurd (grind_qf only (bad, parsed, found))) λ raw hit.
+        let (bytes, got, file) = lookup-covered (λ i b. disk i ≡ some b) inputs cache id
+          (grind_qf only hit) in
+        let valid : validate-bucket bytes (slot q) ≡ some old = grind_qf only (got, found, parsed) in
+        let read = rw found at reads in
+        ((bucket-shape bytes (slot q) old valid).0, read bytes old file valid)
+
+-- Address the root by the snapshot ID itself. A failed verification
+-- at either level is distinct from a verified path absence.
+abbrev pub lookup-id : Files → Bytes → Bytes → Option (Option Bytes)
+lookup-id disk id q = elim (disk id) [
+    none ↦ none
+  | some raw ↦ cond (same id (address raw))
+      (elim (decode-snapshot raw) [ none ↦ none | some root ↦ get disk root.2 q ])
+      none
+  ]
+
+pub by-id : (disk : Files) (id raw first second : Bytes) (tree : Entries) →
+  Object disk id raw → decode-snapshot raw ≡ some (first, second, tree) → (q : Bytes) →
+  lookup-id disk id q ≡ get disk tree q
+by-id disk id raw first second tree (found, hash) parsed q =
+  let ok : same id (address raw) ≡ true = rw hash (same-self (address raw)) in
+  rw (found, ok, parsed) refl
+
+-- Later installations can add objects without changing the observation
+-- of a snapshot that was already closed at this address.
+pub remembered : (disk final : Files) (id : Bytes) → Snapshot disk id → Extends disk final →
+  (q : Bytes) → lookup-id final id q ≡ lookup-id disk id q
+remembered disk final id (raw, a, b, root, (hit, hash), parsed, links) grow q =
+  let (v, before, stable) = observe-path disk root q links in
+  let later = result final root q v (every root (keep-bucket grow) links) (stable final grow) in
+  grind_qf only (before, later, by-id disk id raw a b root (hit, hash) parsed q,
+    by-id final id raw a b root (grow id raw hit, hash) parsed q)

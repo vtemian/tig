@@ -16,13 +16,18 @@ from Rattle.kernel.crate.proofs.Immutability use Stage, Submitted, children, buc
 from Rattle.kernel.crate.proofs.Reachable use Bucket, Snapshot, Closed, published-in, every, keep-bucket
 from Rattle.kernel.crate.proofs.Reachable use preserved, append
 from Rattle.kernel.crate.proofs.TreeOrigin use assembled
-from Rattle.kernel.crate.proofs.Links use Bounded, Linked, inherited, outputs, bucket-links, combine
+from Rattle.kernel.crate.proofs.Query use Shape, root-shape, lookup-id, by-id
+from Rattle.kernel.crate.proofs.Reachable use Object
+from Rattle.kernel.crate.proofs.Links use inputs
+use Rattle.kernel.crate.proofs.Assembly as assembly
+from Rattle.kernel.crate.proofs.Links use Bounded, Linked, inherited, outputs, linked, bucket-links, combine
 from Rattle.kernel.crate.proofs.RoundTrip use Fits, snapshot-exact
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌, refl, ◌∙◌
 from std.Logic use inl, inr, ◌≢◌
-from std.Option use some
+from std.Option use Option, some
+from Rattle.kernel.specs use effect
 from std.Bool use true, false, cond
 
 seen : (id : Bytes) (events : List WireEvent) → published-in id true events ≡ true
@@ -41,24 +46,32 @@ previous q prior id (e ∷ rest) different tip =
         λ eq. absurd (grind_qf only (eq, miss, different, same-self id)) in
       rw miss (previous q (cond (same q e.0) e.2 prior) id rest other tip))
 
+abbrev pub Original : Files → Bytes → Bytes → Bytes → Entries → Type 0
+Original disk id first second root =
+  Shape true root × All (Bucket disk) root × (raw : Bytes) × Object disk id raw ×
+  (decode-snapshot raw ≡ some (first, second, root))
+
 -- Staging cannot hide the published snapshot behind a pending file.
 base : {fd : ℕ} {old : Entries} {rows : List Entry} {start end : Trace}
     {disk : Files} {first second : Bytes} {root : Entries} →
   (id : Bytes) → Root fd old rows id start end (Ok (first, second, root)) →
-  Stable fd start end disk → Fresh disk old → Snapshot disk id → All (Bucket disk) root
+  Stable fd start end disk → Fresh disk old → Snapshot disk id → Original disk id first second root
 base _ (_, inl (_, _, bad)) _ _ _ = absurd grind_qf
-base {old = old} {root = root} id (_, inr (_, (bytes, read, parsed))) stable valid
-    (raw, _, _, tree, (hit, _), decoded, links) =
+base {old = old} {first = first} {second} {root} id (_, inr (_, (bytes, read, parsed))) stable valid
+    (raw, _, _, tree, (hit, hash), decoded, links) =
   let loaded = (inspect old id bytes stable read).0 in
-  let eq : root ≡ tree = grind_qf only (loaded, preserves valid id raw hit, parsed, decoded) in
-  rw eq links
+  let same : bytes ≡ raw = grind_qf only (loaded, preserves valid id raw hit) in
+  let eq : root ≡ tree = grind_qf only (same, parsed, decoded) in
+  (root-shape bytes first second root parsed, rw eq links, raw, (hit, hash), rw same at parsed)
 
 pub references : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
     {before after : Trace} {pending : Entries} {batch : List Candidate} {disk final : Files} →
   (expected incoming : Bytes) (changes : Entries) (next : Bytes) →
   (built : BuiltEdit fd old prior rows expected incoming changes before after pending batch next) →
   Stable fd before after disk → Fresh disk old → Snapshot disk expected →
-  Extends (view disk pending) final → Bounded final → All (Bucket final) built.8
+  Extends (view disk pending) final → Bounded final →
+  All (Bucket final) built.8 × Original disk expected built.4 built.5 built.6 ×
+  assembly.Changed disk built.6 changes final built.8
 references {disk = disk} {final} expected incoming changes next
     (_, _, _, _, _, _, root, cache, tree, out, _, _, _, read, loaded, made, staged, links, (_, proposed))
     stable valid original grow bounded =
@@ -77,10 +90,14 @@ references {disk = disk} {final} expected incoming changes next
   let finish = transitive added.1 grow in
   let total = transitive (preserves valid) (transitive stage.1 finish) in
   let old = base expected read (between stable still (joined p (joined b.0 suffix))) valid original in
-  let kept = every root (keep-bucket total) old in
+  let kept = every root (keep-bucket total) old.1 in
+  let cached = inputs loaded (between stable r (joined b.0 suffix)) (transitive stage.1 finish) in
   let new = outputs staged middle valid finish bounded tt in
-  let all = assembled (Linked final) root changes cache tree out made new (every root inherited kept) in
-  combine tree (bucket-links links (between stable (joined prefix b.0) last) finish tt) all
+  let all = assembled (Linked final) root changes cache tree out made (linked final out new)
+    (every root inherited kept) in
+  let checked = combine tree (bucket-links links (between stable (joined prefix b.0) last) finish tt) all in
+  (checked, old, assembly.assembled disk final root changes cache tree out
+    old.0.0 old.1 total cached made new checked)
 
 -- This is the actual graph on disk at the object installation boundary,
 -- indexed by the event sequence written into the replacement journal.
@@ -92,6 +109,22 @@ PreservesGraph {fd} {start = start} {end} before events seal name expected next 
   Bounded (image end) → Closed (image start) events →
   Closed (image end) (events ++ [ event seal name expected next ])
 
+-- Read both roots by the actual command operands. The outer option
+-- witnesses successful verification, the inner option is the blob ID.
+abbrev pub Edits : Files → Files → Bytes → Entries → Bytes → Type 0
+Edits disk final expected changes next =
+  (q : Bytes) → (v : Option Bytes) × (lookup-id disk expected q ≡ some v) ×
+    (lookup-id final next q ≡ some (effect q v changes))
+
+abbrev pub InstalledEdit : {fd : ℕ} {pending : Entries} {start end : Trace} →
+  Trace → List WireEvent → Bytes → Bytes → Bytes → Entries → Bytes →
+  Installed fd pending start [] end → Type 0
+InstalledEdit {fd} {start = start} {end} before events seal name expected changes next files =
+  (image : Trace → Files) → Stable fd before start (image start) → Honors image files →
+  Bounded (image end) → Closed (image start) events →
+  Closed (image end) (events ++ [ event seal name expected next ]) ×
+  Edits (image start) (image end) expected changes next
+
 pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
     {before staged built start end : Trace} {pending : Entries} {batch : List Candidate}
     {table : Index} {target : Target} →
@@ -102,7 +135,7 @@ pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : Li
   (read : Targeted fd pending next table built start (Ok target)) →
   (files : Installed fd pending start [] end) →
   Submitted before next (snapshot expected incoming tree.8) read.0 read.1 read.2 read.3 files →
-  PreservesGraph before events seal name expected next files
+  InstalledEdit before events seal name expected changes next files
 publication {prior = prior} {start = start} {end} {table = table} {target}
     events seal name expected incoming changes next valid tip earlier tree read files stored
     image stable honors bounded closed =
@@ -120,6 +153,13 @@ publication {prior = prior} {start = start} {end} {table = table} {target}
   let decoded = snapshot-exact expected incoming tree.8 read.1 read.2 read.3 small (rw eq at exact.4) in
   let added : Snapshot (image end) next =
     (read.0, expected, incoming, tree.8, (exact.2, exact.3),
-     grind_qf only (exact.4, decoded.1, decoded.2, decoded.3), children) in
-  append {events = events} (event seal name expected next)
-    (preserved {events = events} closed exact.0) added
+     grind_qf only (exact.4, decoded.1, decoded.2, decoded.3), children.0) in
+  let graph = append {events = events} (event seal name expected next)
+    (preserved {events = events} closed exact.0) added in
+  let old = children.1 in
+  let source = by-id (image start) expected old.2 tree.4 tree.5 tree.6 old.3 old.4 in
+  let receipt = by-id (image end) next read.0 expected incoming tree.8
+    (exact.2, exact.3) added.5 in
+  (graph, λ q.
+    let (v, before, after) = children.2 q in
+    (v, source q ∙ before, receipt q ∙ after))

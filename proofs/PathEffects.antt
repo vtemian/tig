@@ -1,0 +1,110 @@
+from RattleGenerated.Prelude use ThisTarget
+mod PathEffects ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.specs use Bytes, Entries, find-path, edit-value, replace-entry
+from Rattle.kernel.specs use effect, Effects, apply-edits, same, slot, put-entry
+from Rattle.kernel.specs use Groups, group-at, routed, route, group
+from Rattle.kernel.crate.proofs.LogCodec use same-self
+from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-alter, sorted-put, earlier, before-all, equal-bytes
+from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
+from Rattle.std.specs.Collections.BTree use keyed
+from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, list_ties, by_ordering, by_bool
+from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
+from native.Bool use eqb
+from std.Option use Option, none, some
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌, refl, ◌∙◌
+from std.Bool use cond
+
+pub one-edit : (old new : Entries) (k v : Bytes) → Sorted old →
+  new ≡ replace-entry old k v → Effects old [ (k, v) ] new
+one-edit old new k v sorted is q =
+  let value = edit-value v in
+  let reads = lookup-altered text_total k (keyed k value) value q old sorted (λ _. refl) in
+  grind_qf only (is, reads, list_ties eqb nat_cmp (λ x y. grind_qf) q k)
+
+-- This also covers repeated keys. Each operation acts on the result
+-- of the previous operation, with deletion requiring a present path.
+pub applied : (old edits new : Entries) → Sorted old → apply-edits old edits ≡ some new →
+  Sorted new × Effects old edits new
+applied old [] new sorted ok =
+  let eq : old ≡ new = grind_qf only ok in (rw eq at sorted, λ q. grind_qf only eq)
+applied old (e ∷ rest) new sorted ok =
+  let mid = replace-entry old e.0 e.1 in
+  let step = one-edit old mid e.0 e.1 sorted refl in
+  let later = applied mid rest new (sorted-alter e.0 (edit-value e.1) old sorted)
+    (grind_qf only ok) in
+  (later.0, λ q. rw (step q) at (later.1 q))
+
+-- An absent edit retains the old value. An explicit empty ID deletes.
+abbrev pub delta : Option Bytes → Option Bytes → Option Bytes
+delta prior none = prior
+delta _ (some v) = edit-value v
+
+skip : (q : Bytes) (prior : Option Bytes) (edits : Entries) →
+  earlier q edits → effect q prior edits ≡ prior
+skip _ _ [] _ = refl
+skip q prior (e ∷ rest) lt =
+  grind_qf only (list_ties eqb nat_cmp (λ x y. grind_qf) q e.0, lt.0, skip q prior rest lt.1)
+
+-- Only ordered maps admit a single lookup for the final edit.
+pub selected : (q : Bytes) (prior : Option Bytes) (edits : Entries) → Sorted edits →
+  effect q prior edits ≡ delta prior (find-path q edits)
+selected _ _ [] _ = refl
+selected q prior (e ∷ rest) sorted =
+  let ties = list_ties eqb nat_cmp (λ x y. grind_qf) q e.0 in
+  by_ordering (list_cmp nat_cmp q e.0)
+    (λ lt. grind_qf only (lt, ties, skip q prior rest (before-all q e.0 rest lt sorted.0)))
+    (λ eq.
+      let same = equal-bytes q e.0 (grind_qf only (ties, eq)) in
+      grind_qf only (eq, ties, same, skip e.0 (edit-value e.1) rest sorted.0))
+    (λ gt. grind_qf only (gt, ties, selected q prior rest sorted.1))
+
+-- Routing retains one ordered edit map per slot. The routing table
+-- itself and every inner map must be ordered for the next operation.
+abbrev pub Ordered : Groups → Type 0
+Ordered groups = Sorted groups × ((s : Bytes) → Sorted (group-at groups s))
+
+routed-one : (g : Groups) (k v : Bytes) → Ordered g →
+  Ordered (route g k v) ×
+  ((q : Bytes) → routed (slot q) q (route g k v) ≡
+    cond (same q k) (some v) (routed (slot q) q g))
+routed-one g k v valid =
+  let s = slot k in
+  let old = group-at g s in
+  let next = put-entry old k v in
+  let inside = sorted-put k v old (valid.1 s) in
+  let at : (t : Bytes) → group-at (route g k v) t ≡ cond (same t s) next (group-at g t) =
+    λ t. grind_qf only (lookup-inserted text_total s next t g valid.0,
+      list_ties eqb nat_cmp (λ x y. grind_qf) t s) in
+  ((sorted-alter s (some next) g valid.0,
+    λ t. by_bool (same t s)
+      (λ hit. rw (at t, hit) inside)
+      (λ miss. rw (at t, miss) (valid.1 t))),
+   λ q.
+     let inner : find-path q next ≡ cond (same q k) (some v) (find-path q old) =
+       grind_qf only (lookup-inserted text_total k v q old (valid.1 s),
+         list_ties eqb nat_cmp (λ x y. grind_qf) q k) in
+     grind_qf only (at (slot q), inner, equal-bytes q k, equal-bytes (slot q) s, same-self s))
+
+-- Keep the last edit at the queried path, including a deletion.
+-- No ordering of the input list, nor distinct hash slots, is needed.
+grouped : (g : Groups) (changes : Entries) (out : Groups) →
+  Ordered g → group g changes ≡ some out →
+  Ordered out × ((q : Bytes) (prior : Option Bytes) →
+    delta prior (routed (slot q) q out) ≡ effect q (delta prior (routed (slot q) q g)) changes)
+grouped g [] out valid ok =
+  let eq : g ≡ out = grind_qf only ok in
+  (rw eq at valid, λ q prior. grind_qf only eq)
+grouped g (e ∷ rest) out valid ok =
+  let step = routed-one g e.0 e.1 valid in
+  let later = grouped (route g e.0 e.1) rest out step.0 (grind_qf only ok) in
+  (later.0, λ q prior. grind_qf only (later.1 q prior, step.1 q))
+
+pub routing : (changes : Entries) (out : Groups) → group [] changes ≡ some out →
+  Sorted out × ((q : Bytes) (prior : Option Bytes) →
+    effect q prior (group-at out (slot q)) ≡ effect q prior changes)
+routing changes out ok =
+  let result = grouped [] changes out (tt, λ _. tt) ok in
+  (result.0.0, λ q prior.
+    selected q prior (group-at out (slot q)) (result.0.1 (slot q)) ∙ result.1 q prior)

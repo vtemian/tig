@@ -15,7 +15,7 @@ from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Fresh, view, E
 from Rattle.kernel.crate.proofs.Files use inspect, probe, reserve, transitive
 from Rattle.kernel.crate.proofs.Immutability use children, buckets, prefetch
 from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket
-from Rattle.kernel.crate.proofs.TreeOrigin use Outputs, inserted
+from Rattle.kernel.crate.proofs.TreeOrigin use ForOutputs, Outputs, inserted
 from Rattle.kernel.crate.proofs.RoundTrip use Fits, bucket-exact
 from std.List use List, [], ◌∷◌
 from std.Path use ◌≡◌
@@ -83,6 +83,17 @@ bucket-links {pending = pending} (checked-bucket key id _ m _ prior read _) stab
   bucket-links prior (between stable still walk) grow
     ((read.0, m, (grow id read.0 hit.0, hit.1), read.2), suffix)
 
+-- Retain the builder's exact map as well as closure of its links.
+abbrev pub Saved : Files → Bytes → Entries → Bytes → Type 0
+Saved disk key entries id = (raw : Bytes) (m : Entries) → disk id ≡ some raw →
+  validate-bucket raw key ≡ some m → (m ≡ entries) × All (Blob disk) m
+
+pub linked : (disk : Files) (objects : List Output) →
+  ForOutputs (Saved disk) objects → Outputs (Linked disk) objects
+linked _ [] _ = tt
+linked disk (_ ∷ rest) (first, tail) =
+  ((λ eq raw m hit ok. (first eq raw m hit ok).1), linked disk rest tail)
+
 -- A reused object and a fresh reservation both force the same bytes,
 -- so neither this step nor inheritance relies on hash injectivity.
 pub outputs : {dir : ℕ} {old : Entries} {prior : List Candidate} {before : Trace}
@@ -90,7 +101,7 @@ pub outputs : {dir : ℕ} {old : Entries} {prior : List Candidate} {before : Tra
     {disk final : Files} →
   StagedBuckets dir old prior before objects rest pending batch after →
   Stable dir before after disk → Fresh disk old → Extends (view disk pending) final →
-  Bounded final → Outputs (Linked final) rest → Outputs (Linked final) objects
+  Bounded final → ForOutputs (Saved final) rest → ForOutputs (Saved final) objects
 outputs no-buckets _ _ _ _ suffix = suffix
 outputs {disk = disk} {final}
     (next-bucket key entries id bytes answer _ earlier refs _ proposed) stable fresh grow bounded suffix =
@@ -102,10 +113,11 @@ outputs {disk = disk} {final}
   let added = reserve id bytes (between stable (joined left.0 checked) still) before-item proposed.2 in
   let step = transitive added.1 grow in
   let blobs = blob-links refs (between stable left.0 right) step tt in
-  let linked : bytes ≡ bucket entries → Linked final key id = λ eq raw m hit ok.
+  let saved : bytes ≡ bucket entries → Saved final key entries id = λ eq raw m hit ok.
     let found = grow id bytes added.2 in
     let actual : raw ≡ bucket entries = grind_qf only (found, hit, eq) in
     let small : Fits (bucket entries) = rw actual at (bounded id raw hit) in
     let parsed : decode-bucket (bucket entries) ≡ some m = grind_qf only (actual, ok) in
-    rw (bucket-exact entries m small parsed).1 blobs in
-  outputs earlier prefix fresh step bounded (linked, suffix)
+    let exact = (bucket-exact entries m small parsed).1 in
+    (exact, rw exact blobs) in
+  outputs earlier prefix fresh step bounded (saved, suffix)

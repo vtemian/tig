@@ -11,12 +11,12 @@ from Rattle.kernel.specs use RootScan, start-roots, visit-root
 from Rattle.kernel.crate.proofs.Access use decoded-walk
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
-from Rattle.std.specs.Collections.BTree use Ascends, Each, is_some
+from Rattle.std.specs.Collections.BTree use Ascends, Each, is_some, altered, keyed
 from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, by_ordering, by_bool, flipped
 from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp, Less
 from native.Bool use eqb
 from std.List use List, [], ◌∷◌, ◌++◌
-from std.Option use some
+from std.Option use Option, some, none
 from std.Path use ◌≡◌, refl
 from std.Bool use true, false
 from std.Logic use inl, inr
@@ -29,33 +29,56 @@ equal-bytes (x ∷ xs) (y ∷ ys) eq =
   let tail = equal-bytes xs ys (grind_qf only eq) in
   grind_qf only (eq, tail)
 
-abbrev earlier : Bytes → Entries → Type 0
-earlier k xs = Each (λ (p : Bytes × Bytes). list_cmp nat_cmp k p.0 ≡ Less) xs
+-- Used for both the outer routing table and the maps inside its slots.
+abbrev pub Sorted : {V : Type 0} → List (Bytes × V) → Type 0
+Sorted xs = Ascends (list_cmp nat_cmp) xs
 
-before-all : (a b : Bytes) (xs : Entries) → list_cmp nat_cmp a b ≡ Less →
+abbrev pub earlier : {V : Type 0} → Bytes → List (Bytes × V) → Type 0
+earlier {V} k xs = Each (λ (p : Bytes × V). list_cmp nat_cmp k p.0 ≡ Less) xs
+
+pub before-all : {V : Type 0} (a b : Bytes) (xs : List (Bytes × V)) → list_cmp nat_cmp a b ≡ Less →
   earlier b xs → earlier a xs
 before-all _ _ [] _ _ = tt
 before-all a b (x ∷ xs) lt prior =
   (text_total.trans a b x.0 lt prior.0, before-all a b xs lt prior.1)
 
-before-put : (a name id : Bytes) (xs : Entries) → list_cmp nat_cmp a name ≡ Less →
-  earlier a xs → earlier a (put-entry xs name id)
-before-put _ _ _ [] lt _ = (lt, tt)
-before-put a name id (x ∷ xs) lt prior =
+abbrev set : {V : Type 0} → Bytes → Option V → List (Bytes × V) → List (Bytes × V)
+set name v = altered (list_cmp nat_cmp name) (keyed name v) v
+
+before-put : {V : Type 0} (a name : Bytes) (v : Option V) (xs : List (Bytes × V)) →
+  list_cmp nat_cmp a name ≡ Less → earlier a xs → earlier a (set name v xs)
+before-put _ _ none [] _ _ = tt
+before-put _ _ (some _) [] lt _ = (lt, tt)
+before-put a name none (x ∷ xs) lt prior =
+  by_ordering (list_cmp nat_cmp name x.0)
+    (λ p. rw p prior)
+    (λ p. rw p prior.1)
+    (λ p. rw p (prior.0, before-put a name none xs lt prior.1))
+before-put a name (some id) (x ∷ xs) lt prior =
   by_ordering (list_cmp nat_cmp name x.0)
     (λ p. rw p (lt, prior))
     (λ p. rw p prior)
-    (λ p. rw p (prior.0, before-put a name id xs lt prior.1))
+    (λ p. rw p (prior.0, before-put a name (some id) xs lt prior.1))
 
-pub sorted-put : (name id : Bytes) (xs : Entries) → Ascends (list_cmp nat_cmp) xs →
-  Ascends (list_cmp nat_cmp) (put-entry xs name id)
-sorted-put _ _ [] _ = (tt, tt)
-sorted-put name id (x ∷ xs) prior =
+pub sorted-alter : {V : Type 0} (name : Bytes) (v : Option V) (xs : List (Bytes × V)) →
+  Sorted xs → Sorted (set name v xs)
+sorted-alter _ none [] _ = tt
+sorted-alter _ (some _) [] _ = (tt, tt)
+sorted-alter name none (x ∷ xs) prior =
+  by_ordering (list_cmp nat_cmp name x.0)
+    (λ p. rw p prior)
+    (λ p. rw p prior.1)
+    (λ p. rw p (before-put x.0 name none xs (flipped text_total {x = name} {y = x.0} p) prior.0,
+                 sorted-alter name none xs prior.1))
+sorted-alter name (some id) (x ∷ xs) prior =
   by_ordering (list_cmp nat_cmp name x.0)
     (λ p. rw p ((p, before-all name x.0 xs p prior.0), prior))
     (λ p. rw p prior)
-    (λ p. rw p (before-put x.0 name id xs (flipped text_total {x = name} {y = x.0} p) prior.0,
-                 sorted-put name id xs prior.1))
+    (λ p. rw p (before-put x.0 name (some id) xs (flipped text_total {x = name} {y = x.0} p) prior.0,
+                 sorted-alter name (some id) xs prior.1))
+
+pub sorted-put : (name id : Bytes) (xs : Entries) → Sorted xs → Sorted (put-entry xs name id)
+sorted-put name id xs = sorted-alter name (some id) xs
 
 -- Every observation is a descriptor-relative load inside this scan.
 -- Neither a pending overlay nor a successful digest comparison alone

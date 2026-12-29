@@ -13,6 +13,7 @@ pub mod Slots
 pub mod RoundTrip
 pub mod Access
 pub mod Recovery
+pub mod PathEffects
 pub mod LogCodec
 pub mod Extension
 pub mod Restart
@@ -21,7 +22,9 @@ pub mod Preparation
 pub mod Immutability
 pub mod Reachable
 pub mod TreeOrigin
+pub mod Query
 pub mod Links
+pub mod Assembly
 pub mod Closure
 pub mod Continuity
 pub mod Parents
@@ -43,8 +46,8 @@ from Rattle.kernel.crate.needs use patch-impl-Parser-a-unicode-returns-goal,
 from Rattle.kernel.crate.needs use codec-utf8-returns-goal
 from Rattle.kernel.crate.needs use codec-same-returns-goal, store-verify-returns-then-same-goal,
     store-verify-returns-goal, store-reuse-returns-then-eq-goal, store-reuse-returns-goal
-from Rattle.std.specs.Lemmas.Ordered use lookup-altered, lookup-inserted
-from Rattle.std.specs.Collections.BTree use Ascends, keyed, Each, lookup, is_some
+from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
+from Rattle.std.specs.Collections.BTree use Ascends, Each, lookup, is_some
 from Rattle.core.specs.Lemmas.Traits.Cmp use list_ties, text_total, nat_total, by_bool
 from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
 from Rattle.kernel.specs use Bytes, Entries, edit-value, change-entry, replace-entry, Effects,
@@ -66,6 +69,7 @@ pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
+from Rattle.kernel.crate.proofs.PathEffects use one-edit
 use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
@@ -320,13 +324,6 @@ pub untouched : (q : Bytes) (old edits new : Entries) → Effects old edits new 
   Apart q edits → find-path q new ≡ find-path q old
 untouched q old edits new applied apart =
   applied q ∙ unchanged q (find-path q old) edits apart
-
-one-edit : (old new : Entries) (k v : Bytes) → Ascends (list_cmp nat_cmp) old →
-  new ≡ replace-entry old k v → Effects old [ (k, v) ] new
-one-edit old new k v sorted is q =
-  let value = edit-value v in
-  let reads = lookup-altered text_total k (keyed k value) value q old sorted (λ _. refl) in
-  grind_qf only (is, reads, list_ties eqb nat_cmp (λ x y. grind_qf) q k)
 
 pub tree-replace-returns {𝓁} : tree-replace-returns-goal {𝓁}
 tree-replace-returns k =
@@ -1488,7 +1485,7 @@ PatchReceipt path name expected reads plan start end =
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
-  closure.PreservesGraph loaded events seal name expected receipt files ×
+  closure.InstalledEdit loaded events seal name expected changes receipt files ×
   Installs loaded events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
@@ -1527,7 +1524,8 @@ patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acqu
    matched.0, matched.1, compiled, prepared, tree, growth, approval,
    written.0,
    files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
-     {expected = expected} {files = files} stored.0 graph),
+     {expected = expected} {files = files} stored.0
+       (λ image stable honors small closed. (graph image stable honors small closed).0)),
    order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
@@ -1639,7 +1637,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
-  closure.PreservesGraph planned events seal name expected receipt files ×
+  closure.InstalledEdit planned events seal name expected changes receipt files ×
   Installs planned events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
@@ -1667,7 +1665,8 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    match-guard, plan-inputs seed facts plan, tree, growth, approval,
    written.0,
    files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
-     {expected = expected} {files = files} stored.0 graph), order,
+     {expected = expected} {files = files} stored.0
+       (λ image stable honors small closed. (graph image stable honors small closed).0)), order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
