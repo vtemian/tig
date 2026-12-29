@@ -583,6 +583,21 @@ copy falls outside those rules and can pass recovery.
   every slot, validates the referenced bucket there and produces the
   ordered edges used to stage the snapshot. It does not recursively
   check every blob inside unchanged buckets.
+* [Path effects](proofs/PathEffects.antt) follow each query through the
+  edits in order, including repeated keys. Selecting the query's hash
+  bucket preserves that effect. [Assembly](proofs/Assembly.antt)
+  proves that looking up any path in the result agrees with applying
+  those edits to its original value. This covers new and deleted slots,
+  untouched paths in changed buckets and unchanged buckets.
+* [Snapshot lookup](proofs/Query.antt) starts at a stored ID and checks
+  addresses and decoding at both levels. Verification failure differs
+  from successful lookup of an absent path. A closed snapshot retains
+  its answers across object extensions. Under the installation, file
+  size and prior closure assumptions, [InstalledEdit](proofs/Closure.antt)
+  gives this equality for every path between the expected ID before
+  installation and the receipt ID afterward. The successful CLI proofs
+  for `put`, `rm` and `snapshot` use the compiled changes. For `merge`
+  the equality uses the changes returned by the planner.
 * [Edit receipts](proofs/Lib.antt) follow the same state through
   publication. `edit-order` binds a successful receipt to the exact
   snapshot bytes with the requested parents, authorization of the
@@ -606,8 +621,9 @@ copy falls outside those rules and can pass recovery.
    observation satisfies them. We assume no collisions on this workload.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
-   reachability. It still needs to connect per-path effects to the
-   installed bytes across the complete CLI. The stored history proof
+   reachability and per-path blob IDs at installation. Connecting the
+   three merge input manifests to snapshot lookups and following input
+   payloads through to later CLI reads remain open. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The separate
    numeric model still needs the
@@ -655,13 +671,13 @@ make test
 
 ## Evidence
 
-[Runtime a6f2d0d](https://github.com/vtemian/tig/tree/a6f2d0dc735abfee21a3ed7eed74e89b1dc04d5e)
+[Runtime baaa10f](https://github.com/vtemian/tig/tree/baaa10f53a7bc3da47ca74578927d5fe784eaf41)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/ack3` the extraction. The theorem used
+`inputs` the build inputs and `out/byid2` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
