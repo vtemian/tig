@@ -4,9 +4,10 @@ The eleven [Rattle modules](src) form one Linux executable. The last
 whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/O
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
-Under Rattle's assumptions the executable has no undefined behavior.
-All 130 functions marked `#[total]` have explicit functional postconditions. The entry point
-permits panic and has no termination claim.
+Under Rattle's assumptions, the executable is free of undefined behavior
+and panics. The crate requires `#![never_panics]`. All 130 functions marked
+`#[total]` have explicit functional postconditions. The entry point
+has no termination claim. Resource exhaustion can still abort a run.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
 storage proof starts at decoded observations and ends at a recovered
@@ -62,9 +63,10 @@ copy falls outside those rules and can pass recovery.
 
 * [The executable guarantee](proofs/Guarantee.antt) equates Rattle's
   generated claim for [main](src/main.rt) to `tig`. It includes the
-  `Executing` invariant on calls and `Exited` on normal returns, with
-  Rattle's exception for runtime reports. It makes no claim that a
-  resource failure, panic or blocking syscall will return normally.
+  `Executing` invariant on calls and `Exited` on normal returns.
+  The equality also requires `may_panic = false` in the generated
+  entry claim. This includes CLI helpers, storage and the codec
+  self-test. A syscall can block indefinitely.
 * [The dispatch proof](proofs/Dispatch.antt) connects startup to the
   selected directory, creation only for init, locking, loading, method
   arguments, response and status. An attach error bypasses loading.
@@ -91,7 +93,8 @@ copy falls outside those rules and can pass recovery.
   bytes read from stdin through EOF. A read error returns a diagnostic
   instead. Other valid commands reach the handoff with empty input and
   no I/O. Only `check-codec` selects the internal self-test. The self-test
-  can return 0 or 1 without I/O. Its internal checks remain unproved.
+  can return 0 or 1 without I/O. Its checks are panic-free. Their
+  expected result remains unproved.
 * The [input proof](proofs/InputIo.antt) connects the bytes returned by
   `consume` to successive reads on one descriptor. The loop retries
   interruptions, continues after positive short reads and finishes at a
@@ -750,7 +753,7 @@ make test
 
 ## Evidence
 
-[Runtime e3b5252](https://github.com/vtemian/tig/tree/e3b5252073924d4243e763d2ddd47c60706ce372)
+[Runtime fbb4a2a](https://github.com/vtemian/tig/tree/fbb4a2a72801e2da39d9b1820b44bd95edefcdf0)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -758,7 +761,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/readable4` the extraction.
+call tables, `inputs` the build inputs and `out/panic3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -780,7 +783,9 @@ A sixth control changed the three-way result to keep a local value
 even on an incoming-only edit. AnTT rejected the incoming case of
 `decided` in `ThreeWay.antt`. A seventh control required status 1 on a
 file conflict. AnTT rejected the CLI proof at the diagnostic response,
-which computes status 3. Auxiliary proofs can share the same theorem
+which computes status 3. An eighth control made the codec self-test
+slice one byte past the end of its buffer. Rattle rejected the
+subslice bounds obligation. Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
 The [measured builds](MEASUREMENTS.md)

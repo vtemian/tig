@@ -10,7 +10,7 @@ from RattleGuarantees.Guarantee use Claim, apart_from_reports
 from RattleLinuxInputs.Inputs use Inputs
 from RattleStatements.Io.Models use strings_are
 from std.List use List, []
-from std.Bool use true
+from std.Bool use true, false
 from std.Option use none
 from std.Path use ◌≡◌
 
@@ -21,7 +21,7 @@ tig argv =
     always = AlwaysOfCalls (Executing cmd []);
     ensures = EndsOfCalls (Executing cmd []) λ status calls.
       Both {𝓁, _, _} (Unit {0}) (Exited cmd [] calls status);
-    may_panic = true;
+    may_panic = false;
     total = none;
     detaches = true;
     limit = none;
