@@ -1,0 +1,111 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Links ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from Rattle.kernel.specs use Bytes, Entries, Candidate, Edge, Output, joined, still, visited
+from Rattle.kernel.specs use Prefetched, empty-cache, cached-input
+from Rattle.kernel.specs use Children, unvisited, checked-blob, checked-bucket
+from Rattle.kernel.specs use StagedBuckets, no-buckets, next-bucket, bucket
+from Rattle.kernel.specs use decode-blob, decode-bucket, validate-bucket
+from Rattle.kernel.crate.proofs.Recovery use Trace, All
+from Rattle.kernel.crate.proofs.Access use decoded-walk
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Files use Files, Stable, between, Fresh, view, Extends
+from Rattle.kernel.crate.proofs.Files use inspect, probe, reserve, transitive
+from Rattle.kernel.crate.proofs.Immutability use children, buckets, prefetch
+from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket
+from Rattle.kernel.crate.proofs.TreeOrigin use Outputs, inserted
+from Rattle.kernel.crate.proofs.RoundTrip use Fits, bucket-exact
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+from std.Option use some
+from std.Bool use true, false
+
+abbrev pub Bounded : Files → Type 0
+Bounded disk = (id raw : Bytes) → disk id ≡ some raw → Fits raw
+
+-- A prefetch binding survives all later object installations, whether
+-- the read found an existing file or a prior pending object.
+pub inputs : {dir : ℕ} {pending : Entries} {before : Trace} {cache : Entries} {after : Trace}
+    {disk final : Files} →
+  Prefetched dir pending before cache after → Stable dir before after disk →
+  Extends (view disk pending) final → All (λ id raw. final id ≡ some raw) cache
+inputs empty-cache _ _ = tt
+inputs {pending = pending} {final = final} (cached-input id raw prior (seen, read, ok)) stable grow =
+  let walk = visited pending id seen read in
+  let hit = probe pending id (some raw) (between stable (prefetch prior) still)
+    (grind_qf only (read, ok)) in
+  inserted (λ k v. final k ≡ some v) id raw _ (grow id raw hit)
+    (inputs prior (between stable still walk) grow)
+
+-- The snapshot walk reads each bucket. Its blobs were checked earlier,
+-- either during this edit or when the old graph was established.
+abbrev pub Linked : Files → Bytes → Bytes → Type 0
+Linked disk slot id = (raw : Bytes) (entries : Entries) → disk id ≡ some raw →
+  validate-bucket raw slot ≡ some entries → All (Blob disk) entries
+
+pub inherited : {disk : Files} (slot id : Bytes) → Bucket disk slot id → Linked disk slot id
+inherited slot id (_, m, (found, _), parsed, blobs) raw entries same ok =
+  let eq : entries ≡ m = grind_qf only (found, parsed, same, ok) in rw eq blobs
+
+abbrev pub CheckedSlot : Files → Bytes → Bytes → Type 0
+CheckedSlot disk slot id = (raw : Bytes) × (entries : Entries) × Object disk id raw ×
+  (validate-bucket raw slot ≡ some entries)
+
+pub combine : {disk : Files} (xs : Entries) →
+  All (CheckedSlot disk) xs → All (Linked disk) xs → All (Bucket disk) xs
+combine [] _ _ = tt
+combine (x ∷ xs) ((raw, entries, obj, ok), rest) (first, tail) =
+  ((raw, entries, obj, ok, first raw entries obj.0 ok), combine xs rest tail)
+
+blob-links : {dir : ℕ} {pending entries : Entries} {before : Trace}
+    {rest : Entries} {edges : List Edge} {after : Trace} {disk final : Files} →
+  Children false dir pending entries before rest edges after → Stable dir before after disk →
+  Extends (view disk pending) final → All (Blob final) rest → All (Blob final) entries
+blob-links unvisited _ _ suffix = suffix
+blob-links (checked-bucket _ _ _ _ bad _ _ _) _ _ _ = absurd grind_qf
+blob-links {pending = pending} (checked-blob _ id payload _ prior read) stable grow suffix =
+  let hit = inspect pending id read.0 (between stable (children prior) still) read.1 in
+  let walk = decoded-walk {parse = decode-blob} (Ok payload) read in
+  blob-links prior (between stable still walk) grow
+    ((read.0, payload, (grow id read.0 hit.0, hit.1), read.2), suffix)
+
+pub bucket-links : {dir : ℕ} {pending entries : Entries} {before : Trace}
+    {rest : Entries} {edges : List Edge} {after : Trace} {disk final : Files} →
+  Children true dir pending entries before rest edges after → Stable dir before after disk →
+  Extends (view disk pending) final → All (CheckedSlot final) rest → All (CheckedSlot final) entries
+bucket-links unvisited _ _ suffix = suffix
+bucket-links (checked-blob _ _ _ bad _ _) _ _ _ = absurd grind_qf
+bucket-links {pending = pending} (checked-bucket key id _ m _ prior read _) stable grow suffix =
+  let hit = inspect pending id read.0 (between stable (children prior) still) read.1 in
+  let walk = decoded-walk {parse = λ b. validate-bucket b key} (Ok m) read in
+  bucket-links prior (between stable still walk) grow
+    ((read.0, m, (grow id read.0 hit.0, hit.1), read.2), suffix)
+
+-- A reused object and a fresh reservation both force the same bytes,
+-- so neither this step nor inheritance relies on hash injectivity.
+pub outputs : {dir : ℕ} {old : Entries} {prior : List Candidate} {before : Trace}
+    {objects rest : List Output} {pending : Entries} {batch : List Candidate} {after : Trace}
+    {disk final : Files} →
+  StagedBuckets dir old prior before objects rest pending batch after →
+  Stable dir before after disk → Fresh disk old → Extends (view disk pending) final →
+  Bounded final → Outputs (Linked final) rest → Outputs (Linked final) objects
+outputs no-buckets _ _ _ _ suffix = suffix
+outputs {disk = disk} {final}
+    (next-bucket key entries id bytes answer _ earlier refs _ proposed) stable fresh grow bounded suffix =
+  let left = buckets earlier in
+  let checked = children refs in
+  let right = proposed-walk (Ok answer) proposed in
+  let prefix = between stable still (joined checked right) in
+  let before-item = (left.1 disk prefix fresh).0 in
+  let added = reserve id bytes (between stable (joined left.0 checked) still) before-item proposed.2 in
+  let step = transitive added.1 grow in
+  let blobs = blob-links refs (between stable left.0 right) step tt in
+  let linked : bytes ≡ bucket entries → Linked final key id = λ eq raw m hit ok.
+    let found = grow id bytes added.2 in
+    let actual : raw ≡ bucket entries = grind_qf only (found, hit, eq) in
+    let small : Fits (bucket entries) = rw actual at (bounded id raw hit) in
+    let parsed : decode-bucket (bucket entries) ≡ some m = grind_qf only (actual, ok) in
+    rw (bucket-exact entries m small parsed).1 blobs in
+  outputs earlier prefix fresh step bounded (linked, suffix)

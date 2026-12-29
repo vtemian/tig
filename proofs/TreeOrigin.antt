@@ -1,0 +1,110 @@
+from RattleGenerated.Prelude use ThisTarget
+mod TreeOrigin ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.specs use Bytes, Entries, Output, Step, Groups, address, bucket
+from Rattle.kernel.specs use put-entry, change-entry, replace-entry, build, prepare, previous, group
+from Rattle.kernel.specs use apply-edits, assemble
+from Rattle.kernel.crate.proofs.Recovery use All, equal-bytes
+from Rattle.std.specs.Collections.BTree use put, keyed
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering, list_ties
+from Rattle.core.specs.Traits.Cmp use list_cmp, nat_cmp
+from native.Bool use eqb
+from native.List use length
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use ◌≡◌, refl
+from std.Option use Option, some, none
+
+-- A slot property can mention both the key and the full object ID.
+abbrev pub Property : Type 1
+Property = Bytes → Bytes → Type 0
+
+abbrev Required : Property → Bytes → Option Bytes → Type 0
+Required P k none = Unit
+Required P k (some v) = P k v
+
+add : (P : Property) (k : Bytes) (value : Option Bytes) (rest : Entries) →
+  Required P k value → All P rest → All P (put (keyed k value) rest)
+add _ _ none _ _ rest = rest
+add _ _ (some _) _ present rest = (present, rest)
+
+alter : (P : Property) (k : Bytes) (value : Option Bytes) (root : Entries) →
+  Required P k value → All P root → All P (change-entry root k value)
+alter P k value [] ok facts = add P k value [] ok facts
+alter P k value (x ∷ xs) ok facts =
+  by_ordering (list_cmp nat_cmp k x.0)
+    (λ lt. rw lt (add P k value (x ∷ xs) ok facts))
+    (λ eq.
+      let match = equal-bytes k x.0 (grind_qf only (eq, list_ties eqb nat_cmp (λ a b. grind_qf) k x.0)) in
+      rw eq (add P x.0 value xs (rw match at ok) facts.1))
+    (λ gt. rw gt (facts.0, alter P k value xs ok facts.1))
+
+maps : (p : Option Entries) {Goal : Type 0} → (p ≡ none → Goal) →
+  (p ≡ some [] → Goal) → ((x : Bytes × Bytes) (xs : Entries) → p ≡ some (x ∷ xs) → Goal) → Goal
+maps none absent _ _ = absent refl
+maps (some []) _ empty _ = empty refl
+maps (some (x ∷ xs)) _ _ nonempty = nonempty x xs refl
+
+pub inserted : (P : Property) (k v : Bytes) (xs : Entries) →
+  P k v → All P xs → All P (put-entry xs k v)
+inserted P k v xs h all = alter P k (some v) xs h all
+
+-- Consumers can check the blobs of an output before knowing whether
+-- its bytes correspond to its map. The builder supplies this equality.
+abbrev pub Outputs : Property → List Output → Type 0
+Outputs _ [] = Unit
+Outputs P (x ∷ xs) = (x.3 ≡ bucket x.1 → P x.0 x.2) × Outputs P xs
+
+split : (P : Property) (out : List Output) (k : Bytes) (m : Entries) →
+  Outputs P (out ++ [ (k, m, address (bucket m), bucket m) ]) →
+  Outputs P out × P k (address (bucket m))
+split _ [] _ _ facts = (tt, facts.0 refl)
+split P (x ∷ xs) k m facts =
+  let tail = split P xs k m facts.1 in ((facts.0, tail.0), tail.1)
+
+cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
+  (p ≡ none → Goal) → ((x : A) → p ≡ some x → Goal) → Goal
+cases none absent _ = absent refl
+cases (some x) _ present = present x refl
+
+-- Consume the outputs in the reverse of construction order. An empty
+-- result removes its slot and contributes no object.
+steps : (P : Property) (root : Entries) (out : List Output) (plan : List Step)
+    (tree : Entries) (objects : List Output) →
+  build root out plan ≡ some (tree, objects) → Outputs P objects →
+  Outputs P out × (All P root → All P tree)
+steps P root out [] tree objects built facts =
+  let a : out ≡ objects = grind_qf only built in
+  let b : tree ≡ root = grind_qf only built in
+  (rw a facts, λ h. rw b h)
+steps P root out (s ∷ rest) tree objects built facts =
+  maps (apply-edits s.1 s.2) (λ bad. absurd (grind_qf only (bad, built)))
+    (λ empty.
+      let tail = steps P (replace-entry root s.0 []) out rest tree objects
+        (grind_qf only (built, empty)) facts in
+      (tail.0, λ h. tail.1 (alter P s.0 none root tt h)))
+    (λ x xs added.
+      let m = x ∷ xs in
+      let id = address (bucket m) in
+      let tail = steps P (replace-entry root s.0 id) (out ++ [ (s.0, m, id, bucket m) ])
+        rest tree objects (grind_qf only (built, added)) facts in
+      let new = split P out s.0 m tail.0 in
+      let width : length id ≡ 64 = refl in
+      (new.0, λ h. tail.1 (rw width (alter P s.0 (some id) root new.1 h))))
+
+prepared : (P : Property) (root inputs : Entries) (plan : List Step) (groups : Groups)
+    (tree : Entries) (objects : List Output) →
+  prepare root inputs plan groups ≡ some (tree, objects) →
+  Outputs P objects → All P root → All P tree
+prepared P root inputs plan [] tree objects ok facts start =
+  (steps P root [] plan tree objects ok facts).1 start
+prepared P root inputs plan (g ∷ gs) tree objects ok facts start =
+  cases (previous root g.0 inputs) (λ bad. absurd (grind_qf only (bad, ok))) λ m good.
+    prepared P root inputs (plan ++ [ (g.0, m, g.1) ]) gs tree objects
+      (grind_qf only (ok, good)) facts start
+
+pub assembled : (P : Property) (root changes inputs tree : Entries) (objects : List Output) →
+  assemble root changes inputs ≡ some (tree, objects) →
+  Outputs P objects → All P root → All P tree
+assembled P root changes inputs tree objects ok facts start =
+  cases (group [] changes) (λ bad. absurd (grind_qf only (bad, ok))) λ groups good.
+    prepared P root inputs [] groups tree objects (grind_qf only (ok, good)) facts start
