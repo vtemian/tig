@@ -2086,10 +2086,11 @@ abbrev pub Edited : Dictionary → ℕ → Entries → List Candidate → List E
 Edited source dir old prior rows prefix seal name expected incoming guard changes before after answer =
   ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
-   BuiltEdit dir old prior rows expected incoming changes before middle pending checked next ×
+   (built : BuiltEdit dir old prior rows expected incoming changes before middle pending checked next) ×
    (agrees guard next ≡ true) ×
    (initial : Dictionary) × Preserves source initial ×
-   Committed dir pending initial prefix seal name expected next guard rows checked middle after answer)
+   Committed dir pending initial prefix seal name expected next guard rows checked middle after answer ×
+   Named initial.1 prior (bucket-ids built.9 ++ [ next ]) [] checked)
 
 abbrev pub single-plan : Bytes → Bytes → Bool → Option (Entries × Entries)
 single-plan key bytes put = some (compile-patch [] [] [ (key, content put bytes) ])
@@ -2120,7 +2121,8 @@ Applied source dir old prior rows prefix seal name expected work before after an
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
    (start : Dictionary) × Preserves source start ×
-   Edited start dir pending checked rows prefix seal name expected [] [] changes middle after answer)
+   Edited start dir pending checked rows prefix seal name expected [] [] changes middle after answer ×
+   Named start.1 prior (blob-ids objects) [] checked)
 
 abbrev pub Patched : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0

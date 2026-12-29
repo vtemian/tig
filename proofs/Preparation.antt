@@ -10,10 +10,10 @@ from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.crate.proofs.Access use root-walk, grow-both, extend-index
 from Rattle.kernel.specs use outputs, blobs, Known, Keeps, Entry, Index
 from std.Logic use inl, inr
-from std.List use List, [], ◌∷◌, ◌++◌, map, append_assoc
+from std.List use List, [], ◌∷◌, ◌++◌, map, append_assoc, append-nil, map-append
 from Rattle.kernel.specs use Tagged, Named, keys, token
 from Rattle.kernel.crate.proofs.Access use keep-both
-from std.Path use ◌≡◌, refl
+from std.Path use ◌≡◌, refl, sym, ◌∙◌
 from RattleStatements.Proofs.OwnCalls use own_steps
 use Rattle.kernel.crate.needs
 
@@ -22,6 +22,24 @@ advance : {prefix a b : List Candidate} {xs rest : List Bytes} {id : Bytes} {old
 advance {a = a} {rest = rest} {id} prior grew tagged later keep =
   grind_qf only (tagged later keep, append_assoc (keys a) [ token later id ] (map (token later) rest),
     prior later (keep-both grew keep))
+
+pub projected : {prior checked : List Candidate} {xs : List Bytes} {old later : Index} →
+  Named old prior xs [] checked → Keeps old later →
+  keys checked ≡ keys prior ++ map (token later) xs
+projected {checked = checked} {later = later} named keep =
+  sym (append-nil (keys checked)) ∙ named later keep
+
+pub combine : {prefix a b : List Candidate} {old new : Index} {xs ys : List Bytes} →
+  Named old prefix xs [] a → Keeps old new → Named new a ys [] b →
+  Named new prefix (xs ++ ys) [] b
+combine {prefix} {b = b} {xs = xs} {ys} first grows second later keep =
+  let f = token later in
+  grind_qf only (projected first (keep-both grows keep), second later keep, map-append f xs ys,
+    append_assoc (keys prefix) (map f xs) (map f ys))
+
+singleton : {prior checked : List Candidate} {id : Bytes} {table : Index} →
+  Tagged table prior id checked → Named table prior [ id ] [] checked
+singleton {checked = checked} tagged later keep = append-nil (keys checked) ∙ tagged later keep
 
 pub proposed-walk : {dir : ℕ} {old new : Entries} {id bytes : Bytes} {kind tag : ℕ}
   {edges : List Edge} {prior checked : List Candidate} {before after : List Exchange} →
@@ -238,13 +256,16 @@ tree-impl-Store-prepare_edit-io-returns k =
   let verified = rw (k.in_ok-edges.is, fd) at k.check_tree-edges.ensures.io in
   let proposed = rw (k.in_ok-next.is, fd, built.2, built.1) at k.stage_prepared-next.ensures.io in
   let checks = joined (joined (root-walk loaded) fetched.0) (joined staged.0 verified.0) in
+  let final = k.stage_prepared-next.ensures.plain.value in
+  let tagged = rw (k.in_ok-next.is, built.2, built.1) at final.5 in
   record { plain = grind auto; io =
     (joined checks (proposed-walk (Ok k.in_ok-next.field-0) proposed),
-     (k.root-root.io, k.prefetch-inputs.io, k.stage_buckets.io, k.check_tree-edges.io,
+     ((k.root-root.io, k.prefetch-inputs.io, k.stage_buckets.io, k.check_tree-edges.io,
      root.first, root.second, root.tree, k.in_ok-inputs.field-0, plan.0,
      outputs plan.1 (λ obj. (obj.id, obj.bytes)), k.borrow-stage_buckets.new.pending,
      k.borrow-stage_buckets.new.checked, k.in_ok-edges.field-0,
-     loaded, fetched.1, built.0, staged.1.0, verified.1, (proposed.0, proposed))); }
+     loaded, fetched.1, built.0, staged.1.0, verified.1, (proposed.0, proposed)),
+     combine staged.1.1 final.4.0 (singleton (rw proposed.0 tagged)))); }
 
 pub tree-impl-Store-edit-io-returns-in_err-expect {𝓁} :
   needs.tree-impl-Store-edit-io-returns-in_err-expect-goal {𝓁}
@@ -260,7 +281,7 @@ tree-impl-Store-edit-io-publish-always k =
   let next : k.deref-2.result.now ≡ k.in_ok-next.field-0 = grind auto in
   own_steps λ _ commit.
     inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
-      k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
+      k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1.0,
       grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
       (k.borrow-prepare_edit.new.names, k.borrow-prepare_edit.new.index), grow-both f.6 g.4,
       rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at commit)
@@ -274,10 +295,10 @@ tree-impl-Store-edit-io-returns k =
   let next : k.deref-2.result.now ≡ k.in_ok-next.field-0 = grind auto in
   record { plain = tt; io =
     inr (k.prepare_edit-next.io, k.borrow-prepare_edit.new.pending,
-      k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1,
+      k.borrow-prepare_edit.new.checked, k.in_ok-next.field-0, ready.1.0,
       grind_qf only (k.deref.ensures.value, k.agrees.ensures.value, k.if-not-agrees.is),
       (k.borrow-prepare_edit.new.names, k.borrow-prepare_edit.new.index), grow-both f.6 g.4,
-      rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at k.publish.ensures.io); }
+      rw (g.0, g.1, g.2, g.3, f.0, f.2, f.3, f.4, next) at k.publish.ensures.io, ready.1.1); }
 
 pub patch-impl-Store-patch-io-returns-in_err-expect {𝓁} :
   needs.patch-impl-Store-patch-io-returns-in_err-expect-goal {𝓁}
@@ -323,7 +344,7 @@ patch-impl-Store-apply_patch-io-returns k =
     inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)), refl,
       k.stage_blobs.io, k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, staged.1.0,
       (k.borrow-stage_blobs.new.names, k.borrow-stage_blobs.new.index), f.4,
-      rw (f.0, f.1, f.2, f.3) at k.edit.ensures.io); }
+      rw (f.0, f.1, f.2, f.3) at k.edit.ensures.io, staged.1.1); }
 
 pub merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0 {𝓁} :
   needs.merge-impl-Store-merge_changes-io-returns-then-ancestor-eq0-goal {𝓁}
