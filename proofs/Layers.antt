@@ -1,0 +1,120 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Layers ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.List use List
+from std.Option use some, none
+from std.Bool use Bool, cond, true, false, not, ◌&&◌
+from std.Path use ◌≡◌, refl
+from std.Logic use ◌≢◌
+from Rattle.kernel.specs use Bytes, Entry, same, address
+from Rattle.kernel.crate.proofs.Files use Files
+from Rattle.kernel.crate.proofs.Graph use Codec, Db, Object, Well, Extends, kind
+from Rattle.kernel.crate.proofs.Graph use lift, check, sound, admissible
+from Rattle.kernel.crate.proofs.Projection use Space, Roots, occurs
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+
+-- The old directory chooses which bodies are available. The codec
+-- may also understand later writes, so this test is separate.
+abbrev pub available : Files → Bytes → Bool
+available old id = elim (old id) [
+  none ↦ false | some raw ↦ same id (address raw)
+]
+
+abbrev pub Backed : Space → Files → Db → Type 0
+Backed s old db = (i : ℕ) → db i ≢ 0 → (db i ≡ i) × (available old (s.1 i) ≡ true)
+
+abbrev pub Valid : Space → Files → Codec → Db → Type 0
+Valid s old c db = Backed s old db × Well c db
+
+abbrev overlay : Db → (ℕ → Bool) → Db
+overlay db included i = cond (included i) i (db i)
+
+extends : {s : Space} {old : Files} {db : Db} → Backed s old db →
+  (included : ℕ → Bool) → Extends db (overlay db included)
+extends backed included i hit = grind_qf only ((backed i hit).0)
+
+-- Every new object is justified in the preceding layer. Lifting
+-- across an extension preserves all of its children's bindings.
+overlay-valid : {s : Space} {old : Files} {c : Codec} {db : Db} →
+  Valid s old c db → (included : ℕ → Bool) →
+  ((i : ℕ) → included i ≡ true → (available old (s.1 i) ≡ true) × Object c db i i) →
+  Valid s old c (overlay db included)
+overlay-valid {s} {old} {c} {db} good included accepts =
+  let grow = extends {s = s} {old = old} good.0 included in
+  ((λ i nz. by_bool (included i)
+     (λ yes. (rw yes refl, (accepts i yes).0))
+     (λ no. rw no (good.0 i (rw no at nz)))),
+   λ i nz. lift c db (overlay db included) i (overlay db included i) grow
+     (by_bool (included i)
+       (λ yes. rw yes (accepts i yes).1)
+       (λ no. rw no (good.1 i (rw no at nz)))))
+
+abbrev test : Space → Files → Codec → Db → ℕ → ℕ → Bool
+test s old c db t i =
+  available old (s.1 i) && (eqb (kind c i) t && not (eqb (check c db i i) 0))
+
+abbrev pub add : Space → Files → Codec → Db → ℕ → Db
+add s old c db t = overlay db (test s old c db t)
+
+add-valid : {s : Space} {old : Files} {c : Codec} {db : Db} →
+  Valid s old c db → (t : ℕ) → Valid s old c (add s old c db t)
+add-valid {s} {old} {c} {db} good t =
+  overlay-valid {s = s} {old = old} {c = c} {db = db} good (test s old c db t)
+    (λ i ok. (grind_qf only ok, sound c db i i (grind_qf only ok)))
+
+pub included : {s : Space} {old : Files} {c : Codec} {db : Db} →
+  Backed s old db → (t i : ℕ) → available old (s.1 i) ≡ true →
+  kind c i ≡ t → Object c db i i → add s old c db t i ≡ i
+included {c = c} {db} backed t i present tag obj =
+  let valid = admissible c db i (λ nz. (backed i nz).0) obj in
+  grind_qf only (valid, present, tag)
+
+abbrev pub empty : Db
+empty _ = 0
+
+pub blank : (s : Space) (old : Files) (c : Codec) → Valid s old c empty
+blank _ _ _ = ((λ _ nz. absurd (nz refl)), λ _ nz. absurd (nz refl))
+
+abbrev pub blobs : Space → Files → Codec → Db
+blobs s old c = add s old c empty 1
+
+abbrev pub parts : Space → Files → Codec → Db
+parts s old c = add s old c (blobs s old c) 2
+
+pub blob-index : (s : Space) (old : Files) (c : Codec) → Valid s old c (blobs s old c)
+blob-index s old c = add-valid {s = s} {old = old} {c = c} {db = empty} (blank s old c) 1
+
+pub bucket-index : (s : Space) (old : Files) (c : Codec) → Valid s old c (parts s old c)
+bucket-index s old c =
+  add-valid {s = s} {old = old} {c = c} {db = blobs s old c} (blob-index s old c) 2
+
+pub keep-blobs : (s : Space) (old : Files) (c : Codec) → Extends (blobs s old c) (parts s old c)
+keep-blobs s old c =
+  extends {s = s} {old = old} {db = blobs s old c}
+    (blob-index s old c).0 (test s old c (blobs s old c) 2)
+
+-- Unlike lower layers, snapshot membership is determined solely
+-- by the journal. Orphans on disk cannot introduce a logical root.
+abbrev pub index : Space → Files → Codec → List Entry → Db
+index s old c rows = overlay (parts s old c) (λ i. occurs i rows)
+
+pub membership : (s : Space) (old : Files) (c : Codec) (rows : List Entry) →
+  Roots c (index s old c rows) rows
+membership s old c rows i =
+  (λ hit. rw hit refl, λ snap. grind_qf only snap)
+
+pub keep-parts : (s : Space) (old : Files) (c : Codec) (rows : List Entry) →
+  Extends (parts s old c) (index s old c rows)
+keep-parts s old c rows =
+  extends {s = s} {old = old} {db = parts s old c}
+    (bucket-index s old c).0 (λ i. occurs i rows)
+
+pub indexed : (s : Space) (old : Files) (c : Codec) (rows : List Entry) →
+  ((i : ℕ) → occurs i rows ≡ true →
+    (available old (s.1 i) ≡ true) × Object c (parts s old c) i i) →
+  Valid s old c (index s old c rows)
+indexed s old c rows =
+  overlay-valid {s = s} {old = old} {c = c} {db = parts s old c}
+    (bucket-index s old c) (λ i. occurs i rows)
