@@ -1,0 +1,130 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Realize ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from native.List use length
+from std.List use [], ◌∷◌
+from std.Option use some, none
+from std.Bool use true
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl
+from Rattle.kernel.specs use Bytes, Entries, decode-blob, decode-bucket, decode-snapshot
+from Rattle.kernel.specs use validate-bucket, aligned, fits-slot, slot-index, number
+from Rattle.kernel.crate.proofs.Files use Files, Extends
+from Rattle.kernel.crate.proofs.Recovery use All
+from Rattle.kernel.crate.proofs.LogCodec use cases, same-self
+from Rattle.kernel.crate.proofs.Projection use Space, codec, decode, info, slot, children
+from Rattle.kernel.crate.proofs.Namespace use Named, Leaf, Branch, Root, positive
+from Rattle.kernel.crate.proofs.Layers use available, included, empty, blank, blobs, blob-index, parts
+from Rattle.kernel.crate.proofs.Graph use Object, Closed, kind
+use Rattle.kernel.crate.proofs.Reachable as bytes
+
+-- The two b-prefixed tags differ on the second byte. A successful
+-- decoder always selects the corresponding case of the common codec.
+blob-tag : (raw payload : Bytes) → decode-blob raw ≡ some payload →
+  (decode-snapshot raw ≡ none) × (decode-bucket raw ≡ none)
+blob-tag [] _ ok = absurd grind_qf
+blob-tag [ _ ] _ ok = absurd grind_qf
+blob-tag (_ ∷ _ ∷ _) _ ok = (grind_qf only ok, grind_qf only ok)
+
+bucket-tag : (raw : Bytes) (m : Entries) → decode-bucket raw ≡ some m → decode-snapshot raw ≡ none
+bucket-tag [] _ ok = absurd grind_qf
+bucket-tag (_ ∷ _) _ ok = grind_qf only ok
+
+pub blob-info : (s : Space) (raw payload : Bytes) → decode-blob raw ≡ some payload →
+  decode s raw ≡ (1, 0, (0, 0), [])
+blob-info s raw payload ok =
+  let tag = blob-tag raw payload ok in rw (tag.0, tag.1, ok) refl
+
+bucket-info : (s : Space) (raw : Bytes) (m : Entries) (tag : ℕ) →
+  decode-bucket raw ≡ some m → fits-slot tag m ≡ true →
+  decode s raw ≡ (2, tag, (0, 0), children slot-index s m)
+bucket-info _ _ [] _ _ fits = absurd grind_qf
+bucket-info s raw (pair ∷ rest) tag ok fits =
+  let same : slot-index pair.0 ≡ tag = grind_qf only fits in
+  rw (bucket-tag raw (pair ∷ rest) ok, ok, same) refl
+
+pub checked-bucket : (s : Space) (raw key : Bytes) (m : Entries) →
+  validate-bucket raw key ≡ some m →
+  (decode s raw ≡ (2, slot key, (0, 0), children slot-index s m)) ×
+  (aligned (slot key) m ≡ true) × (length (children slot-index s m) ≢ 0)
+checked-bucket s raw key [] ok = absurd grind_qf
+checked-bucket s raw key (pair ∷ rest) ok =
+  let m = pair ∷ rest in
+  cases (number key) (λ bad. absurd (grind_qf only (ok, bad))) λ tag valid.
+  let read : decode-bucket raw ≡ some m = grind_qf only (ok, valid) in
+  let fits : fits-slot tag m ≡ true = grind_qf only (ok, valid, read) in
+  rw valid (bucket-info s raw m tag read fits, grind_qf only fits, grind_qf)
+
+-- A closed object in the original file image can be interpreted with
+-- the same codec as future installations that retain its bytes.
+mod _ (s : Space) (old image : Files) (grow : Extends old image) (absent : s.1 0 ≡ []) where
+  pub source : (id raw : Bytes) → Named s id → bytes.Object old id raw →
+    let i = s.0 id in
+    (available old (s.1 i) ≡ true) × (i ≢ 0) × (i ≡ (codec s image).0 i) ×
+    (info s image i ≡ decode s raw)
+  source id raw named obj =
+    let body = grow id raw obj.0 in
+    (rw (named, obj.0) (grind_qf only (obj.1, same-self id)),
+     positive {s = s} {id = id} {raw = raw} absent named obj.1,
+     rw (named, body, ← obj.1) refl, rw (named, body) refl)
+
+  pub leaf : (path id : Bytes) → Leaf s old path id →
+    let c = codec s image in
+    let i = s.0 id in
+    (blobs s old c i ≡ i) × (i ≢ 0) × (kind c i ≡ 1) × (c.2 i ≡ 0)
+  leaf path id (named, (raw, payload, obj, ok)) =
+    let c = codec s image in
+    let i = s.0 id in
+    let base = source id raw named obj in
+    let body = rw (blob-info s raw payload ok) at base.3 in
+    let tag : kind c i ≡ 1 = grind_qf only (base.1, body) in
+    let valid : Object c empty i i =
+      (base.1, base.2, grind_qf only (tag, body), rw body tt) in
+    (included {s = s} {old = old} {c = c} {db = empty} (blank s old c).0 1 i base.0 tag valid,
+     base.1, tag, grind_qf only body)
+
+  files : (tag : ℕ) (m : Entries) → All (Leaf s old) m → aligned tag m ≡ true →
+    let c = codec s image in
+    Closed c (blobs s old c) 2 tag (children slot-index s m)
+  files _ [] _ _ = tt
+  files tag (pair ∷ rest) (first, tail) fits =
+    let hit = leaf pair.0 pair.1 first in
+    (rw hit.0 hit.1, grind_qf only (hit.0, hit.2, fits), files tag rest tail (grind_qf only fits))
+
+  pub branch : (key id : Bytes) → Branch s old key id →
+    let c = codec s image in
+    let i = s.0 id in
+    (parts s old c i ≡ i) × (i ≢ 0) × (kind c i ≡ 2) × (c.2 i ≡ slot key)
+  branch key id (named, raw, m, obj, ok, all) =
+    let c = codec s image in
+    let i = s.0 id in
+    let base = source id raw named obj in
+    let parsed = checked-bucket s raw key m ok in
+    let body = rw parsed.0 at base.3 in
+    let tag : kind c i ≡ 2 = grind_qf only (base.1, body) in
+    let valid : Object c (blobs s old c) i i =
+      (base.1, base.2, grind_qf only (tag, body, parsed.2),
+       rw (tag, body) (files (slot key) m all parsed.1)) in
+    (included {s = s} {old = old} {c = c} {db = blobs s old c}
+       (blob-index s old c).0 2 i base.0 tag valid,
+     base.1, tag, grind_qf only body)
+
+  slots : (tree : Entries) → All (Branch s old) tree →
+    let c = codec s image in
+    Closed c (parts s old c) 3 0 (children slot s tree)
+  slots [] _ = tt
+  slots (pair ∷ rest) (first, tail) =
+    let hit = branch pair.0 pair.1 first in
+    (rw hit.0 hit.1, grind_qf only (hit.0, hit.2, hit.3), slots rest tail)
+
+  pub root : (id : Bytes) → Root s old id →
+    let c = codec s image in
+    let i = s.0 id in
+    (available old (s.1 i) ≡ true) × Object c (parts s old c) i i
+  root id (named, raw, a, b, tree, obj, ok, children-ok) =
+    let base = source id raw named obj in
+    let body : info s image (s.0 id) ≡ (3, 0, (s.0 a, s.0 b), children slot s tree) =
+      rw (base.3, ok) refl in
+    let tag : kind (codec s image) (s.0 id) ≡ 3 = grind_qf only (base.1, body) in
+    (base.0, (base.1, base.2, grind_qf only tag, rw (tag, body) (slots tree children-ok)))

@@ -77,7 +77,7 @@ stable c old new t s (x ∷ xs) ext good =
   (grind_qf (ext x.1 good.0), grind_qf (ext x.1 good.0, good.1),
    stable c old new t s xs ext good.2)
 
-lift : (c : Codec) (old new : Db) (k b : ℕ) →
+pub lift : (c : Codec) (old new : Db) (k b : ℕ) →
   Extends old new → Object c old k b → Object c new k b
 lift c old new k b ext good = (good.0, good.1, good.2,
   stable c old new (kind c b) (c.2 b) (c.4 b) ext good.3)
@@ -106,6 +106,14 @@ links-ok : (c : Codec) (db : Db) (t s : ℕ) (xs : List Key) →
   Closed c db t s xs → links t s (edges c db xs) ≡ true
 links-ok c db t s [] good = refl
 links-ok c db t s (x ∷ xs) good = grind_qf (good.1, links-ok c db t s xs good.2)
+
+-- A body whose children already resolve passes a fresh insertion
+-- or an identical reuse. The index represents bodies by their keys.
+pub admissible : (c : Codec) (db : Db) (i : ℕ) →
+  (db i ≢ 0 → db i ≡ i) → Object c db i i → check c db i i ≢ 0
+admissible c db i diagonal good =
+  grind_qf only (diagonal, good.0, good.1, good.2, size c db (c.4 i),
+    links-ok c db (kind c i) (c.2 i) (c.4 i) good.3)
 
 pub rescan : (c : Codec) (db : Db) → Well c db →
   (i : ℕ) → db i ≢ 0 → check c db i (db i) ≡ 1

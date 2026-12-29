@@ -253,6 +253,23 @@ copy falls outside those rules and can pass recovery.
   larger index with the same snapshot membership, preserved tokens and
   preserved files. A separate trial at [5572014](https://github.com/vtemian/tig/tree/55720146095a655afc4606905c9b57110e2e3cb8)
   reversing the decoded parents failed at `Projection.observed`.
+* [Namespace](proofs/Namespace.antt) extends the replay dictionary in
+  the proof with the reachable children. It preserves existing tokens
+  and gives each added ID a spelling that maps back to that full ID.
+  [Layers](proofs/Layers.antt) builds a logical index in child-first
+  order. It may include validated blobs and buckets outside the journal
+  graph. A snapshot enters the index only through a publication.
+  [Realize](proofs/Realize.antt) proves that each reachable file enters
+  the right layer with its correct kind, address, slot and child links.
+  A separate trial at [285522a](https://github.com/vtemian/tig/tree/285522a274dac38217e7837f9fc0c0be748883ed)
+  replacing child IDs with zero failed in `Realize.files`.
+* `reconstructed-index` combines these results with the replay cache,
+  digest chain and cursor. For status 0, `cli-recover` derives
+  `Disk.Exact`, `Disk.Passes` and `Disk.Ready` when the object reads
+  from replay through the last probe see one stable image. Every
+  occupied logical key is backed by a file at its computed address.
+  This construction requires neither a directory scan nor an
+  assumption that the hash function is injective.
 * On normal exits after locking an existing repository, `cli-preflight`
   exposes a load failure as `Unloaded`. A journal read or decode
   failure stops before replay. Otherwise a failed replay stops at the
@@ -742,11 +759,11 @@ copy falls outside those rules and can pass recovery.
    observed on this run. Interpreting repeated reads as one immutable
    object map requires stable files and a single body per address.
    Tokens compare complete identities, with 0 for absence and 1 for main.
-   The digest condition follows from replay. Snapshot bindings and
-   enumeration follow for the snapshot index under stable reads. That
-   index alone omits child objects and does not establish `Graph.Well`.
-   `Authorize.Prepared` still requires faithful observations of the old
-   index and child links. We assume no collisions on this workload.
+   The digest condition follows from replay. Under stable reads,
+   successful recovery gives `Graph.Well` and exact snapshot enumeration
+   for the logical index. Unreachable files may be damaged or absent.
+   Workloads that use an ID as a globally unique name still assume
+   collision resistance.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability and per-path contents at installation, including the
@@ -754,9 +771,9 @@ copy falls outside those rules and can pass recovery.
    view that preserves the installed files. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The separate
-   numeric model now has the exact keys passed to authorization.
-   Relating its child edges and prior object index to the bytes on
-   disk remains open.
+   numeric model has the exact keys passed to authorization. Deriving
+   `Authorize.Prepared` for the writer's actual batch, including each
+   child observation against the preceding index, remains open.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -800,7 +817,7 @@ make test
 
 ## Evidence
 
-[Runtime 5572014](https://github.com/vtemian/tig/tree/55720146095a655afc4606905c9b57110e2e3cb8)
+[Runtime 285522a](https://github.com/vtemian/tig/tree/285522a274dac38217e7837f9fc0c0be748883ed)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -808,7 +825,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/roots3` the extraction.
+call tables, `inputs` the build inputs and `out/cliindex3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
