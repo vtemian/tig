@@ -1,5 +1,7 @@
 // Keep the root in the Rattle dialect so unrestricted I/O requires an explicit mark.
 
+#![never_panics]
+
 mod hash;
 mod codec;
 mod input;
