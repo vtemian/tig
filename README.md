@@ -8,14 +8,17 @@ conflict. A merge can require an exact prevalidated result.
 **Research prototype.** The CLI, hashing, storage, merges and recovery
 run in one Rattle binary. AnTT proves the core transitions, including
 retention of acknowledged history and recovery under the storage model.
-The decoders and CLI argument parser have exact contracts. For a patch
+The executable has a checked trace from Linux arguments and stdin
+through command dispatch to output and exit on normal returns.
+A successful repository command writes the full reply after attempting
+to close the repository descriptor. For a patch
 or a single-file edit, a successful storage receipt binds the input
 bytes and parent ID to the staged snapshot. It requires authorization,
 installation of all pending objects and a journal rename between
 directory syncs. The merge planner checks every path against three
 manifests. A successful merge must match any supplied required ID.
-Loading, dispatch, token identity, merge ancestry and physical
-durability still have
+Journal replay, graph coverage, token identity, merge ancestry and
+physical durability still have
 [proof gaps and assumptions](PROOFS.md#trusted-boundary).
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.

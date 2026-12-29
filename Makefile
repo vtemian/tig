@@ -145,13 +145,16 @@ test-directory:
 test-lock:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
 	base=$$($(TIG) -d "$$dir" init); cp "$$dir/journal" "$$d/prior"; \
-	traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write -o "$$d/trace" "$$@" \
-	  $(TIG) -d "$$dir" head main >"$$d/out" 2>"$$d/err"; }; \
+	cmd=(head main); traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write -o "$$d/trace" "$$@" \
+	  $(TIG) -d "$$dir" "$${cmd[@]}" >"$$d/out" 2>"$$d/err"; }; \
 	order() { awk -v dir="<$$dir>" '/^flock\(/ && index($$0,dir) && /LOCK_EX/ {printf "L"} \
 	  /^openat\(/ && index($$0,dir) && /"journal"/ {printf "J"} \
 	  /^close\(/ && index($$0,dir) {printf "C"} \
 	  /^write\([12]</ {printf "W"}' "$$d/trace"; }; \
 	traced; test "$$(order)" = LJCW; printf '%s\n' "$$base" | cmp - "$$d/out"; \
+	cmd=(branch main "$$base"); traced && exit 1 || test $$? = 3; \
+	test "$$(order)" = LJCW; test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; \
+	cmp "$$d/prior" "$$dir/journal"; cmd=(head main); \
 	traced -e inject=flock:error=EIO:when=1 && exit 1 || test $$? = 1; \
 	test "$$(order)" = LCW; test ! -s "$$d/out"; grep -q 'EIO .*INJECTED' "$$d/trace"; \
 	printf 'cannot acquire repository lock\n' | cmp - "$$d/err"; cmp "$$d/prior" "$$dir/journal"; \
@@ -570,7 +573,10 @@ evidence:
 	neg=$$(sed -n 's/^Negative control, theorem only at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$neg:src/hash.rt" | sed 's/used >= 56/used > 56/' | sha256sum | cut -d' ' -f1 | \
 	  cmp - <(grep '  out/padbad/src/hash.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and negative control input at $$neg"
+	root=$$(sed -n 's/^Root clause control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$root:src/main.rt" | sed '/^    ensures io {$$/,/^    }$$/d' | sha256sum | cut -d' ' -f1 | \
+	  cmp - <(grep '  out/weakentry1/src/main.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg and $$root"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

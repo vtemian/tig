@@ -253,7 +253,13 @@ fn authorize(tail: Cursor, e: Entry, past: &[Entry], guard: u64, rows: &[Candida
     decide(tail, e, observe(e, past), guard)
 }
 
-#[unconfined]
-fn main() -> u8 {
+fn main() -> u8
+    always io {
+        specs.Own (specs.Executing (specs.invocation this-call.inputs.arguments) []) io.log
+    }
+    ensures io {
+        specs.Exited (specs.invocation this-call.inputs.arguments) [] (specs.all_calls io.log) result
+    }
+{
     cli::main()
 }

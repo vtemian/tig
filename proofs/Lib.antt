@@ -13,6 +13,8 @@ pub mod Access
 pub mod Preparation
 pub mod InputIo
 pub mod OutputIo
+pub mod Dispatch
+pub mod Guarantee
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.core.specs.Lemmas.Text.Str use test_in, test_out

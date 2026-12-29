@@ -177,9 +177,21 @@ fn history(mut repo: Store, name: &str) -> Check<Vec<u8>>
     Ok(log)
 }
 
+#[total]
+fn initial(cmd: &Request) -> bool
+    ensures { result ≡ specs.is-init cmd.now }
+{
+    matches!(cmd, Request::Init)
+}
+
 #[unconfined]
-fn run(dir: &str, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
-    let fd = crate::directory::attach(dir, matches!(cmd, Request::Init))?;
+fn run(dir: &str, cmd: Request, data: &[u8]) -> Check<Vec<u8>>
+    always io { specs.Own (specs.Running dir.now cmd data.now io.old) io.log }
+    ensures io {
+        specs.Ran dir.now cmd data.now io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    let fd = crate::directory::attach(dir, initial(&cmd))?;
     let result = locked(fd, cmd, data);
     // Always release the lock before writing the response, even on a failed load.
     let _ = crate::input::close(fd);
@@ -187,24 +199,51 @@ fn run(dir: &str, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
 }
 
 #[unconfined]
-fn locked(fd: u32, cmd: Request, data: &[u8]) -> Check<Vec<u8>> {
-    let mut repo = Store::open(fd, matches!(cmd, Request::Init))?;
-    let result = match cmd {
+fn locked(fd: u32, cmd: Request, data: &[u8]) -> Check<Vec<u8>>
+    always io { specs.Own (specs.UnderLock fd cmd data.now io.old) io.log }
+    ensures io {
+        specs.Locked fd cmd data.now io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    let repo = Store::open(fd, initial(&cmd))?;
+    dispatch(repo, cmd, data)
+}
+
+#[total]
+fn receipt(raw: Check<String>) -> Check<Vec<u8>>
+    ensures {
+        specs.outcome result (λ e. e.now) ≡ specs.lined (specs.outcome raw (λ e. e.now))
+    }
+{
+    Ok(line(raw?.into_bytes()))
+}
+
+#[unconfined]
+fn dispatch(mut repo: Store, cmd: Request, data: &[u8]) -> Check<Vec<u8>>
+    always io {
+        specs.Own (specs.Dispatching repo.fd repo.pending repo.checked repo.rows repo.log repo.seal
+          cmd data.now io.old) io.log
+    }
+    ensures io {
+        specs.Dispatched repo.fd repo.pending repo.checked repo.rows repo.log repo.seal
+          repo.names repo.index cmd data.now io.old io.new (specs.outcome result (λ e. e.now))
+    }
+{
+    match cmd {
         Request::Invalid => return Err("usage"),
-        Request::Init => repo.init()?.into_bytes(),
-        Request::Head(name) => repo.current(&name)?.1.into_bytes(),
-        Request::Branch(name, tip) => repo.publish(&name, "", &tip, "")?.into_bytes(),
-        Request::Snapshot(name, expected) => repo.patch(&name, &expected, data)?.into_bytes(),
+        Request::Init => return receipt(repo.init()),
+        Request::Head(name) => return Ok(line(repo.current(&name)?.1.into_bytes())),
+        Request::Branch(name, tip) => return receipt(repo.publish(&name, "", &tip, "")),
+        Request::Snapshot(name, expected) => return receipt(repo.patch(&name, &expected, data)),
         Request::Merge(name, expected, incoming, guard) =>
-            repo.merge(&name, &expected, &incoming, guard)?.into_bytes(),
+            return receipt(repo.merge(&name, &expected, &incoming, guard)),
         Request::Edit(name, expected, key, put) =>
-            repo.change(&name, &expected, key, data, put)?.into_bytes(),
+            return receipt(repo.change(&name, &expected, key, data, put)),
         Request::Cat(id, path) => return repo.cat(&id, &path),
-        Request::List(id) => json(&repo.entries(&id)?),
-        Request::Recover => json(&repo.audit_graph()?),
-        Request::Log(name) => history(repo, &name)?,
-    };
-    Ok(line(result))
+        Request::List(id) => return Ok(line(json(&repo.entries(&id)?))),
+        Request::Recover => return Ok(line(json(&repo.audit_graph()?))),
+        Request::Log(name) => return Ok(line(history(repo, &name)?)),
+    }
 }
 
 type Reply = (u32, Vec<u8>, u8);
@@ -330,11 +369,18 @@ fn start() -> Start
 }
 
 #[unconfined]
-pub fn main() -> u8 {
+pub fn main() -> u8
+    always io {
+        specs.Own (specs.Executing (specs.invocation (specs.env.arguments this-call.ends)) io.old) io.log
+    }
+    ensures io {
+        specs.Exited (specs.invocation (specs.env.arguments this-call.ends)) io.old io.new result
+    }
+{
     match start() {
-        Start::Finished(code) => code,
-        Start::Diagnostic => if codec::check_codec().is_ok() { 0 } else { 1 },
+        Start::Finished(code) => return code,
+        Start::Diagnostic => return if codec::check_codec().is_ok() { 0 } else { 1 },
         // A slow reader of stdout must never hold the repository lock.
-        Start::Ready(dir, cmd, data) => report(run(&dir, cmd, &data)),
+        Start::Ready(dir, cmd, data) => return report(run(&dir, cmd, &data)),
     }
 }
