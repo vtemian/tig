@@ -119,13 +119,13 @@ tree-impl-Store-prepare_edit-io-root-root-always k =
 pub tree-impl-Store-prepare_edit-io-returns-in_err-root {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-root-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-root k =
-  record { plain = grind auto; io = (root-walk k.root-root.ensures.io, tt); }
+  record { plain = grind auto; io = (root-walk k.root-root.ensures.io.0, tt); }
 
 pub tree-impl-Store-prepare_edit-io-prefetch-inputs-always {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-prefetch-inputs-always-goal {𝓁}
 tree-impl-Store-prepare_edit-io-prefetch-inputs-always k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   own_steps λ _ read.
     (read.0, joined loaded (rw f.0 at read.1), read.2, read.3, rw f.0 at read.4)
 
@@ -133,7 +133,7 @@ pub tree-impl-Store-prepare_edit-io-returns-in_err-inputs {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-inputs-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-inputs k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   record { plain = grind auto; io = (fetched, tt); }
 
@@ -141,7 +141,7 @@ pub tree-impl-Store-prepare_edit-io-returns-in_err-tree {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-tree-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-tree k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   record { plain = grind auto; io = (fetched, tt); }
 
@@ -149,7 +149,7 @@ pub tree-impl-Store-prepare_edit-io-stage_buckets-always {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-stage_buckets-always-goal {𝓁}
 tree-impl-Store-prepare_edit-io-stage_buckets-always k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   own_steps λ _ read.
     (read.0, joined fetched (rw f.0 at read.1), read.2, read.3, rw f.0 at read.4)
@@ -158,7 +158,7 @@ pub tree-impl-Store-prepare_edit-io-returns-in_err-stage_buckets {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-stage_buckets-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-stage_buckets k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
   record { plain = grind auto; io = (staged, tt); }
@@ -167,7 +167,7 @@ pub tree-impl-Store-prepare_edit-io-check_tree-edges-always {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-check_tree-edges-always-goal {𝓁}
 tree-impl-Store-prepare_edit-io-check_tree-edges-always k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
   let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
@@ -178,7 +178,7 @@ pub tree-impl-Store-prepare_edit-io-returns-in_err-edges {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-edges-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-edges k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
   let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
@@ -189,7 +189,7 @@ pub tree-impl-Store-prepare_edit-io-stage_prepared-next-always {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-stage_prepared-next-always-goal {𝓁}
 tree-impl-Store-prepare_edit-io-stage_prepared-next-always k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
   let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
@@ -201,7 +201,7 @@ pub tree-impl-Store-prepare_edit-io-returns-in_err-next {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-next-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-next k =
   let f = k.root-root.ensures.plain.value in
-  let loaded = root-walk k.root-root.ensures.io in
+  let loaded = root-walk k.root-root.ensures.io.0 in
   let fetched = joined loaded (rw f.0 at k.prefetch-inputs.ensures.io.0) in
   let staged = joined fetched (rw f.0 at k.stage_buckets.ensures.io.0) in
   let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
@@ -217,7 +217,7 @@ tree-impl-Store-prepare_edit-io-returns k =
   let fd : k.borrow-stage_buckets.new.fd ≡ k.args.self.old.fd = grind_qf in
   let root = k.in_ok-root.field-0 in
   let plan = k.in_ok-tree.field-0 in
-  let loaded = rw k.in_ok-root.is at k.root-root.ensures.io in
+  let loaded = rw k.in_ok-root.is at k.root-root.ensures.io.0 in
   let fetched = rw (k.in_ok-inputs.is, f.0, f.1) at k.prefetch-inputs.ensures.io in
   let a : k.to_string.result ≡ k.args.expected.now = grind auto in
   let b : k.to_string-2.result ≡ k.args.incoming.now = grind auto in

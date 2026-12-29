@@ -175,9 +175,20 @@ test-replay:
 	{ printf '%s\n' journal "$$base" "$$both" "$$middle" "$$last" "$$base" "$$both" "$$middle" "$$last"; \
 	  printf '%s\n' "$$(bucket_id k2 A)" "$$(bucket_id k7 A)" "$$(bucket_id k2 B)" "$$(bucket_id k2 C)"; \
 	  printf '%s\n' "$$(blob_id A)" "$$(blob_id B)" "$$(blob_id C)"; } | sort | cmp - <(files | sort); \
-	rm "$$dir/$$(blob_id B)"; test "$$(t cat "$$last" k2)" = C; \
-	traced recover && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
-	printf 'missing object\n' | cmp - "$$d/err"
+	cp "$$dir/journal" "$$d/prior"; \
+	for missing in "$$(bucket_id k2 B)" "$$(blob_id B)"; do \
+	  mv "$$dir/$$missing" "$$d/saved"; \
+	  traced recover && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	  printf 'missing object\n' | cmp - "$$d/err"; cmp "$$dir/journal" "$$d/prior"; \
+	  test "$$(files | grep -Fxc "$$missing")" = 1; test "$$(files | tail -1)" = "$$missing"; \
+	  if test "$$missing" = "$$(bucket_id k2 B)"; then \
+	    if files | grep -Fx "$$(blob_id B)"; then exit 1; fi; \
+	    traced ls "$$middle" && exit 1 || test $$? = 1; \
+	    printf 'missing object\n' | cmp - "$$d/err"; test ! -s "$$d/out"; \
+	  fi; \
+	  t ls "$$last" >/dev/null; test "$$(t cat "$$last" k2)" = C; \
+	  mv "$$d/saved" "$$dir/$$missing"; \
+	done; t recover >/dev/null; cmp "$$dir/journal" "$$d/prior"
 
 .PHONY: test-parent
 test-parent:

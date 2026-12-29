@@ -117,6 +117,8 @@ from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-p
 use Rattle.kernel.crate.needs
 from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk
+from Rattle.kernel.specs use AuditFailure, Decoded, FailedSlots, start-roots, visit-root
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
@@ -1250,6 +1252,65 @@ stored-parents {events = events} {names = names} {table = table} {rows}
   parents.family {events = events} cache seed observed rows (rw reversed bound) audit-ok
     known id i named (rw reversed present)
 
+-- The next root of a partial scan must be one of the decoded
+-- journal targets. Preserve membership as the iterator advances.
+earlier-misses : (q : Bytes) (xs : Entries) → scan-proof.earlier q xs → find-path q xs ≡ none
+earlier-misses _ [] _ = refl
+earlier-misses q (e ∷ rest) order = rw order.0 refl
+
+remaining-roots : {dir : ℕ} {rows : List Entry} {start : Trace}
+    {roots rest buckets blobs : Entries} {now : Trace} →
+  RootScan dir [] rows roots start rest buckets blobs now → scan-proof.Sorted roots →
+  scan-proof.Sorted rest × ((q : Bytes) → is_some (find-path q rest) ≡ true →
+    is_some (find-path q roots) ≡ true)
+remaining-roots start-roots sorted = (sorted, λ _ h. h)
+remaining-roots (visit-root {rest} id marker _ _ _ past _ _) sorted =
+  let prior = remaining-roots past sorted in
+  (prior.0.1, λ q hit. prior.1 q (by_ordering (list_cmp nat_cmp q id)
+    (λ lt. absurd (grind_qf only (hit, earlier-misses q rest (scan-proof.before-all q id rest lt prior.0.0))))
+    (λ eq. rw eq refl)
+    (λ gt. rw gt hit)))
+
+abbrev pub Damaged : ℕ → List Entry → List WireEvent → Trace → Trace → Bytes → Type 0
+Damaged fd rows events start end error =
+  (id marker : Bytes) × (rest buckets blobs : Entries) × (now : Trace) ×
+  (published-in id false events ≡ true) ×
+  RootScan fd [] rows (wire-roots events) start ((id, marker) ∷ rest) buckets blobs now ×
+  (Decoded fd [] id decode-snapshot now end (Err error) ⊎
+   ((opened : Trace) × (first second : Bytes) × (tree : Entries) ×
+    Decoded fd [] id decode-snapshot now opened (Ok (first, second, tree)) ×
+    FailedSlots fd [] tree buckets blobs opened end error))
+
+-- After replay the two map folds are total. An audit failure has to
+-- reach the root decoder or a cache miss on one of its descendants.
+pub failed-audit : {fd : ℕ} {read loaded done : Trace} {events : List WireEvent}
+    {tail seal error : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  AuditFailure fd [] names table rows loaded done error → Damaged fd rows events loaded done error
+failed-audit valid ((_, _, reversed, fields, _, _, _, _), _, _) (inl (bad, _)) =
+  absurd (grind_qf only (bad, reversed, refs-at valid.0 fields))
+failed-audit {events = events} {rows = rows} valid ((_, ordered, reversed, fields, footer, ids, _, ok), _, _)
+    (inr (roots, found, (id, marker, rest, buckets, blobs, now, prefix, failure))) =
+  let eq : roots ≡ wire-roots events = grind_qf only (found, reversed, roots-at valid.0 fields) in
+  let scan = rw eq at prefix in
+  let member = (remaining-roots scan (roots-sorted events)).1 id
+    (grind_qf only (list_ties eqb nat_cmp (λ x y. grind_qf) id id, same-bytes id)) in
+  let published : published-in id false events ≡ true =
+    grind_qf only (member, roots-complete id false events) in
+  let audited = (checked rows (length ordered, footer) ids ok).0 in
+  let (i, named, seen-id) = parents.locate fields (rw (← reversed) audited) id published refl in
+  let seen-row : seen i rows ≢ 0 = grind_qf only (reversed, seen-id) in
+  (id, marker, rest, buckets, blobs, now, published, scan,
+    elim failure [
+      inl (_, read) ↦ inl (read (i, named, seen-row))
+    | inr (opened, first, second, tree, (_, root), failed) ↦
+        inr (opened, first, second, tree, elim root [
+          inl (_, _, bad) ↦ absurd grind_qf
+        | inr (_, read) ↦ read
+        ], failed)
+    ])
+
 pub cli-recover : {path : Bytes} {start end : List Exchange} →
   Exited (T.Repository path T.Recover) start end 0 →
   (fd : ℕ) × (acquired read loaded done closed : List Exchange) × (status : Result ℕ ℕ) ×
@@ -2134,6 +2195,8 @@ pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
        Seeded names table ×
        Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
        Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer ×
+       ((error : Bytes) → cmd ≡ T.Recover → answer ≡ Err error →
+         Damaged fd rows events loaded done error × (status ≢ 0)) ×
        ((name expected : Bytes) → Changing name expected cmd →
         Decision name expected events loaded done closed end answer status ×
         ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
@@ -2170,6 +2233,14 @@ cli-preflight {path} {cmd} ordinary (inr (inr (d, c, payload, ready, closed, ans
               rw ordinary at opened in
             inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
                  journal, walked, seed, facts, dispatch,
+                 (λ error recovery err.
+                   let audit = rw (recovery, err) at dispatch in
+                   (failed-audit {tail = tail} {error = error} {original = original} {initial = initial}
+                      seed facts audit.1,
+                    elim sent [
+                      inl ok ↦ grind_qf only (err, ok.0)
+                    | inr bad ↦ grind_qf only (err, bad.0)
+                    ])),
                  λ name expected change.
                  let test = gate {fd = fd} {prefix = prefix} {seal = seal} {payload = payload} change dispatch in
                  (decision-at {tail = tail} {original = original} {initial = initial} seed facts test sent,

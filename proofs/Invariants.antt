@@ -329,7 +329,8 @@ tree-impl-Store-audit_graph-io = record {
     (n.self.old.rows ≡ n.args.self.old.rows) × (n.self.old.checked ≡ n.args.self.old.checked) ×
     model.Walk n.args.self.old.fd n.io.old n.io.now × IsExact n.id-iterator ×
     model.RootScan n.args.self.old.fd n.args.self.old.pending n.args.self.old.rows n.roots n.io.old
-      n.id-iterator.left n.buckets n.blobs n.io.now;
+      n.id-iterator.left n.buckets n.blobs n.io.now ×
+    model.Keeps n.args.self.old.index n.self.old.index;
 }
 
 abbrev pub tree-impl-Store-audit_blobs-io {𝓁} : tree-impl-Store-audit_blobs-io-given {𝓁, _}

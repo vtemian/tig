@@ -1899,6 +1899,50 @@ Audited dir pending names rows start end =
   (roots buckets blobs : Entries) × (root-map names [] rows ≡ some roots) ×
   RootScan dir pending rows roots start [] buckets blobs end
 
+-- Each failed cache miss follows a complete scan of the preceding
+-- entries. A matching cache hit cannot account for this failure.
+abbrev pub FailedBlobVisit : ℕ → Entries → Bytes → Entries → List Exchange → List Exchange → Bytes → Type 0
+FailedBlobVisit dir pending id cache start end error =
+  (hit cache id [] ≡ false) × Decoded dir pending id decode-blob start end (Err error)
+
+abbrev pub FailedBlobs : ℕ → Entries → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+FailedBlobs dir pending bucket cache start end error =
+  (path id : Bytes) × (rest prior : Entries) × (now : List Exchange) ×
+  BlobScan dir pending bucket cache start ((path, id) ∷ rest) prior now ×
+  FailedBlobVisit dir pending id prior now end error
+
+abbrev pub FailedBucketVisit : ℕ → Entries → Bytes → Bytes → Entries → Entries →
+  List Exchange → List Exchange → Bytes → Type 0
+FailedBucketVisit dir pending key id buckets blobs start end error =
+  (hit buckets id key ≡ false) ×
+  (Decoded dir pending id (λ b. validate-bucket b key) start end (Err error) ⊎
+   ((bucket : Entries) × (opened : List Exchange) ×
+    Decoded dir pending id (λ b. validate-bucket b key) start opened (Ok bucket) ×
+    FailedBlobs dir pending bucket blobs opened end error))
+
+abbrev pub FailedSlots : ℕ → Entries → Entries → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+FailedSlots dir pending tree buckets blobs start end error =
+  (key id : Bytes) × (rest prior cache : Entries) × (now : List Exchange) ×
+  SlotScan dir pending tree buckets blobs start ((key, id) ∷ rest) prior cache now ×
+  FailedBucketVisit dir pending key id prior cache now end error
+
+abbrev pub FailedGraph : ℕ → Entries → List Entry → Index → Entries → List Exchange → List Exchange → Bytes → Type 0
+FailedGraph dir pending rows table roots start end error =
+  (id marker : Bytes) × (rest buckets blobs : Entries) × (now : List Exchange) ×
+  RootScan dir pending rows roots start ((id, marker) ∷ rest) buckets blobs now ×
+  ((Root dir pending rows id now end (Err error) ×
+    (Known table rows id → Decoded dir pending id decode-snapshot now end (Err error))) ⊎
+   ((opened : List Exchange) × (first second : Bytes) × (tree : Entries) ×
+    Root dir pending rows id now opened (Ok (first, second, tree)) ×
+    FailedSlots dir pending tree buckets blobs opened end error))
+
+abbrev pub AuditFailure : ℕ → Entries → List Bytes → Index → List Entry →
+  List Exchange → List Exchange → Bytes → Type 0
+AuditFailure dir pending names table rows start end error =
+  ((ref-map names [] rows ≡ none) × (end ≡ start)) ⊎
+  ((roots : Entries) × (root-map names [] rows ≡ some roots) ×
+   FailedGraph dir pending rows table roots start end error)
+
 abbrev pub Child : ℕ → Entries → Entries → Bytes → List Exchange → List Exchange →
   Result Bytes Bytes → Type 0
 Child dir pending bucket path before after answer =
@@ -2255,9 +2299,9 @@ lined (Err e) = Err e
 abbrev pub Replied : (Result Bytes Bytes → Type 0) → Result Bytes Bytes → Type 0
 Replied contract answer = (raw : Result Bytes Bytes) × contract raw × (answer ≡ lined raw)
 
-abbrev pub MapReply : (Entries → Type 0) → Result Bytes Bytes → Type 0
-MapReply valid (Ok bytes) = (entries : Entries) × valid entries × (bytes ≡ json [ 123 ] true entries ++ [ 10 ])
-MapReply _ (Err _) = Unit {0}
+abbrev pub MapReply : (Entries → Type 0) → (Bytes → Type 0) → Result Bytes Bytes → Type 0
+MapReply valid _ (Ok bytes) = (entries : Entries) × valid entries × (bytes ≡ json [ 123 ] true entries ++ [ 10 ])
+MapReply _ failed (Err error) = failed error
 
 abbrev pub Dispatched : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   List Bytes → Index → T.cli-Request → Bytes → List Exchange → List Exchange → Result Bytes Bytes → Type 0
@@ -2275,10 +2319,11 @@ Dispatched dir pending _ rows _ _ names table (T.Cat id path) _ start end =
   λ answer. PublishedRoot (names, table) rows id answer × Looked dir pending rows id path start end answer
 Dispatched dir pending _ rows _ _ names table (T.List id) _ start end =
   λ answer. PublishedRoot (names, table) rows id answer × Walk dir start end ×
-            MapReply (Manifest dir pending rows id start end) answer
-Dispatched dir pending _ rows _ _ names _ T.Recover _ start end =
+            MapReply (Manifest dir pending rows id start end) (BrokenManifest dir pending rows id start end) answer
+Dispatched dir pending _ rows _ _ names table T.Recover _ start end =
   λ answer. Walk dir start end × MapReply (λ refs.
-    (ref-map names [] rows ≡ some refs) × Audited dir pending names rows start end) answer
+    (ref-map names [] rows ≡ some refs) × Audited dir pending names rows start end)
+    (AuditFailure dir pending names table rows start end) answer
 Dispatched _ _ _ rows _ _ names table (T.Head name) _ start end =
   λ answer. (end ≡ start) × (answer ≡ elim (current names table rows name) [
     Ok pair ↦ Ok (pair.1 ++ [ 10 ]) | Err e ↦ Err e ])
