@@ -69,6 +69,9 @@ use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
+use Rattle.kernel.crate.proofs.InFlight as flight
+use Rattle.std.specs.System.Linux as linux
+from Rattle.kernel.specs use Executing, Starting, Running, Attaching, StartingStore, UnderLock, Dispatching, Writing
 from Rattle.kernel.specs use Locked, Ran, syncing
 from Rattle.std.specs.System.Io use GivesUp
 from Rattle.kernel.crate.proofs.Recovery use Trace
@@ -1971,3 +1974,110 @@ after-rename id (Err e, call, reply) line sent =
 after-rename {answer = answer} id (Ok n, call, reply) line sent =
   let ok : answer ≡ Ok (id ++ [ 10 ]) = grind_qf only (line, reply) in
   inr (n, call, ok, rw ok at sent)
+
+-- The same effect before the method returns. In particular, reply
+-- absence does not distinguish an untouched journal from a visible one.
+abbrev pub Pending : ℕ → Bool → Trace → Trace → Trace → List Entry → Bytes → Bytes →
+  Dictionary → Bytes → Bytes → Type 0
+Pending fd create acquired loaded now rows prefix seal source name expected =
+  (events : List WireEvent) × Source fd create acquired loaded events prefix seal ×
+  OpenPrefix prefix events seal source rows ×
+  tx.Effect fd loaded now events prefix seal name expected source rows none
+
+changing : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ} {loaded now : Trace}
+    {events : List WireEvent} {rows : List Entry} {seal prefix : Bytes}
+    {names : List Bytes} {table : Index} →
+  Changing name expected cmd → OpenPrefix prefix events seal (names, table) rows →
+  Dispatching fd [] [] rows prefix seal names table cmd payload loaded now →
+  tx.Effect fd loaded now events prefix seal name expected (names, table) rows none
+changing {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref =
+  flight.patching prefix seal name expected (patch-plan payload)
+changing {name = name} {expected} {payload} {seal = seal} {prefix} (change-path key put) =
+  flight.patching prefix seal name expected (single-plan key payload put)
+changing {name = name} {expected} {seal = seal} {prefix} (merge-ref incoming guard) =
+  flight.merging prefix seal name expected incoming guard
+
+pub write-dispatching : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
+    {acquired loaded now : Trace} {rows : List Entry} {seal prefix : Bytes}
+    {names : List Bytes} {table : Index} →
+  Writer cmd name expected →
+  Opened fd (is-init cmd) acquired loaded (Ok (rows, seal, prefix, names, table)) →
+  Dispatching fd [] [] rows prefix seal names table cmd payload loaded now →
+  Pending fd (is-init cmd) acquired loaded now rows prefix seal (names, table) name expected
+write-dispatching starts opened tried =
+  let fresh = empty-prefix opened.4 in
+  let action = flight.initializing fresh (rw (opened.1, opened.2, opened.3) at tried) in
+  ([], (opened.0, refl, opened.3, opened.2), rw (opened.1, opened.2, opened.3) fresh,
+   rw (opened.1, opened.2, opened.3) action)
+write-dispatching {seal = seal} {prefix} {names} {table}
+    (branches name id) (read, events, _, journal, walk, _, _, _, seed, _, _, _, facts) tried =
+  let opened = open-prefix journal seed facts.0 in
+  let stage = tx.branching {source = (names, table)} {events = events} seal name id
+    (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
+  (events, (read, rw (seal-agrees seed facts.0) journal, walk), opened,
+   flight.committing {pending = []} {batch = []} prefix seal name [] id [] opened
+     ((λ _ _ h. h), λ h. h) stage refl tried)
+write-dispatching {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
+  let ordinary = existing change in
+  let (read, events, tail, journal, walk, _, _, _, seed, original, initial, _, facts) = rw ordinary at opened in
+  let ready = open-prefix {tail = tail} {original = original} {initial = initial} journal seed facts.0 in
+  let effect = changing {payload = payload} {fd = fd} {seal = seal} {prefix = prefix}
+    change ready dispatched in
+  (events, rw ordinary (read, rw (seal-agrees {tail = tail} {original = original}
+     {initial = initial} seed facts.0) journal, walk), ready, effect)
+
+abbrev pub WhileLocked : ℕ → T.cli-Request → Bytes → Bytes → Trace → Trace → Type 0
+WhileLocked fd cmd name expected acquired now =
+  ((is-init cmd ≡ false) × StartingStore fd acquired now) ⊎
+  ((loaded : Trace) × (rows : List Entry) × (seal prefix : Bytes) × (names : List Bytes) × (table : Index) ×
+   Pending fd (is-init cmd) acquired loaded now rows prefix seal (names, table) name expected)
+
+while-locked : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
+    {acquired now : Trace} →
+  Writer cmd name expected → UnderLock fd cmd payload acquired now →
+  WhileLocked fd cmd name expected acquired now
+while-locked _ (inl loading) = inl loading
+while-locked {payload = payload} {fd} writer (inr (loaded, rows, seal, prefix, names, table, opened, dispatch)) =
+  inr (loaded, rows, seal, prefix, names, table, write-dispatching {payload = payload} {fd = fd}
+    {rows = rows} {seal = seal} {prefix = prefix} {names = names} {table = table} writer opened dispatch)
+
+-- The close exchange can release the lock. Keep the end of the
+-- operation separate from the trace of the subsequent CLI response.
+abbrev pub RunningWriter : Bytes → T.cli-Request → Bytes → Bytes → Trace → Trace → Type 0
+RunningWriter path cmd name expected ready now =
+  Attaching path (is-init cmd) ready now ⊎
+  ((fd : ℕ) × (acquired : Trace) × Attached path (is-init cmd) ready acquired (Ok fd) ×
+   (WhileLocked fd cmd name expected acquired now ⊎
+    ((done : Trace) × (answer : Result Bytes Bytes) × UnderLockResult fd cmd name expected acquired done answer ×
+     linux.Appends (closing fd) done now)))
+
+write-running : {path : Bytes} {cmd : T.cli-Request} {name expected payload : Bytes}
+    {ready now : Trace} →
+  Writer cmd name expected → Running path cmd payload ready now →
+  RunningWriter path cmd name expected ready now
+write-running _ (inl attaching) = inl attaching
+write-running {payload = payload} writer (inr (fd, acquired, attached, inl running)) =
+  inr (fd, acquired, attached, inl (while-locked {payload = payload} writer running))
+write-running {payload = payload} writer (inr (fd, acquired, attached, inr (done, answer, locked, close))) =
+  inr (fd, acquired, attached, inr (done, answer, write-locked {payload = payload} writer locked, close))
+
+pub cli-writing : {path : Bytes} {cmd : T.cli-Request} {name expected : Bytes} {start now : Trace} →
+  Writer cmd name expected → Executing (T.Repository path cmd) start now →
+  Starting (T.Repository path cmd) start now ⊎
+  ((payload : Bytes) × (ready : Trace) × Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+   (RunningWriter path cmd name expected ready now ⊎
+    ((closed : Trace) × (answer : Result Bytes Bytes) × WriterResult path cmd name expected ready closed answer ×
+     Writing (response answer (λ e. e)) closed now)))
+cli-writing _ (inl early) = inl early
+cli-writing {path} {cmd} writer (inr (d, c, payload, ready, accepted, action)) =
+  elim (accepted-case path cmd (mode cmd) (T.Ready d c payload) accepted) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, same) ↦
+    let dir : d ≡ path = grind_qf only same in
+    let request : c ≡ cmd = grind_qf only same in
+    inr (payload, ready, rw (dir, request) at accepted, elim action [
+      inl ran ↦ inl (write-running {payload = payload} writer (rw (dir, request) at ran))
+    | inr (closed, answer, ran, sent) ↦
+        inr (closed, answer, write-ran {payload = payload} writer (rw (dir, request) at ran), sent)
+    ])
+  ]
