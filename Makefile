@@ -156,6 +156,10 @@ test-replay:
 	cmp "$$dir/journal" "$$d/prior"; mv "$$dir/$$base" "$$d/old"; traced head main && exit 1 || test $$? = 1; \
 	printf '%s\n' journal "$$base" | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'missing object\n' | cmp - "$$d/err"; mv "$$d/old" "$$dir/$$base"; \
+	mv "$$dir/$$tip" "$$d/later"; traced recover && exit 1 || test $$? = 1; \
+	printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); test ! -s "$$d/out"; \
+	printf 'missing object\n' | cmp - "$$d/err"; cmp "$$dir/journal" "$$d/prior"; \
+	mv "$$d/later" "$$dir/$$tip"; \
 	printf 'bad' >"$$dir/journal"; traced head main && exit 1 || test $$? = 1; \
 	printf 'journal\n' | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'unknown Tig format\n' | cmp - "$$d/err"; mv "$$d/prior" "$$dir/journal"; \
@@ -620,6 +624,13 @@ test-store: test-codec
 	genesis() { printf '\004\0\0\0\0\0\0\0main'; empty; id "$$base"; }; \
 	seal=$$({ printf 'event\0'; empty; genesis; } | sha256sum | cut -d' ' -f1); \
 	{ printf 'Tig 1\n'; genesis; id "$$seal"; empty; id "$$seal"; } | cmp - "$$d/repo/journal"; \
+	cp "$$d/repo/journal" "$$d/initial"; \
+	second=$$({ printf 'event\0'; id "$$seal"; genesis; } | sha256sum | cut -d' ' -f1); \
+	{ printf 'Tig 1\n'; genesis; id "$$seal"; genesis; id "$$second"; empty; id "$$second"; } >"$$d/double"; \
+	cp "$$d/double" "$$d/repo/journal"; \
+	t recover >"$$d/list" 2>"$$d/error" && exit 1 || test $$? = 1; test ! -s "$$d/list"; \
+	printf 'journal rejected\n' | cmp - "$$d/error"; cmp "$$d/double" "$$d/repo/journal"; \
+	mv "$$d/initial" "$$d/repo/journal"; \
 	test "$$base" = "$$(t branch worker "$$base")"; \
 	test "$$base" = "$$(t head worker)"; \
 	test "$$(t branch "$$base" "$$base")" = "$$base"; \

@@ -64,9 +64,22 @@ pub store-impl-Store-replay-io-returns-in_err-t {𝓁} :
   needs.store-impl-Store-replay-io-returns-in_err-t-goal {𝓁}
 store-impl-Store-replay-io-returns-in_err-t k =
   let fd : k.borrow-token-3.new.fd ≡ k.args.self.old.fd = grind_qf in
-  let got = rw (k.in_err-t.is, fd) at k.target-t.ensures.io in
+  let before = k.loop-event in
+  let named = k.borrow-token-3.new in
+  let e = k.in-Some.field-0 in
+  let pending : named.pending ≡ k.args.self.old.pending = grind_qf in
+  let id : k.deref-in-None.result.now ≡ e.2 = grind auto in
+  let got = rw (k.in_err-t.is, fd, pending, id) at k.target-t.ensures.io in
+  let command = grow-both (extend-index k.token.ensures.intern)
+    (grow-both (extend-index k.token-2.ensures.intern) (extend-index k.token-3.ensures.intern)) in
+  let takes : before.event-iterator ≡ e ∷ k.borrow-next.new = grind auto in
+  let fields = rw takes at before.invariant.7 in
   record { plain = grind auto; io =
-    (joined k.loop-event.invariant.5 (target-walk {table = []} (Err k.in_err-t.field-0.now) got), tt); }
+    (joined before.invariant.5 (target-walk {table = []} (Err k.in_err-t.field-0.now) got),
+     (named.names, named.index, grow-both before.invariant.6 command,
+      before.self.rows, before.self.seal, before.targets, before.ids,
+      inl (e, k.borrow-next.new, before.io, k.token-3.result, fields named.index command.0,
+        before.invariant.8 named.index command.0, grind auto, grind auto, got))); }
 
 pub store-impl-Store-replay-io-loop-event-preserved {𝓁} :
   needs.store-impl-Store-replay-io-loop-event-preserved-goal {𝓁}
@@ -132,6 +145,20 @@ store-impl-Store-replay-io-loop-event-preserved k =
                      miss.insert.ensures.value, miss.push.ensures.value)
      ]))
 
+pub store-impl-Store-replay-io-returns-then-not-recover {𝓁} :
+  needs.store-impl-Store-replay-io-returns-then-not-recover-goal {𝓁}
+store-impl-Store-replay-io-returns-then-not-recover k =
+  let footer = k.token-7.ensures.intern in
+  let done : k.loop-event.event-iterator ≡ [] = grind auto in
+  let fields = rw done at k.loop-event.invariant.7 in
+  let named = k.borrow-token-7.new in
+  record { plain = grind auto; io =
+    (k.loop-event.invariant.5, (named.names, named.index,
+      grow-both k.loop-event.invariant.6 (extend-index footer), k.loop-event.self.rows,
+      k.loop-event.self.seal, k.loop-event.targets, k.loop-event.ids,
+      inr (k.token-7.result, fields named.index footer.2,
+        k.loop-event.invariant.8 named.index footer.2, grind auto, grind auto, refl))); }
+
 pub store-impl-Store-replay-io-returns {𝓁} : needs.store-impl-Store-replay-io-returns-goal {𝓁}
 store-impl-Store-replay-io-returns k =
   let footer = k.token-7.ensures.intern in
@@ -145,6 +172,17 @@ store-impl-Store-replay-io-returns k =
        k.loop-event.self.rows, grind auto, fields k.borrow-token-7.new.index footer.2,
        k.token-7.result, k.loop-event.ids, grind auto, grind auto),
        k.loop-event.targets, k.loop-event.invariant.8 k.borrow-token-7.new.index footer.2)); }
+
+pub store-impl-Store-open-io-returns-in_err-replay {𝓁} :
+  needs.store-impl-Store-open-io-returns-in_err-replay-goal {𝓁}
+store-impl-Store-open-io-returns-in_err-replay k =
+  let read = rw k.in_ok-events.is at k.read_journal-events.ensures.io in
+  let fresh = k.blank-s.ensures.value in
+  let steps = rw fresh.0 at k.replay.ensures.io.0 in
+  let failed = rw (k.in_err-replay.is, fresh.0, fresh.1, fresh.3, fresh.4) at k.replay.ensures.io.1 in
+  record { plain = grind auto; io =
+    rw k.if-create.is (inr (k.read_journal-events.io, k.in_ok-events.field-0, read, steps,
+      k.blank-s.result.names, k.blank-s.result.index, fresh.6, failed)); }
 
 pub store-impl-Store-open-io-returns {𝓁} : needs.store-impl-Store-open-io-returns-goal {𝓁}
 store-impl-Store-open-io-returns k =

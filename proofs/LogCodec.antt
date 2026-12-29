@@ -13,7 +13,8 @@ from Rattle.core.specs.Lemmas.Text.Str use test_ascii
 from Rattle.core.specs.Text.Str use is_utf8
 from Rattle.kernel.specs use Bytes, prefix, framed, text, strip, same, alphabet, refname, hexword
 from Rattle.kernel.specs use State, digest, serialize, address, hex, nibble
-from Rattle.kernel.specs use WireEvent, WireLog, read-event, scan-journal, decode-journal, journal
+from Rattle.kernel.specs use WireEvent, WireLog, read-event, scan-journal, decode-journal, journal, last-seal
+from std.Logic use ◌≢◌
 from Rattle.kernel.specs use preimage, command, update
 from Rattle.kernel.crate.proofs.RoundTrip use split, StringField, pack, finish, tagged, framed-text
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes
@@ -118,6 +119,32 @@ cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
   (p ≡ none → Goal) → ((x : A) → p ≡ some x → Goal) → Goal
 cases none absent _ = absent refl
 cases (some x) _ present = present x refl
+
+-- The accepted footer names the last actual event, even when the
+-- transaction audit later rejects the decoded history.
+last-added : (prior : Bytes) (events : List WireEvent) (e : WireEvent) →
+  last-seal prior (events ++ [ e ]) ≡ e.3
+last-added _ [] _ = refl
+last-added _ (x ∷ xs) e = last-added x.3 xs e
+
+final-seal : (log prior : Bytes) (events : List WireEvent) (input fuel : Bytes) (out : WireLog) →
+  last-seal [] events ≡ prior → scan-journal log prior events input fuel ≡ some out →
+  (length out.0 ≢ 0) × (last-seal [] out.0 ≡ out.1)
+final-seal _ _ _ _ [] _ _ good = absurd grind_qf
+final-seal log prior events input (_ ∷ rest) out earlier good =
+  cases (read-event prior input) (λ bad. absurd (grind_qf only (good, bad))) λ p got.
+  cases p.0
+    (λ stop. cases (text p.1) (λ bad. absurd (grind_qf only (got, good, stop, bad))) λ tail parsed.
+      let value : out.1 ≡ prior = equal-bytes out.1 prior (grind_qf only (got, stop, parsed, good)) in
+      (grind_qf only (got, stop, parsed, good), grind_qf only (got, stop, parsed, good, value, earlier)))
+    (λ event more. final-seal log event.3 (events ++ [ event ]) p.1 rest out
+      (last-added [] events event) (grind_qf only (got, more, good)))
+
+pub anchored-log : (log : Bytes) (out : WireLog) → decode-journal log ≡ some out →
+  (length out.0 ≢ 0) × (last-seal [] out.0 ≡ out.1)
+anchored-log log out good =
+  cases (strip log header) (λ bad. absurd (grind_qf only (bad, good))) λ rest stripped.
+  final-seal log [] [] rest rest out refl (grind_qf only (good, stripped))
 
 event-piece : (prior input : Bytes) (e : WireEvent) (rest : Bytes) →
   read-event prior input ≡ some (some e, rest) →

@@ -1607,6 +1607,24 @@ Reconstructed dir pending start end events prior first tail names table next upd
   (fields : Replayed events prior first tail names table next updated rows seal) ×
   (cache : Targets) × Cached dir pending start prior updated fields.1 cache fields.5 end
 
+-- A failed replay either stops at the next uncached snapshot or
+-- completes the same row and target construction as a successful load.
+abbrev pub ReplayFailure : ℕ → Entries → List Exchange → List Exchange →
+  List WireEvent → List Entry → Bytes → Bytes → List Bytes → Index → Bytes → Type 0
+ReplayFailure dir pending start end events prior first tail names table error =
+  (later : List Bytes) × (updated : Index) × Grows names table later updated ×
+  (ordered : List Entry) × (seal : Bytes) × (cache : Targets) × (ids : List ℕ) ×
+  (((event : WireEvent) × (rest : List WireEvent) × (now : List Exchange) × (key : ℕ) ×
+    RowFields events prior first updated (event ∷ rest) ordered seal ×
+    Cached dir pending start prior updated ordered cache ids now ×
+    (token updated event.2 ≡ some key) × (lookup (nat_cmp key) cache ≡ none) ×
+    Targeted dir pending event.2 updated now end (Err error)) ⊎
+   ((footer : ℕ) × RowFields events prior first updated [] ordered seal ×
+    Cached dir pending start prior updated ordered cache ids end ×
+    (token updated tail ≡ some footer) ×
+    (recover (length ordered, footer) (reverse ordered) ids ≡ false) ×
+    (error ≡ literal "journal rejected")))
+
 abbrev pub AcceptedRows : List Entry → Type 0
 AcceptedRows rows =
   (footer : ℕ) × (ids : List ℕ) × (recover (length rows, footer) rows ids ≡ true)
@@ -1632,7 +1650,8 @@ Opened dir false before after (Ok (rows, seal, prefix, names, table)) =
 Opened dir false before after (Err error) =
   JournalRead dir before after (Err error) ⊎
   ((middle : List Exchange) × (decoded : WireLog) × JournalRead dir before middle (Ok decoded) ×
-   Walk dir middle after)
+   Walk dir middle after × (names : List Bytes) × (table : Index) × Seeded names table ×
+   ReplayFailure dir [] middle after decoded.0 [] [] decoded.1 names table error)
 
 abbrev pub Proposed : ℕ → Entries → Bytes → Bytes → ℕ → ℕ → List Edge → List Candidate →
   List Exchange → List Exchange → Entries → List Candidate → Result Bytes Bytes → Type 0

@@ -424,7 +424,8 @@ impl Store {
         always io { specs.Own (specs.Walking self.old.fd io.old) io.log }
         ensures io {
             specs.Walk self.old.fd io.old io.new × elim result [
-              Err _ ↦ Unit {0}
+              Err e ↦ specs.ReplayFailure self.old.fd self.old.pending io.old io.new events self.old.rows
+                        self.old.seal tail self.old.names self.old.index e.now
             | Ok _ ↦ specs.Reconstructed self.old.fd self.old.pending io.old io.new events self.old.rows
                        self.old.seal tail self.old.names self.old.index self.new.names self.new.index
                        self.new.rows self.new.seal
