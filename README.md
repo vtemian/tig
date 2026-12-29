@@ -15,14 +15,17 @@ to close the repository descriptor. For a patch
 or a single-file edit, a successful storage receipt binds the input
 bytes and parent ID to the staged snapshot. It requires authorization,
 installation of all pending objects and a journal rename between
-directory syncs. The merge planner checks every path against three
-manifests. A successful merge uses the unique maximal common ancestor
-of the published heads and matches any supplied required ID. Successful
+directory syncs. Under the [storage assumptions](PROOFS.md#trusted-boundary),
+the readback theorem connects those edits to the exact bytes returned
+by a later successful `cat` of the receipt ID. For merges the theorem
+covers every path across the base, both inputs and the result.
+A successful merge uses the unique maximal common ancestor of the
+published heads and matches any supplied required ID. Successful
 recovery checks every published snapshot and its reachable buckets and
 blobs, including objects used only by superseded snapshots.
-Connecting publication to the abstract crash model and establishing
-physical durability still involve
-[proof gaps and assumptions](PROOFS.md#trusted-boundary).
+The stored history proof models finite crashes and restarts. The
+separate numeric authorization model still needs a complete connection
+to the executable. Actual device durability remains an assumption.
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
 
