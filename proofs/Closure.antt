@@ -16,7 +16,7 @@ from Rattle.kernel.crate.proofs.Immutability use Stage, Submitted, children, buc
 from Rattle.kernel.crate.proofs.Reachable use Bucket, Snapshot, Closed, published-in, every, keep-bucket
 from Rattle.kernel.crate.proofs.Reachable use preserved, append
 from Rattle.kernel.crate.proofs.TreeOrigin use assembled
-from Rattle.kernel.crate.proofs.Query use Shape, root-shape
+from Rattle.kernel.crate.proofs.Query use Shape, root-shape, lookup-id, by-id
 from Rattle.kernel.crate.proofs.Reachable use Object
 from Rattle.kernel.crate.proofs.Links use inputs
 use Rattle.kernel.crate.proofs.Assembly as assembly
@@ -26,7 +26,8 @@ from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use ◌≡◌, refl, ◌∙◌
 from std.Logic use inl, inr, ◌≢◌
-from std.Option use some
+from std.Option use Option, some
+from Rattle.kernel.specs use effect
 from std.Bool use true, false, cond
 
 seen : (id : Bytes) (events : List WireEvent) → published-in id true events ≡ true
@@ -108,6 +109,22 @@ PreservesGraph {fd} {start = start} {end} before events seal name expected next 
   Bounded (image end) → Closed (image start) events →
   Closed (image end) (events ++ [ event seal name expected next ])
 
+-- Read both roots by the actual command operands. The outer option
+-- witnesses successful verification, the inner option is the blob ID.
+abbrev pub Edits : Files → Files → Bytes → Entries → Bytes → Type 0
+Edits disk final expected changes next =
+  (q : Bytes) → (v : Option Bytes) × (lookup-id disk expected q ≡ some v) ×
+    (lookup-id final next q ≡ some (effect q v changes))
+
+abbrev pub InstalledEdit : {fd : ℕ} {pending : Entries} {start end : Trace} →
+  Trace → List WireEvent → Bytes → Bytes → Bytes → Entries → Bytes →
+  Installed fd pending start [] end → Type 0
+InstalledEdit {fd} {start = start} {end} before events seal name expected changes next files =
+  (image : Trace → Files) → Stable fd before start (image start) → Honors image files →
+  Bounded (image end) → Closed (image start) events →
+  Closed (image end) (events ++ [ event seal name expected next ]) ×
+  Edits (image start) (image end) expected changes next
+
 pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
     {before staged built start end : Trace} {pending : Entries} {batch : List Candidate}
     {table : Index} {target : Target} →
@@ -118,7 +135,7 @@ pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : Li
   (read : Targeted fd pending next table built start (Ok target)) →
   (files : Installed fd pending start [] end) →
   Submitted before next (snapshot expected incoming tree.8) read.0 read.1 read.2 read.3 files →
-  PreservesGraph before events seal name expected next files
+  InstalledEdit before events seal name expected changes next files
 publication {prior = prior} {start = start} {end} {table = table} {target}
     events seal name expected incoming changes next valid tip earlier tree read files stored
     image stable honors bounded closed =
@@ -137,5 +154,12 @@ publication {prior = prior} {start = start} {end} {table = table} {target}
   let added : Snapshot (image end) next =
     (read.0, expected, incoming, tree.8, (exact.2, exact.3),
      grind_qf only (exact.4, decoded.1, decoded.2, decoded.3), children.0) in
-  append {events = events} (event seal name expected next)
-    (preserved {events = events} closed exact.0) added
+  let graph = append {events = events} (event seal name expected next)
+    (preserved {events = events} closed exact.0) added in
+  let old = children.1 in
+  let source = by-id (image start) expected old.2 tree.4 tree.5 tree.6 old.3 old.4 in
+  let receipt = by-id (image end) next read.0 expected incoming tree.8
+    (exact.2, exact.3) added.5 in
+  (graph, λ q.
+    let (v, before, after) = children.2 q in
+    (v, source q ∙ before, receipt q ∙ after))

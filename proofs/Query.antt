@@ -6,7 +6,7 @@ from Rattle.kernel.specs use decode-snapshot, decode-bucket, validate-bucket, pu
 from Rattle.kernel.specs use address, same, slot, previous
 from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-put, All, lookup-covered
 from Rattle.kernel.crate.proofs.TreeOrigin use inserted
-from Rattle.kernel.crate.proofs.Reachable use Bucket
+from Rattle.kernel.crate.proofs.Reachable use Object, Bucket, Snapshot, keep-bucket, every
 from Rattle.kernel.crate.proofs.Files use Files, Extends
 from Rattle.kernel.crate.proofs.LogCodec use same-self
 from std.Option use Option, some, none
@@ -135,3 +135,30 @@ loaded disk root inputs old q value cache reads parsed =
         let valid : validate-bucket bytes (slot q) ≡ some old = grind_qf only (got, found, parsed) in
         let read = rw found at reads in
         ((bucket-shape bytes (slot q) old valid).0, read bytes old file valid)
+
+-- Address the root by the snapshot ID itself. A failed verification
+-- at either level is distinct from a verified path absence.
+abbrev pub lookup-id : Files → Bytes → Bytes → Option (Option Bytes)
+lookup-id disk id q = elim (disk id) [
+    none ↦ none
+  | some raw ↦ cond (same id (address raw))
+      (elim (decode-snapshot raw) [ none ↦ none | some root ↦ get disk root.2 q ])
+      none
+  ]
+
+pub by-id : (disk : Files) (id raw first second : Bytes) (tree : Entries) →
+  Object disk id raw → decode-snapshot raw ≡ some (first, second, tree) → (q : Bytes) →
+  lookup-id disk id q ≡ get disk tree q
+by-id disk id raw first second tree (found, hash) parsed q =
+  let ok : same id (address raw) ≡ true = rw hash (same-self (address raw)) in
+  rw (found, ok, parsed) refl
+
+-- Later installations can add objects without changing the observation
+-- of a snapshot that was already closed at this address.
+pub remembered : (disk final : Files) (id : Bytes) → Snapshot disk id → Extends disk final →
+  (q : Bytes) → lookup-id final id q ≡ lookup-id disk id q
+remembered disk final id (raw, a, b, root, (hit, hash), parsed, links) grow q =
+  let (v, before, stable) = observe-path disk root q links in
+  let later = result final root q v (every root (keep-bucket grow) links) (stable final grow) in
+  grind_qf only (before, later, by-id disk id raw a b root (hit, hash) parsed q,
+    by-id final id raw a b root (grow id raw hit, hash) parsed q)

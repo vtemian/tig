@@ -140,7 +140,7 @@ built {old = old} {events = events} {prior = prior}
     let graph = publication {prior = prior} {table = approval.5} {target = approval.1}
       events seal name expected incoming changes next valid tip stage tree approval.7 files stored in
     connect {events = events} {seal = seal} {name = name} {expected = expected} {files = files}
-      stored.0 graph)
+      stored.0 (λ image stable honors small closed. (graph image stable honors small closed).0))
 
 pub edited : {dir : ℕ} {before start after : Trace} {old : Entries} {source staged : Dictionary}
     {events : List WireEvent} {rows : List Entry} {prior : List Candidate} {result : Result Bytes Bytes} →

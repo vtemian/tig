@@ -1485,7 +1485,7 @@ PatchReceipt path name expected reads plan start end =
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
-  closure.PreservesGraph loaded events seal name expected receipt files ×
+  closure.InstalledEdit loaded events seal name expected changes receipt files ×
   Installs loaded events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
@@ -1524,7 +1524,8 @@ patch-receipt {name = name} {expected} plan {fd} {payload} {ready = ready} {acqu
    matched.0, matched.1, compiled, prepared, tree, growth, approval,
    written.0,
    files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
-     {expected = expected} {files = files} stored.0 graph),
+     {expected = expected} {files = files} stored.0
+       (λ image stable honors small closed. (graph image stable honors small closed).0)),
    order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
@@ -1636,7 +1637,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
-  closure.PreservesGraph planned events seal name expected receipt files ×
+  closure.InstalledEdit planned events seal name expected changes receipt files ×
   Installs planned events seal name expected receipt written.5.3 files ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
@@ -1664,7 +1665,8 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
    match-guard, plan-inputs seed facts plan, tree, growth, approval,
    written.0,
    files, stored, graph, rw written.1 (connect {events = events} {seal = seal} {name = name}
-     {expected = expected} {files = files} stored.0 graph), order,
+     {expected = expected} {files = files} stored.0
+       (λ image stable honors small closed. (graph image stable honors small closed).0)), order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
