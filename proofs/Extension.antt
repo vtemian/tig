@@ -1,0 +1,105 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Extension ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.List use length, length-append
+from std.List use List, [], ◌∷◌, ◌++◌, reverse, reverse-append
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌, refl
+from std.Option use some
+from std.Bool use true, cond
+from Rattle.std.specs.System.Io use Exchange
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Index, Dictionary, Keeps, Preserves
+from Rattle.kernel.specs use Seeded, token, literal, RowFields, no-events, one-event, WireEvent
+from Rattle.kernel.specs use audit, covered, cursor, observe, recover, Replayed, Authorized
+from Rattle.kernel.specs use decode-journal, update, hexword, refname, last-id, same
+from Rattle.kernel.crate.proofs.Access use grow-both
+from Rattle.kernel.crate.proofs.LogCodec use Ready, header, initial, event, retained-prefix
+from Rattle.kernel.crate.proofs.LogCodec use ExpectedId, address-id, appended
+use Rattle.kernel.crate.proofs.Journal as journal
+
+-- A decoded prefix and a matching audit in the writer's dictionary.
+-- This also admits the empty prefix used by init.
+abbrev pub OpenPrefix : Bytes → List WireEvent → Bytes → Dictionary → List Entry → Type 0
+OpenPrefix prefix events prior source rows =
+  Ready prefix events prior × Seeded source.0 source.1 × (audit rows ≡ true) ×
+  (ordered : List Entry) × (rows ≡ reverse ordered) × (length ordered ≡ length rows) ×
+  RowFields events [] [] source.1 [] ordered prior
+
+pub fresh : {names : List Bytes} {table : Index} →
+  Seeded names table → OpenPrefix header [] [] (names, table) []
+fresh seed = (initial, seed, refl, [], refl, refl, no-events)
+
+-- Lift old rows through table growth and leave the new event unread.
+more : {old new : Index} {events rest : List WireEvent} {rows : List Entry} {seal : Bytes} →
+  (extra : WireEvent) → Keeps old new → RowFields events [] [] old rest rows seal →
+  RowFields (events ++ [ extra ]) [] [] new (rest ++ [ extra ]) rows seal
+more _ _ no-events = no-events
+more extra keep (one-event e r past name expected next seq prior seal actual) =
+  one-event e r (more extra keep past) (keep _ _ name) (keep _ _ expected) (keep _ _ next)
+    seq (keep _ _ prior) (keep _ _ seal) (keep _ _ actual)
+
+-- Use every row's target, including repeats. This is a witness for
+-- the model's coverage check, independent of any particular cache.
+abbrev pub targets : List Entry → List ℕ
+targets [] = []
+targets (e ∷ rest) = e.0.2 ∷ targets rest
+
+keep-coverage : (e : Entry) (rows : List Entry) (ids : List ℕ) →
+  e.0.2 ≢ 0 → covered rows ids ≡ true → covered (e ∷ rows) ids ≡ true
+keep-coverage _ _ [] _ _ = refl
+keep-coverage e rows (x ∷ xs) nonzero good =
+  grind_qf only (good, nonzero, keep-coverage e rows xs nonzero (grind_qf only good))
+
+full-coverage : (rows : List Entry) → audit rows ≡ true → covered rows (targets rows) ≡ true
+full-coverage [] _ = refl
+full-coverage (e ∷ rows) good =
+  let split = journal.split e rows good in
+  let accepted = journal.accepted (cursor rows) e (observe e rows) 0 split.0 in
+  let nonzero = (journal.snapshot e (observe e rows) accepted.2).1 in
+  grind_qf only (nonzero, keep-coverage e rows (targets rows) nonzero (full-coverage rows split.1))
+
+pub after : (q prior : Bytes) (events : List WireEvent) (e : WireEvent) →
+  last-id q prior (events ++ [ e ]) ≡ cond (same q e.0) e.2 (last-id q prior events)
+after q prior [] e = refl
+after q prior (x ∷ xs) e = after q (cond (same q x.0) x.2 prior) xs e
+
+-- The row and final dictionary are the actual ones in the authorization.
+-- This is a replay witness, not a claim about a future process's numbering.
+abbrev pub Extended : Bytes → List WireEvent → Bytes → Bytes → Bytes → Bytes →
+  Dictionary → List Entry → Dictionary → Entry → Type 0
+Extended prefix events prior name expected next source rows final row =
+  let e = event prior name expected next in
+  let written = events ++ [ e ] in
+  (decode-journal (update prefix prior name expected next) ≡
+    some (written, e.3, retained-prefix prefix name expected next e.3)) ×
+  ((q : Bytes) → last-id q [] written ≡ cond (same q name) next (last-id q [] events)) ×
+  Seeded final.0 final.1 ×
+  (replayed : Replayed written [] [] e.3 source.0 source.1 final.0 final.1 (row ∷ rows) e.3) ×
+  (replayed.5 ≡ targets (row ∷ rows))
+
+pub extend : {fd : ℕ} {pending : Entries} {source staged : Dictionary} {events : List WireEvent}
+    {rows : List Entry} {batch : List Candidate} {before done : List Exchange} →
+  (prefix prior name expected next guard : Bytes) →
+  OpenPrefix prefix events prior source rows → Preserves source staged →
+  refname name ≡ true → ExpectedId expected →
+  (approved : Authorized fd pending staged prior name expected next guard rows batch before done 1) →
+  Extended prefix events prior name expected next source rows (approved.4, approved.5)
+    (approved.0, approved.1, approved.2)
+extend {events = events} {rows} prefix prior name expected next guard
+    (ready, seed, audited, ordered, reversed, size, fields) kept valid old
+    (cmd, t, stamp, required, names, final, grew, target,
+     ref, was, now, seq, previous, seal, actual, _, approved) =
+  let step = grow-both kept grew in
+  let e = event prior name expected next in
+  let r : Entry = (cmd, t, stamp) in
+  let id : hexword next 64 ≡ true = rw target.4.3 (address-id target.0) in
+  let ok = (journal.append r rows required 0 audited (grind_qf only approved)).0 in
+  let extension = one-event e r (more e step.0 fields) ref was now
+    (grind_qf only (size, seq)) previous seal actual in
+  let recovered : recover (length (ordered ++ [ r ]), stamp.2) (r ∷ rows) (targets (r ∷ rows)) ≡ true =
+    grind_qf only (length-append ordered [ r ], size, seq, ok, full-coverage (r ∷ rows) ok) in
+  (appended prefix prior name expected next ready valid old id, λ q. after q [] events e,
+   (step.1 seed.0, step.0 [] 0 seed.1, step.0 (literal "main") 1 seed.2),
+   (step, ordered ++ [ r ], grind_qf only (reversed, reverse-append ordered [ r ]), extension,
+    stamp.2, targets (r ∷ rows), seal, recovered), refl)
