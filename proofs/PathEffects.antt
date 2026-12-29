@@ -1,0 +1,58 @@
+from RattleGenerated.Prelude use ThisTarget
+mod PathEffects ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.specs use Bytes, Entries, find-path, edit-value, replace-entry
+from Rattle.kernel.specs use effect, Effects, apply-edits
+from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-alter, earlier, before-all, equal-bytes
+from Rattle.std.specs.Lemmas.Ordered use lookup-altered
+from Rattle.std.specs.Collections.BTree use keyed
+from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, list_ties, by_ordering
+from Rattle.core.specs.Traits.Cmp use nat_cmp, list_cmp
+from native.Bool use eqb
+from std.Option use Option, none, some
+from std.List use [], ◌∷◌
+from std.Path use ◌≡◌, refl
+
+pub one-edit : (old new : Entries) (k v : Bytes) → Sorted old →
+  new ≡ replace-entry old k v → Effects old [ (k, v) ] new
+one-edit old new k v sorted is q =
+  let value = edit-value v in
+  let reads = lookup-altered text_total k (keyed k value) value q old sorted (λ _. refl) in
+  grind_qf only (is, reads, list_ties eqb nat_cmp (λ x y. grind_qf) q k)
+
+-- This also covers repeated keys. Each operation acts on the result
+-- of the previous operation, with deletion requiring a present path.
+pub applied : (old edits new : Entries) → Sorted old → apply-edits old edits ≡ some new →
+  Sorted new × Effects old edits new
+applied old [] new sorted ok =
+  let eq : old ≡ new = grind_qf only ok in (rw eq at sorted, λ q. grind_qf only eq)
+applied old (e ∷ rest) new sorted ok =
+  let mid = replace-entry old e.0 e.1 in
+  let step = one-edit old mid e.0 e.1 sorted refl in
+  let later = applied mid rest new (sorted-alter e.0 (edit-value e.1) old sorted)
+    (grind_qf only ok) in
+  (later.0, λ q. rw (step q) at (later.1 q))
+
+-- An absent edit retains the old value. An explicit empty ID deletes.
+abbrev pub delta : Option Bytes → Option Bytes → Option Bytes
+delta prior none = prior
+delta _ (some v) = edit-value v
+
+skip : (q : Bytes) (prior : Option Bytes) (edits : Entries) →
+  earlier q edits → effect q prior edits ≡ prior
+skip _ _ [] _ = refl
+skip q prior (e ∷ rest) lt =
+  grind_qf only (list_ties eqb nat_cmp (λ x y. grind_qf) q e.0, lt.0, skip q prior rest lt.1)
+
+-- Only ordered maps admit a single lookup for the final edit.
+pub selected : (q : Bytes) (prior : Option Bytes) (edits : Entries) → Sorted edits →
+  effect q prior edits ≡ delta prior (find-path q edits)
+selected _ _ [] _ = refl
+selected q prior (e ∷ rest) sorted =
+  let ties = list_ties eqb nat_cmp (λ x y. grind_qf) q e.0 in
+  by_ordering (list_cmp nat_cmp q e.0)
+    (λ lt. grind_qf only (lt, ties, skip q prior rest (before-all q e.0 rest lt sorted.0)))
+    (λ eq.
+      let same = equal-bytes q e.0 (grind_qf only (ties, eq)) in
+      grind_qf only (eq, ties, same, skip e.0 (edit-value e.1) rest sorted.0))
+    (λ gt. grind_qf only (gt, ties, selected q prior rest sorted.1))
