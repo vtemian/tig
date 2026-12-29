@@ -38,7 +38,7 @@ alter P k value (x ∷ xs) ok facts =
       rw eq (add P x.0 value xs (rw match at ok) facts.1))
     (λ gt. rw gt (facts.0, alter P k value xs ok facts.1))
 
-maps : (p : Option Entries) {Goal : Type 0} → (p ≡ none → Goal) →
+pub maps : (p : Option Entries) {Goal : Type 0} → (p ≡ none → Goal) →
   (p ≡ some [] → Goal) → ((x : Bytes × Bytes) (xs : Entries) → p ≡ some (x ∷ xs) → Goal) → Goal
 maps none absent _ _ = absent refl
 maps (some []) _ empty _ = empty refl
@@ -50,13 +50,16 @@ inserted P k v xs h all = alter P k (some v) xs h all
 
 -- Consumers can check the blobs of an output before knowing whether
 -- its bytes correspond to its map. The builder supplies this equality.
-abbrev pub Outputs : Property → List Output → Type 0
-Outputs _ [] = Unit
-Outputs P (x ∷ xs) = (x.3 ≡ bucket x.1 → P x.0 x.2) × Outputs P xs
+abbrev pub ForOutputs : (Bytes → Entries → Bytes → Type 0) → List Output → Type 0
+ForOutputs _ [] = Unit
+ForOutputs P (x ∷ xs) = (x.3 ≡ bucket x.1 → P x.0 x.1 x.2) × ForOutputs P xs
 
-split : (P : Property) (out : List Output) (k : Bytes) (m : Entries) →
-  Outputs P (out ++ [ (k, m, address (bucket m), bucket m) ]) →
-  Outputs P out × P k (address (bucket m))
+abbrev pub Outputs : Property → List Output → Type 0
+Outputs P = ForOutputs (λ k _ id. P k id)
+
+pub split : (P : Bytes → Entries → Bytes → Type 0) (out : List Output) (k : Bytes) (m : Entries) →
+  ForOutputs P (out ++ [ (k, m, address (bucket m), bucket m) ]) →
+  ForOutputs P out × P k m (address (bucket m))
 split _ [] _ _ facts = (tt, facts.0 refl)
 split P (x ∷ xs) k m facts =
   let tail = split P xs k m facts.1 in ((facts.0, tail.0), tail.1)
@@ -87,7 +90,7 @@ steps P root out (s ∷ rest) tree objects built facts =
       let id = address (bucket m) in
       let tail = steps P (replace-entry root s.0 id) (out ++ [ (s.0, m, id, bucket m) ])
         rest tree objects (grind_qf only (built, added)) facts in
-      let new = split P out s.0 m tail.0 in
+      let new = split (λ k _ id. P k id) out s.0 m tail.0 in
       let width : length id ≡ 64 = refl in
       (new.0, λ h. tail.1 (rw width (alter P s.0 (some id) root new.1 h))))
 

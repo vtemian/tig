@@ -1,0 +1,79 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Assembly ⦃this_target : ThisTarget⦄ where
+
+from Rattle.kernel.specs use Bytes, Entries, Output, Step, slot, same, bucket, address
+from Rattle.kernel.specs use apply-edits, edit-value, effect, find-path, replace-entry, build
+from Rattle.kernel.crate.proofs.Recovery use Sorted, sorted-alter, equal-bytes
+from Rattle.kernel.crate.proofs.PathEffects use one-edit, applied
+from Rattle.kernel.crate.proofs.Query use Reads, cases
+from Rattle.kernel.crate.proofs.Files use Files
+from Rattle.kernel.crate.proofs.Links use Saved
+from Rattle.kernel.crate.proofs.TreeOrigin use ForOutputs, split, maps
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from native.List use length
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, refl
+from std.Bool use cond
+
+-- Follow just one path through the builder. The failure branch makes
+-- this fold total. A failed operation cannot yield a built tree.
+abbrev pub value : Bytes → Entries → Entries → Option Bytes
+value q old edits = elim (apply-edits old edits) [
+    none ↦ effect q (find-path q old) edits
+  | some m ↦ find-path q m
+  ]
+
+pub value-at : (q : Bytes) (old edits : Entries) → Sorted old →
+  value q old edits ≡ effect q (find-path q old) edits
+value-at q old edits sorted =
+  cases (apply-edits old edits) (λ bad. rw bad refl) λ m ok.
+    rw ok ((applied old edits m sorted ok).1 q)
+
+abbrev pub run : Bytes → Option Bytes → List Step → Option Bytes
+run _ v [] = v
+run q v (s ∷ rest) =
+  run q (cond (same (slot q) s.0) (value q s.1 s.2) v) rest
+
+change : (disk : Files) (q : Bytes) (root : Entries) (k id : Bytes) (v next : Option Bytes) →
+  Sorted root → Reads disk q (find-path (slot q) root) v →
+  (slot q ≡ k → Reads disk q (edit-value id) next) →
+  Reads disk q (find-path (slot q) (replace-entry root k id)) (cond (same (slot q) k) next v)
+change disk q root k id v next sorted old new =
+  let read = one-edit root (replace-entry root k id) k id sorted refl (slot q) in
+  by_bool (same (slot q) k)
+    (λ hit. rw (read, hit) (new (equal-bytes (slot q) k hit)))
+    (λ miss. rw (read, miss) old)
+
+-- Consume one output witness per nonempty bucket, in reverse order.
+-- The empty map removes the slot and emits nothing.
+pub steps : (disk : Files) (q : Bytes) (root : Entries) (out : List Output)
+    (plan : List Step) (tree : Entries) (objects : List Output) →
+  Sorted root → build root out plan ≡ some (tree, objects) → ForOutputs (Saved disk) objects →
+  ForOutputs (Saved disk) out × ((v : Option Bytes) → Reads disk q (find-path (slot q) root) v →
+    Reads disk q (find-path (slot q) tree) (run q v plan))
+steps disk q root out [] tree objects _ ok saved =
+  let a : out ≡ objects = grind_qf only ok in
+  let b : tree ≡ root = grind_qf only ok in
+  (rw a saved, λ v reads. rw b reads)
+steps disk q root out (s ∷ rest) tree objects sorted ok saved =
+  maps (apply-edits s.1 s.2) (λ bad. absurd (grind_qf only (bad, ok)))
+    (λ empty.
+      let tail = steps disk q (replace-entry root s.0 []) out rest tree objects
+        (sorted-alter s.0 none root sorted) (grind_qf only (ok, empty)) saved in
+      (tail.0, λ v reads. tail.1 _
+        (change disk q root s.0 [] v (value q s.1 s.2) sorted reads (λ _. rw empty refl))))
+    (λ x xs added.
+      let m = x ∷ xs in
+      let id = address (bucket m) in
+      let tail = steps disk q (replace-entry root s.0 id) (out ++ [ (s.0, m, id, bucket m) ])
+        rest tree objects (sorted-alter s.0 (edit-value id) root sorted)
+        (grind_qf only (ok, added)) saved in
+      let new = split (Saved disk) out s.0 m tail.0 in
+      let width : length id ≡ 64 = refl in
+      let read : slot q ≡ s.0 → Reads disk q (edit-value id) (value q s.1 s.2) = λ key.
+        rw (width, added) (λ raw entries hit parsed.
+          let exact = (new.1 raw entries hit (grind_qf only (key, parsed))).0 in
+          grind_qf only exact) in
+      (new.0, λ v reads. tail.1 _
+        (change disk q root s.0 id v (value q s.1 s.2) sorted reads read)))

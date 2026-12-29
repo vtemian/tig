@@ -24,6 +24,7 @@ pub mod Reachable
 pub mod TreeOrigin
 pub mod Query
 pub mod Links
+pub mod Assembly
 pub mod Closure
 pub mod Continuity
 pub mod Parents

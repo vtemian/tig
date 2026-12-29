@@ -16,7 +16,7 @@ from Rattle.kernel.crate.proofs.Immutability use Stage, Submitted, children, buc
 from Rattle.kernel.crate.proofs.Reachable use Bucket, Snapshot, Closed, published-in, every, keep-bucket
 from Rattle.kernel.crate.proofs.Reachable use preserved, append
 from Rattle.kernel.crate.proofs.TreeOrigin use assembled
-from Rattle.kernel.crate.proofs.Links use Bounded, Linked, inherited, outputs, bucket-links, combine
+from Rattle.kernel.crate.proofs.Links use Bounded, Linked, inherited, outputs, linked, bucket-links, combine
 from Rattle.kernel.crate.proofs.RoundTrip use Fits, snapshot-exact
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -79,7 +79,8 @@ references {disk = disk} {final} expected incoming changes next
   let old = base expected read (between stable still (joined p (joined b.0 suffix))) valid original in
   let kept = every root (keep-bucket total) old in
   let new = outputs staged middle valid finish bounded tt in
-  let all = assembled (Linked final) root changes cache tree out made new (every root inherited kept) in
+  let all = assembled (Linked final) root changes cache tree out made (linked final out new)
+    (every root inherited kept) in
   combine tree (bucket-links links (between stable (joined prefix b.0) last) finish tt) all
 
 -- This is the actual graph on disk at the object installation boundary,
