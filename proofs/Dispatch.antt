@@ -91,7 +91,7 @@ main-returns k =
   λ _ ends. rw (only_own ends) (record { plain = tt; io = k.main.ensures.io; })
 
 -- Repository commands cannot exit successfully on an argument or input error.
-accepted-case : (dir : Bytes) (cmd : T.cli-Request) (flags : Bool × Bool)
+pub accepted-case : (dir : Bytes) (cmd : T.cli-Request) (flags : Bool × Bool)
     {start end : List Exchange} (result : T.cli-Start) → Accepted dir cmd flags start end result →
   ((code : ℕ) × (code ≢ 0) × (result ≡ T.Finished code)) ⊎
   ((payload : Bytes) × (result ≡ T.Ready dir cmd payload))

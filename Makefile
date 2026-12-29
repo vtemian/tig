@@ -160,13 +160,27 @@ test-directory:
 test-lock:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
 	base=$$($(TIG) -d "$$dir" init); cp "$$dir/journal" "$$d/prior"; \
-	cmd=(head main); traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write -o "$$d/trace" "$$@" \
+	cmd=(head main); traced() { strace -qq -yy -s 256 -e trace=openat,flock,close,write,renameat,renameat2,unlinkat,fsync -o "$$d/trace" "$$@" \
 	  $(TIG) -d "$$dir" "$${cmd[@]}" >"$$d/out" 2>"$$d/err"; }; \
 	order() { awk -v dir="<$$dir>" '/^flock\(/ && index($$0,dir) && /LOCK_EX/ {printf "L"} \
 	  /^openat\(/ && index($$0,dir) && /"journal"/ {printf "J"} \
 	  /^close\(/ && index($$0,dir) {printf "C"} \
 	  /^write\([12]</ {printf "W"}' "$$d/trace"; }; \
 	traced; test "$$(order)" = LJCW; printf '%s\n' "$$base" | cmp - "$$d/out"; \
+	preflight_reject() { local code=$$1 reason=$$2; shift 2; cmd=("$$@"); \
+	  printf '{' | traced && exit 1 || test $$? = "$$code"; \
+	  test "$$(order)" = LJCW; test ! -s "$$d/out"; printf '%s\n' "$$reason" | cmp - "$$d/err"; \
+	  test "$$(awk -v dir="<$$dir>" '/^openat\(/ && index($$0,dir ",") {++n} END{print n}' "$$d/trace")" = 2; \
+	  if grep -Eq '^(renameat2?|unlinkat|fsync)\(' "$$d/trace"; then exit 1; fi; \
+	  cmp "$$d/prior" "$$dir/journal"; }; \
+	stale=$$(printf '%064d' 0); test "$$base" != "$$stale"; \
+	for id in "$$stale" BAD; do \
+	  args=(3 conflict); if test "$$id" = BAD; then args=(1 'invalid expected ID'); fi; \
+	  preflight_reject "$${args[@]}" snapshot main "$$id"; \
+	  preflight_reject "$${args[@]}" put main "$$id" ../bad; \
+	  preflight_reject "$${args[@]}" rm main "$$id" missing; \
+	  preflight_reject "$${args[@]}" merge main "$$id" bad --require bad; \
+	done; preflight_reject 3 conflict rm absent "$$base" missing; \
 	cmd=(branch main "$$base"); traced && exit 1 || test $$? = 3; \
 	test "$$(order)" = LJCW; test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; \
 	cmp "$$d/prior" "$$dir/journal"; cmd=(head main); \
@@ -344,8 +358,12 @@ test-retry: test-patch
 	printf x | t put main "$$base" k && exit 1 || test $$? = 1; \
 	cmp "$$d/old" "$$d/repo/journal"; mv "$$d/root" "$$d/repo/$$id"; \
 	test "$$(printf x | t put main "$$base" k)" = "$$id"; test ! -e "$$d/repo/pending"; \
+	head -c -80 "$$d/repo/journal" >"$$d/accepted"; \
 	printf y | t put main "$$id" k > /dev/full && exit 1 || test $$? = 1; \
 	tip=$$(t head main); test "$$(t cat "$$tip" k)" = y; \
+	cmp -n "$$(stat -c %s "$$d/accepted")" "$$d/accepted" "$$d/repo/journal"; \
+	printf '%s' "$$id" | cmp - <(dd if="$$d/repo/$$tip" bs=1 skip=17 count=64 status=none); \
+	cp "$$d/repo/journal" "$$d/superseded"; \
 	( trap '' XFSZ; prlimit --fsize=17:17 -- $(TIG) -d "$$d/repo" head main > "$$d/short" ) \
 	  && exit 1 || test $$? = 1; \
 	printf '%.17s' "$$tip" | cmp - "$$d/short"; \
@@ -353,6 +371,7 @@ test-retry: test-patch
 	printf y | t put main "$$id" k > "$$d/ack" 2>"$$d/error" && exit 1 || test $$? = 3; \
 	test ! -s "$$d/ack"; printf 'conflict\n' | cmp - "$$d/error"; \
 	t rm main "$$id" k 2>/dev/full && exit 1 || test $$? = 3; \
+	cmp "$$d/superseded" "$$d/repo/journal"; \
 	t invalid 2>/dev/full && exit 1 || test $$? = 2; \
 	$(TIG) --help >/dev/full && exit 1 || test $$? = 1; \
 	$(TIG) sha256 </dev/null >/dev/full && exit 1 || test $$? = 1; \

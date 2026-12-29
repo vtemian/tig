@@ -15,6 +15,7 @@ pub mod Access
 pub mod Recovery
 pub mod LogCodec
 pub mod Extension
+pub mod Restart
 pub mod Preparation
 pub mod InputIo
 pub mod OutputIo
@@ -48,6 +49,7 @@ from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, r
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded
+pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
 from Rattle.kernel.crate.proofs.Access use grow-both
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
@@ -71,7 +73,8 @@ from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, Journ
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
 from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited
 from Rattle.kernel.specs use Started, Dispatched, is-init
-from Rattle.kernel.crate.proofs.Dispatch use repository-success
+from Rattle.kernel.specs use mode, Opened, Delivered, response, lined
+from Rattle.kernel.crate.proofs.Dispatch use repository-success, accepted-case
 use Rattle.kernel.types as T
 
 from Rattle.kernel.specs use Chain, Event, Valid, advance, follow, insert, installed, label,
@@ -639,11 +642,6 @@ token-roundtrip {key = key} {i} valid step =
   let found = (step.3 valid key i).0 step.1 in
   grind_qf only found
 
-pub unique-token : {names : List Bytes} {table : Index} {i : ℕ} {a b : Bytes} →
-  Faithful names table → token table a ≡ some i → token table b ≡ some i → a ≡ b
-unique-token {i = i} {a} {b} valid one two =
-  grind_qf only ((valid a i).0 one, (valid b i).0 two)
-
 pub store-impl-Store-name-returns-then-n-truncating_cast {𝓁} :
   needs.store-impl-Store-name-returns-then-n-truncating_cast-goal {𝓁}
 store-impl-Store-name-returns-then-n-truncating_cast k =
@@ -1173,7 +1171,12 @@ open-prefix {events = events} {prefix} {tail} {seal} {rows = rows} (raw, _, pars
   let current = field-seal seed.1 fields in
   let eq = unique-token {i = footer} {a = seal} seed.0 (grind_qf only (current, reversed, good.2)) named in
   (rw eq (decoded raw (events, tail, prefix) parsed), seed, good.0, ordered, reversed,
-   grind_qf only (good.2, journal-proof.sequence rows good.0), fields)
+   grind_qf only (good.2, journal-proof.sequence rows good.0), fields,
+   λ later grew q id named.
+     let valid : Seeded later.0 later.1 =
+       (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
+     let (_, tip, exact) = wire-head valid (lift-rows grew.0 fields) q in
+     grind_qf only (tip, exact, named, reversed))
 
 pub cli-branch : {path name id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.Branch name id)) start end 0 →
@@ -1534,3 +1537,151 @@ stale-write {events = events} {name = name} {expected} _ seed journal valid stal
   (stopped, grind_qf only (valid, stale, err, line, decision, equal-bytes (last-id name [] events) expected))
 stale-write {name = name} {expected} _ seed journal _ stale (raw, (later, grew, inr (passed, _)), _) =
   absurd (stale (expected-tip {name = name} {expected = expected} seed journal (later, grew, passed)).1)
+
+-- Every command requiring a current tip uses the same preflight.
+pub data Changing (name expected : Bytes) : T.cli-Request → Type 0 where
+  patch-ref : Changing name expected (T.Snapshot name expected)
+  change-path : (key : Bytes) (put : Bool) → Changing name expected (T.Edit name expected key put)
+  merge-ref : (incoming : Bytes) (guard : Option Bytes) → Changing name expected (T.Merge name expected incoming guard)
+
+existing : {name expected : Bytes} {cmd : T.cli-Request} → Changing name expected cmd → is-init cmd ≡ false
+existing patch-ref = refl
+existing (change-path _ _) = refl
+existing (merge-ref _ _) = refl
+
+-- Discard only the method-specific continuation of a passing check.
+abbrev Gate : Dictionary → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+  Result Bytes Bytes → Type 0
+Gate source rows name expected loaded done answer =
+  (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
+  (later : Dictionary) × Preserves source later ×
+  (((e : Bytes) × Expected later.1 rows name expected (some e) × (done ≡ loaded) × (raw ≡ Err e)) ⊎
+    Expected later.1 rows name expected none)
+
+gate : {name expected : Bytes} {cmd : T.cli-Request}
+  {fd : ℕ} {rows : List Entry} {prefix seal payload : Bytes} {names : List Bytes} {table : Index}
+  {loaded done : List Exchange} {answer : Result Bytes Bytes} →
+  Changing name expected cmd →
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer →
+  Gate (names, table) rows name expected loaded done answer
+gate patch-ref (raw, (later, grew, result), line) =
+  (raw, line, later, grew, elim result [ inl failed ↦ inl failed | inr (pass, _) ↦ inr pass ])
+gate (change-path _ _) (raw, (later, grew, result), line) =
+  (raw, line, later, grew, elim result [ inl failed ↦ inl failed | inr (pass, _) ↦ inr pass ])
+gate (merge-ref _ _) (raw, (later, grew, result), line) =
+  (raw, line, later, grew, elim result [ inl failed ↦ inl failed | inr (pass, _) ↦ inr pass ])
+
+-- A diagnostic write can fail. The status survives that failure.
+abbrev pub Rejected : Bytes → ℕ → List Exchange → List Exchange → Result Bytes Bytes → ℕ → Type 0
+Rejected reason code closed end answer status =
+  (answer ≡ Err reason) × (status ≡ code) × Delivered (2, reason ++ [ 10 ], code) closed end status
+
+rejected : {closed end : List Exchange} {answer : Result Bytes Bytes} {status code : ℕ}
+    (reason : Bytes) → answer ≡ Err reason →
+  Delivered (response answer (λ e. e)) closed end status →
+  response (Err reason) (λ e. e) ≡ (2, reason ++ [ 10 ], code) → code ≢ 0 →
+  Rejected reason code closed end answer status
+rejected {closed} {end} {status = status} reason err sent shape nonzero =
+  let wrote = subst (λ r. Delivered r closed end status) shape (rw err at sent) in
+  (err, elim wrote [
+    inl ok ↦ ok.0
+  | inr bad ↦ grind_qf only (nonzero, bad.0)
+  ], wrote)
+
+abbrev pub Decision : Bytes → Bytes → List WireEvent → List Exchange → List Exchange →
+  List Exchange → List Exchange → Result Bytes Bytes → ℕ → Type 0
+Decision name expected events loaded done closed end answer status =
+  ((hexword expected 64 ≡ true) × (last-id name [] events ≡ expected)) ⊎
+  ((done ≡ loaded) ×
+   (((hexword expected 64 ≡ false) × Rejected (literal "invalid expected ID") 1 closed end answer status) ⊎
+    ((hexword expected 64 ≡ true) × (last-id name [] events ≢ expected) ×
+     Rejected (literal "conflict") 3 closed end answer status)))
+
+decision-at : {dir : ℕ} {read loaded done closed end : List Exchange} {events : List WireEvent}
+    {tail seal name expected : Bytes} {original names : List Bytes}
+    {initial table : Index} {rows : List Entry} {answer : Result Bytes Bytes} {status : ℕ} →
+  Seeded names table →
+  Reconstructed dir [] read loaded events [] [] tail original initial names table rows seal →
+  Gate (names, table) rows name expected loaded done answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  Decision name expected events loaded done closed end answer status
+decision-at {name = name} {expected} seed facts (_, _, later, grew, inr pass) _ =
+  inl (expected-tip {name = name} {expected = expected} seed facts (later, grew, pass))
+decision-at {events = events} {name = name} {expected} seed facts
+    (raw, line, later, grew, inl (e, failed, stop, err)) sent =
+  let choice = expected-from-journal {name = name} {expected = expected} {error = some e}
+    seed facts grew failed in
+  inr (stop, by_bool (hexword expected 64)
+    (λ ok. inr (ok, λ same. absurd (grind_qf only (ok, same, choice, same-bytes expected)),
+       rejected (literal "conflict") (grind_qf only (ok, choice, line, err)) sent refl grind_qf))
+    (λ bad. inl (bad, rejected (literal "invalid expected ID")
+       (grind_qf only (bad, choice, line, err)) sent refl grind_qf)))
+
+-- Classify the entire invocation. Input, attach or load can fail before
+-- the gate. On a stale or malformed ID the close follows loading directly.
+pub cli-preflight : {path name expected : Bytes} {cmd : T.cli-Request}
+    {start end : List Exchange} {status : ℕ} →
+  Changing name expected cmd → Exited (T.Repository path cmd) start end status →
+  Started (T.Repository path cmd) start end (T.Finished status) ⊎
+  ((payload : Bytes) × (ready closed : List Exchange) × (answer : Result Bytes Bytes) ×
+   Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+   Delivered (response answer (λ e. e)) closed end status ×
+   (((error : Bytes) × Attached path false ready closed (Err error) × (answer ≡ Err error)) ⊎
+    ((fd : ℕ) × (acquired done : List Exchange) × (result : Result ℕ ℕ) ×
+     Attached path false ready acquired (Ok fd) × Answered (closing fd) done closed result ×
+     (((error : Bytes) × Opened fd false acquired done (Err error) × (answer ≡ Err error)) ⊎
+      ((read loaded : List Exchange) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
+       (rows : List Entry) × (original names : List Bytes) × (initial table : Index) ×
+       JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+       Seeded names table ×
+       Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+       Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer ×
+       Decision name expected events loaded done closed end answer status)))))
+cli-preflight _ (inl early) = inl early
+cli-preflight {path} {cmd = cmd} _ (inr (inl (test, _))) =
+  elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, bad) ↦ absurd grind_qf
+  ]
+cli-preflight {path} {cmd = cmd} change (inr (inr (d, c, payload, ready, closed, answer, accepted, ran, sent))) =
+  elim (accepted-case path cmd (mode cmd) (T.Ready d c payload) accepted) [
+    inl (_, _, bad) ↦ absurd grind_qf
+  | inr (_, same) ↦
+    let dir : d ≡ path = grind_qf only same in
+    let request : c ≡ cmd = grind_qf only same in
+    let ordinary = existing change in
+    let run = rw (dir, request) at ran in
+    inr (payload, ready, closed, answer, rw (dir, request) at accepted, sent,
+      elim run [
+        inl failed ↦ inl (rw ordinary at failed)
+      | inr (fd, acquired, done, result, attached, locked, close) ↦
+        inr (fd, acquired, done, result, rw ordinary at attached, close,
+          elim locked [
+            inl failed ↦ inl (rw ordinary at failed)
+          | inr (loaded, rows, seal, prefix, names, table, opened, dispatch) ↦
+            let (read, events, tail, journal, walked, _, _, _, seed, original, initial, _, facts) =
+              rw ordinary at opened in
+            let test = gate {fd = fd} {prefix = prefix} {seal = seal} {payload = payload} change dispatch in
+            inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+                 journal, walked, seed, facts, dispatch,
+                 decision-at {tail = tail} {original = original} {initial = initial} seed facts test sent)
+          ])
+      ])
+  ]
+
+-- Compose two CLI results. The only inter-process equality is between
+-- the journal bytes installed by the winner and read by the next writer.
+pub conflict-after : {source final : Dictionary} {rows : List Entry} {row : Entry}
+    {fd : ℕ} {acquired read loaded done closed end : List Exchange}
+    {later : List WireEvent} {tail front : Bytes} {answer : Result Bytes Bytes} {status : ℕ} →
+  (prefix : Bytes) (events : List WireEvent) (seal name expected next : Bytes) →
+  hexword expected 64 ≡ true →
+  Extended prefix events seal name expected next source rows final row →
+  (observed : JournalRead fd acquired read (Ok (later, tail, front))) →
+  observed.0 ≡ update prefix seal name expected next →
+  Decision name expected later loaded done closed end answer status →
+  (done ≡ loaded) × Rejected (literal "conflict") 3 closed end answer status
+conflict-after prefix events seal name expected next valid ext observed bytes (inl (_, same)) =
+  absurd (grind_qf only (same, observed.2, bytes, ext.0, ext.1 name, same-bytes name, ext.5.1))
+conflict-after _ _ _ _ _ _ valid _ _ _ (inr (_, inl (bad, _))) = absurd grind_qf
+conflict-after _ _ _ _ _ _ _ _ _ _ (inr (stop, inr (_, _, result))) = (stop, result)

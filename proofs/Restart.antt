@@ -1,0 +1,113 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Restart ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use Ok
+from Rattle.std.specs.System.Io use Exchange
+from Prim.Native.Nat use ℕ
+from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Path use ◌≡◌
+from std.Option use some
+from std.Logic use ◌≢◌
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+from Rattle.kernel.specs use Bytes, Entries, Entry, WireEvent, Dictionary, Seeded, Replayed, JournalRead
+from Rattle.kernel.specs use decode-snapshot, decode-journal, update, last-id, address, same
+from Rattle.kernel.crate.proofs.Recovery use equal-bytes
+from Rattle.kernel.crate.proofs.Extension use Extended, targets
+from Rattle.kernel.crate.proofs.LogCodec use event, retained-prefix, same-self
+
+-- A trace records only durable journal changes. A crash or failed
+-- attempt exposing the old bytes leaves this trace unchanged. A visible
+-- replacement can be included even when its reply was lost.
+pub data Trace (start : Bytes) : Bytes → Type 0 where
+  stop : Trace start start
+  publish : {source final : Dictionary} {rows : List Entry} {row : Entry} →
+    (old : Bytes) (events : List WireEvent) (prefix prior name expected next : Bytes) →
+    Trace start old → decode-journal old ≡ some (events, prior, prefix) →
+    Extended prefix events prior name expected next source rows final row →
+    Trace start (update prefix prior name expected next)
+
+-- Each link is witnessed by the actual bytes of a snapshot observation.
+-- Token numbers never cross a process boundary.
+pub data Descendant (receipt : Bytes) : Bytes → Type 0 where
+  origin : Descendant receipt receipt
+  child : (old raw second : Bytes) (tree : Entries) → Descendant receipt old →
+    decode-snapshot raw ≡ some (old, second, tree) → Descendant receipt (address raw)
+
+abbrev pub Audited : List WireEvent → Bytes → Type 0
+Audited events seal =
+  (source final : Dictionary) × (rows : List Entry) × Seeded final.0 final.1 ×
+  (p : Replayed events [] [] seal source.0 source.1 final.0 final.1 rows seal) ×
+  (p.5 ≡ targets rows)
+
+abbrev pub Kept : List WireEvent → Bytes → Bytes → Bytes → Type 0
+Kept history name receipt final =
+  (suffix : List WireEvent) × (seal prefix : Bytes) ×
+  (decode-journal final ≡ some (history ++ suffix, seal, prefix)) ×
+  Audited (history ++ suffix) seal ×
+  (last-id name [] (history ++ suffix) ≢ []) ×
+  Descendant receipt (last-id name [] (history ++ suffix))
+
+next-tip : {prefix prior name expected next : Bytes} {events : List WireEvent}
+    {source final : Dictionary} {rows : List Entry} {row : Entry} →
+  (q receipt : Bytes) → Extended prefix events prior name expected next source rows final row →
+  last-id q [] events ≢ [] → Descendant receipt (last-id q [] events) →
+  let tip = last-id q [] (events ++ [ event prior name expected next ]) in
+  (tip ≢ []) × Descendant receipt tip
+next-tip {prior = prior} {name} {expected} {next} {events} q receipt ext present older =
+  let change = ext.1 q in
+  let (tip, _, nonempty, raw, first, second, tree, hashed, parsed, parent) = ext.5 in
+  by_bool (same q name)
+    (λ hit.
+      let match : last-id q [] events ≡ expected = grind_qf only (tip, hit, equal-bytes q name) in
+      let eq = parent (rw match at present) in
+      let edge = child expected raw second tree (rw match at older) (rw eq at parsed) in
+      let latest : last-id q [] (events ++ [ event prior name expected next ]) ≡ next =
+        grind_qf only (hit, change) in
+      (rw latest nonempty, rw (latest, hashed) edge))
+    (λ miss. rw (change, miss) (present, older))
+
+keep : {start end : Bytes} {history : List WireEvent} {q receipt : Bytes} →
+  Kept history q receipt start → Trace start end → Kept history q receipt end
+keep initial stop = initial
+keep {history = history} {q} {receipt} initial
+    (publish {source} {final} {rows} {row} old events prefix prior name expected next past read ext) =
+  let (suffix, _, _, parsed, _, present, path) = keep initial past in
+  let eq : events ≡ history ++ suffix = grind_qf only (read, parsed) in
+  let e = event prior name expected next in
+  let more : history ++ (suffix ++ [ e ]) ≡ events ++ [ e ] =
+    grind_qf only (eq, append_assoc history suffix [ e ]) in
+  let chain = next-tip {prefix = prefix} {prior = prior} {name = name} {expected = expected} {next = next}
+    {source = source} {final = final} {rows = rows} {row = row}
+    q receipt ext (rw eq present) (rw eq path) in
+  (suffix ++ [ e ], e.3, retained-prefix prefix name expected next e.3,
+   rw more ext.0, rw more (source, final, row ∷ rows, ext.2, ext.3, ext.4),
+   rw more chain.0, rw more chain.1)
+
+-- The receipt's full event prefix, including the old history, remains
+-- decodable. Later updates of that ref must follow its first-parent chain.
+pub survived : {source final : Dictionary} {rows : List Entry} {row : Entry} {end : Bytes} →
+  (prefix : Bytes) (events : List WireEvent) (prior name expected next : Bytes) →
+  Extended prefix events prior name expected next source rows final row →
+  Trace (update prefix prior name expected next) end →
+  Kept (events ++ [ event prior name expected next ]) name next end
+survived {source} {final} {rows} {row} prefix events prior name expected next ext future =
+  let e = event prior name expected next in
+  let history = events ++ [ e ] in
+  let tip : last-id name [] (history ++ []) ≡ next =
+    grind_qf only (append-nil history, ext.1 name, same-self name) in
+  keep {history = history} {q = name} {receipt = next}
+    ([], e.3, retained-prefix prefix name expected next e.3,
+     rw (append-nil history) ext.0,
+     rw (append-nil history) (source, final, row ∷ rows, ext.2, ext.3, ext.4),
+     rw tip ext.5.2, rw tip origin) future
+
+-- In any reader that loads the surviving bytes, the events (and thus
+-- the byte-level tip) are independent of how that reader interns them.
+pub reloaded : {fd : ℕ} {acquired read : List Exchange} {history events : List WireEvent}
+    {seal prefix q receipt final : Bytes} →
+  Kept history q receipt final → (loaded : JournalRead fd acquired read (Ok (events, seal, prefix))) →
+  loaded.0 ≡ final →
+  (suffix : List WireEvent) × (events ≡ history ++ suffix) × Descendant receipt (last-id q [] events)
+reloaded {history = history} {events} (suffix, _, _, parsed, _, _, chain) loaded same =
+  let eq : events ≡ history ++ suffix = grind_qf only (loaded.2, same, parsed) in
+  (suffix, eq, rw eq chain)
