@@ -103,8 +103,8 @@ pub extend : {fd : ℕ} {pending : Entries} {source staged : Dictionary} {events
   OpenPrefix prefix events prior source rows → Preserves source staged →
   refname name ≡ true → ExpectedId expected →
   (approved : Authorized fd pending staged prior name expected next guard rows batch before done 1) →
-  Extended prefix events prior name expected next source rows (approved.4, approved.5)
-    (approved.0, approved.1, approved.2)
+  (written : Extended prefix events prior name expected next source rows (approved.4, approved.5)
+    (approved.0, approved.1, approved.2)) × (written.5.3 ≡ approved.7.0)
 extend {events = events} {rows} prefix prior name expected next guard
     (ready, seed, audited, ordered, reversed, size, fields, tips) kept valid old
     (cmd, t, stamp, required, names, final, grew, target,
@@ -128,10 +128,10 @@ extend {events = events} {rows} prefix prior name expected next guard
     (grind_qf only (size, seq)) previous seal actual in
   let recovered : recover (length (ordered ++ [ r ]), stamp.2) (r ∷ rows) (targets (r ∷ rows)) ≡ true =
     grind_qf only (length-append ordered [ r ], size, seq, ok, full-coverage (r ∷ rows) ok) in
-  (appended prefix prior name expected next ready valid old id, λ q. after q [] events e,
+  ((appended prefix prior name expected next ready valid old id, λ q. after q [] events e,
    (step.1 seed.0, step.0 [] 0 seed.1, step.0 (literal "main") 1 seed.2),
    (step, ordered ++ [ r ], grind_qf only (reversed, reverse-append ordered [ r ]), extension,
     stamp.2, targets (r ∷ rows), seal, recovered), refl,
    (tip, λ same. absurd (grind_qf only (same, snap.2, was, now)),
     λ empty. absurd (grind_qf only (empty, snap.1, now, absent)),
-    target.0, target.1, target.2, target.3, target.4.3, target.5, parent))
+    target.0, target.1, target.2, target.3, target.4.3, target.5, parent)), refl)
