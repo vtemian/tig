@@ -247,7 +247,16 @@ copy falls outside those rules and can pass recovery.
   shared dispatch contract of snapshot, put, rm and merge. On a stale
   well-formed ID it proves that dispatch adds no I/O before returning
   the conflict. Reading stdin, locking and loading can precede this
-  decision. Closing and reporting follow it.
+  decision. `cli-preflight` classifies normal returns from `Exited`.
+  It separates early input, attach and open failures. Once loaded,
+  malformed expectations yield status 1 and stale expectations yield
+  status 3. Dispatch adds no calls in either case. The directory close
+  attempt precedes the diagnostic on stderr. A failed write can truncate
+  that diagnostic while preserving the original status. A current ID
+  only passes preflight. Later checks can still reject the operation.
+  `conflict-after` composes a successful update and a competing writer
+  using the same ref and well-formed expectation. If the second loads
+  the journal installed by the first, it must report a conflict.
 * Given the loaded name table and newest-first rows, `current` looks up
   the ref without inserting it and returns its token and latest tip.
   An absent token or zero tip gives `unknown ref`. The [history function](src/cli.rt)
@@ -404,6 +413,20 @@ copy falls outside those rules and can pass recovery.
   writer's final dictionary. A later process can assign different
   tokens and its cache can inspect each distinct target only once.
   A future successful load still depends on the files it reads.
+* [Restart](proofs/Restart.antt) connects distinct processes by the
+  bytes they install and load. `Transition` derives a change from the
+  previous byte-level tip to a different nonempty ID. An existing ref's
+  old ID must equal the first parent decoded from the authorized target.
+  `survived` quantifies over finite sequences of complete journal
+  replacements with `Extended` witnesses. Each step reads the previous
+  bytes. A crash leaving the old bytes contributes no change. A visible
+  update can be included even if its caller missed the reply. The result
+  decodes to the entire acknowledged event prefix plus a suffix, has
+  a replay witness and retains a first-parent chain from the receipt
+  to the latest tip. `reloaded` gives the same history and chain to any
+  reader loading those final bytes. This assumes atomic persistence
+  and excludes external rollback. It does not derive survival of the
+  referenced files from the journal alone.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -504,13 +527,13 @@ make test
 
 ## Evidence
 
-[Runtime cae558a](https://github.com/vtemian/tig/tree/cae558a1da7fbec0f74722683cc88e3d178f744b)
+[Runtime f99b2f1](https://github.com/vtemian/tig/tree/f99b2f1970852cdb277e24bdde523b21412b986d)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded x86-64 run used fresh archived sources and cached compiler
 and library inputs. There was no clean bootstrap. In the commands `rt`
 denotes the pinned Rattle directory, `calls` generated call tables,
-`inputs` the build inputs and `out/extend4` the extraction. The theorem used
+`inputs` the build inputs and `out/restart4` the extraction. The theorem used
 `--untracked` with a fresh output directory. Verdict used `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
 used. Changing `used >= 56` to `used > 56` in a separate extraction
@@ -555,12 +578,19 @@ main. Both an unknown name and a known ID with no ref give an error
 from head and log. A byte comparison checks the listing of a path with
 a quote, backslash, control bytes, newline and a multibyte character.
 A file-size limit tests both a terminated writer and a failed short
-write. A full output device tests failure to deliver a receipt.
+write. After a full output device prevents delivery of a receipt, the
+test compares the preceding journal prefix byte for byte, checks the
+stored first parent and verifies that two stale retries leave the new
+journal unchanged.
 
 `make test-sync-errors` uses Linux `strace` on disposable child processes.
 It checks that a failed lock closes the descriptor without opening
 the journal, and that close precedes output on success, a load error
-and a conflict after loading. It injects failures at parent open, sync and
+and a conflict after loading. On a genesis repository it checks stale
+and malformed expectations on all four update commands, plus a missing
+ref. The test observes only the journal and genesis file opens in that
+directory, checks the diagnostic and status, and rules out unlink,
+rename and sync calls. It injects failures at parent open, sync and
 close and checks that creation leaves an empty directory without returning a receipt.
 On a six-event journal with two distinct snapshots, the test observes
 one journal open followed by one open per snapshot during `head`.
