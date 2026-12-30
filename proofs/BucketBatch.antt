@@ -1,0 +1,122 @@
+from RattleGenerated.Prelude use ThisTarget
+mod BucketBatch ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
+from std.Option use some
+from std.Path use ◌≡◌, refl, sym, ◌∙◌
+from std.Logic use ◌≢◌
+from Rattle.kernel.specs use Bytes, Entries, Output, Candidate, Index, Edge, slot-index
+from Rattle.kernel.specs use bucket, bucket-edges, decode-bucket, validate-bucket, still, joined
+from Rattle.kernel.specs use StagedBuckets, no-buckets, next-bucket
+from Rattle.kernel.crate.proofs.Recovery use Trace, All, lookup-covered
+from Rattle.kernel.crate.proofs.Files use Files, Stable, view, Fresh, between, reserve, Extends, transitive
+from Rattle.kernel.crate.proofs.Immutability use buckets, children
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Projection use Space, Respects, codec, children as references
+from Rattle.kernel.crate.proofs.Namespace use Leaf, Branch, positive, interned
+from Rattle.kernel.crate.proofs.Layers use Backed
+from Rattle.kernel.crate.proofs.Reservation use Live
+from Rattle.kernel.crate.proofs.Graph use Db, Extends as Preserved, write, extend, edges
+from Rattle.kernel.crate.proofs.BatchKeys use Buckets
+from Rattle.kernel.crate.proofs.Realize use leaf, checked-bucket
+from Rattle.kernel.crate.proofs.Links use Bounded, blob-links
+from Rattle.kernel.crate.proofs.Reachable use Blob
+from Rattle.kernel.crate.proofs.RoundTrip use Fits, bucket-exact
+from Rattle.kernel.crate.proofs.Retention use Retained
+from Rattle.kernel.crate.proofs.TreeOrigin use Outputs
+from Rattle.kernel.crate.proofs.Batch use Prefix, advance
+from Rattle.std.specs.Collections.BTree use Each
+
+-- Each output still occupies its slot. Validation in the installed
+-- tree and byte equality determine its full map and every spelling.
+body : (s : Space) (image : Files) (tree : Entries) (key : Bytes) (m : Entries) (id raw : Bytes) →
+  Bounded image → All (Branch s image) tree → Retained tree (key, m, id, raw) →
+  image id ≡ some raw → (validate-bucket raw key ≡ some m) × All (Leaf s image) m
+body s image tree key m id raw bounded complete retained installed =
+  let (q, same, (_, bytes, read, obj, checked, files)) =
+    lookup-covered (Branch s image) tree complete key (grind_qf only retained.2) in
+  let eq : bytes ≡ raw = grind_qf only (same, retained.2, installed, obj.0) in
+  let fits : Fits (bucket m) = rw retained.0 at (bounded id raw installed) in
+  let parsed : decode-bucket (bucket m) ≡ some read = grind_qf only (checked, eq, retained.0) in
+  let exact = (bucket-exact m read fits parsed).1 in
+  (rw (← eq, ← exact) checked, rw exact at files)
+
+-- The observations are against the overlay immediately before this
+-- bucket. A blob installed only later could not justify this edge.
+file-edges : (s : Space) (current image : Files) (db : Db) (m : Entries) (acc : List Edge) →
+  s.1 0 ≡ [] → Extends current image → Backed s current db → Live s current db →
+  All (Leaf s image) m → All (Blob current) m →
+  bucket-edges acc m ≡ acc ++ edges (codec s image) db (references slot-index s m)
+file-edges _ _ _ _ [] acc _ _ _ _ _ _ = sym (append-nil acc)
+file-edges s current image db (pair ∷ rest) acc absent grow backed live named present =
+  let c = codec s image in
+  let i = s.0 pair.1 in
+  let blob : Leaf s current pair.0 pair.1 = (named.0.0, present.0) in
+  let hit = (backed i (live pair.0 pair.1 blob)).0 in
+  let valid = leaf s current image grow absent pair.0 pair.1 blob in
+  let x : Edge = (slot-index pair.0, 1, 0) in
+  let tail = file-edges s current image db rest (acc ++ [ x ]) absent grow backed live named.1 present.1 in
+  grind_qf only (hit, valid.2, valid.3, tail, append_assoc acc [ x ] (edges c db (references slot-index s rest)))
+
+abbrev pub Present : Space → Db → Bytes → Bytes → Type 0
+Present s db _ id = db (s.0 id) ≡ s.0 id
+
+-- Propagate membership of earlier writes through any later prefix.
+-- This gives the builder a fact for each of its emitted slots.
+abbrev Covered : Space → Db → List Output → List Output → Type 0
+Covered s db objects rest =
+  (later : Db) → Preserved db later → Outputs (Present s later) rest → Outputs (Present s later) objects
+
+steps : {fd : ℕ} {initial : Entries} {prior : List Candidate} {a : Trace}
+    {objects rest : List Output} {pending : Entries} {batch : List Candidate} {b : Trace} →
+  (s : Space) (old image : Files) (base start : Db) (table : Index) (tree : Entries) →
+  (trace : StagedBuckets fd initial prior a objects rest pending batch b) →
+  Buckets table trace → Respects table s → s.1 0 ≡ [] → Bounded image → All (Branch s image) tree →
+  Each (Retained tree) objects → Stable fd a b old → Fresh old initial → Extends (view old pending) image →
+  Prefix s old image base initial prior start →
+  Each (Retained tree) rest ×
+    ((db : Db) × Prefix s old image base pending batch db × Covered s db objects rest)
+steps _ _ _ _ start _ _ no-buckets _ _ _ _ _ valid _ _ _ prefix =
+  (valid, (start, prefix, λ _ _ suffix. suffix))
+steps s old image base start table tree
+    (next-bucket {pending = pending} key m id raw answer tag earlier refs number p)
+    numbered kept absent bounded complete valid stable fresh grow prefix =
+  let left = buckets earlier in
+  let checked = children refs in
+  let right = proposed-walk (Ok answer) p in
+  let before = between stable still (joined checked right) in
+  let now = between stable (joined left.0 checked) still in
+  let clean = (left.1 old before fresh).0 in
+  let added = reserve id raw now clean p.2 in
+  let preserved = transitive added.1 grow in
+  let (outputs, (db, prior, cover)) = steps s old image base start table tree earlier numbered.0 kept
+    absent bounded complete valid before fresh preserved prefix in
+  let parsed = body s image tree key m id raw bounded complete outputs.0 (grow id raw added.2) in
+  let seen = blob-links {final = view old pending} refs (between stable left.0 right) (λ _ _ h. h) tt in
+  let files = file-edges s (view old pending) image db m [] absent preserved prior.0 prior.1 parsed.1 seen in
+  let info = (checked-bucket s raw key m parsed.0).0 in
+  let next = advance s old image base db table id raw 2 tag (bucket-edges [] m) p kept absent numbered.1
+    outputs.0.1 now clean grow prior (rw info refl) (rw (info, number) refl) (rw info (sym files)) in
+  let c = codec s image in
+  let i = s.0 id in
+  let nz : i ≢ 0 = positive {s = s} {id = id} {raw = raw} absent (interned kept numbered.1) outputs.0.1 in
+  (outputs.1, (write c db i i, next.1, λ later kept-later suffix.
+    let ext = extend c db i i in
+    let retained : Preserved db later = λ q hit. kept-later q (rw (ext q hit) hit) ∙ ext q hit in
+    cover later retained ((λ _. kept-later i (rw next.0 nz) ∙ next.0), suffix)))
+
+pub staged-slots : {fd : ℕ} {initial : Entries} {prior : List Candidate} {a : Trace}
+    {objects : List Output} {pending : Entries} {batch : List Candidate} {b : Trace} →
+  (s : Space) (old image : Files) (base start : Db) (table : Index) (tree : Entries) →
+  (trace : StagedBuckets fd initial prior a objects [] pending batch b) →
+  Buckets table trace → Respects table s → s.1 0 ≡ [] → Bounded image → All (Branch s image) tree →
+  Each (Retained tree) objects → Stable fd a b old → Fresh old initial → Extends (view old pending) image →
+  Prefix s old image base initial prior start →
+  (db : Db) × Prefix s old image base pending batch db × Outputs (Present s db) objects
+staged-slots s old image base start table tree trace numbered kept absent bounded complete valid
+    stable fresh grow prefix =
+  let (_, (db, updated, cover)) = steps s old image base start table tree trace numbered kept absent bounded
+    complete valid stable fresh grow prefix in
+  (db, updated, cover db (λ _ _. refl) tt)

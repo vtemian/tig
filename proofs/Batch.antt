@@ -1,0 +1,112 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Batch ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from std.List use List, [], ◌∷◌, ◌++◌, map
+from std.Option use some, none
+from std.Path use ◌≡◌, refl, sym, ◌∙◌
+from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Index, Edge, Patch
+from Rattle.kernel.specs use Proposed, still, StagedBlobs, no-blobs, next-blob, keys, token, blob-ids
+from Rattle.kernel.specs use address, put-entry, decode-blob, compile-patch
+from Rattle.kernel.crate.proofs.Recovery use Trace, All
+from Rattle.kernel.crate.proofs.Files use Files, Stable, view, Fresh, fresh, between, reserve, Extends, transitive
+from Rattle.kernel.crate.proofs.Immutability use blobs
+from Rattle.kernel.crate.proofs.Preparation use proposed-walk
+from Rattle.kernel.crate.proofs.Projection use Space, Respects, codec, decode
+from Rattle.kernel.crate.proofs.Namespace use interned
+from Rattle.kernel.crate.proofs.Layers use Backed, index
+from Rattle.kernel.crate.proofs.Reservation use Live, initial, staged
+from Rattle.kernel.crate.proofs.Graph use Db, Extends as Preserved, write, extend, edges
+from Rattle.kernel.crate.proofs.Authorize use Prepared, done
+from Rattle.kernel.crate.proofs.BatchKeys use Blobs, files
+from Rattle.kernel.crate.proofs.Realize use blob-info
+from Rattle.kernel.crate.proofs.RoundTrip use blob
+
+-- Relate the exact candidate prefix and its pending files to a
+-- partial model update. The original index survives the entire batch.
+abbrev pub Prefix : Space → Files → Files → Db → Entries → List Candidate → Db → Type 0
+Prefix s old image base pending batch db =
+  Backed s (view old pending) db × Live s (view old pending) db × Preserved base db ×
+  Prepared (codec s image) base batch db
+
+pub start : (s : Space) (old image : Files) (rows : List Entry) →
+  let base = index s old (codec s image) rows in
+  Extends old image → s.1 0 ≡ [] → Backed s old base → Prefix s old image base [] [] base
+start s old image rows grow absent backed =
+  (backed, initial s old image rows grow absent, (λ _ _. refl), done _)
+
+pub advance : {fd : ℕ} {a b : Trace} {pending new : Entries} {prior checked : List Candidate}
+    {answer : Bytes} →
+  (s : Space) (old image : Files) (base db : Db) (table : Index)
+  (id raw : Bytes) (t tag : ℕ) (links : List Edge) →
+  (p : Proposed fd pending id raw t tag links prior a b new checked (Ok answer)) →
+  Respects table s → s.1 0 ≡ [] → token table id ≡ some p.3 → id ≡ address raw →
+  Stable fd a b old → Fresh old pending → Extends (view old new) image →
+  Prefix s old image base pending prior db →
+  let c = codec s image in
+  let i = s.0 id in
+  let next = write c db i i in
+  (decode s raw).0 ≡ t → (decode s raw).1 ≡ tag → edges c db (decode s raw).3 ≡ links →
+  (next i ≡ i) × Prefix s old image base new checked next
+advance s old image base db table id raw t tag links p kept absent named digest
+    stable valid grow prefix shape slot children =
+  let i = s.0 id in
+  let add = staged s old image base db id raw t tag links p absent
+    (interned kept named) (sym (kept id p.3 named).0) digest stable valid grow prefix.0 prefix.3
+    shape slot children in
+  let preserved : Preserved base (write (codec s image) db i i) = λ q nz.
+    let prior = prefix.2 q nz in
+    extend (codec s image) db i i q (rw prior nz) ∙ prior in
+  (add.0, (add.1, add.3 prefix.1, preserved, add.2))
+
+abbrev Encoded : Bytes → Bytes → Type 0
+Encoded id raw = (id ≡ address raw) × (payload : Bytes) × (decode-blob raw ≡ some payload)
+
+snoc : (objects : Entries) (id raw : Bytes) → All Encoded objects → Encoded id raw →
+  All Encoded (objects ++ [ (id, raw) ])
+snoc [] _ _ _ item = (item, tt)
+snoc (_ ∷ rest) id raw (first, tail) item = (first, snoc rest id raw tail item)
+
+compiled : (changes objects : Entries) (patch : Patch) →
+  All Encoded objects → All Encoded (compile-patch changes objects patch).1
+compiled _ _ [] valid = valid
+compiled changes objects ((key, none) ∷ rest) valid = compiled (put-entry changes key []) objects rest valid
+compiled changes objects ((key, some payload) ∷ rest) valid =
+  let raw = [ 98, 108, 111, 98, 0 ] ++ payload in
+  let id = address raw in
+  compiled (put-entry changes key id) (objects ++ [ (id, raw) ]) rest
+    (snoc objects id raw valid (refl, payload, blob payload))
+
+-- Carry the unconsumed bodies through the staging induction. Each
+-- iteration sees all preceding writes, including earlier duplicates.
+steps : {fd : ℕ} {a : Trace} {objects rest pending : Entries} {batch : List Candidate} {b : Trace} →
+  (s : Space) (old image : Files) (base : Db) (table : Index) →
+  (trace : StagedBlobs fd [] [] a objects rest pending batch b) →
+  Blobs table trace → Respects table s → s.1 0 ≡ [] → All Encoded objects →
+  Stable fd a b old → Extends (view old pending) image → Prefix s old image base [] [] base →
+  All Encoded rest × ((db : Db) × Prefix s old image base pending batch db)
+steps _ _ _ base _ no-blobs _ _ _ valid _ _ prefix = (valid, (base, prefix))
+steps s old image base table (next-blob id raw answer earlier p) numbered kept absent valid stable grow prefix =
+  let left = blobs earlier in
+  let before = between stable still (proposed-walk (Ok answer) p) in
+  let now = between stable left.0 still in
+  let fresh-files = (left.1 old before (fresh old)).0 in
+  let added = reserve id raw now fresh-files p.2 in
+  let (body, (db, prior)) = steps s old image base table earlier numbered.0 kept absent valid before
+    (transitive added.1 grow) prefix in
+  let info = blob-info s raw body.0.1 body.0.2 in
+  let next = advance s old image base db table id raw 1 0 [] p kept absent numbered.1 body.0.0
+    now fresh-files grow prior (rw info refl) (rw info refl) (rw info refl) in
+  (body.1, (_, next.1))
+
+pub patch-files : {fd : ℕ} {a b : Trace} {pending : Entries} {batch : List Candidate} →
+  (s : Space) (old image : Files) (base : Db) (table : Index) (patch : Patch) (changes objects : Entries) →
+  compile-patch [] [] patch ≡ (changes, objects) →
+  StagedBlobs fd [] [] a objects [] pending batch b →
+  keys batch ≡ map (token table) (blob-ids objects) → Respects table s → s.1 0 ≡ [] →
+  Stable fd a b old → Extends (view old pending) image → Prefix s old image base [] [] base →
+  (db : Db) × Prefix s old image base pending batch db
+patch-files s old image base table patch changes objects plan trace ids kept absent stable grow prefix =
+  (steps s old image base table trace (files table trace [] ids).1 kept absent
+    (rw plan at (compiled [] [] patch tt)) stable grow prefix).1

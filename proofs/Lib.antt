@@ -39,6 +39,11 @@ pub mod Namespace
 pub mod Layers
 pub mod Realize
 pub mod Reservation
+pub mod Retention
+pub mod BatchKeys
+pub mod Batch
+pub mod BucketBatch
+pub mod TreeBatch
 pub mod InputIo
 pub mod OutputIo
 pub mod Visibility
@@ -150,6 +155,8 @@ use Rattle.kernel.crate.proofs.Projection as projection
 from Rattle.kernel.crate.proofs.Projection use occurs
 from Rattle.kernel.crate.proofs.Graph use rescan, write as model-write
 use Rattle.kernel.crate.proofs.Reservation as reservation
+use Rattle.kernel.crate.proofs.Batch as batch
+use Rattle.kernel.crate.proofs.TreeBatch as tree-batch
 from Rattle.kernel.crate.proofs.Files use view as overlay
 use Rattle.kernel.crate.proofs.Namespace as space
 use Rattle.kernel.crate.proofs.Layers as layers
@@ -1911,6 +1918,96 @@ input-bytes false (now, same) = (now, grind_qf only same)
 input-bytes true (inl (_, consumed, same)) = grind_qf only (consumed, same)
 input-bytes true (inr (_, _, _, _, _, bad)) = absurd grind_qf
 
+-- Replay and publication share the same spelling of every old key.
+-- Each candidate observes the preceding logical index. Only the bytes
+-- present before the write can contribute to the initial index.
+abbrev pub AppliedEdit : {fd : ℕ} {pending : Entries} {start end : Trace} →
+  Trace → List WireEvent → List Entry → List ℕ → Dictionary → Entry → ℕ → List Candidate →
+  Installed fd pending start [] end → Type 0
+AppliedEdit {fd} {start = start} {end} read events rows ids final e guard batch files =
+  (image : Trace → FileMap) → Stable fd read start (image start) → Honors image files →
+  Bounded (image end) → reachable.Closed (image start) events →
+  (s : projection.Space) × projection.Respects final.1 s ×
+  (let c = projection.codec s (image end) in
+   let base = layers.index s (image start) c rows in
+   let hash = seals.seal-of final.0 final.1 in
+   Recovered s (image start) (image end) rows ids hash ×
+   (db : Db) × layers.Backed s (image end) db × Applied c hash base rows db e guard batch)
+
+-- A patch stages blobs before building its tree. A merge already
+-- has those blobs in the original repository and uses an empty prefix.
+abbrev pub FirstRows : ℕ → Trace → Trace → Entries → List Candidate → List Bytes → Index → Type 0
+FirstRows fd before staged pending prior front table =
+  (s : projection.Space) (old final : FileMap) (base : Db) →
+  projection.Respects table s → s.1 0 ≡ [] → Stable fd before staged old →
+  ExtendsFiles (overlay old pending) final → batch.Prefix s old final base [] [] base →
+  keys prior ≡ map (token table) front →
+  (db : Db) × batch.Prefix s old final base pending prior db
+
+pub applied-edit : {fd : ℕ} {read loaded before staged built authorized installed : Trace}
+    {events : List WireEvent} {tail seal : Bytes} {original names : List Bytes} {initial table : Index}
+    {rows : List Entry} {pending previous : Entries} {prior checked : List Candidate} {source : Dictionary} →
+  (prefix name expected incoming receipt guard : Bytes) (changes : Entries) (front : List Bytes) →
+  Seeded names table →
+  (facts : Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal) →
+  hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+  Walk fd loaded before → store-proof.Stage fd before staged [] previous →
+  (tree : BuiltEdit fd previous prior rows expected incoming changes staged built pending checked receipt) →
+  Preserves (names, table) source →
+  (approval : Authorized fd pending source seal name expected receipt guard rows checked built authorized 1) →
+  keys checked ≡ map (token approval.5) (front ++ (bucket-ids tree.9 ++ [ receipt ])) →
+  FirstRows fd before staged previous prior front approval.5 →
+  Extended prefix events seal name expected receipt (names, table) rows
+    (approval.4, approval.5) (approval.0, approval.1, approval.2) →
+  (files : Installed fd pending authorized [] installed) →
+  store-proof.Submitted before receipt (snapshot expected incoming tree.8)
+    approval.7.0 approval.7.1 approval.7.2 approval.7.3 files →
+  closure.InstalledEdit before events seal name expected changes receipt files →
+  AppliedEdit read events rows facts.0.5 (approval.4, approval.5) (approval.0, approval.1, approval.2)
+    approval.3 checked files
+applied-edit {fd} {read} {loaded} {before} {staged} {built} {authorized} {installed}
+    {events} {tail} {seal} {original} {names} {initial} {table} {rows} {pending} {previous} {prior} {checked}
+    prefix name expected incoming receipt guard changes front seed facts valid tip walk earlier
+    tree growth approval named first written files submitted graph image stable honors small closed =
+  let old = image authorized in
+  let final = image installed in
+  let e : Entry = (approval.0, approval.1, approval.2) in
+  let event = wire-event seal name expected receipt in
+  let hash = seals.seal-of approval.4 approval.5 in
+  let hashes = seals.published {source = (names, table)} {final = (approval.4, approval.5)}
+    {rows = rows} {row = e} prefix events seal name expected receipt written in
+  let body = between stable (joined (cache-source facts.2).0 walk) still in
+  let stored = submitted.0 image body honors in
+  let alive = (graph image body honors small closed).0 in
+  let (s, kept, covers, complete) = space.both {names = approval.4} {table = approval.5}
+    old final events (events ++ [ event ]) written.2.0 closed alive in
+  let expected-root = covers expected (closure.previous name [] expected events
+    (λ miss. absurd (grind_qf only (miss, valid))) tip) in
+  let made = complete receipt (rw (reachable.last receipt false events event, same-bytes receipt) refl) in
+  let c = projection.codec s final in
+  let base = layers.index s old c rows in
+  let build = (store-proof.edit {prior = prior} expected incoming changes receipt tree).0 in
+  let last = target-walk {table = approval.5} {pending = pending} (Ok approval.1) approval.7 in
+  let original-reads = between stable still (joined walk (joined earlier.0 (joined build.0 last))) in
+  let preserved : projection.Respects table s = λ q i hit. kept q i (approval.6.0 q i (growth.0 q i hit)) in
+  let loaded = reconstructed-index seed facts old final s hash original-reads stored.0 preserved covers hashes.1 in
+  let absent = (kept [] 0 written.2.1).1 in
+  let start = batch.start s old final rows stored.0 absent loaded.0 in
+  let prior-reads = between body still (joined build.0 last) in
+  let edit-reads = between body earlier.0 last in
+  let fresh = (earlier.1 old prior-reads (empty-files old)).0 in
+  let grow : ExtendsFiles (overlay old pending) final = λ q raw hit. stored.1 q ∙ hit in
+  let earlier-grow = grow-files (build.1 old edit-reads fresh).1 grow in
+  let (db, prepared, hit) = tree-batch.edit {fd = fd} {initial = previous} {pending = pending}
+    {prior = prior} {checked = checked} {a = staged} {b = built}
+    s old final rows approval.5 front expected incoming changes receipt tree named kept absent expected-root made
+    edit-reads fresh grow small (first s old final base kept absent prior-reads earlier-grow start) in
+  let target = subst (λ i. db i ≡ i) (kept receipt e.0.2 approval.10).0 hit in
+  (s, kept, (loaded, db, reservation.backing {s = s} {db = db} grow prepared.0,
+    applied {fd = fd} {pending = pending} {start = built} {end = authorized}
+      {names = approval.4} {table = approval.5} s final base db rows e approval.3 checked receipt
+      approval.7 written.2 kept approval.10 (stored.2, stored.3) target loaded.3.0 prepared.3 hashes.0 approval.16))
+
 -- Snapshot, put and rm share everything after conversion to a plan.
 -- The input mode distinguishes a zero-byte stdin from no read at all.
 abbrev pub PatchReceipt : Bytes → Bytes → Bytes → Bool → (Bytes → Option Patch) →
@@ -1922,7 +2019,7 @@ PatchReceipt path name expected reads parse start end =
   (changes objects overlay pending : Entries) × (blobs checked : List Candidate) × (source : Dictionary) ×
   Input reads start ready payload × Attached path false ready acquired (Ok fd) ×
   JournalRead fd acquired read (Ok (events, tail, prefix)) × Seeded names table ×
-  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  (facts : Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal) ×
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
   (edits : Patch) × (parse payload ≡ some edits) × (compile-patch [] [] edits ≡ (changes, objects)) ×
   StagedBlobs fd [] [] loaded objects [] overlay blobs staged ×
@@ -1936,6 +2033,8 @@ PatchReceipt path name expected reads parse start end =
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   closure.InstalledEdit loaded events seal name expected changes receipt files ×
+  AppliedEdit read events rows facts.0.5 (approval.4, approval.5) (approval.0, approval.1, approval.2)
+    approval.3 checked files ×
   ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
     Honors image files → Bounded (image installed) → reachable.Closed (image authorized) events →
     (q : Bytes) → (prior : Option Bytes) × (contents.read-file (image authorized) expected q ≡ some prior) ×
@@ -1972,15 +2071,23 @@ patch-receipt {name = name} {expected} parse {fd} {payload} {ready = ready} {acq
     (store-proof.prepare {old = []} {pending = overlay} earlier build) approval.7 files in
   let graph = closure.publication {prior = blobs} {table = approval.5} {target = approval.1}
     events seal name expected [] changes receipt matched.0 matched.1 earlier tree approval.7 files stored in
+  let tokens = projected {prior = []} {xs = blob-ids objects ++ (bucket-ids tree.9 ++ [ receipt ])} ids approval.6.0 in
   let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt []
      (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval in
   (fd, payload, receipt, ready, acquired, read, loaded, staged, built, authorized, installed, done,
    events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
    blobs, checked, source, input, attached, journal, seed, facts,
    matched.0, matched.1, edits, parsed, mapped, prepared, tree, growth, approval,
-   projected {prior = []} {xs = blob-ids objects ++ (bucket-ids tree.9 ++ [ receipt ])} ids approval.6.0,
-   written.0,
-   files, stored, graph,
+   tokens, written.0, files, stored, graph,
+   applied-edit {fd = fd} {read = read} {loaded = loaded} {before = loaded} {staged = staged}
+     {built = built} {authorized = authorized} {installed = installed}
+     {pending = pending} {previous = overlay} {prior = blobs} {checked = checked} {source = source}
+     prefix name expected [] receipt [] changes (blob-ids objects) seed facts matched.0 matched.1
+     still earlier tree growth approval tokens
+     (λ s old final base kept absent stable grow prefix keys.
+       batch.patch-files s old final base approval.5 edits changes objects mapped prepared keys
+         kept absent stable grow prefix)
+     written.0 files stored graph,
    (λ image stable honors small closed q.
      let old = image authorized in
      let final = image installed in
@@ -2169,7 +2276,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (original names : List Bytes) × (initial table : Index) ×
   (changes pending : Entries) × (checked : List Candidate) × (source : Dictionary) ×
   Attached path false start acquired (Ok fd) × JournalRead fd acquired read (Ok (events, tail, prefix)) ×
-  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  Seeded names table × (facts : Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal) ×
   (hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
   ((guard ≡ none) ⊎ (guard ≡ some receipt)) ×
   (inputs : MergePlan table fd rows events expected incoming loaded planned changes) ×
@@ -2183,6 +2290,8 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
   closure.InstalledEdit planned events seal name expected changes receipt files ×
+  AppliedEdit read events rows facts.0.5 (approval.4, approval.5) (approval.0, approval.1, approval.2)
+    approval.3 checked files ×
   ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
     Honors image files → Bounded (image installed) → reachable.Closed (image authorized) events →
     three.Outcome (image installed) inputs.2 expected incoming receipt ×
@@ -2208,14 +2317,20 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   let graph = closure.publication {prior = []} {table = approval.5} {target = approval.1}
     events seal name expected incoming changes receipt matched.0 matched.1
     (store-proof.unchanged {pending = []} still) tree approval.7 files stored in
+  let tokens = projected {prior = []} {xs = bucket-ids tree.9 ++ [ receipt ]} ids approval.6.0 in
   let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt (required-id guard)
      (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval in
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
    match-guard, inputs, tree, growth, approval,
-   projected {prior = []} {xs = bucket-ids tree.9 ++ [ receipt ]} ids approval.6.0,
-   written.0, files, stored, graph,
+   tokens, written.0, files, stored, graph,
+   applied-edit {fd = fd} {read = read} {loaded = loaded} {before = planned} {staged = planned}
+     {built = built} {authorized = authorized} {installed = installed}
+     {pending = pending} {previous = []} {prior = []} {checked = checked} {source = source}
+     prefix name expected incoming receipt (required-id guard) changes [] seed facts matched.0 matched.1
+     (tx.planned plan.2) (store-proof.unchanged {pending = []} still) tree growth approval tokens
+     (λ _ _ _ base _ _ _ _ empty _. (base, empty)) written.0 files stored graph,
    (λ image stable honors small closed.
      let suffix = between stable (tx.planned plan.2) still in
      let grow = (stored.0 image suffix honors).0 in

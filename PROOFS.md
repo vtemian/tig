@@ -10,9 +10,9 @@ and panics. The crate requires `#![never_panics]`. All 135 functions marked
 has no termination claim. Resource exhaustion can still abort a run.
 
 [AnTT specs](specs/Lib.antt) define the checked functions. The main
-storage proof starts at decoded observations and ends at a recovered
-answer in the [reference model](DESIGN.md). The byte contracts below
-cover individual operations on either side of that boundary.
+storage proof connects successful writes and recovery to the
+[reference model](DESIGN.md). The byte contracts tie the observations
+used by the model to the actual arguments, reads and writes.
 
 ## Representation
 
@@ -328,6 +328,22 @@ copy falls outside those rules and can pass recovery.
   valid named blobs. In a separate trial at [910afdf](https://github.com/vtemian/tig/tree/910afdfad3da0477d00b8c657ce3369478ac6005),
   forcing the prior token to zero for reuse in `Proposed` broke the
   equality between the candidate and the model row.
+* [Batch keys](proofs/BatchKeys.antt) works backwards through the
+  actual staging loops to pair every candidate with its token.
+  [Batch](proofs/Batch.antt) follows the compiled blobs forward,
+  maintaining the pending file map and a model index after each step.
+  [Retention](proofs/Retention.antt) proves that each bucket emitted
+  during assembly still occupies its slot in the finished snapshot.
+  Routing orders the groups so later edits cannot overwrite that slot.
+* [Bucket staging](proofs/BucketBatch.antt) uses the final tree to
+  recover the exact decoded map for each output. Its blob observations
+  must agree with the index immediately before that bucket is staged.
+  In a separate trial at [fec1a0d](https://github.com/vtemian/tig/tree/fec1a0d19fd71748b219c4b181e50f47f8179bd5),
+  replacing each path slot with zero in `bucket-edges` failed at
+  `file-edges`. [Snapshot staging](proofs/TreeBatch.antt) checks
+  the final row against that extended index. Unchanged slots come
+  from the original root. Every rebuilt slot comes from the ordered
+  batch. Their combined edges match the executable's observations.
 * [File replacement](src/staging.rt) removes the old staging name.
   Only success or ENOENT permits exclusive creation of `pending`.
   Each returning operation after open attempts close once. A rename
@@ -503,6 +519,14 @@ copy falls outside those rules and can pass recovery.
   `cli-branch` reconstructs the old index in the writer's dictionary,
   locates the published target and applies the empty batch. Only the
   journal and marker change.
+* `AppliedEdit` completes the same transaction proof for `put`, `rm`,
+  `snapshot` and `merge`. It requires stable object reads from replay
+  through authorization, modeled installation, bounded file sizes and
+  a closed prior graph. `Namespace.both` supplies one spelling table
+  for both graphs. `applied-edit` reconstructs the original index,
+  derives `Authorize.Prepared` for the actual batch and applies the
+  model transaction. Every occupied entry in the resulting index is
+  backed by an installed file. A merge has no initial blob writes.
 * [CLI replies](src/cli.rt) have a conditional [I/O proof](proofs/OutputIo.antt).
   Given a command result and any prior exchanges, `report` writes success
   bytes to stdout with status 0 or a newline-terminated error to stderr
@@ -788,10 +812,11 @@ copy falls outside those rules and can pass recovery.
    view that preserves the installed files. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The numeric
-   transaction proof covers initialization and branch creation. For
-   edits and merges the exact keys passed to authorization are known.
-   Deriving `Authorize.Prepared` for those batches still requires
-   matching each child observation to the preceding index.
+   transaction proof now covers successful exits of all six writers.
+   It uses the writer's dictionary. Ruling out a rejected row in a
+   later process with fresh numbering requires a separate argument.
+   Some edit failures after preflight still admit a generic error
+   without identifying the exact cause.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -835,7 +860,7 @@ make test
 
 ## Evidence
 
-[Runtime 910afdf](https://github.com/vtemian/tig/tree/910afdfad3da0477d00b8c657ce3369478ac6005)
+[Runtime fec1a0d](https://github.com/vtemian/tig/tree/fec1a0d19fd71748b219c4b181e50f47f8179bd5)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -843,7 +868,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/initmodel3` the extraction.
+call tables, `inputs` the build inputs and `out/applied3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were

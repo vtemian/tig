@@ -23,9 +23,11 @@ A successful merge uses the unique maximal common ancestor of the
 published heads and matches any supplied required ID. Successful
 recovery checks every published snapshot and its reachable buckets and
 blobs, including objects used only by superseded snapshots.
-The stored history proof models finite crashes and restarts. The
-separate numeric authorization model still needs a complete connection
-to the executable. Actual device durability remains an assumption.
+Under the same assumptions, all six successful CLI writes establish
+the reference model's transaction conditions. The stored history
+proof models finite crashes and restarts. Some rejection paths and
+replay with a fresh process's ID numbering still need stronger proofs.
+Actual device durability remains an assumption.
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
 

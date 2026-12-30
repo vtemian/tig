@@ -1,0 +1,124 @@
+from RattleGenerated.Prelude use ThisTarget
+mod BatchKeys ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok
+from std.List use List, [], ◌∷◌, ◌++◌, map, map-append, append_assoc, append-nil
+from std.List use reverse, reverse-append, reverse-reverse
+from std.Option use Option, some
+from std.Path use ◌≡◌, refl, sym
+from Rattle.kernel.specs use Bytes, Entries, Candidate, Index, token, keys, blob-ids, bucket-ids, Output
+from Rattle.kernel.specs use Edge, Proposed, StagedBlobs, StagedBuckets, Entry, BuiltEdit, snapshot, address
+from Rattle.kernel.specs use no-blobs, next-blob, no-buckets, next-bucket
+from Rattle.kernel.crate.proofs.Recovery use Trace
+
+abbrev Keys : Type 0
+Keys = List (Option ℕ)
+
+-- A complete list equality binds the last candidate even for repeated
+-- IDs. Removing that pair leaves the same equality for the prefix.
+peel : (xs ys : Keys) (x y : Option ℕ) →
+  xs ++ [ x ] ≡ ys ++ [ y ] → (xs ≡ ys) × (x ≡ y)
+peel xs ys x y eq =
+  let rev : x ∷ reverse xs ≡ y ∷ reverse ys =
+    grind_qf only (eq, reverse-append xs [ x ], reverse-append ys [ y ]) in
+  (grind_qf only (rev, reverse-reverse xs, reverse-reverse ys), grind_qf only rev)
+
+pub last : {a b : List Candidate} → (front : Keys) (id : Bytes) (table : Index) →
+  {fd : ℕ} {old new : Entries} {start end : Trace} {raw answer : Bytes} {t tag : ℕ} {links : List Edge} →
+  (p : Proposed fd old id raw t tag links a start end new b (Ok answer)) →
+  keys b ≡ front ++ [ token table id ] →
+  (keys a ≡ front) × (token table id ≡ some p.3)
+last {a} {b} front id table p eq =
+  let added : keys b ≡ keys a ++ [ some p.3 ] =
+    rw p.4 (map-append (λ (x : Candidate). some x.0.0) a [ _ ]) in
+  let pair = peel (keys a) front (some p.3) (token table id) (grind_qf only (added, eq)) in
+  (pair.0, sym pair.1)
+
+-- Split the original IDs at the iterator. A caller gives the keys
+-- before this loop and an equality for the actual consumed prefix.
+abbrev Aligned : Index → List Candidate → List Candidate → List Bytes → List Bytes → Type 0 → Type 0
+Aligned table start end ids rest P =
+  (used : List Bytes) × (ids ≡ used ++ rest) ×
+  ((front : Keys) → keys end ≡ front ++ map (token table) used → (keys start ≡ front) × P)
+
+begin : {table : Index} {a : List Candidate} {ids : List Bytes} → Aligned table a a ids ids Unit
+begin = ([], refl, λ front eq. (grind_qf only (eq, append-nil front), tt))
+
+extend : {table : Index} {initial a b : List Candidate} {ids rest : List Bytes} {P : Type 0}
+    {fd : ℕ} {old new : Entries} {start end : Trace} {id raw answer : Bytes} {t tag : ℕ} {links : List Edge} →
+  Aligned table initial a ids (id ∷ rest) P →
+  (p : Proposed fd old id raw t tag links a start end new b (Ok answer)) →
+  Aligned table initial b ids rest (P × (token table id ≡ some p.3))
+extend {table} {initial} {a} {b} {ids} {rest} {P} {fd} {old} {new} {start} {end} {id} {raw} {answer}
+    {t} {tag} {links} (used, split, consume) p =
+  (used ++ [ id ], grind_qf only (split, append_assoc used [ id ] rest), λ front eq.
+    let f = token table in
+    let pair = last {a = a} {b = b} (front ++ map f used) id table
+      {fd = fd} {old = old} {new = new} {start = start} {end = end} {raw = raw} {answer = answer}
+      {t = t} {tag = tag} {links = links} p
+      (grind_qf only (eq, map-append f used [ id ], append_assoc front (map f used) [ f id ])) in
+    let prior = consume front pair.0 in
+    (prior.0, (prior.1, pair.1)))
+
+finish : {table : Index} {a b : List Candidate} {ids : List Bytes} {P : Type 0} →
+  Aligned table a b ids [] P → (front : Keys) → keys b ≡ front ++ map (token table) ids →
+  (keys a ≡ front) × P
+finish (used, split, consume) front eq = consume front (grind_qf only (eq, split, append-nil used))
+
+mod _ (table : Index) {fd : ℕ} {old : Entries} {prior : List Candidate} {start : Trace} where
+  abbrev pub Blobs : {objects rest pending : Entries} {batch : List Candidate} {end : Trace} →
+    StagedBlobs fd old prior start objects rest pending batch end → Type 0
+  Blobs no-blobs = Unit
+  Blobs (next-blob id _ _ prior p) = Blobs prior × (token table id ≡ some p.3)
+
+  listed : {objects rest pending : Entries} {batch : List Candidate} {end : Trace} →
+    (staged : StagedBlobs fd old prior start objects rest pending batch end) →
+    Aligned table prior batch (blob-ids objects) (blob-ids rest) (Blobs staged)
+  listed no-blobs = begin
+  listed (next-blob id _ _ earlier p) = extend (listed earlier) p
+
+  pub files : {objects pending : Entries} {batch : List Candidate} {end : Trace} →
+    (staged : StagedBlobs fd old prior start objects [] pending batch end) →
+    (front : Keys) → keys batch ≡ front ++ map (token table) (blob-ids objects) →
+    (keys prior ≡ front) × Blobs staged
+  files staged = finish (listed staged)
+
+  abbrev pub Buckets : {objects rest : List Output} {pending : Entries} {batch : List Candidate} {end : Trace} →
+    StagedBuckets fd old prior start objects rest pending batch end → Type 0
+  Buckets no-buckets = Unit
+  Buckets (next-bucket _ _ id _ _ _ prior _ _ p) = Buckets prior × (token table id ≡ some p.3)
+
+  numbered : {objects rest : List Output} {pending : Entries} {batch : List Candidate} {end : Trace} →
+    (staged : StagedBuckets fd old prior start objects rest pending batch end) →
+    Aligned table prior batch (bucket-ids objects) (bucket-ids rest) (Buckets staged)
+  numbered no-buckets = begin
+  numbered (next-bucket _ _ _ _ _ _ earlier _ _ p) = extend (numbered earlier) p
+
+  pub slots : {objects : List Output} {pending : Entries} {batch : List Candidate} {end : Trace} →
+    (staged : StagedBuckets fd old prior start objects [] pending batch end) →
+    (front : Keys) → keys batch ≡ front ++ map (token table) (bucket-ids objects) →
+    (keys prior ≡ front) × Buckets staged
+  slots staged = finish (numbered staged)
+
+-- The prefix denotes the blobs for a patch and is empty for a merge.
+-- The final row names the receipt, following all bucket candidates.
+pub built : {fd : ℕ} {old pending : Entries} {prior checked : List Candidate} {rows : List Entry}
+    {start end : Trace} →
+  (table : Index) (front : List Bytes) (expected incoming : Bytes) (changes : Entries) (next : Bytes) →
+  (tree : BuiltEdit fd old prior rows expected incoming changes start end pending checked next) →
+  keys checked ≡ map (token table) (front ++ (bucket-ids tree.9 ++ [ next ])) →
+  (keys prior ≡ map (token table) front) × Buckets table tree.16 ×
+    (token table next ≡ some tree.18.1.3)
+built {fd} {old} {pending} {prior} {checked} {rows} {start} {end}
+    table front expected incoming changes next tree eq =
+  let f = token table in
+  let ids = bucket-ids tree.9 in
+  let raw = snapshot expected incoming tree.8 in
+  let root = last {a = tree.11} {b = checked} (map f front ++ map f ids) (address raw) table
+    {fd = fd} {old = tree.10} {new = pending} {start = tree.3} {end = end}
+    {raw = raw} {answer = next} {t = 3} {tag = 0} {links = tree.12} tree.18.1
+    (grind_qf only (eq, map-append f front (ids ++ [ next ]), map-append f ids [ next ],
+      append_assoc (map f front) (map f ids) [ f next ], tree.18.0)) in
+  let earlier = slots table tree.16 (map f front) root.0 in
+  (earlier.0, earlier.1, grind_qf only (tree.18.0, root.1))

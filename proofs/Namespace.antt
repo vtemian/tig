@@ -152,3 +152,16 @@ complete {names} {table} {disk} {events} valid closed =
   let (ids, ok) = gather {disk = disk} events closed in
   let s = extend names table ids in
   (s, kept valid ids, ok s (included valid ids))
+
+-- Interpret both graphs in the writer's dictionary. Names introduced
+-- solely for child links are shared across the transaction.
+pub both : {names : List Bytes} {table : Index} →
+  (old image : Files) (before after : List WireEvent) →
+  Faithful names table → Closed old before → Closed image after →
+  (s : Space) × Respects table s × Covers s old before × Covers s image after
+both {names} {table} old image before after valid prior final =
+  let (xs, earlier) = gather {disk = old} before prior in
+  let (ys, later) = gather {disk = image} after final in
+  let s = extend names table (xs ++ ys) in
+  let (left, right) = split s xs ys (included valid (xs ++ ys)) in
+  (s, kept valid (xs ++ ys), earlier s left, later s right)
