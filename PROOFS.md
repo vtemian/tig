@@ -417,6 +417,11 @@ copy falls outside those rules and can pass recovery.
   including untouched paths. `VisibleMerge` proves that any required
   ID matches, the selected base is the unique maximal common ancestor
   and each payload follows the three-way rule. None requires a receipt.
+  [`ParentPair`](proofs/Closure.antt) also binds the new ID to the
+  exact stored bytes and their decoded parents. Genesis has no parents.
+  Patches have the expected ID as sole parent. A merge has the expected
+  ID first and the incoming ID second. The pair survives extensions of
+  the installed image. Branch creation reuses an existing snapshot.
 * `visible-restart` identifies the live version from `Barriers.advance`
   with this updated journal and installed files. With stable replay
   reads, selecting this version on restart establishes `Retained`
@@ -465,6 +470,19 @@ copy falls outside those rules and can pass recovery.
   `conflict-after` composes a successful update and a competing writer
   using the same ref and well-formed expectation. If the second loads
   the journal installed by the first, it must report a conflict.
+* [`cli-stale-after`](proofs/Lib.antt) extends this to any finite
+  continuation from a retained update and either restart choice.
+  Once startup and attachment succeed, a later put, rm, snapshot or
+  merge against the superseded ID on the same ref must return status
+  3 and attempt the conflict diagnostic. The replay reads must see
+  the selected journal and its intact files. Dispatch adds no I/O.
+  No equality of process dictionaries or adjacency of updates is needed.
+  [`no-return`](proofs/Continuity.antt) excludes the ABA case.
+  Returning to the prior ID would close a first-parent cycle through
+  the retained publication. Each step around such a cycle gives a
+  strictly smaller parent derivation from the same directory image.
+  This contradicts the finite family recovered from the later replay.
+  The argument also covers edits restoring the old file contents.
 * [Branch creation](proofs/Lib.antt) has a separate check because
   the expected tip is always absent. `cli-branch-decision` retains
   attachment and replay failures on any normal exit. After replay,
@@ -994,7 +1012,7 @@ make test
 
 ## Evidence
 
-[Runtime 44d61fd](https://github.com/vtemian/tig/tree/44d61fdb25f4b0425f82bbb4737069df64bf75a4)
+[Runtime c0b1c74](https://github.com/vtemian/tig/tree/c0b1c74ad26a135db45cd729474e1617351b8986)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -1002,7 +1020,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/livepublish2` the extraction.
+call tables, `inputs` the build inputs and `out/latecas3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1033,6 +1051,8 @@ status 1 for a losing branch creator. AnTT rejected `branch-taken`
 because the checked conflict status is 3. An eleventh control
 required every path to retain its old payload after a visible patch.
 AnTT rejected `visible-patch` where the proof reads the edited result.
+A twelfth control required an empty second parent for a visible merge.
+AnTT rejected the mismatch with the incoming ID in `visible-merge`.
 Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
@@ -1132,6 +1152,13 @@ EIO at six syncs, four renames and the first staging close, one failure
 per invocation. Each failure produces no receipt. Recovery sees the
 new tip after the last directory sync fails. The other cases preserve
 the old journal and allow retry.
+
+`make test-stale` loses a put receipt, restores the old contents,
+merges a side branch and loses the merge receipt. It compares all
+three identical manifests, checks the encoded parent fields and
+tries four commands against each of three superseded IDs. All 12
+retries must return status 3, write only the conflict diagnostic
+and preserve the exact journal and recovered refs.
 
 `make test-visible` runs five cases for each of the six writer commands.
 It fails the final directory sync, repeats that failure with stderr on
