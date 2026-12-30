@@ -1,25 +1,29 @@
-# Tig 1 in Rust and Lean
+# Tig 1 in Lean with a Rust host
 
-This directory contains a second Linux implementation of the
-[Tig CLI](../README.md) and [repository format](../DESIGN.md).
-It reads and writes the same repositories. The original `./tig` symlink,
-Rattle implementation and proof build are unchanged. Use disposable
-repositories under the same trusted-directory assumptions.
+Run [native.sh](native.sh) for the implementation in which **Lean executes
+the full CLI**. It owns command parsing, JSON, SHA-256, snapshots, journal
+replay, CAS, three-way merges, recovery, file installation order and exit
+status. Rust implements the Linux operations that Lean requests through a
+small C adapter. Both the Rattle product and the earlier Rust CLI remain
+available independently.
 
-## Build and try it
+The [coverage map](COVERAGE.md) connects the Lean theorems to the Rattle
+contracts and records open obligations. The unchanged Rattle launcher at
+the repository root still runs Rattle. Use a disposable repository under
+the [same storage assumptions](../DESIGN.md).
 
-Use Rust 1.96.0 with Cargo and Lean 4.24.0 on Linux. With elan installed,
-[lean-toolchain](lean-toolchain) selects the Lean release. No Rattle
-compiler, runtime or generated Rattle code participates in the build.
-Run from the root of this checkout.
+## Build and try the executable Lean CLI
+
+Use Linux, Lean 4.24.0 including `leanc`, a C compiler and Rust 1.96.0
+with Cargo. The host uses the version of libc pinned in
+[host/Cargo.lock](host/Cargo.lock). The build checks proofs before linking
+the CLI. Run `bash proof.sh` to check the Lean files independently.
 
 ```sh
 set -eu
 cd lean-rust
-bash proof.sh
-cargo test --locked
-cargo build --locked --release
-bin="$PWD/target/release/tig"
+./native.sh
+bin="$PWD/target/native/tig"
 db="$(mktemp -d)/demo"
 t() { "$bin" -d "$db" "$@"; }
 root=$(t init)
@@ -45,7 +49,41 @@ to locate the immediate successor of the expected ID and inspect its
 contents. Later writes may already have moved the head again. See the
 [API failure contract](../API.md#failures).
 
-## How the proofs reach the executable
+## Check the executable and its proofs
+
+Run these commands from the checkout root after the build above. The
+Linux fault tests require permission to trace a child with strace.
+The cross-binary test starts 100 contending writers. Use an otherwise
+available machine. Set `RATTLE` to the absolute path of the reference
+Linux ELF or a launcher for that ELF.
+
+```sh
+set -eu
+bin="$PWD/lean-rust/target/native/tig"
+make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig test test-sync-errors
+python3 lean-rust/arguments.py "$bin"
+python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
+./lean-rust/negative-native.sh
+make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
+    FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
+```
+
+[Main.lean](Main.lean) calls the interpreter in [Platform.lean](Platform.lean).
+The native build links the Linux host and static Lean runtime with the
+unused libuv initializer disabled. Otherwise its startup pipe write can
+consume an injected failure intended for the CLI's first write.
+[negative-native.sh](negative-native.sh) removes the merge guard in a
+temporary copy, checks that the dispatch proof fails, and runs an
+intentionally broken binary against the normal lost-receipt test. The
+production binary is left in place.
+
+## Earlier Rust CLI with generated Lean decisions
+
+The Cargo entry point remains available for comparison. From this
+directory run `cargo test --locked` and `cargo build --locked --release`.
+It produces `target/release/tig`. All timings in the following sections
+describe that earlier Rust executable. The native Lean executable has a
+separate proof boundary and requires its own measurements.
 
 [build.rs](build.rs) checks [Core.lean](Core.lean) and runs the
 [emitter](Kernel.lean) with warnings treated as errors.
@@ -98,7 +136,7 @@ writer or rollback to an older complete store was not tested. CLI parity
 was checked with inherited standard streams, including failing writes,
 without testing already-closed file descriptors.
 
-## Reproduce the comparison
+### Reproduce the Rust comparison
 
 On native x86-64 Linux, use the reference executable matching the
 [recorded Rattle digest](../evidence/current/verification.txt). Run from
@@ -151,7 +189,7 @@ fi
 grep -F "AssertionError: ('expected conflict', ('put', 'main'" "$work/error"
 ```
 
-## Native observations
+### Earlier native Rust observations
 
 [measure.sh](measure.sh) invokes the unchanged [bench.mk](../bench.mk)
 on the same shared AMD Ryzen 5 3600 Linux host, pinned to logical CPUs
@@ -178,7 +216,7 @@ recovery. [Raw results](evidence/native.txt) include release-relative
 worker latencies, nearest-rank p50 and p95, setup and burst in microseconds,
 and refs elapsed time in nanoseconds. No emulated results enter this table.
 
-## Provenance
+### Earlier Rust provenance
 
 The [input manifest](evidence/sources.sha256) binds sources and observations
 at the versions in [96d7757](https://github.com/vtemian/tig/tree/96d775713d624c04931b1102ed04550627bdcfa8/lean-rust).
