@@ -21,6 +21,32 @@ fi
 grep -Eq 'Extends.trans .* saved' "$work/weak.log"
 echo "caught removal of durable object retention"
 
+# The object-directory barrier must retain the entire batch. Weakening
+# this to a subset still preserves old reads, but no longer guarantees
+# that the visible journal can be audited after a crash.
+lean -DwarningAsError=true Restart.lean
+mkdir "$work/partial"
+(
+    cd "$work/partial"
+    export LEAN_PATH="$PWD:$original"
+    sed 's/crossed pre = true → kept = p.batch/crossed pre = true → kept ⊆ p.batch/' \
+        "$OLDPWD/Readback.lean" > Readback.lean
+    grep -Fq 'crossed pre = true → kept ⊆ p.batch' Readback.lean
+    lean -DwarningAsError=true -o Readback.olean Readback.lean
+    for module in Materialize Closure Publication; do
+        cp "$OLDPWD/$module.lean" .
+        lean -DwarningAsError=true -o "$module.olean" "$module.lean"
+    done
+    cp "$OLDPWD/Restart.lean" .
+    if lean -DwarningAsError=true Restart.lean > partial.log 2>&1; then
+        echo "post-barrier subset survived the recovery proof" >&2
+        exit 1
+    fi
+    grep -Fq 'synced yes' partial.log
+    grep -Fq '∈ p.batch' partial.log
+    echo "caught incomplete installation after the directory barrier"
+)
+
 # Mutate only cat dispatch. Ignore the requested ID and read main's tip.
 sed 's/\["cat",id,key\] => query (·.cat id key)/["cat",_id,key] => query fun v => do v.cat (← v.current "main") key/' \
   Main.lean > "$work/Main.lean"

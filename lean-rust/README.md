@@ -82,8 +82,8 @@ checks that weakening the readability premise and restricting recovery to
 the newest root both break the proofs. It removes a superseded payload
 in a disposable repository and confirms that the mutant reports success
 while the original CLI rejects the damaged store.
-[negative-readback.sh](negative-readback.sh) checks the durable file
-assumption and catches a `cat` command that silently reads the latest
+[negative-readback.sh](negative-readback.sh) checks durable file
+retention, rejects an incomplete batch after the directory sync and catches a `cat` command that silently reads the latest
 version instead of the requested historical binary payload.
 
 See the [Lean verification record](evidence/lean-checks.txt) for the
