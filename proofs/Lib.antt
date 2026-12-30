@@ -141,7 +141,7 @@ from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, b
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk, duplicate, patch-error, FailedBlob
 from Rattle.kernel.specs use AuditFailure, Decoded, FailedSlots, start-roots, visit-root
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
-from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
+from Rattle.kernel.specs use agrees, Edited, FailedPreparation, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
 from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited, Loaded, journal-file
@@ -2506,6 +2506,75 @@ stored-conflict id expected incoming old left right root lhs rhs bad =
       (λ eq. distinct.1 (grind_qf only (ax, cx, eq))),
       (λ eq. distinct.2 (grind_qf only (bx, cx, eq))))))
 
+-- If replay accepted the journal, every published snapshot is in
+-- its name table. Keep this fact even when reading the root fails.
+pub known-id : {events : List WireEvent} {tail seal : Bytes} {original names : List Bytes}
+    {initial table : Index} {rows : List Entry} →
+  Replayed events [] [] tail original initial names table rows seal →
+  (id : Bytes) → published-in id false events ≡ true → Known table rows id
+known-id {rows = rows} (_, ordered, reversed, fields, footer, ids, _, ok) id published =
+  let audited = (checked rows (length ordered, footer) ids ok).0 in
+  let (i, named, present) = parents.locate fields (rw (← reversed) audited) id published refl in
+  (i, named, grind_qf only (reversed, present))
+
+-- A second check in the editor cannot contradict the first. On an
+-- intact preflight the editor can only fail during preparation, reject
+-- the computed ID, or attempt to publish that same ID.
+abbrev pub EditStage : Dictionary → ℕ → Entries → List Candidate → List Entry →
+  Bytes → Bytes → Bytes → Bytes → Bytes → Bytes → Entries →
+  Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+EditStage source fd old prior rows prefix seal name expected incoming guard changes before done closed end answer status =
+  (Walk fd before done ×
+   (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
+     (tested : Dictionary) × Preserves source tested × Known tested.1 rows expected ×
+     FailedPreparation tested.1 fd old prior rows expected incoming changes before done error) ⊎
+    ((pending : Entries) × (batch : List Candidate) × (next : Bytes) ×
+     (built : BuiltEdit fd old prior rows expected incoming changes before done pending batch next) ×
+     (next ≡ address (snapshot expected incoming built.8)) × (guard ≢ []) × (guard ≢ next) ×
+     Rejected (literal "conflict") 3 closed end answer status))) ⊎
+  ((ready : Trace) × (pending : Entries) × (batch : List Candidate) × (next : Bytes) ×
+   (built : BuiltEdit fd old prior rows expected incoming changes before ready pending batch next) ×
+   (next ≡ address (snapshot expected incoming built.8)) × ((guard ≡ []) ⊎ (guard ≡ next)) ×
+   (initial : Dictionary) × Preserves source initial ×
+   Named initial.1 prior (bucket-ids built.9 ++ [ next ]) [] batch ×
+   Replied (Committed fd pending initial prefix seal name expected next guard rows batch ready done) answer)
+
+edit-stage : {fd : ℕ} {read loaded before done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry}
+    {answer : Result Bytes Bytes} {status : ℕ} {old : Entries} {prior : List Candidate} →
+  (prefix name expected incoming guard : Bytes) (changes : Entries) (source : Dictionary) →
+  Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  Preserves (names, table) source →
+  Replied (Edited source fd old prior rows prefix seal name expected incoming guard changes before done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+  EditStage source fd old prior rows prefix seal name expected incoming guard changes before done closed end answer status
+edit-stage _ name expected _ _ _ _ seed facts grew
+    (_, inl (_, _, _, (_, more, inl (e, failed, _, _))), _) _ valid same-id =
+  let choice = expected-from-journal {name = name} {expected = expected} {error = some e}
+    seed facts (grow-both grew more) failed in
+  absurd (grind_qf only (valid, same-id, choice, same-bytes expected))
+edit-stage {events = events} _ name expected _ _ _ _ _ facts grew
+    (_, inl (error, err, walk, (tested, more, inr (_, inl failed))), line) sent valid same-id =
+  let live = closure.previous name [] expected events (λ bad. absurd grind_qf) same-id in
+  let (i, named, present) = known-id facts.0 expected live in
+  inl (walk, inl (error, grind_qf only (err, line),
+    elim sent [
+      inl ok ↦ grind_qf only (err, line, ok.0)
+    | inr bad ↦ grind_qf only (err, line, bad.0)
+    ], tested, more, (i, more.0 expected i (grew.0 expected i named), present), failed))
+edit-stage _ _ _ _ guard _ _ _ _ _
+    (_, inl (_, err, walk, (_, _, inr (_, inr (pending, batch, next, built, mismatch, reason)))), line) sent _ _ =
+  inl (walk, inr (pending, batch, next, built, built.18.0,
+    (λ eq. absurd (grind_qf only (eq, mismatch))),
+    (λ eq. absurd (grind_qf only (eq, mismatch, same-bytes next))),
+    rejected (literal "conflict") (grind_qf only (err, reason, line)) sent refl grind_qf))
+edit-stage _ _ _ _ guard _ _ _ _ _
+    (raw, inr (ready, pending, batch, next, built, agree, initial, growth, committed, named), line) _ _ _ =
+  inr (ready, pending, batch, next, built, built.18.0, guard-matches guard next agree,
+    initial, growth, named, (raw, committed, line))
+
 -- Classify every normal return after the expected head has matched.
 -- Only the last arm can enter the editor or mutate storage.
 abbrev pub MergeStage : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Bytes → Bytes →
@@ -2527,9 +2596,8 @@ MergeStage table fd rows events prefix seal name expected incoming guard loaded 
        Rejected (literal "conflict") 3 closed end answer status))) ⊎
     ((planned : Trace) × (changes : Entries) ×
      MergePlan table fd rows events expected incoming loaded planned changes ×
-     (start : Dictionary) × Replied
-       (Edited start fd [] [] rows prefix seal name expected incoming (required-id guard) changes planned done)
-       answer)))
+     (start : Dictionary) × EditStage start fd [] [] rows prefix seal name expected incoming
+       (required-id guard) changes planned done closed end answer status)))
 
 merge-stage : {fd : ℕ} {read loaded done closed end : Trace} {events : List WireEvent}
     {tail prefix seal name expected incoming : Bytes} {guard : Option Bytes} {original names : List Bytes}
@@ -2579,9 +2647,12 @@ merge-stage {expected = expected} {incoming}
     inr (ancestor, ours, old, left, right, root, lhs, rhs, bad,
       stored-conflict original expected incoming old left right root lhs rhs bad,
       rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf))))
-merge-stage seed facts (raw, (tested, grew, inr (_, inr (valid, planned, changes, plan, start, _, edited))), line)
-    _ _ _ =
-  inr (valid, inr (inr (planned, changes, plan-inputs seed facts (tested, grew, plan), start, (raw, edited, line))))
+merge-stage {prefix = prefix} {name = name} {expected} {incoming} {guard}
+    seed facts (raw, (tested, grew, inr (_, inr (valid, planned, changes, plan, start, more, edited))), line)
+    sent good current =
+  inr (valid, inr (inr (planned, changes, plan-inputs seed facts (tested, grew, plan), start,
+    edit-stage prefix name expected incoming (required-id guard) changes start seed facts
+      (grow-both grew more) (raw, edited, line) sent good current)))
 
 -- The first failure after preflight is either a parser error with
 -- no I/O or a specific failed reservation after the consumed prefix.
@@ -2598,7 +2669,7 @@ PatchStage source fd rows prefix seal name expected work dup loaded done closed 
     ((staged : Trace) × (pending : Entries) × (checked : List Candidate) ×
      StagedBlobs fd [] [] loaded objects [] pending checked staged ×
      (start : Dictionary) × Preserves source start × Named start.1 [] (blob-ids objects) [] checked ×
-     Replied (Edited start fd pending checked rows prefix seal name expected [] [] changes staged done) answer)))
+     EditStage start fd pending checked rows prefix seal name expected [] [] changes staged done closed end answer status)))
 
 parse-status : (dup : Bool) → response (Err (patch-error dup)) (λ e. e) ≡
   (2, patch-error dup ++ [ 10 ], 1)
@@ -2628,11 +2699,13 @@ patch-stage _ _ _ _ _ _ _
   let result = reservation.refusal error failure.7.0 in
   inr (changes, objects, plan, inl (error, pending, checked, failure, result.0, failure.7.1, walk,
     rejected error (grind_qf only (err, line)) sent result.1 grind_qf))
-patch-stage _ _ _ _ _ _ _
+patch-stage prefix name expected _ _ seed facts
     (raw, (_, tested, inr (_, inr (changes, objects, plan, staged, pending, checked, prepared,
-        start, grew, edited, named))), line) _ _ _ =
+        start, grew, edited, named))), line) sent good current =
   inr (changes, objects, plan, inr (staged, pending, checked, prepared,
-    start, grow-both tested grew, named, (raw, edited, line)))
+    start, grow-both tested grew, named,
+    edit-stage prefix name expected [] [] changes start seed facts (grow-both tested grew)
+      (raw, edited, line) sent good current))
 
 -- Classify every normal exit for an existing repository, including
 -- read commands. A failed replay can never proceed to dispatch.
