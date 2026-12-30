@@ -449,6 +449,23 @@ copy falls outside those rules and can pass recovery.
   `conflict-after` composes a successful update and a competing writer
   using the same ref and well-formed expectation. If the second loads
   the journal installed by the first, it must report a conflict.
+* [Branch creation](proofs/Lib.antt) has a separate check because
+  the expected tip is always absent. `cli-branch-decision` retains
+  attachment and replay failures on any normal exit. After replay,
+  `BranchStage` gives status 1 for an invalid ref before any target
+  read. A valid ref first requires a target read. This can fail
+  even if the name is taken. For a decoded target, `branch-check`
+  determines the exact authorization code from the chronological
+  events, including the seal, sequence and token checks. An occupied
+  name yields `conflict` with status 3. A free name with an unpublished
+  target yields `invalid publication` with status 1. Only a free
+  name and published target can reach journal recording.
+  `branch-after` composes the winner's extension with a second
+  process that replayed those journal bytes. For a valid name and
+  an already published target in the intact, readable graph, the
+  second attempt on that name performs only reads before closing
+  and reports a conflict even if stderr fails. The processes need
+  not use the same target or assign the same tokens.
 * Given the loaded name table and newest-first rows, `current` looks up
   the ref without inserting it and returns its token and latest tip.
   An absent token or zero tip gives `unknown ref`. The [history function](src/cli.rt)
@@ -961,7 +978,7 @@ make test
 
 ## Evidence
 
-[Runtime 9101bd5](https://github.com/vtemian/tig/tree/9101bd5f7c797b7abe0357ae4b74bec2800e41e4)
+[Runtime e655801](https://github.com/vtemian/tig/tree/e65580186ea7520d03f8b2e9c791bbf07f3e866c)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -969,7 +986,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/refquery2` the extraction.
+call tables, `inputs` the build inputs and `out/raceproof2` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -995,7 +1012,9 @@ which computes status 3. An eighth control made the codec self-test
 slice one byte past the end of its buffer. Rattle rejected the
 subslice bounds obligation. A ninth control changed the result-ID
 mismatch diagnostic from `conflict` to `invalid key`. AnTT rejected
-the guard return proof in `Preparation.antt`.
+the guard return proof in `Preparation.antt`. A tenth control required
+status 1 for a losing branch creator. AnTT rejected `branch-taken`
+because the checked conflict status is 3.
 Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
@@ -1065,7 +1084,10 @@ stops before the second. A successful `cat` then opens the selected
 snapshot, bucket and blob with names computed independently. A missing
 slot stops at the snapshot. The test also installs a correctly hashed
 snapshot outside the journal. Both `cat` and `ls` reject it without
-opening it. The fixture checks the exact JSON listing of the tip,
+opening it. Branch creation reads it and rejects a free name with
+`invalid publication` and an occupied name with `conflict`. Removing
+that file changes the occupied-name response to `missing object`.
+The fixture checks the exact JSON listing of the tip,
 then removes a blob and checks for a missing object error and
 empty stdout. A separate recovery fixture has four
 distinct snapshots and a duplicate branch tip. It checks all 16
@@ -1082,7 +1104,12 @@ It compares the rename destinations to independently hashed files for
 a shared blob, two buckets and one snapshot. A new ref replaces only
 the journal. Branch attempts with an occupied ref, invalid name or
 missing target produce no rename or receipt and leave the journal
-unchanged. A separate single-file edit checks call order and injects
+unchanged. A failed stderr write on the occupied name preserves
+status 3. In a separate race, twelve processes try to create one
+branch from twelve published snapshots. The test checks a single
+receipt, eleven conflicts, a one-entry log matching the winning
+snapshot and successful recovery.
+A separate single-file edit checks call order and injects
 EIO at six syncs, four renames and the first staging close, one failure
 per invocation. Each failure produces no receipt. Recovery sees the
 new tip after the last directory sync fails. The other cases preserve
