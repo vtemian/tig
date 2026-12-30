@@ -90,7 +90,9 @@ abbrev pub tree-assemble {𝓁} : tree-assemble-given {𝓁, _}
 tree-assemble = record {
   loop-pair = λ n. IsExact n.pair-iterator ×
     (model.prepare n.root n.inputs.now n.steps n.pair-iterator.left ≡
-     model.assemble n.args.root n.args.changes n.args.inputs.now);
+     model.assemble n.args.root n.args.changes n.args.inputs.now) ×
+    ((model.prepare-problem n.root n.inputs.now n.pair-iterator.left).0 ≡
+     (model.assembly-problem n.args.root n.args.changes n.args.inputs.now).0);
 }
 
 abbrev pub tree-build {𝓁} : tree-build-given {𝓁, _}
@@ -145,7 +147,9 @@ abbrev pub store-decode_journal {𝓁} : store-decode_journal-given {𝓁, _}
 store-decode_journal = record {
   loop-budget = λ n. (length n.r.rest.now ≤ length n.log.now) ×
     (model.scan-journal n.log.now n.prior n.events n.r.rest.now n.budget-iterator ≡
-     model.decode-journal n.log.now);
+     model.decode-journal n.log.now) ×
+    ((model.log-problem n.prior n.r.rest.now n.budget-iterator).0 ≡
+     (model.journal-problem n.log.now).0);
 }
 
 abbrev pub patch-plan {𝓁} : patch-plan-given {𝓁, _}
@@ -201,7 +205,9 @@ abbrev pub codec-read_pairs {𝓁} : codec-read_pairs-given {𝓁, _}
 codec-read_pairs = record {
   loop-budget = λ n. (length n.input.rest.now ≤ length n.budget-iterator) ×
       (model.scan n.root n.last n.map n.input.rest.now n.budget-iterator ≡
-       model.decode-pairs n.root n.bytes.now);
+       model.decode-pairs n.root n.bytes.now) ×
+      ((model.pairs-problem n.root n.last n.input.rest.now n.budget-iterator).0 ≡
+       (model.pairs-problem n.root [] n.bytes.now n.bytes.now).0);
 }
 
 abbrev pub codec-pairs {𝓁} : codec-pairs-given {𝓁, _}

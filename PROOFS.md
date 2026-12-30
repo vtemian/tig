@@ -639,8 +639,8 @@ copy falls outside those rules and can pass recovery.
   and the failed root, bucket or blob check. Each failure uses the
   actual token for the requested ID, even after dictionary growth.
   `unreadable-input` excludes this case when the published graph is
-  closed and its objects readable. On damaged storage some errors
-  still lack an exact diagnostic proof.
+  closed and its objects readable. On a failed decode, the proof
+  retains the bytes read and the exact message the decoder chose.
   On a file conflict `FileConflict` gives a path with pairwise distinct
   base, local and incoming file IDs or absence. Under stable reads
   their payloads or absence are also pairwise distinct. This follows
@@ -943,6 +943,19 @@ copy falls outside those rules and can pass recovery.
   status 3 even on stderr failure and allows only probes in the
   editor. Publication requires an empty guard or equality to that ID.
   A matching guard alone cannot guarantee publication.
+* [Decoder failures](specs/Lib.antt) bind a rejection to the precise
+  message for the failing bytes. `Problem` pairs each message with
+  the proof that its diagnostic uses stderr, LF and status 1.
+  The pair and journal scans maintain the same rejection message
+  as they consume valid frames. A truncated field takes precedence
+  over UTF-8 validation. An event with invalid fields fails before
+  seal comparison. `JournalRead` and `Explained` carry these results
+  through journal, snapshot, bucket and blob reads.
+* [Assembly](src/tree.rt) checks the patch keys, then the existing
+  buckets in slot order, then applies the edits. `assembly-problem`
+  follows this order on rejection. For example, an unreadable bucket
+  during prefetch or a bad digest during assembly can stop the edit
+  before a deletion of a missing key would be noticed.
 * [Repository setup](proofs/Attach.antt) fails with status 1 for
   rejected paths, mkdir, open, lock and parent directory errors.
   `attach-failure` includes the diagnostic write attempt. On every
@@ -984,8 +997,7 @@ copy falls outside those rules and can pass recovery.
    the chosen journal and required files being stable and readable.
    The proof identifies the phase that rejected an edit. For example,
    assembly rejection requires the reference computation to return
-   `none`. Some decoding and preparation failures still allow more
-   than one diagnostic or nonzero status. The proof does not establish
+   `none` and the matching error message. The proof does not establish
    that every valid edit succeeds.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -1030,7 +1042,7 @@ make test
 
 ## Evidence
 
-[Runtime 5359430](https://github.com/vtemian/tig/tree/53594305f8431483ab2ca6d321f4dd5209bb49ab)
+[Runtime c9d5f06](https://github.com/vtemian/tig/tree/c9d5f06fbaa513567e183bc9d1affec9cf3cf6e4)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -1038,7 +1050,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/recording1` the extraction.
+call tables, `inputs` the build inputs and `out/exactdecode1` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1071,6 +1083,8 @@ required every path to retain its old payload after a visible patch.
 AnTT rejected `visible-patch` where the proof reads the edited result.
 A twelfth control required an empty second parent for a visible merge.
 AnTT rejected the mismatch with the incoming ID in `visible-merge`.
+A thirteenth control changed the truncated field diagnostic to
+`conflict`. The checker rejected the error return in `Reader::text`.
 Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
@@ -1173,6 +1187,12 @@ the old journal and allow retry. The fixture repeats all 11 failures
 with stderr on `/dev/full`, checks the failed diagnostic write and
 status 1, and compares the journal bytes. The directory fixture also
 repeats four setup failures with stderr on `/dev/full`.
+
+`make test-diagnostics` checks six malformed branch targets stored
+under their correct hashes, two invalid edits and five malformed
+journals. All 13 cases check the exact diagnostic, status 1, empty
+stdout and unchanged journal. Each runs again with stderr on
+`/dev/full` to check the status and journal despite output failure.
 
 `make test-stale` loses a put receipt, restores the old contents,
 merges a side branch and loses the merge receipt. It compares all

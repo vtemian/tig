@@ -66,8 +66,9 @@ impl<'a> Reader<'a> {
             elim result [
               Ok s ↦ (specs.text self.old.rest.now ≡ Some (s, self.new.rest.now))
                   × (length self.new.rest.now < length self.old.rest.now)
-            | Err _ ↦ (specs.text self.old.rest.now ≡ None)
+            | Err e ↦ (specs.text self.old.rest.now ≡ None)
                   × (self.new.rest.now ≡ self.old.rest.now)
+                  × (e.now ≡ (specs.field-problem self.old.rest.now).0)
             ]
         }
     {
@@ -218,7 +219,8 @@ fn entry(input: &mut Reader, root: bool, last: &String) -> Check<(String, String
           Ok kv ↦ (specs.entry root last.now input.old.rest.now ≡
                       Some (kv.0, kv.1, input.new.rest.now))
                     × (length input.new.rest.now < length input.old.rest.now)
-        | Err _ ↦ specs.entry root last.now input.old.rest.now ≡ None
+        | Err e ↦ (specs.entry root last.now input.old.rest.now ≡ None)
+                × (e.now ≡ (specs.entry-problem root last.now input.old.rest.now).0)
         ]
     }
 {
@@ -239,7 +241,8 @@ fn read_pairs(bytes: &[u8], root: bool) -> Check<Map>
     ensures {
         elim result [
           Ok entries ↦ specs.decode-pairs root bytes.now ≡ Some entries
-        | Err _ ↦ specs.decode-pairs root bytes.now ≡ None
+        | Err e ↦ (specs.decode-pairs root bytes.now ≡ None)
+                × (e.now ≡ (specs.pairs-problem root [] bytes.now bytes.now).0)
         ]
     }
 {
@@ -276,7 +279,8 @@ pub fn read_blob(bytes: &[u8]) -> Check<Vec<u8>>
     ensures {
         elim result [
           Ok value ↦ specs.decode-blob bytes.now ≡ Some value
-        | Err _ ↦ specs.decode-blob bytes.now ≡ None
+        | Err e ↦ (specs.decode-blob bytes.now ≡ None)
+                × (e.now ≡ (specs.blob-problem bytes.now).0)
         ]
     }
 {
@@ -289,7 +293,8 @@ pub fn read_bucket(bytes: &[u8]) -> Check<Map>
     ensures {
         elim result [
           Ok tree ↦ specs.decode-bucket bytes.now ≡ Some tree
-        | Err _ ↦ specs.decode-bucket bytes.now ≡ None
+        | Err e ↦ (specs.decode-bucket bytes.now ≡ None)
+                × (e.now ≡ (specs.bucket-problem bytes.now).0)
         ]
     }
 {
@@ -304,7 +309,8 @@ pub fn snapshot(bytes: &[u8]) -> Check<Snapshot>
     ensures {
         elim result [
           Ok s ↦ specs.decode-snapshot bytes.now ≡ Some (s.first, s.second, s.tree)
-        | Err _ ↦ specs.decode-snapshot bytes.now ≡ None
+        | Err e ↦ (specs.decode-snapshot bytes.now ≡ None)
+                × (e.now ≡ (specs.snapshot-problem bytes.now).0)
         ]
     }
 {

@@ -750,8 +750,39 @@ test-tree: test-store
 	printf z | t put fork "$$first" k157 && exit 1 || test $$? = 1; \
 	test "$$(t head fork)" = "$$first"
 
+# Correct addresses force the object decoder to handle bad frames.
+.PHONY: test-diagnostics
+test-diagnostics:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; export LC_ALL=C; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	root=$$(t init); cp "$$d/repo/journal" "$$d/good"; \
+	empty() { printf '\0%.0s' {1..8}; }; \
+	id() { printf '@\0\0\0\0\0\0\0%s' "$$1"; }; \
+	reject() { local message=$$1; shift; cp "$$d/repo/journal" "$$d/prior"; \
+	  for dest in "$$d/error" /dev/full; do \
+	    t "$$@" </dev/null >"$$d/out" 2>"$$dest" && exit 1 || test $$? = 1; \
+	    test ! -s "$$d/out"; cmp "$$d/prior" "$$d/repo/journal"; \
+	  done; printf '%s\n' "$$message" | cmp - "$$d/error"; }; \
+	target() { local addr; addr=$$(sha256sum "$$d/body" | cut -d' ' -f1); \
+	  cp "$$d/body" "$$d/repo/$$addr"; reject "$$1" branch trial "$$addr"; }; \
+	printf 'blob\0x' >"$$d/body"; target 'expected snapshot'; \
+	printf 'snapshot\0\007' >"$$d/body"; target 'truncated field'; \
+	printf 'snapshot\0\001\0\0\0\0\0\0\0\377' >"$$d/body"; target 'invalid UTF-8'; \
+	{ printf 'snapshot\0'; empty; id "$$root"; } >"$$d/body"; target 'invalid snapshot parent'; \
+	pair() { printf '\002\0\0\0\0\0\0\0%s' "$$1"; id "$$root"; }; \
+	{ printf 'snapshot\0'; empty; empty; pair 01; pair ZZ; } >"$$d/body"; target 'invalid bucket slot'; \
+	{ printf 'snapshot\0'; empty; empty; pair 01; pair 01; } >"$$d/body"; target 'invalid or unordered entry'; \
+	reject 'invalid key' rm main "$$root" ../x; reject 'unknown key' rm main "$$root" absent; \
+	journal() { cat >"$$d/repo/journal"; reject "$$1" recover; }; \
+	printf 'Tig 1\n' | journal 'missing journal footer'; \
+	head -c -1 "$$d/good" | journal 'truncated field'; \
+	{ head -c -80 "$$d/good"; printf '\001\0\0\0\0\0\0\0\377'; } | journal 'invalid UTF-8'; \
+	{ head -c 14 "$$d/good"; printf 'bad '; tail -c +19 "$$d/good"; } | journal 'invalid event'; \
+	{ cat "$$d/good"; printf x; } | journal 'trailing journal data'; \
+	cp "$$d/good" "$$d/repo/journal"; test "$$(t recover)" = "{\"main\":\"$$root\"}"
+
 .PHONY: test-store
-test-store: test-codec
+test-store: test-codec test-diagnostics
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); test "$$base" = "$$(t head main)"; \
@@ -854,7 +885,10 @@ evidence:
 	parent_rev=$$(sed -n 's/^Parent control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$parent_rev:proofs/Lib.antt" | sed '/^VisibleMerge table rows events expected incoming guard _ final next =/,/^visible-merge :/s/ParentPair final next expected incoming/ParentPair final next expected []/' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/skipsecond1/proofs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev, $$patch_rev and $$parent_rev"
+	field_rev=$$(sed -n 's/^Field control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$field_rev:src/codec.rt" | sed 's/Err("truncated field")/Err("conflict")/' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/falsefield1/src/codec.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev, $$patch_rev, $$parent_rev and $$field_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

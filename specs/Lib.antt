@@ -3,7 +3,7 @@ from native.Bool use eqb
 from native.List use length, get_or, get_elem?, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌, map, reverse
-from std.Path use ◌≡◌
+from std.Path use ◌≡◌, refl
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use Result, Ok, Err
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
@@ -977,6 +977,61 @@ diagnostic reason =
   let usage = [ 117, 115, 97, 103, 101 ] in
   (2, reason ++ [ 10 ], cond (same reason conflict) 3 (cond (same reason usage) 2 1))
 
+-- These selectors are used only when the corresponding decoder rejects.
+-- Each diagnostic carries its exit classification, even on a failed write.
+abbrev pub Problem : Type 0
+Problem = (reason : Bytes) × (diagnostic reason ≡ (2, reason ++ [ 10 ], 1))
+
+abbrev pub field-problem : Bytes → Problem
+field-problem input = elim (field input) [
+    none ↦ (literal "truncated field", refl)
+  | some _ ↦ (literal "invalid UTF-8", refl)
+]
+
+abbrev pub entry-problem : Bool → Bytes → Bytes → Problem
+entry-problem root last input = elim (text input) [
+    none ↦ field-problem input
+  | some key ↦ elim (text key.1) [
+      none ↦ field-problem key.1
+    | some value ↦ cond (follows key.0 last && hexword value.0 64)
+        (cond root (literal "invalid bucket slot", refl) (literal "invalid key", refl))
+        (literal "invalid or unordered entry", refl)
+    ]
+]
+
+abbrev pub pairs-problem : Bool → Bytes → Bytes → Bytes → Problem
+pairs-problem root last input [] = entry-problem root last input
+pairs-problem root last input (_ ∷ budget) = elim (entry root last input) [
+    none ↦ entry-problem root last input
+  | some kv ↦ pairs-problem root kv.0 kv.2 budget
+]
+
+abbrev pub blob-problem : Bytes → Problem
+blob-problem _ = (literal "expected blob", refl)
+
+abbrev pub bucket-problem : Bytes → Problem
+bucket-problem bytes = elim (strip bytes [ 98, 117, 99, 107, 101, 116, 0 ]) [
+    none ↦ (literal "expected bucket", refl)
+  | some rest ↦ elim (decode-pairs false rest) [
+      none ↦ pairs-problem false [] rest rest
+    | some _ ↦ (literal "empty bucket", refl)
+    ]
+]
+
+abbrev pub snapshot-problem : Bytes → Problem
+snapshot-problem bytes = elim (strip bytes [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ]) [
+    none ↦ (literal "expected snapshot", refl)
+  | some rest ↦ elim (text rest) [
+      none ↦ field-problem rest
+    | some first ↦ elim (text first.1) [
+        none ↦ field-problem first.1
+      | some second ↦ cond (parents first.0 second.0)
+          (pairs-problem true [] second.1 second.1)
+          (literal "invalid snapshot parent", refl)
+      ]
+    ]
+]
+
 abbrev pub response : {E : Type 0} → Result Bytes E → (E → Bytes) → ℕ × Bytes × ℕ
 response (Ok bytes) _ = (1, bytes, 0)
 response (Err error) reason = diagnostic (reason error)
@@ -1069,6 +1124,46 @@ decode-journal log =
   | some rest ↦ scan-journal log [] [] rest rest
   ]
 
+-- Replay stops on the first invalid frame. Read the fields in the
+-- same order as read-event, distinguishing syntax from a wrong seal.
+abbrev pub event-problem : Bytes → Problem
+event-problem input = elim (text input) [
+    none ↦ field-problem input
+  | some name ↦ elim (text name.1) [
+      none ↦ field-problem name.1
+    | some expected ↦ elim (text expected.1) [
+        none ↦ field-problem expected.1
+      | some next ↦ elim (text next.1) [
+          none ↦ field-problem next.1
+        | some seal ↦
+          let valid = cond (eqb (length expected.0) 0) true (hexword expected.0 64) in
+          cond (refname name.0 && (valid && (hexword next.0 64 && hexword seal.0 64)))
+            (literal "event seal mismatch", refl) (literal "invalid event", refl)
+        ]
+      ]
+    ]
+]
+
+abbrev pub log-problem : Bytes → Bytes → Bytes → Problem
+log-problem _ _ [] = (literal "missing journal footer", refl)
+log-problem prior input (_ ∷ budget) = elim (read-event prior input) [
+    none ↦ event-problem input
+  | some p ↦ elim p.0 [
+      some e ↦ log-problem e.3 p.1 budget
+    | none ↦ elim (text p.1) [
+        none ↦ field-problem p.1
+      | some tail ↦ cond (eqb (length tail.1) 0)
+          (literal "invalid journal footer", refl) (literal "trailing journal data", refl)
+      ]
+    ]
+]
+
+abbrev pub journal-problem : Bytes → Problem
+journal-problem log = elim (strip log [ 84, 105, 103, 32, 49, 10 ]) [
+    none ↦ (literal "unknown Tig format", refl)
+  | some rest ↦ log-problem [] rest rest
+]
+
 abbrev pub JournalRead : ℕ → List Exchange → List Exchange → Result WireLog Bytes → Type 0
 JournalRead dir before after (Ok decoded) =
   (bytes : Bytes) × Loaded dir journal-file before after (Ok (some bytes)) ×
@@ -1077,7 +1172,7 @@ JournalRead dir before after (Err error) =
   (((e : ℕ) × Loaded dir journal-file before after (Err e) × (error ≡ literal "missing journal")) ⊎
    (Loaded dir journal-file before after (Ok none) × (error ≡ literal "missing journal"))) ⊎
   ((bytes : Bytes) × Loaded dir journal-file before after (Ok (some bytes)) ×
-   (decode-journal bytes ≡ none))
+   (decode-journal bytes ≡ none) × (error ≡ (journal-problem bytes).0))
 
 -- Whether a command is valid and whether it consumes stdin.
 abbrev pub mode : T.cli-Request → Bool × Bool
@@ -1349,6 +1444,40 @@ assemble root edits inputs = elim (group [] edits) [
   | some groups ↦ prepare root inputs [] groups
 ]
 
+abbrev pub checked-bucket-problem : Bytes → Bytes → Problem
+checked-bucket-problem key bytes = elim (decode-bucket bytes) [
+    none ↦ bucket-problem bytes
+  | some _ ↦ elim (number key) [
+        none ↦ (literal "invalid slot", refl)
+      | some _ ↦ (literal "wrong bucket slot", refl)
+    ]
+]
+
+abbrev pub previous-problem : Entries → Bytes → Entries → Problem
+previous-problem root key inputs = elim (find-path key root) [
+    none ↦ (literal "missing bucket", refl)
+  | some id ↦ elim (find-path id inputs) [
+        none ↦ (literal "missing bucket", refl)
+      | some bytes ↦ cond (same id (address bytes))
+          (checked-bucket-problem key bytes) (literal "object digest mismatch", refl)
+    ]
+]
+
+-- All touched buckets are loaded before build can reject a deletion.
+-- Only consult this selector when prepare returned none.
+abbrev pub prepare-problem : Entries → Entries → Groups → Problem
+prepare-problem _ _ [] = (literal "unknown key", refl)
+prepare-problem root inputs (pair ∷ rest) = elim (previous root pair.0 inputs) [
+    none ↦ previous-problem root pair.0 inputs
+  | some _ ↦ prepare-problem root inputs rest
+]
+
+abbrev pub assembly-problem : Entries → Entries → Entries → Problem
+assembly-problem root edits inputs = elim (group [] edits) [
+    none ↦ (literal "invalid key", refl)
+  | some groups ↦ prepare-problem root inputs groups
+]
+
 abbrev pub link : ℕ → ℕ → Edge → Bool
 link kind slot e =
   cond (eqb kind 2) (eqb e.0 slot && eqb e.1 1)
@@ -1591,6 +1720,25 @@ Replayed events prior first tail names table next updated rows seal =
   (footer : ℕ) × (ids : List ℕ) × (token updated tail ≡ some footer) ×
   (recover (length ordered, footer) rows ids ≡ true)
 
+abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
+  List Exchange → List Exchange → Result A Bytes → Type 0
+Decoded dir pending id parse before after (Ok value) =
+  (bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ some value)
+Decoded dir pending id parse before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
+
+-- Preserve the decoder's diagnostic on every failed inspection of
+-- well-addressed bytes. Successful reads use the same byte witness.
+abbrev pub Explained : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
+  (Bytes → Problem) → List Exchange → List Exchange → Result A Bytes → Type 0
+Explained dir pending id parse _ before after (Ok value) =
+  Decoded dir pending id parse before after (Ok value)
+Explained dir pending id parse why before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) ×
+   (parse bytes ≡ none) × (error ≡ (why bytes).0))
+
 abbrev pub Targeted : ℕ → Entries → Bytes → Index → List Exchange → List Exchange →
   Result Target Bytes → Type 0
 Targeted dir pending id table before after (Ok target) =
@@ -1600,8 +1748,7 @@ Targeted dir pending id table before after (Ok target) =
   (target.0 ≡ 3) × (target.3 ≡ length tree) ×
   (token table first ≡ some target.1) × (token table second ≡ some target.2)
 Targeted dir pending id _ before after (Err error) =
-  Inspected dir pending id before after (Err error) ⊎
-  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (decode-snapshot bytes ≡ none))
+  Explained dir pending id decode-snapshot snapshot-problem before after (Err error)
 
 abbrev pub Targets : Type 0
 Targets = List (ℕ × Target)
@@ -1871,14 +2018,6 @@ merge-plan old left right = elim (collect old left right [] old) [
   | some changes ↦ collect old left right changes right
   ]
 
-abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
-  List Exchange → List Exchange → Result A Bytes → Type 0
-Decoded dir pending id parse before after (Ok value) =
-  (bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ some value)
-Decoded dir pending id parse before after (Err error) =
-  Inspected dir pending id before after (Err error) ⊎
-  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
-
 -- Recovery may reuse an earlier successful read. A bucket hit requires
 -- both its address and its slot. The separate blob cache uses empty tags.
 abbrev pub hit : Entries → Bytes → Bytes → Bool
@@ -1927,7 +2066,7 @@ abbrev pub Root : ℕ → Entries → List Entry → Bytes → List Exchange →
 Root dir pending rows id before after answer =
   (n : ℕ) ×
   (((seen n rows ≡ 0) × (after ≡ before) × (answer ≡ Err (literal "unpublished snapshot"))) ⊎
-   ((¬ (seen n rows ≡ 0)) × Decoded dir pending id decode-snapshot before after answer))
+   ((¬ (seen n rows ≡ 0)) × Explained dir pending id decode-snapshot snapshot-problem before after answer))
 
 -- Traverse the distinct historical snapshot IDs, including superseded
 -- targets. Thread both caches through all slots of every decoded root.
@@ -1950,7 +2089,7 @@ Audited dir pending names rows start end =
 -- entries. A matching cache hit cannot account for this failure.
 abbrev pub FailedBlobVisit : ℕ → Entries → Bytes → Entries → List Exchange → List Exchange → Bytes → Type 0
 FailedBlobVisit dir pending id cache start end error =
-  (hit cache id [] ≡ false) × Decoded dir pending id decode-blob start end (Err error)
+  (hit cache id [] ≡ false) × Explained dir pending id decode-blob blob-problem start end (Err error)
 
 abbrev pub FailedBlobs : ℕ → Entries → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
 FailedBlobs dir pending bucket cache start end error =
@@ -1962,7 +2101,7 @@ abbrev pub FailedBucketVisit : ℕ → Entries → Bytes → Bytes → Entries �
   List Exchange → List Exchange → Bytes → Type 0
 FailedBucketVisit dir pending key id buckets blobs start end error =
   (hit buckets id key ≡ false) ×
-  (Decoded dir pending id (λ b. validate-bucket b key) start end (Err error) ⊎
+  (Explained dir pending id (λ b. validate-bucket b key) (checked-bucket-problem key) start end (Err error) ⊎
    ((bucket : Entries) × (opened : List Exchange) ×
     Decoded dir pending id (λ b. validate-bucket b key) start opened (Ok bucket) ×
     FailedBlobs dir pending bucket blobs opened end error))
@@ -1978,7 +2117,7 @@ FailedGraph dir pending rows table roots start end error =
   (id marker : Bytes) × (rest buckets blobs : Entries) × (now : List Exchange) ×
   RootScan dir pending rows roots start ((id, marker) ∷ rest) buckets blobs now ×
   ((Root dir pending rows id now end (Err error) ×
-    (Known table rows id → Decoded dir pending id decode-snapshot now end (Err error))) ⊎
+    (Known table rows id → Explained dir pending id decode-snapshot snapshot-problem now end (Err error))) ⊎
    ((opened : List Exchange) × (first second : Bytes) × (tree : Entries) ×
     Root dir pending rows id now opened (Ok (first, second, tree)) ×
     FailedSlots dir pending tree buckets blobs opened end error))
@@ -1995,7 +2134,7 @@ abbrev pub Child : ℕ → Entries → Entries → Bytes → List Exchange → L
 Child dir pending bucket path before after answer =
   ((find-path path bucket ≡ none) × (after ≡ before) × (answer ≡ Err (literal "unknown key"))) ⊎
   ((id : Bytes) × (find-path path bucket ≡ some id) ×
-   Decoded dir pending id decode-blob before after answer)
+   Explained dir pending id decode-blob blob-problem before after answer)
 
 abbrev pub Searching : ℕ → Entries → Entries → Bytes → List Exchange → List Exchange → Type 0
 Searching dir pending tree path before now =
@@ -2012,7 +2151,7 @@ Searched dir pending tree path before after answer =
   let key = slot path in
   ((find-path key tree ≡ none) × (after ≡ before) × (answer ≡ Err (literal "unknown key"))) ⊎
   ((id : Bytes) × (find-path key tree ≡ some id) ×
-   (((error : Bytes) × Decoded dir pending id (λ b. validate-bucket b key) before after (Err error) ×
+   (((error : Bytes) × Explained dir pending id (λ b. validate-bucket b key) (checked-bucket-problem key) before after (Err error) ×
      (answer ≡ Err error)) ⊎
     ((middle : List Exchange) × (bucket : Entries) ×
      Decoded dir pending id (λ b. validate-bucket b key) before middle (Ok bucket) ×
@@ -2121,13 +2260,13 @@ abbrev pub BrokenBlob : ℕ → Entries → Entries → List Exchange → List E
 BrokenBlob dir pending m before after error =
   (path id : Bytes) × (rest : Entries) × (opened : List Exchange) ×
   Children false dir pending m before ((path, id) ∷ rest) [] opened ×
-  Decoded dir pending id decode-blob opened after (Err error)
+  Explained dir pending id decode-blob blob-problem opened after (Err error)
 
 abbrev pub BrokenTree : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
 BrokenTree dir pending tree before after error =
   (key id : Bytes) × (rest : Entries) × (edges : List Edge) × (opened : List Exchange) ×
   Children true dir pending tree before ((key, id) ∷ rest) edges opened ×
-  Decoded dir pending id (λ b. validate-bucket b key) opened after (Err error)
+  Explained dir pending id (λ b. validate-bucket b key) (checked-bucket-problem key) opened after (Err error)
 
 -- Blob validation and slot decoding both precede the reservation.
 abbrev pub FailedBucket : ℕ → Entries → List Candidate → List Exchange → List Output →
@@ -2138,7 +2277,8 @@ FailedBucket dir old prior before objects after new checked error =
   StagedBuckets dir old prior before objects ((key, entries, id, bytes) ∷ rest) pending batch middle ×
   (((new ≡ pending) × (checked ≡ batch) × BrokenBlob dir pending entries middle after error) ⊎
    ((verified : List Exchange) × Children false dir pending entries middle [] [] verified ×
-    (((new ≡ pending) × (checked ≡ batch) × (after ≡ verified) × (number key ≡ none)) ⊎
+    (((new ≡ pending) × (checked ≡ batch) × (after ≡ verified) × (number key ≡ none) ×
+      (error ≡ literal "invalid slot")) ⊎
      ((tag : ℕ) × (number key ≡ some tag) ×
       Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Err error)))))
 
@@ -2177,13 +2317,14 @@ abbrev pub FailedPreparation : Index → ℕ → Entries → List Candidate → 
   List Exchange → List Exchange → Bytes → Type 0
 FailedPreparation table dir old prior rows expected incoming changes before after error =
   (Root dir old rows expected before after (Err error) ×
-   (Known table rows expected → Decoded dir old expected decode-snapshot before after (Err error))) ⊎
+   (Known table rows expected → Explained dir old expected decode-snapshot snapshot-problem before after (Err error))) ⊎
   ((loaded : List Exchange) × (first second : Bytes) × (root : Entries) ×
    Root dir old rows expected before loaded (Ok (first, second, root)) ×
    (FailedInput dir old root changes loaded after error ⊎
     ((fetched : List Exchange) × (inputs : Entries) ×
      Prefetched dir old root changes loaded [] inputs fetched ×
-     (((assemble root changes inputs ≡ none) × (after ≡ fetched)) ⊎
+     (((assemble root changes inputs ≡ none) × (error ≡ (assembly-problem root changes inputs).0) ×
+       (after ≡ fetched)) ⊎
       ((tree : Entries) × (out : List Output) × (assemble root changes inputs ≡ some (tree, out)) ×
        FailedSubmission dir old prior expected incoming tree out fetched after error)))))
 
@@ -2326,7 +2467,7 @@ BrokenManifest source dir pending rows id before after error =
    (rest : Entries) × (now : List Exchange) ×
    (scan : Listing dir pending rows id before now first second tree ((key, child) ∷ rest) acc) ×
    Identified source id scan.1.0 ×
-   (Decoded dir pending child (λ raw. validate-bucket raw key) now after (Err error) ⊎
+   (Explained dir pending child (λ raw. validate-bucket raw key) (checked-bucket-problem key) now after (Err error) ⊎
     ((opened : List Exchange) × (m : Entries) ×
      Decoded dir pending child (λ raw. validate-bucket raw key) now opened (Ok m) ×
      BrokenBlob dir pending m opened after error)))

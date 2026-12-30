@@ -19,16 +19,16 @@ from std.Option use Option, some, none
 from std.Path use ◌≡◌, refl
 from std.Bool use true, false
 from RattleGenerated.Prelude use Ok, Err
-from Rattle.kernel.specs use BrokenManifest, BrokenBlob, Dictionary, Walk, Known, Decoded
+from Rattle.kernel.specs use BrokenManifest, BrokenBlob, Dictionary, Walk, Known, Decoded, Explained, checked-bucket-problem, blob-problem
 from Rattle.kernel.specs use decode-snapshot, decode-blob, Edge, Children, unvisited, checked-blob, checked-bucket
-from Rattle.kernel.crate.proofs.Readability use Reads, within, decoded, readable-root
+from Rattle.kernel.crate.proofs.Readability use Reads, within, decoded, explained, readable-root
 from Rattle.kernel.specs use Listed, no-slots, next-slot, Manifest, Entry, joined, still
 from Rattle.kernel.crate.proofs.Query use root-shape, bucket-shape, lookup-id, by-id
 from Rattle.kernel.crate.proofs.Recovery use Trace
 from Rattle.kernel.crate.proofs.Files use Stable, between, inspect
 from Rattle.kernel.crate.proofs.Reachable use Snapshot, Bucket, Blob
 from Rattle.kernel.crate.proofs.Links use blob-links
-from Rattle.kernel.crate.proofs.Access use decoded-walk, root-walk
+from Rattle.kernel.crate.proofs.Access use decoded-walk, explained-walk, root-walk
 from Rattle.kernel.crate.proofs.Immutability use children
 from Rattle.kernel.crate.proofs.Transactions use listed
 from std.List use List
@@ -190,15 +190,15 @@ broken-blob : {dir : ℕ} {m : Entries} {start end : Trace} {error : Bytes} →
   ((disk : Files) → Reads dir start end disk → All (Blob disk) m → ⊥)
 broken-blob {error = error} (_, id, _, _, past, failed) =
   let prefix = children past in
-  (joined prefix (decoded-walk {pending = []} {id = id} {parse = decode-blob} (Err error) failed),
+  (joined prefix (explained-walk {pending = []} {id = id} {parse = decode-blob} {why = blob-problem} (Err error) failed),
    λ disk reads links.
      let (_, payload, obj, parsed) = (blobs-left past disk links).0 in
-     let ok = decoded decode-blob payload (within reads prefix still) obj parsed (Err error) failed in
+     let ok = explained {why = blob-problem} decode-blob payload (within reads prefix still) obj parsed (Err error) failed in
      absurd (grind_qf only ok))
 
 broken-slot : {dir : ℕ} {tree rest acc : Entries} {start now end : Trace} {error : Bytes} →
   (key id : Bytes) → Listed dir [] tree start ((key, id) ∷ rest) acc now →
-  (Decoded dir [] id (λ b. validate-bucket b key) now end (Err error) ⊎
+  (Explained dir [] id (λ b. validate-bucket b key) (checked-bucket-problem key) now end (Err error) ⊎
     ((opened : Trace) × (m : Entries) ×
      Decoded dir [] id (λ b. validate-bucket b key) now opened (Ok m) ×
      BrokenBlob dir [] m opened end error)) →
@@ -206,10 +206,10 @@ broken-slot : {dir : ℕ} {tree rest acc : Entries} {start now end : Trace} {err
 broken-slot {error = error} key id past (inl failed) =
   let prefix = listed past in
   let parse = λ (b : Bytes). validate-bucket b key in
-  (joined prefix (decoded-walk {pending = []} {id = id} {parse = parse} (Err error) failed),
+  (joined prefix (explained-walk {pending = []} {id = id} {parse = parse} {why = checked-bucket-problem key} (Err error) failed),
    λ disk reads links.
      let (_, m, obj, parsed, _) = (slots-left past disk links).0 in
-     let ok = decoded parse m (within reads prefix still) obj parsed (Err error) failed in
+     let ok = explained {why = checked-bucket-problem key} parse m (within reads prefix still) obj parsed (Err error) failed in
      absurd (grind_qf only ok))
 broken-slot {error = error} key id past (inr (_, m, read, bad)) =
   let prefix = listed past in

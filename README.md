@@ -43,8 +43,9 @@ ref conflicts even if later edits restore the original files. This
 holds once the retry finishes startup, locks the store and reads
 the intact journal and objects. After a successful plan, a mismatch
 between the required and computed merge IDs stops publication and
-returns status 3, even if stderr fails. Some preparation errors still
-lack exact diagnostic proofs. Actual device durability remains an assumption.
+returns status 3, even if stderr fails. Rejected object and journal
+decodes and tree assembly failures now have exact diagnostic proofs.
+Actual device durability remains an assumption.
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
 
