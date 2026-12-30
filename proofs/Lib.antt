@@ -137,7 +137,7 @@ from std.Logic use inl, inr, ◌⊎◌
 from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected, Resolved
 from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
 use Rattle.kernel.crate.needs
-from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs
+from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs, BrokenManifest
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk, duplicate, patch-error, FailedBlob
 from Rattle.kernel.specs use AuditFailure, Decoded, FailedSlots, start-roots, visit-root
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
@@ -3481,3 +3481,105 @@ cli-cat-after {path} {end = end} {status} installed journal id q value kept byte
       inr (fd, acquired, done, result, attached, close,
         λ later run. let both = kept later run in (check later.0 both.0, check later.1 both.1))
   ])
+
+-- Read-only commands share a single attach, replay and close argument.
+-- The command supplies the walk, so the journal and object assumptions
+-- concern only loads that actually occurred before unlocking.
+abbrev QueryResult : Type 1
+QueryResult = List WireEvent → FileMap → Trace → Result Bytes Bytes → Type 0
+
+abbrev pub Reopened : Bytes → Trace → Trace → ℕ → QueryResult → Type 0
+Reopened path start end status outcome =
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    ((bytes : Bytes) (old disk : FileMap) (valid : reopen.Valid bytes old) →
+     ExtendsFiles old disk → Reading fd acquired done bytes disk → outcome valid.0 disk closed answer)))
+
+abbrev QueryProof : T.cli-Request → Trace → ℕ → QueryResult → Type 0
+QueryProof cmd end status outcome =
+  (fd : ℕ) (loaded done closed : Trace) (events : List WireEvent) (tail seal prefix input : Bytes)
+  (rows : List Entry) (original names : List Bytes) (initial table : Index) →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (answer : Result Bytes Bytes) → Dispatched fd [] [] rows prefix seal names table cmd input loaded done answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  Walk fd loaded done × ((disk : FileMap) → reachable.Closed disk events →
+   Stable fd loaded done disk → io-proof.Reads fd loaded done disk → outcome events disk closed answer)
+
+query-reopen : {path : Bytes} {start end : Trace} {status : ℕ} →
+  (cmd : T.cli-Request) → is-init cmd ≡ false → mode cmd ≡ (true, false) →
+  (outcome : QueryResult) → QueryProof cmd end status outcome →
+  Exited (T.Repository path cmd) start end status → Reopened path start end status outcome
+query-reopen {path} cmd existing mode-ok outcome prove exit =
+  elim (cli-preflight {path = path} {cmd = cmd} existing exit) [
+    inl early ↦
+      let invalid = rw mode-ok at early in absurd (grind_qf only invalid.1)
+  | inr (input, _, closed, answer, accepted, sent, ran) ↦
+      let start = rw mode-ok at accepted in
+      (closed, answer, sent, elim ran [
+        inl (error, failed, reason) ↦ inl (error, rw start.0 at failed, reason)
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, rw start.0 at attached, close,
+            λ bytes old disk valid grow reads. elim locked [
+              inl (error, failed, _, _, _) ↦
+                absurd (cannot-refuse {error = error} bytes disk (reopen.extras {bytes = bytes} valid grow) reads failed)
+            | inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+                  journal, walked, seed, facts, dispatch, _, _, _) ↦
+                let (walk, check) = prove fd loaded done closed events tail seal prefix input rows
+                  original names initial table seed facts.0 answer dispatch sent in
+                let files = reads read _ journal.1 (joined walked walk) in
+                let eq : valid.0 ≡ events = grind_qf only (files.0, journal.2, valid.3) in
+                let graph = reachable.preserved {events = valid.0} valid.4 grow in
+                rw eq (check disk (rw eq at graph) (between files.1 walked still)
+                  (io-proof.within files.2 walked still))
+            ])
+      ])
+  ]
+
+abbrev pub ListReply : Bytes → Trace → ℕ → QueryResult
+ListReply id end status events disk closed answer =
+  ((published-in id false events ≡ false) ×
+   Rejected (literal "unpublished snapshot") 1 closed end answer status) ⊎
+  ((published-in id false events ≡ true) × (m : Entries) × listing.Exact disk id m ×
+   (answer ≡ Ok (json [ 123 ] true m ++ [ 10 ])) ×
+   Delivered (1, json [ 123 ] true m ++ [ 10 ], 0) closed end status)
+
+unpublished-list : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  (id error : Bytes) → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  BrokenManifest (names, table) fd [] rows id loaded done error → published-in id false events ≡ false →
+  (done ≡ loaded) × (error ≡ literal "unpublished snapshot")
+unpublished-list _ _ _ _ (inl ((_, inl (_, stop, reason)), _)) _ = (stop, grind_qf only reason)
+unpublished-list id _ seed replay (inl ((i, inr (seen, _)), (next, grow, named))) missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
+unpublished-list _ _ _ _ (inr (_, _, _, _, _, _, _, _, (_, (_, inl (_, _, bad)), _), _, _)) _ =
+  absurd grind_qf
+unpublished-list id _ seed replay
+    (inr (_, _, _, _, _, _, _, _, (_, (i, inr (seen, _)), _), (next, grow, named), _)) missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
+
+list-reply : (id : Bytes) (end : Trace) (status : ℕ) →
+  QueryProof (T.List id) end status (ListReply id end status)
+list-reply id _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ seed replay (Ok bytes) (known, walk, (m, scan, body)) sent =
+  let live = recorded-in {id = id} {payload = bytes} seed replay known in
+  (walk, λ disk _ stable _. inr (live, m, listing.exact id scan disk stable,
+     grind_qf only body, rw body at sent))
+list-reply id _ _ _ _ _ _ events _ _ _ _ rows _ names _ table seed replay (Err error) (_, walk, bad) sent =
+  (walk, λ disk graph _ reads. by_bool (published-in id false events)
+    (λ live. absurd (listing.broken {source = (names, table)} {rows = rows} {error = error}
+      disk id (known-id replay id live) (graph id live) reads bad))
+    λ absent.
+      let reason = (unpublished-list id error seed replay bad absent).1 in
+      inl (absent, rejected (literal "unpublished snapshot") (grind_qf only reason) sent refl grind_qf))
+
+pub cli-list-reopen : {path id : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.List id)) start end status →
+  Reopened path start end status (ListReply id end status)
+cli-list-reopen {path} {id} {end = end} {status} exit =
+  query-reopen {path = path} (T.List id) refl refl (ListReply id end status)
+    (list-reply id end status) exit
