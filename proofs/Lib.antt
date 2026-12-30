@@ -4206,3 +4206,121 @@ cli-init-stage {path} (inr (inr (d, c, _, _, closed, answer, (start, same), ran,
         (rw (opened.0, opened.1, opened.2, opened.3) at dispatch) sent)
     ])
   ])
+
+-- Invert a status outside {0, 1}. A receipt can only succeed or fail
+-- while writing stdout. Even an ambiguous publication cannot conflict.
+abbrev Special : ℕ → Type 0
+Special status = (status ≢ 0) × (status ≢ 1)
+
+no-receipt : {bytes : Bytes} {closed end : Trace} {status : ℕ} →
+  Special status → Delivered (1, bytes, 0) closed end status → ⊥
+no-receipt special (inl ok) = special.0 ok.0
+no-receipt special (inr bad) = special.1 bad.0
+
+no-recording : {fd : ℕ} {pending : Entries} {log next : Bytes} {ready done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → Recording fd pending log next ready done closed end answer status → ⊥
+no-recording special (_, inl (_, _, wrote)) = no-receipt special wrote
+no-recording special (_, inr (_, _, bad)) = special.1 bad.1
+
+no-commit : {source : Dictionary} {fd : ℕ} {pending : Entries} {rows : List Entry} {batch : List Candidate}
+    {prefix seal name expected next guard : Bytes} {built done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → EditCommit source fd pending rows batch prefix seal name expected next guard
+    built done closed end answer status → ⊥
+no-commit special (inl (_, _, bad)) = special.1 bad.1
+no-commit special (inr (_, inl (_, inl (_, _, bad)))) = special.1 bad.1
+no-commit special (inr (_, inl (_, inr (_, bad)))) = special.1 bad.1
+no-commit special (inr (_, inr (_, _, receipt))) = no-recording special receipt
+
+no-init : {path : Bytes} {start end : Trace} {status : ℕ} →
+  Special status → Exited (T.Repository path T.Init) start end status → ⊥
+no-init {path} special exit =
+  elim (cli-init-stage {path = path} exit).3 [
+    inl (_, _, bad) ↦ special.1 bad.1
+  | inr (_, _, _, _, _, _, _, _, _, stage) ↦ elim stage [
+      inl (_, _, bad) ↦ special.1 bad.1
+    | inr (_, _, batch, _, _, _, result) ↦
+        no-commit {rows = []} {batch = batch} {prefix = literal "Tig 1" ++ [ 10 ]} {seal = []}
+          {name = literal "main"} {expected = []} {guard = []} special result
+    ]
+  ]
+
+-- After a successful comparison against the live head, the only
+-- remaining source of a conflict in the editor is an explicit guard.
+abbrev Mismatch : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Bytes → Entries →
+  Trace → Trace → Type 0
+Mismatch fd old prior rows expected incoming guard edits before done =
+  (pending : Entries) × (batch : List Candidate) × (next : Bytes) ×
+  (built : BuiltEdit fd old prior rows expected incoming edits before done pending batch next) ×
+  (next ≡ address (snapshot expected incoming built.8)) × (guard ≢ []) × (guard ≢ next)
+
+edit-conflict : {source : Dictionary} {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+    {prefix seal name expected incoming guard : Bytes} {edits : Entries} {before done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → EditStage source fd old prior rows prefix seal name expected incoming guard edits
+    before done closed end answer status →
+  Walk fd before done × Rejected (literal "conflict") 3 closed end answer status ×
+  Mismatch fd old prior rows expected incoming guard edits before done
+edit-conflict special (inl (_, inl (_, bad, _, _, _, _))) = absurd (special.1 bad.1)
+edit-conflict _ (inl (walk, inr (pending, batch, next, built, hash, set, differs, refused))) =
+  (walk, refused, (pending, batch, next, built, hash, set, differs))
+edit-conflict special (inr (_, _, batch, _, _, _, _, _, _, _, _, result)) =
+  absurd (no-commit {batch = batch} special result)
+
+no-patch : {source : Dictionary} {fd : ℕ} {rows : List Entry} {prefix seal name expected : Bytes}
+    {work : Option (Entries × Entries)} {dup : Bool} {loaded done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → PatchStage source fd rows prefix seal name expected work dup loaded done closed end answer status → ⊥
+no-patch special (inl (_, _, bad)) = special.1 bad.1
+no-patch special (inr (_, _, _, inl (_, _, _, _, _, _, _, bad))) = special.1 bad.1
+no-patch special (inr (_, _, _, inr (_, _, _, _, _, _, _, stage))) =
+  (edit-conflict {incoming = []} {guard = []} special stage).2.5 refl
+
+abbrev pub MergeCause : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes → Option Bytes →
+  Trace → Trace → Type 0
+MergeCause table fd rows events expected incoming guard loaded done =
+  (valid-guard guard ≡ true) ×
+  (((done ≡ loaded) × Unselectable table rows events expected incoming) ⊎
+   ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
+    (ancestor ours : Trace) × (old left right : Entries) ×
+    Manifest fd [] rows id loaded ancestor old × Manifest fd [] rows expected ancestor ours left ×
+    Manifest fd [] rows incoming ours done right × (merge-plan old left right ≡ none) ×
+    FileConflict fd id expected incoming loaded done old left right) ⊎
+   ((planned : Trace) × (edits : Entries) × MergePlan table fd rows events expected incoming loaded planned edits ×
+    Mismatch fd [] [] rows expected incoming (required-id guard) edits planned done))
+
+merge-conflict : {table : Index} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal name expected incoming : Bytes} {guard : Option Bytes} {loaded done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → MergeStage table fd rows events prefix seal name expected incoming guard
+    loaded done closed end answer status →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status ×
+  MergeCause table fd rows events expected incoming guard loaded done
+merge-conflict special (inl (_, _, bad)) = absurd (special.1 bad.1)
+merge-conflict _ (inr (valid, inl (stop, bad, refused))) = (rw stop still, refused, (valid, inl (stop, bad)))
+merge-conflict special (inr (_, inr (inl (_, _, _, _, _, inl (_, bad, _, _))))) = absurd (special.1 bad.1)
+merge-conflict _ (inr (valid, inr (inl (x, y, id, selected, walk,
+    inr (ancestor, ours, old, left, right, base, a, b, failed, file, refused))))) =
+  (walk, refused, (valid, inr (inl (x, y, id, selected, ancestor, ours, old, left, right, base, a, b, failed, file))))
+merge-conflict {incoming = incoming} {guard} special (inr (valid, inr (inr (planned, edits, plan, _, stage)))) =
+  let (walk, refused, mismatch) = edit-conflict {incoming = incoming} {guard = required-id guard} special stage in
+  let inputs = joined (tx.manifest plan.13) (joined (tx.manifest plan.14) (tx.manifest plan.15)) in
+  (joined inputs walk, refused, (valid, inr (inr (planned, edits, plan, mismatch))))
+
+abbrev Occupied : Dictionary → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Trace → Trace → Type 0
+Occupied source fd rows events seal name id loaded done =
+  (refname name ≡ true) × (last-id name [] events ≢ []) ×
+  Authorized fd [] source seal name [] id [] rows [] loaded done 2
+
+branch-conflict : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal name id : Bytes} {loaded done closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → BranchStage source fd rows events prefix seal name id loaded done closed end answer status →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status ×
+  Occupied source fd rows events seal name id loaded done
+branch-conflict special (inl (_, _, bad)) = absurd (special.1 bad.1)
+branch-conflict special (inr (_, inl (_, inl (_, _, bad, _)))) = absurd (special.1 bad.1)
+branch-conflict _ (inr (valid, inl (walk, inr (inl (taken, checked, refused))))) =
+  (walk, refused, (valid, taken, checked))
+branch-conflict special (inr (_, inl (_, inr (inr (_, _, _, bad))))) = absurd (special.1 bad.1)
+branch-conflict special (inr (_, inr (_, _, _, _, receipt))) = absurd (no-recording special receipt)
