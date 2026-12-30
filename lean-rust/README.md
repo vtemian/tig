@@ -66,6 +66,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-native.sh
 ./lean-rust/negative-recovery.sh
 ./lean-rust/negative-readback.sh
+./lean-rust/negative-patch.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
     FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
 ```
@@ -85,6 +86,9 @@ while the original CLI rejects the damaged store.
 [negative-readback.sh](negative-readback.sh) checks durable file
 retention, rejects an incomplete batch after the directory sync and catches a `cat` command that silently reads the latest
 version instead of the requested historical binary payload.
+[negative-patch.sh](negative-patch.sh) adds a spurious byte before hashing
+each payload in a test build. The store passes recovery, but the staging
+proof and exact `put` and `snapshot` readback checks reject the change.
 
 See the [Lean verification record](evidence/lean-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the
