@@ -25,9 +25,11 @@ recovery checks every published snapshot and its reachable buckets and
 blobs, including objects used only by superseded snapshots.
 Under the same assumptions, all six successful CLI writes establish
 the reference model's transaction conditions. The stored history
-proof models finite crashes and restarts. Some rejection paths and
-replay with a fresh process's ID numbering still need stronger proofs.
-Actual device durability remains an assumption.
+proof models finite crashes and restarts. After acquiring the lock,
+a fresh `recover` process reading either allowed journal and its intact
+objects computes the exact ref map, even if it assigns different numbers
+to the IDs. Output can still fail. Some edit rejection paths need
+stronger proofs. Actual device durability remains an assumption.
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
 
