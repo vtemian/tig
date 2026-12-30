@@ -167,7 +167,7 @@ use Rattle.kernel.crate.proofs.Projection as projection
 from Rattle.kernel.crate.proofs.Projection use occurs
 from Rattle.kernel.crate.proofs.Graph use rescan, write as model-write
 use Rattle.kernel.crate.proofs.Reservation as reservation
-use Rattle.kernel.crate.proofs.Failures as failure
+use Rattle.kernel.crate.proofs.Failures as errors
 use Rattle.kernel.crate.proofs.Batch as batch
 use Rattle.kernel.crate.proofs.TreeBatch as tree-batch
 from Rattle.kernel.crate.proofs.Files use view as overlay
@@ -1180,6 +1180,13 @@ Unloaded fd acquired done error =
     (RowFields events [] [] table [] ordered seal × Cached fd [] read [] table ordered cache ids done ×
      (error ≡ literal "journal rejected") × BadRow (reverse ordered))))
 
+load-status : {fd : ℕ} {acquired done : Trace} →
+  (error : Bytes) → Unloaded fd acquired done error → errors.Ordinary error
+load-status error (inl journal) = errors.journal error journal
+load-status error (inr (_, _, _, _, _, _, _, _, _, _, _, _, _, inl (event, _, _, _, _, _, _, _, bad, _, _))) =
+  errors.target {pending = []} event.2 error bad
+load-status _ (inr (_, _, _, _, _, _, _, _, _, _, _, _, _, inr (_, _, reason, _))) = rw reason refl
+
 pub load-failure : {fd : ℕ} {acquired done : Trace} {error : Bytes} →
   Opened fd false acquired done (Err error) → Unloaded fd acquired done error
 load-failure (inl failed) = inl failed
@@ -1426,6 +1433,11 @@ Damaged fd rows events start end error =
    ((opened : Trace) × (first second : Bytes) × (tree : Entries) ×
     Decoded fd [] id decode-snapshot now opened (Ok (first, second, tree)) ×
     FailedSlots fd [] tree buckets blobs opened end error))
+
+audit-status : {fd : ℕ} {rows : List Entry} {events : List WireEvent} {loaded done : Trace} →
+  (error : Bytes) → Damaged fd rows events loaded done error → errors.Ordinary error
+audit-status error (id, _, _, _, _, _, _, _, inl bad) = errors.target {pending = []} id error bad
+audit-status error (_, _, _, _, _, _, _, _, inr (_, _, _, _, _, bad)) = errors.slots error bad
 
 -- After replay the two map folds are total. An audit failure has to
 -- reach the root decoder or a cache miss on one of its descendants.
@@ -2696,7 +2708,7 @@ edit-commit _ _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
 edit-commit {pending = pending} _ _ _ next _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
   inr (valid, inl (target-walk {table = []} {pending = pending} {id = next} (Err error) failed,
     inl (error, failed, rejected error (grind_qf only (err, line)) sent
-      (failure.target {pending = pending} next error failed) grind_qf)))
+      (errors.target {pending = pending} next error failed) grind_qf)))
 edit-commit {pending = pending} _ _ _ next _ check
     (_, inr (valid, inr (code, ready, checked, inl (refused, stop, err))), line) sent =
   let walk = target-walk {table = checked.5} {pending = pending} {id = next} (Ok checked.1) checked.7 in
@@ -2718,7 +2730,7 @@ abbrev pub EditStage : Dictionary → ℕ → Entries → List Candidate → Lis
   Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
 EditStage source fd old prior rows prefix seal name expected incoming guard changes before done closed end answer status =
   (Walk fd before done ×
-   (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
+   (((error : Bytes) × Rejected error 1 closed end answer status ×
      (tested : Dictionary) × Preserves source tested × Known tested.1 rows expected ×
      FailedPreparation tested.1 fd old prior rows expected incoming changes before done error) ⊎
     ((pending : Entries) × (batch : List Candidate) × (next : Bytes) ×
@@ -2749,15 +2761,13 @@ edit-stage _ name expected _ _ _ _ seed facts grew
   let choice = expected-from-journal {name = name} {expected = expected} {error = some e}
     seed facts (grow-both grew more) failed in
   absurd (grind_qf only (valid, same-id, choice, same-bytes expected))
-edit-stage {events = events} _ name expected _ _ _ _ _ facts grew
+edit-stage {events = events} _ name expected _ _ changes _ _ facts grew
     (_, inl (error, err, walk, (tested, more, inr (_, inl failed))), line) sent valid same-id =
   let live = closure.previous name [] expected events (λ bad. absurd grind_qf) same-id in
   let (i, named, present) = known-id facts.0 expected live in
-  inl (walk, inl (error, grind_qf only (err, line),
-    elim sent [
-      inl ok ↦ grind_qf only (err, line, ok.0)
-    | inr bad ↦ grind_qf only (err, line, bad.0)
-    ], tested, more, (i, more.0 expected i (grew.0 expected i named), present), failed))
+  inl (walk, inl (error, rejected error (grind_qf only (err, line)) sent
+    (errors.preparation changes error failed) grind_qf,
+    tested, more, (i, more.0 expected i (grew.0 expected i named), present), failed))
 edit-stage _ _ _ _ guard _ _ _ _ _
     (_, inl (_, err, walk, (_, _, inr (_, inr (pending, batch, next, built, mismatch, reason)))), line) sent _ _ =
   inl (walk, inr (pending, batch, next, built, built.18.0,
@@ -2811,7 +2821,7 @@ MergeStage table fd rows events prefix seal name expected incoming guard loaded 
      Rejected (literal "conflict") 3 closed end answer status) ⊎
     ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
      Walk fd loaded done ×
-     (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
+     (((error : Bytes) × Rejected error 1 closed end answer status ×
        FailedInputs table fd [] rows id expected incoming loaded done error ×
        ((disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk → ⊥)) ⊎
       ((ancestor ours : Trace) × (old left right : Entries) ×
@@ -2859,11 +2869,9 @@ merge-stage {fd} {loaded = loaded} {done} {events = events} {name = name} {expec
             let eq : key ≡ id = grind_qf only (ok, spell) in
             (source, keep-both before.0 keep, rw eq at broken)
         ] in
-      inr (inl (x, y, id, selected, walk, inl (error, grind_qf only (err, line),
-        elim sent [
-          inl ok ↦ grind_qf only (err, line, ok.0)
-        | inr bad ↦ grind_qf only (err, line, bad.0)
-        ], failed, unreadable-input {fd = fd} {loaded = loaded} {done = done} {events = events}
+      inr (inl (x, y, id, selected, walk, inl (error,
+        rejected error (grind_qf only (err, line)) sent (errors.inputs error failed) grind_qf,
+        failed, unreadable-input {fd = fd} {loaded = loaded} {done = done} {events = events}
           {table = table} {rows = rows} {x = x} {y = y} id expected incoming error selected failed)))
   ])
 merge-stage {expected = expected} {incoming}
@@ -4040,7 +4048,7 @@ branch-stage _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
 branch-stage _ _ id _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
   inr (valid, inl (target-walk {table = []} {pending = []} {id = id} (Err error) failed,
     inl (error, failed, rejected error (grind_qf only (err, line)) sent
-      (failure.target {pending = []} id error failed) grind_qf,
+      (errors.target {pending = []} id error failed) grind_qf,
       λ _ snapshot reads. io-proof.readable-root {error = error} reads snapshot failed)))
 branch-stage {events = events} _ name id seed replay
     (_, inr (valid, inr (code, _, checked, inl (refused, stop, err))), line) sent =

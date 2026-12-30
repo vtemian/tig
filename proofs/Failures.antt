@@ -11,7 +11,9 @@ from Rattle.kernel.specs use Bytes, Entries, Entry, Dictionary, Index, Problem, 
 from Rattle.kernel.specs use Fetched, Inspected, Explained, decode-snapshot, snapshot-problem
 from Rattle.kernel.specs use JournalRead, journal-problem, Root, Looked, slot, blob-problem, checked-bucket-problem
 from Rattle.kernel.specs use BrokenBlob, BrokenManifest, FailedInputs, FailedSlots
+from Rattle.kernel.specs use Candidate, Output, FailedBucket, FailedSubmission, FailedPreparation, assembly-problem
 from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.kernel.crate.proofs.Reservation use refusal
 
 -- Object and journal errors cannot be mistaken for syntax or a conflict,
 -- even when they propagate through several layers of a command.
@@ -104,3 +106,29 @@ pub slots : {fd : ℕ} {a b : Trace} {pending tree buckets blobs : Entries} →
 slots error (key, _, _, _, _, _, _, (_, inl failed)) = decoded (checked-bucket-problem key) error failed
 slots error (_, _, _, _, _, _, _, (_, inr (_, _, _, (_, _, _, _, _, _, (_, failed))))) =
   decoded blob-problem error failed
+
+-- The first failure can also occur while validating children,
+-- reserving a new object or assembling a modified bucket.
+bucket : {fd : ℕ} {a b : Trace} {old new : Entries} {prior checked : List Candidate} {out : List Output} →
+  (error : Bytes) → FailedBucket fd old prior a out b new checked error → Ordinary error
+bucket error (_, _, _, _, _, _, _, _, _, inl (_, _, bad)) = blobs error bad
+bucket _ (_, _, _, _, _, _, _, _, _, inr (_, _, inl (_, _, _, _, reason))) = rw reason refl
+bucket error (_, _, _, _, _, _, _, _, _, inr (_, _, inr (_, _, (bad, _)))) = (refusal error bad).1
+
+submission : {fd : ℕ} {a b : Trace} {old tree : Entries} {prior : List Candidate}
+    {expected incoming : Bytes} {out : List Output} →
+  (error : Bytes) → FailedSubmission fd old prior expected incoming tree out a b error → Ordinary error
+submission error (_, _, inl bad) = bucket error bad
+submission error (_, _, inr (_, _, inl (key, _, _, _, _, _, bad))) =
+  decoded (checked-bucket-problem key) error bad
+submission error (_, _, inr (_, _, inr (_, _, _, _, _, (bad, _)))) = (refusal error bad).1
+
+pub preparation : {fd : ℕ} {a b : Trace} {table : Index} {old : Entries}
+    {prior : List Candidate} {rows : List Entry} {expected incoming : Bytes} →
+  (changes : Entries) (error : Bytes) →
+  FailedPreparation table fd old prior rows expected incoming changes a b error → Ordinary error
+preparation _ error (inl (bad, _)) = root error bad
+preparation _ error (inr (_, _, _, _, _, inl (_, _, _, _, _, _, _, _, _, bad))) = fetched error bad
+preparation changes _ (inr (_, _, _, tree, _, inr (_, cache, _, inl (_, reason, _)))) =
+  rw reason (assembly-problem tree changes cache).1
+preparation _ error (inr (_, _, _, _, _, inr (_, _, _, inr (_, _, _, bad)))) = submission error bad
