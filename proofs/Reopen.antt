@@ -1,0 +1,75 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Reopen ⦃this_target : ThisTarget⦄ where
+
+from std.List use List, [], ◌∷◌, ◌++◌, reverse, reverse-append
+from std.Path use ◌≡◌, refl, sym, ◌∙◌
+from std.Bool use true
+from std.Option use some
+from Rattle.kernel.specs use Bytes, WireEvent, Entry, Index, Dictionary, Seeded, audit
+from Rattle.kernel.specs use update, decode-journal
+from Rattle.kernel.crate.proofs.Files use Files, Extends
+from Rattle.kernel.crate.proofs.Reachable use Closed, preserved
+from Rattle.kernel.crate.proofs.Parents use Observed
+from Rattle.kernel.crate.proofs.Extension use Extended
+from Rattle.kernel.crate.proofs.LogCodec use event, retained-prefix
+from Rattle.kernel.crate.proofs.Journal use split
+from Rattle.kernel.crate.proofs.Renaming use advance
+from Rattle.kernel.crate.proofs.Correspondence use Aligned, Backed, Admits, preserve, paired, matching, complete
+from Rattle.kernel.crate.proofs.Continuity use InstalledUpdate, Trace, stop, unchanged, publish
+
+-- A new writer may use a third dictionary. Use the induction hypothesis
+-- for the older audit and compare only the latest target with the writer.
+last : {u v : List Bytes} {a b : Index} {image : Files} →
+  (e : WireEvent) (es : List WireEvent) (r : Entry) (rs rows : List Entry) →
+  Seeded u a → Seeded v b → Aligned a (e ∷ es) (r ∷ rs) → Aligned b (e ∷ es) rows →
+  Observed image a r.0.2 r.1 → Backed image b rows → audit (r ∷ rs) ≡ true →
+  ((ss : List Entry) → Aligned b es ss → Backed image b ss → audit ss ≡ true) →
+  audit rows ≡ true
+last _ _ _ _ [] _ _ _ bad _ _ _ _ = absurd bad
+last e es r rs (s ∷ ss) left right (one, xs) (two, ys) x (y, more) ok old =
+  let prior = (split r rs ok).1 ∙ sym (old ss ys more) in
+  let agree = matching es rs ss left right xs ys in
+  let pair = paired {r = r} {s = s} e es left right one two x y in
+  sym (advance left right (prior, agree) pair).0 ∙ ok
+
+abbrev pub Valid : Bytes → Files → Type 0
+Valid bytes disk =
+  (events : List WireEvent) × (seal prefix : Bytes) ×
+  (decode-journal bytes ≡ some (events, seal, prefix)) × Closed disk events × Admits disk events
+
+pub installed : {source final : Dictionary} {rows : List Entry} {row : Entry} {old new : Files} →
+  (prefix : Bytes) (events : List WireEvent) (seal name expected next : Bytes) →
+  (ext : Extended prefix events seal name expected next source rows final row) →
+  InstalledUpdate old new events seal name expected next ext.5.3 →
+  Closed old events → Admits old events → Valid (update prefix seal name expected next) new
+installed {source} {final} {rows} {row} prefix events seal name expected next ext files closed prior =
+  let e = event seal name expected next in
+  let back : reverse (events ++ [ e ]) ≡ e ∷ reverse events = reverse-append events [ e ] in
+  let first : Aligned final.1 (e ∷ reverse events) (row ∷ rows) =
+    rw (back, ← ext.3.2) at (complete ext.3.3) in
+  let ok : audit (row ∷ rows) ≡ true = grind_qf only ext.3.7 in
+  let tip = ext.5 in
+  (events ++ [ e ], e.3, retained-prefix prefix name expected next e.3, ext.0, files.2 closed,
+   λ image grow names table other seed aligned loaded.
+     let observed : Observed image final.1 row.0.2 row.1 =
+       (next, tip.3, tip.4, tip.5, tip.6, ext.6, (grow _ _ files.1, tip.7), tip.8,
+        ext.7, ext.8, ext.9, ext.10) in
+     last e (reverse events) row rows other ext.2 seed first (rw back at aligned) observed loaded ok
+       (λ ss. preserve {events = events} files.0 prior image grow names table ss seed))
+
+pub extras : {bytes : Bytes} {old new : Files} → Valid bytes old → Extends old new → Valid bytes new
+extras (events, seal, prefix, decoded, closed, prior) grow =
+  (events, seal, prefix, decoded, preserved {events = events} closed grow, preserve {events = events} grow prior)
+
+-- Applies to both journal choices in the power-loss model. The extra
+-- files in the prior-journal case include the entire installed batch.
+pub continued : {start : Bytes} {initial : Files} {end : Bytes} {disk : Files} →
+  Valid start initial → Trace start initial end disk → Valid end disk
+continued valid stop = valid
+continued {end = end} valid (unchanged past grow) = extras {bytes = end} (continued valid past) grow
+continued valid (publish {source} {final} {rows} {row}
+    bytes events prefix seal name expected next past read ext files) =
+  let before = continued valid past in
+  let eq : before.0 ≡ events = grind_qf only (before.3, read) in
+  installed {source = source} {final = final} {rows = rows} {row = row}
+    prefix events seal name expected next ext files (rw eq at before.4) (rw eq at before.5)

@@ -1,0 +1,118 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Correspondence ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.List use length, length-append
+from std.List use List, [], ◌∷◌, ◌++◌, reverse, reverse-cons, reverse-append, append_assoc, append-nil
+from std.Path use ◌≡◌, refl, sym, ◌∙◌
+from std.Option use some
+from std.Bool use true
+from Rattle.kernel.specs use Bytes, WireEvent, Entry, Index, Seeded, token, audit
+from Rattle.kernel.specs use RowFields, no-events, one-event
+from Rattle.kernel.crate.proofs.Files use Files, Extends, transitive
+from Rattle.kernel.crate.proofs.Parents use Observed
+from Rattle.kernel.crate.proofs.Journal use ForRows
+from Rattle.kernel.crate.proofs.Extension use unique-token
+from Rattle.kernel.crate.proofs.Renaming use Pair, Views, Agreement, start, views, advance
+
+abbrev prior : List WireEvent → Bytes
+prior [] = []
+prior (e ∷ _) = e.3
+
+abbrev pub Fields : Index → WireEvent → List WireEvent → Entry → Type 0
+Fields a e rest r =
+  (token a e.0 ≡ some r.0.0) × (token a e.1 ≡ some r.0.1) × (token a e.2 ≡ some r.0.2) ×
+  (r.2.0 ≡ length rest + 1) × (token a (prior rest) ≡ some r.2.1) ×
+  (token a e.3 ≡ some r.2.2) × (token a e.4 ≡ some r.2.3)
+
+-- Events and rows in matching order, most recent first.
+abbrev pub Aligned : Index → List WireEvent → List Entry → Type 0
+Aligned _ [] [] = Unit
+Aligned _ [] (_ ∷ _) = ⊥
+Aligned _ (_ ∷ _) [] = ⊥
+Aligned a (e ∷ es) (r ∷ rs) = Fields a e es r × Aligned a es rs
+
+align : {all : List WireEvent} {table : Index} {rest : List WireEvent} {ordered : List Entry} {seal : Bytes} →
+  RowFields all [] [] table rest ordered seal →
+  (used : List WireEvent) × (reverse all ≡ reverse rest ++ used) ×
+  (prior used ≡ seal) × (length used ≡ length ordered) × Aligned table used (reverse ordered)
+align {all} no-events = ([], sym (append-nil (reverse all)), refl, refl, tt)
+align (one-event {remaining} {rows} e r past name was next seq prev seal actual) =
+  let (used, split, last, size, aligned) = align past in
+  (e ∷ used, grind_qf only (split, reverse-cons e remaining, append_assoc (reverse remaining) [ e ] used),
+   refl, grind_qf only (size, length-append rows [ r ]),
+   rw (reverse-append rows [ r ])
+     ((name, was, next, grind_qf only (seq, size), rw last prev, seal, actual), aligned))
+
+pub complete : {events : List WireEvent} {table : Index} {ordered : List Entry} {seal : Bytes} →
+  RowFields events [] [] table [] ordered seal → Aligned table (reverse events) (reverse ordered)
+complete fields =
+  let (_, split, _, _, aligned) = align fields in rw split aligned
+
+-- A cache hit or an installation supplies these facts independently
+-- of the event decoder. Both observations are of the very same file.
+abbrev pub Backed : Files → Index → List Entry → Type 0
+Backed disk a rows = ForRows (Observed disk a) rows
+
+pub paired : {u v : List Bytes} {a b : Index} {disk : Files} {r s : Entry} →
+  (e : WireEvent) (es : List WireEvent) → Seeded u a → Seeded v b →
+  Fields a e es r → Fields b e es s → Observed disk a r.0.2 r.1 → Observed disk b s.0.2 s.1 →
+  Pair a b r s
+paired e es left right one two x y =
+  let p = unique-token left.0 x.5 one.2 in
+  let q = unique-token right.0 y.5 two.2 in
+  let raw : x.1 ≡ y.1 = grind_qf only (p, q, x.6.0, y.6.0) in
+  ((e.0, one.0, two.0), (e.1, one.1, two.1), (e.2, one.2, two.2),
+   grind_qf only (x.10, y.10),
+   (x.2, x.8, grind_qf only (raw, x.7, y.7, y.8)),
+   (x.3, x.9, grind_qf only (raw, x.7, y.7, y.9)),
+   grind_qf only (raw, x.7, y.7, x.11, y.11), grind_qf only (one.3, two.3),
+   (prior es, one.4, two.4), (e.3, one.5, two.5), (e.4, one.6, two.6))
+
+pub matching : {u v : List Bytes} {a b : Index} →
+  (events : List WireEvent) (rs ss : List Entry) → Seeded u a → Seeded v b →
+  Aligned a events rs → Aligned b events ss → Views a b rs ss
+matching [] [] [] left right _ _ = (start left right).1
+matching [] [] (_ ∷ _) _ _ _ bad = absurd bad
+matching [] (_ ∷ _) _ _ _ bad _ = absurd bad
+matching (_ ∷ _) [] _ _ _ bad _ = absurd bad
+matching (_ ∷ _) (_ ∷ _) [] _ _ _ bad = absurd bad
+matching (e ∷ es) (r ∷ rs) (s ∷ ss) left right (one, xs) (two, ys) =
+  views {r = r} {s = s} left right (matching es rs ss left right xs ys)
+    (e.0, one.0, two.0) (e.2, one.2, two.2) (grind_qf only (one.3, two.3)) (e.3, one.5, two.5)
+
+pub renamed : {u v : List Bytes} {a b : Index} {disk : Files} →
+  (events : List WireEvent) (rs ss : List Entry) → Seeded u a → Seeded v b →
+  Aligned a events rs → Aligned b events ss → Backed disk a rs → Backed disk b ss →
+  Agreement a b rs ss
+renamed [] [] [] left right _ _ _ _ = start left right
+renamed [] [] (_ ∷ _) _ _ _ bad _ _ = absurd bad
+renamed [] (_ ∷ _) _ _ _ bad _ _ _ = absurd bad
+renamed (_ ∷ _) [] _ _ _ bad _ _ _ = absurd bad
+renamed (_ ∷ _) (_ ∷ _) [] _ _ _ bad _ _ = absurd bad
+renamed (e ∷ es) (r ∷ rs) (s ∷ ss) left right (one, xs) (two, ys) (x, rest) (y, more) =
+  advance left right (renamed es rs ss left right xs ys rest more)
+    (paired e es left right one two x y)
+
+-- Quantify over all later images retaining these files. Extra objects
+-- left by an interrupted writer cannot affect this audit.
+abbrev pub Admits : Files → List WireEvent → Type 0
+Admits disk events =
+  (image : Files) → Extends disk image → (names : List Bytes) (table : Index) (rows : List Entry) →
+  Seeded names table → Aligned table (reverse events) rows → Backed image table rows → audit rows ≡ true
+
+pub preserve : {old new : Files} {events : List WireEvent} →
+  Extends old new → Admits old events → Admits new events
+preserve first good image second = good image (transitive first second)
+
+lift : {a : Index} {old new : Files} → (rs : List Entry) → Extends old new → Backed old a rs → Backed new a rs
+lift [] _ _ = tt
+lift (_ ∷ rs) keep (x, rest) =
+  ((x.0, x.1, x.2, x.3, x.4, x.5, (keep _ _ x.6.0, x.6.1), x.7, x.8, x.9, x.10, x.11),
+   lift rs keep rest)
+
+pub admits : {u : List Bytes} {a : Index} {old : Files} →
+  (events : List WireEvent) (rs : List Entry) → Seeded u a → Aligned a (reverse events) rs →
+  Backed old a rs → audit rs ≡ true → Admits old events
+admits events rs left first backed ok image keep _ _ ss right second loaded =
+  sym (renamed (reverse events) rs ss left right first second (lift rs keep backed) loaded).0 ∙ ok

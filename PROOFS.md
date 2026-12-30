@@ -674,6 +674,21 @@ copy falls outside those rules and can pass recovery.
   writer's final dictionary. A later process can assign different
   tokens and its cache can inspect each distinct target only once.
   A future successful load still depends on the files it reads.
+* [Renaming](proofs/Renaming.antt) relates two tokens by a common
+  byte string found in both dictionaries. Faithful lookups preserve
+  and reflect equality, including absence and the reserved main ref.
+  Every replay decision, cursor and query for a corresponding name
+  or publication agrees under this relation. In a separate trial at
+  [d861b5e](https://github.com/vtemian/tig/tree/d861b5eb4afe221f11068a731b7047b1eeb0a284),
+  adding a rule in `eligible` to reject next token 42 failed at
+  `decision`. That token can denote different IDs in the two runs.
+* [Correspondence](proofs/Correspondence.antt) pairs rows with their
+  wire events. Sequence, command and seal inputs follow from the
+  decoder. The target kind, both parents and width follow from the
+  snapshot at the same address in the same file image. `cache-all`
+  supplies that observation even when several rows share one read.
+  An accepted audit then implies acceptance in any fresh dictionary
+  with those observations, including after extra files appear.
 * [Restart](proofs/Restart.antt) connects distinct processes by the
   bytes they install and load. `Transition` derives a change from the
   previous byte-level tip to a different nonempty ID. An existing ref's
@@ -725,6 +740,22 @@ copy falls outside those rules and can pass recovery.
   receipt's snapshot and all first-parent links to the current tip.
   Initialization starts this history at its first successful publication.
   The result allows later calls to run between unlock and output.
+* [Reopen](proofs/Reopen.antt) extends this result to a new process.
+  Given stable reads also during the writer's initial replay,
+  `cli-durable` supplies `Valid` for both restart choices after every
+  finite continuation. Each new publication uses the actual parents
+  and width from authorization and the installed bytes. Earlier
+  decisions follow by induction, even when each writer uses different
+  tokens. A failed final sync can leave both journals possible.
+* [`cli-reopen`](proofs/Lib.antt) starts with any normal `recover`
+  exit. It separates attachment failure. After lock acquisition,
+  `Reading` requires the chosen journal bytes, stable object observations
+  and successful loads of existing objects. The directory can contain
+  additional files. Under those conditions, `cannot-refuse` excludes
+  journal failure, an unreadable target and a rejected row. The
+  remaining scan produces the exact JSON ref map with LF. `Delivered`
+  gives complete stdout with status 0 or the written prefix and
+  remaining suffix on output failure with status 1.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -813,8 +844,8 @@ copy falls outside those rules and can pass recovery.
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The numeric
    transaction proof now covers successful exits of all six writers.
-   It uses the writer's dictionary. Ruling out a rejected row in a
-   later process with fresh numbering requires a separate argument.
+   A later recovery can use different token numbers. It relies on
+   the chosen journal and required files being stable and readable.
    Some edit failures after preflight still admit a generic error
    without identifying the exact cause.
    Ordinary operations assume a valid initial store. Run recovery before
@@ -860,7 +891,7 @@ make test
 
 ## Evidence
 
-[Runtime fec1a0d](https://github.com/vtemian/tig/tree/fec1a0d19fd71748b219c4b181e50f47f8179bd5)
+[Runtime d861b5e](https://github.com/vtemian/tig/tree/d861b5eb4afe221f11068a731b7047b1eeb0a284)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -868,7 +899,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/applied3` the extraction.
+call tables, `inputs` the build inputs and `out/recovered5` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were

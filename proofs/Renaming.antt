@@ -1,0 +1,93 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Renaming ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from Rattle.kernel.specs use Bytes, Index, Faithful, Seeded, token, literal, Entry
+from Rattle.kernel.specs use decide, cursor, observe, head, seen, audit
+from Rattle.kernel.crate.proofs.Extension use unique-token
+from native.Bool use eqb
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use ◌≡◌, refl
+from std.Bool use Bool, cond, true, false
+
+-- Two runs may intern the same bytes at different numbers. Only compare
+-- numbers across runs if both lookups actually succeeded.
+abbrev pub Same : Index → Index → ℕ → ℕ → Type 0
+Same a b i j = (id : Bytes) × (token a id ≡ some i) × (token b id ≡ some j)
+
+compare : {u v : List Bytes} {a b : Index} {i j x y : ℕ} →
+  Faithful u a → Faithful v b → Same a b i j → Same a b x y → eqb i x ≡ eqb j y
+compare {i = i} {j} {x} {y} left right (p, ip, jp) (q, xq, yq) =
+  let forward : i ≡ x → p ≡ q = λ eq. unique-token left (rw eq at ip) xq in
+  let backward : j ≡ y → p ≡ q = λ eq. unique-token right (rw eq at jp) yq in
+  grind_qf only (ip, jp, xq, yq, forward, backward)
+
+choose : {a b : Index} {i j x y : ℕ} → (p q : Bool) → p ≡ q →
+  Same a b i j → Same a b x y → Same a b (cond p i x) (cond q j y)
+choose true q eq hit _ = rw (← eq) hit
+choose false q eq _ miss = rw (← eq) miss
+
+-- Kind, width and sequence are data. The other fields are tokens.
+abbrev pub Pair : Index → Index → Entry → Entry → Type 0
+Pair a b r s =
+  Same a b r.0.0 s.0.0 × Same a b r.0.1 s.0.1 × Same a b r.0.2 s.0.2 ×
+  (r.1.0 ≡ s.1.0) × Same a b r.1.1 s.1.1 × Same a b r.1.2 s.1.2 ×
+  (r.1.3 ≡ s.1.3) × (r.2.0 ≡ s.2.0) × Same a b r.2.1 s.2.1 ×
+  Same a b r.2.2 s.2.2 × Same a b r.2.3 s.2.3
+
+abbrev pub Views : Index → Index → List Entry → List Entry → Type 0
+Views a b rs ss = ((cursor rs).0 ≡ (cursor ss).0) ×
+  Same a b (cursor rs).1 (cursor ss).1 ×
+  ((i j : ℕ) → Same a b i j →
+    Same a b (head i rs) (head j ss) × Same a b (seen i rs) (seen j ss))
+
+abbrev pub Agreement : Index → Index → List Entry → List Entry → Type 0
+Agreement a b rs ss = (audit rs ≡ audit ss) × Views a b rs ss
+
+pub start : {u v : List Bytes} {a b : Index} →
+  Seeded u a → Seeded v b → Agreement a b [] []
+start {a = a} {b} left right =
+  let zero : Same a b 0 0 = ([], left.1, right.1) in
+  (refl, (refl, zero, λ _ _ _. (zero, zero)))
+
+decision : {u v : List Bytes} {a b : Index} {rs ss : List Entry} {r s : Entry} →
+  Seeded u a → Seeded v b → Agreement a b rs ss → Pair a b r s →
+  decide (cursor rs) r (observe r rs) 0 ≡ decide (cursor ss) s (observe s ss) 0
+decision {a = a} {b} left right past row =
+  let zero : Same a b 0 0 = ([], left.1, right.1) in
+  let main-id : Same a b 1 1 = (literal "main", left.2, right.2) in
+  grind_qf only (row.3, row.6, row.7, past.1.0,
+    compare left.0 right.0 (past.1.2 _ _ row.0).0 row.1,
+    compare left.0 right.0 row.0 zero,
+    compare left.0 right.0 row.2 zero,
+    compare left.0 right.0 row.1 row.2,
+    compare left.0 right.0 row.0 main-id,
+    compare left.0 right.0 row.1 zero,
+    compare left.0 right.0 row.4 zero,
+    compare left.0 right.0 row.5 zero,
+    compare left.0 right.0 (past.1.2 _ _ row.2).1 row.2,
+    compare left.0 right.0 row.4 row.1,
+    compare left.0 right.0 row.5 (past.1.2 _ _ row.5).1,
+    compare left.0 right.0 row.8 past.1.1,
+    compare left.0 right.0 row.9 zero,
+    compare left.0 right.0 row.9 row.10)
+
+-- Even without interpreting old targets, the name, next ID and
+-- frame determine all the inputs to the following row's checks.
+pub views : {u v : List Bytes} {a b : Index} {rs ss : List Entry} {r s : Entry} →
+  Seeded u a → Seeded v b → Views a b rs ss →
+  Same a b r.0.0 s.0.0 → Same a b r.0.2 s.0.2 → r.2.0 ≡ s.2.0 → Same a b r.2.2 s.2.2 →
+  Views a b (r ∷ rs) (s ∷ ss)
+views left right past name next seq seal =
+  (seq, seal, λ i j query.
+    let below = past.2 i j query in
+    (choose _ _ (compare left.0 right.0 query name) next below.0,
+     choose _ _ (compare left.0 right.0 query next) query below.1))
+
+pub advance : {u v : List Bytes} {a b : Index} {rs ss : List Entry} {r s : Entry} →
+  Seeded u a → Seeded v b → Agreement a b rs ss → Pair a b r s →
+  Agreement a b (r ∷ rs) (s ∷ ss)
+advance {r = r} {s} left right past row =
+  (grind_qf only (past.0, decision left right past row),
+   views {r = r} {s = s} left right past.1 row.0 row.2 row.7 row.9)
