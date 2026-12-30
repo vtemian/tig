@@ -16,9 +16,11 @@ or a single-file edit, a successful storage receipt binds the input
 bytes and parent ID to the staged snapshot. It requires authorization,
 installation of all pending objects and a journal rename between
 directory syncs. Under the [storage assumptions](PROOFS.md#trusted-boundary),
-the readback theorem connects those edits to the exact bytes returned
-by a later successful `cat` of the receipt ID. For merges the theorem
-covers every path across the base, both inputs and the result.
+a later `cat` of the receipt ID computes the original bytes or
+reports a missing path. This holds after later updates and either
+modeled restart choice once the reader locks the store and reads the
+intact files. For merges the theorem covers every path across the
+base, both inputs and the result.
 A successful merge uses the unique maximal common ancestor of the
 published heads and matches any supplied required ID. Successful
 recovery checks every published snapshot and its reachable buckets and
