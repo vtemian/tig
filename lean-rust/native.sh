@@ -14,16 +14,16 @@ export LEAN_PATH="$(realpath "$out")"
 prefix=$(lean --print-prefix)
 cc=${CC:-cc}
 cargo build --manifest-path host/Cargo.toml --release --locked
-modules=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
-  Ledger Patch Graph Ancestry Edit Merge Transaction Main)
+source ./modules.sh
 objects=()
-for m in "${modules[@]}"; do
+for m in "${runtime[@]}"; do
   echo "checking $m"
   lean -DwarningAsError=true -o "$out/$m.olean" -c "$out/$m.c" "$m.lean"
   "$cc" -I"$prefix/include" -fno-strict-aliasing -O2 -c "$out/$m.c" -o "$out/$m.o"
   objects+=("$out/$m.o")
 done
 "$cc" -O2 -I"$prefix/include" -c host/bridge.c -o "$out/bridge.o"
+check_proofs "$out"
 leanc -Wl,--wrap=initialize_libuv "${objects[@]}" "$out/bridge.o" \
   "$CARGO_TARGET_DIR/release/libtig_host.a" -o "$out/tig"
 "$out/tig" check-codec

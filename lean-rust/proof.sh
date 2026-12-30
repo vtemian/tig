@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Check the generator and the history theorem against the same module.
+# Verify both Linux entry points without building or running a native binary.
 set -euo pipefail
 cd "$(dirname "$0")"
+source ./modules.sh
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
-export LEAN_PATH="$out"
-lean -DwarningAsError=true -o "$out/Core.olean" Core.lean
+export LEAN_PATH="$out" LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-1}
+for m in "${runtime[@]}"; do
+    lean -DwarningAsError=true -o "$out/$m.olean" "$m.lean"
+done
+check_proofs "$out"
 lean -DwarningAsError=true Kernel.lean
-lean -DwarningAsError=true History.lean

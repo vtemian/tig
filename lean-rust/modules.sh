@@ -1,0 +1,33 @@
+# Sourced by the native build and the independent proof check.
+runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
+  Ledger Patch Graph Ancestry Edit Merge Transaction Main)
+proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
+  Links Audit Exit Guard)
+
+check_proofs() {
+    local out=$1 m
+    # Keep a new .lean file from silently falling outside verification.
+    diff -u <(printf '%s.lean\n' "${runtime[@]}" "${proofs[@]}" Kernel | LC_ALL=C sort) \
+        <(printf '%s\n' *.lean | LC_ALL=C sort)
+    for m in "${proofs[@]}"; do
+        echo "checking $m"
+        lean -DwarningAsError=true -o "$out/$m.olean" "$m.lean"
+    done
+    cat > "$out/Dependencies.lean" <<'EOF'
+import Guard
+import Audit
+#print axioms Tig.audit_all
+#print axioms Tig.reopened_noABA
+#print axioms Tig.merge_origin
+#print axioms Tig.guarded_result
+#print axioms Tig.dispatch_guard
+#print axioms Tig.conflict_exit
+#print axioms Tig.no_lost_receipt
+#print axioms Tig.classify
+#print axioms Tig.cat_bytes
+#print axioms Tig.listing
+#print axioms Tig.keep_old
+#print axioms Tig.edit_origin
+EOF
+    lean -DwarningAsError=true "$out/Dependencies.lean"
+}
