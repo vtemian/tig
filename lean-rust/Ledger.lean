@@ -1,0 +1,113 @@
+import Publish
+import History
+import JsonOutput
+
+namespace Tig
+
+abbrev BoundRow := Row × Snapshot
+def bindEvent (p : BoundRow) := p.1.attach p.2
+def events (rs : List BoundRow) : Journal := rs.reverse.map bindEvent
+
+structure View where
+  rows : List BoundRow
+  checked : replay (events rows) = true
+
+def View.log (v : View) := events v.rows
+def View.blank : View := ⟨[], rfl⟩
+
+-- Read each distinct target once, in first-publication order. Semantic
+-- replay starts only after the last authenticated target has been loaded.
+abbrev Index := List (String × Snapshot)
+
+def attachRows (cache : Index) : List Row → Probe (List BoundRow)
+  | [] => .done []
+  | r :: rs => do
+    let s ← match cache.lookup r.next with
+      | some s => pure s
+      | none => loadSnapshot [] r.next
+    return (r,s) :: (← attachRows ((r.next,s)::cache) rs)
+
+def openView : Probe View := do
+  let some data ← Probe.get "journal" | .fail "missing journal"
+  let rs ← Probe.lift (readLog data)
+  let bound ← attachRows [] rs
+  if h : replay (events bound) = true then return ⟨bound,h⟩
+  else .fail "journal rejected"
+
+def View.current (v : View) (name : String) : Probe String :=
+  match head name v.log with
+  | none => .fail "unknown ref"
+  | some tip => pure tip
+
+def View.history (v : View) (name : String) : Probe Bytes := do
+  let _ ← v.current name
+  return jsonArray ((v.rows.filter (fun x => x.1.name == name)).map (fun x => x.1.next))
+
+def View.expect (v : View) (name id : String) : Probe Unit :=
+  if !hexWord 64 id then .fail "invalid expected ID"
+  else if head name v.log != some id then .fail "conflict"
+  else pure ()
+
+theorem preflight_stale (v : View) (name id : String)
+    (ok : hexWord 64 id = true) (staleID : head name v.log ≠ some id) :
+    v.expect name id = .fail "conflict" := by simp [View.expect,ok,staleID]
+
+-- There is no constructor for an unchecked publication.
+structure Proposal where
+  prior : View
+  batch : Batch
+  row : Row
+  target : Snapshot
+  guardID : Option String
+  allowed : check prior.log (row.attach target) guardID = .accept
+
+def Proposal.bytes (p : Proposal) := encodeLog (p.prior.rows.map Prod.fst ++ [p.row])
+def Proposal.event (p : Proposal) := p.row.attach p.target
+def Proposal.install (p : Proposal) (dir : UInt32) :=
+  Step.play dir 0 (Step.program p.batch p.bytes)
+
+theorem Proposal.replayable (p : Proposal) :
+    replay (events (p.prior.rows ++ [(p.row,p.target)])) = true := by
+  simpa [events,View.log,bindEvent] using accepted p.allowed p.prior.checked
+
+theorem Proposal.other (p : Proposal) (name : String) (different : name ≠ p.row.name) :
+    head name (p.event :: p.prior.log) = head name p.prior.log := by
+  simp [head,Proposal.event,Row.attach,Ne.symm different]
+
+theorem Proposal.guarded (p : Proposal) {id} (g : p.guardID = some id) :
+    id = p.row.next := requiredID (g ▸ p.allowed : check p.prior.log p.event (some id) = .accept)
+
+theorem Proposal.retained (p : Proposal) {disk k}
+    (later : Runs (restart p.prior.log p.event p.guardID .synced disk) k) :
+    p.event ∈ k ∧ ∃ tip, recover k p.row.name = some (some tip) ∧ Chain k p.row.next tip :=
+  recoveredReceipt p.prior.checked p.allowed later
+
+theorem Proposal.noABA (p : Proposal) {disk k old retry g}
+    (expect : p.event.expected = some old)
+    (later : Runs (restart p.prior.log p.event p.guardID .synced disk) k)
+    (imm : Immutable k) (same : Event.name retry = p.row.name)
+    (staleID : retry.expected = some old) : check k retry g = .conflict :=
+  superseded p.prior.checked p.allowed expect later imm same staleID
+
+def prepare (v : View) (batch : Batch) (r : Row) (required : Option String) :
+    Probe Proposal := do
+  if !validRef r.name then .fail "invalid ref"
+  let target ← loadSnapshot batch r.next
+  match h : check v.log (r.attach target) required with
+  | .accept => pure ⟨v,batch,r,target,required,h⟩
+  | .conflict => .fail "conflict"
+  | .invalid => .fail "invalid publication"
+
+def init : Probe Proposal := do
+  let (key,batch) ← stage [] (snapshot {})
+  prepare .blank batch ⟨"main","",key⟩ none
+
+def fork (v : View) (name id : String) := prepare v [] ⟨name,"",id⟩ none
+
+-- An exact prefix in the on-disk framing, not just list membership.
+theorem Proposal.preceding (p : Proposal) :
+    p.bytes = magic ++ prefixRows "" (p.prior.rows.map Prod.fst) ++
+      encodeRows (lastSeal "" (p.prior.rows.map Prod.fst)) [p.row] := by
+  simp [Proposal.bytes, encodeLog, log_extension, List.append_assoc]
+
+end Tig
