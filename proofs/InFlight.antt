@@ -47,43 +47,54 @@ editing : {dir : ℕ} {before start now : Trace} {old : Entries} {source staged 
   OpenPrefix prefix events seal source rows → Preserves source staged →
   hexword expected 64 ≡ true → Stage dir before start [] old →
   Editing staged dir old prior rows prefix seal name expected incoming guard changes start now →
-  tx.Effect dir before now events prefix seal name expected source rows none
+  tx.Showing dir before now events prefix seal name expected source rows none
+    (tx.EditFacts dir before start old events expected guard changes)
 editing _ _ _ _ _ _ _ _ _ _ stage (inl (mid, walk, id, valid, load)) =
-  inl (mid, joined stage.0 walk, id, valid, load)
-editing {events = events} {prior = prior}
+  (inl (mid, joined stage.0 walk, id, valid, load), tt)
+editing {dir} {before} {start} {old = old} {events = events} {prior = prior}
     prefix seal name expected incoming guard changes opened grew valid stage
-    (inr (_, pending, batch, next, tree, _, initial, growth, tried)) =
+    (inr (_, pending, batch, next, tree, agreed, initial, growth, tried)) =
   let proposal = tx.built {staged = initial} {events = events} {prior = prior}
-    seal name expected incoming next guard changes valid stage tree in
-  (committing {pending = pending} {batch = batch} {check = λ _ _ _. Unit} prefix seal name expected next guard
-    opened (grow-both grew growth) proposal (grind_qf only valid) tried).0
+    seal name expected incoming next guard changes valid stage tree agreed in
+  committing {pending = pending} {batch = batch} {check = tx.EditFacts dir before start old events expected guard changes}
+    prefix seal name expected next guard opened (grow-both grew growth) proposal (grind_qf only valid) tried
 
 pub patching : {dir : ℕ} {before now : Trace} {source : Dictionary} {events : List WireEvent}
     {rows : List Entry} →
   (prefix seal name expected : Bytes) (work : Option (Entries × Entries)) →
   OpenPrefix prefix events seal source rows →
   Patching source dir [] [] rows prefix seal name expected work before now →
-  tx.Effect dir before now events prefix seal name expected source rows none
-patching _ _ _ _ _ _ (_, _, _, inl walk) = inl walk
-patching prefix seal name expected _ opened (_, tested, pass,
-    inr (changes, _, _, _, _, batch, staged, _, growth, tried)) =
-  editing {prior = batch} prefix seal name expected [] [] changes opened (grow-both tested growth)
+  tx.Showing dir before now events prefix seal name expected source rows none
+    (tx.PatchFacts dir before events expected work)
+patching _ _ _ _ _ _ (_, _, _, inl walk) = (inl walk, tt)
+patching {dir} {before} {events = events} prefix seal name expected work opened (_, tested, pass,
+    inr (changes, objects, plan, start, old, batch, staged, _, growth, tried)) =
+  tx.derive prefix seal name expected none
+    (tx.EditFacts dir before start old events expected [] changes) (tx.PatchFacts dir before events expected work)
+    (λ _ _ _ facts. (changes, objects, plan, start, old, batch, staged, facts))
+    (editing {prior = batch} prefix seal name expected [] [] changes opened (grow-both tested growth)
     (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
-    (blobs staged) tried
+    (blobs staged) tried)
 
 pub merging : {dir : ℕ} {before now : Trace} {source : Dictionary} {events : List WireEvent}
     {rows : List Entry} →
   (prefix seal name expected incoming : Bytes) (guard : Option Bytes) →
   OpenPrefix prefix events seal source rows →
   Merging source dir [] [] rows prefix seal name expected incoming guard before now →
-  tx.Effect dir before now events prefix seal name expected source rows none
-merging _ _ _ _ _ _ _ (_, _, _, inl walk) = inl walk
-merging prefix seal name expected incoming guard opened (_, tested, pass,
-    inr (_, _, changes, plan, _, growth, tried)) =
-  editing {prior = []} prefix seal name expected incoming (required-id guard) changes
+  tx.Showing dir before now events prefix seal name expected source rows none
+    (tx.MergeFacts dir before events source rows expected incoming guard)
+merging _ _ _ _ _ _ _ (_, _, _, inl walk) = (inl walk, tt)
+merging {dir} {before} {source = source} {events} {rows}
+    prefix seal name expected incoming guard opened (table, tested, pass,
+    inr (valid, start, changes, plan, _, growth, tried)) =
+  tx.derive prefix seal name expected none
+    (tx.EditFacts dir before start [] events expected (required-id guard) changes)
+    (tx.MergeFacts dir before events source rows expected incoming guard)
+    (λ _ _ _ facts. (valid, start, changes, table, tested, plan, facts))
+    (editing {prior = []} prefix seal name expected incoming (required-id guard) changes
     opened (grow-both tested growth)
     (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
-    (unchanged {pending = []} (tx.planned plan)) tried
+    (unchanged {pending = []} (tx.planned plan)) tried)
 
 pub initializing : {dir : ℕ} {before now : Trace} {source : Dictionary} →
   OpenPrefix header [] [] source [] →

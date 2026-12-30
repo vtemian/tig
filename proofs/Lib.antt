@@ -2979,13 +2979,13 @@ finish-change : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
   (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
   tx.Effect fd loaded done events prefix seal name expected (names, table) rows (some raw)
 finish-change {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref opened (raw, tried, line) =
-  (raw, line, tx.patched prefix seal name expected (patch-plan payload) (duplicate payload) opened tried)
+  (raw, line, (tx.patched prefix seal name expected (patch-plan payload) (duplicate payload) opened tried).0)
 finish-change {name = name} {expected} {payload} {seal = seal} {prefix}
     (change-path key put) opened (raw, tried, line) =
-  (raw, line, tx.patched prefix seal name expected (single-plan key payload put) false opened tried)
+  (raw, line, (tx.patched prefix seal name expected (single-plan key payload put) false opened tried).0)
 finish-change {name = name} {expected} {seal = seal} {prefix}
     (merge-ref incoming guard) opened (raw, tried, line) =
-  (raw, line, tx.merged prefix seal name expected incoming guard opened tried)
+  (raw, line, (tx.merged prefix seal name expected incoming guard opened tried).0)
 
 pub write-dispatched : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
     {acquired loaded done : Trace} {rows : List Entry} {seal prefix : Bytes}
@@ -3111,11 +3111,11 @@ changing : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ} {loa
   Dispatching fd [] [] rows prefix seal names table cmd payload loaded now →
   tx.Effect fd loaded now events prefix seal name expected (names, table) rows none
 changing {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref =
-  flight.patching prefix seal name expected (patch-plan payload)
+  λ opened tried. (flight.patching prefix seal name expected (patch-plan payload) opened tried).0
 changing {name = name} {expected} {payload} {seal = seal} {prefix} (change-path key put) =
-  flight.patching prefix seal name expected (single-plan key payload put)
+  λ opened tried. (flight.patching prefix seal name expected (single-plan key payload put) opened tried).0
 changing {name = name} {expected} {seal = seal} {prefix} (merge-ref incoming guard) =
-  flight.merging prefix seal name expected incoming guard
+  λ opened tried. (flight.merging prefix seal name expected incoming guard opened tried).0
 
 pub write-dispatching : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
     {acquired loaded now : Trace} {rows : List Entry} {seal prefix : Bytes}
