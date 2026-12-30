@@ -73,7 +73,7 @@ test-conflict-io:
 	first=$$(t merge main "$$left" "$$right"); second=$$(t merge side "$$right" "$$left"); \
 	conflict merge main "$$first" "$$second"; t recover >/dev/null
 
-test-sync-errors: test-install-order test-conflict-io test-probe-errors test-lock test-parent test-replay test-prefetch test-visible
+test-sync-errors: test-burst-trace test-install-order test-conflict-io test-probe-errors test-lock test-parent test-replay test-prefetch test-visible
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	diagnostic="$$d/error"; trace_put() { \

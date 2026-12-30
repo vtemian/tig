@@ -130,12 +130,43 @@ faults: test-retry
 # One isolated branch per client. Arm every worker before a single release.
 # Times are microseconds from release, including scheduling and lock waits.
 WORKERS ?= 100
+PROFILE ?= 0
+.PHONY: test-burst-trace
+test-burst-trace:
+	@$(MAKE) --no-print-directory burst WORKERS=3 FILES=8 BYTES=128 ENGINES=tig PROFILE=1
+
+# Separate child processes, outside the burst. head replays all journal
+# entries. hash reads the same volume of snapshot data in one stream.
+define probes
+measure() { \
+  local op=$$1 i; shift; TIMEFORMAT="cpu $$op $$n 5 %R %U %S"; \
+  { time for ((i=1;i<=5;i++)); do "$$@" >/dev/null; done; } 2>&1; \
+}; \
+hash_stream() { $(TIG) sha256 <"$$d/stream"; }; \
+profile() { \
+  local i result; local -a paths=("$$dir/$$root" "$$dir/$$tid"); \
+  for ((i=1;i<=n;i++)); do read -r result <"$$out/id$$i"; paths+=("$$dir/$$result"); done; \
+  cat "$${paths[@]}" >"$$d/stream"; \
+  echo replay_bytes "$$n" "$$(stat -c %s "$$dir/journal")" "$$(stat -c %s "$$d/stream")"; \
+  measure head-after t head main; measure hash hash_stream; \
+  test "$$(hash_stream)" = "$$(sha256sum "$$d/stream" | cut -d' ' -f1)"; \
+  printf probe | strace -qq -ttt -T -e trace=openat,flock,read,close,fsync,renameat,renameat2,write \
+    -o "$$d/trace" $(TIG) -d "$$dir" put main "$$tid" f1 >"$$d/probe"; \
+  test "$$(t cat "$$(cat "$$d/probe")" f1)" = probe; \
+  awk -v n="$$n" '{ split($$2,a,"[(]"); k=a[1]; if (k=="") next; \
+    count[k]++; if (k=="read" && $$(NF-1)>0) bytes+=$$(NF-1); \
+    gsub(/[<>]/,"",$$NF); seconds[k]+=$$NF } \
+    END { if (!count["flock"] || !count["fsync"] || !bytes) exit 1; \
+      for (k in count) print "trace", n, k, count[k], seconds[k]+0; print "read_bytes", n, bytes }' "$$d/trace"; \
+}
+endef
+
 .PHONY: burst test-burst
 test-burst:
 	@$(MAKE) --no-print-directory burst WORKERS=4 FILES=8 BYTES=128 PROFILE=0
 
 burst:
-	@export LC_ALL=C; $(fixture); \
+	@export LC_ALL=C; $(fixture); $(probes); \
 	n=$(WORKERS); test "$$n" -gt 0; test "$$n" -le $(FILES); test "$$n" -le 1000; \
 	test -n "$$EPOCHREALTIME"; g config index.threads 1; g config maintenance.auto false; \
 	mkdir "$$d/data"; mkfifo "$$d/armed" "$$d/start"; exec 8<>"$$d/armed" 9<>"$$d/start"; \
@@ -152,6 +183,7 @@ burst:
 	  space() { if test "$$engine" = tig; then disk "$$dir"; \
 	    else du -sc -B1 "$$dir" "$$dir"-w* | tail -1 | cut -f1; fi; }; \
 	  ready=$$(space); echo setup "$$engine" "$$n" "$$setup" "$$before" "$$ready" "$$initial"; \
+	  if test "$$engine" = tig && test "$(PROFILE)" = 1; then measure head-before t head main; fi; \
 	  for ((i=1;i<=n;i++)); do ( \
 	    meter=(/usr/bin/time -q -f '%M %U %S' -o "$$out/rss$$i"); \
 	    printf x >&8; IFS= read -rt 180 -N 1 <&9; exec 8>&- 9>&-; \
@@ -187,5 +219,6 @@ burst:
 	    echo worker "$$engine" "$$n" "$$i" "$$((began-mark))" "$$((finished-mark))" "$$rss" "$$user" "$$sys" "$$result"; \
 	  done; \
 	  echo burst "$$engine" "$$n" "$$((last-mark))" "$$((latest-mark))" "$$((first-mark))" "$$after" "$$final"; \
+	  if test "$$engine" = tig && test "$(PROFILE)" = 1; then profile; fi; \
 	  if test "$$engine" = git; then for ((i=1;i<=n;i++)); do g worktree remove "$$dir-w$$i"; done; fi; \
 	done
