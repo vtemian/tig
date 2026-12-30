@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard)
+  Links Audit Exit Guard Guarantee)
 
 check_proofs() {
     local out=$1 m
@@ -14,8 +14,10 @@ check_proofs() {
         lean -DwarningAsError=true -o "$out/$m.olean" "$m.lean"
     done
     cat > "$out/Dependencies.lean" <<'EOF'
-import Guard
-import Audit
+import Guarantee
+#print axioms Tig.entry
+#print axioms Tig.transact_ok
+#print axioms Tig.broken_stdout
 #print axioms Tig.audit_all
 #print axioms Tig.reopened_noABA
 #print axioms Tig.merge_origin
