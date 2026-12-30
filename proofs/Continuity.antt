@@ -11,9 +11,9 @@ from Rattle.kernel.crate.proofs.Immutability use Stored
 from Rattle.kernel.crate.proofs.Links use Bounded
 from Rattle.kernel.crate.proofs.Closure use PreservesGraph
 from Rattle.kernel.crate.proofs.Reachable use Snapshot, Closed, Object, preserved, keep-snapshot
-from Rattle.kernel.crate.proofs.Extension use Extended
+from Rattle.kernel.crate.proofs.Extension use Extended, Transition
 from Rattle.kernel.crate.proofs.LogCodec use event, same-self, address-id
-from Rattle.kernel.crate.proofs.Parents use Family, node
+from Rattle.kernel.crate.proofs.Parents use Family, node, Complete
 from Rattle.kernel.crate.proofs.Reachable use published-in
 from std.Bool use true, false
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes
@@ -211,3 +211,22 @@ pub no-return : {disk : Files} {events : List WireEvent} {next tip : Bytes} →
   decode-snapshot raw ≡ some (expected, second, tree) → Path disk next tip → tip ≢ expected
 no-return expected raw second tree family closed hit parsed path equal =
   acyclic family closed (raw, expected, second, tree, hit, parsed, rw equal at path)
+
+-- The receipt's parent is the caller's expected ID for an edit.
+-- On creation, absence itself cannot become the tip again. The later
+-- replay must read a stable extension of this version's object files.
+pub passed : {installed lower disk : Files} {end tail front : Bytes}
+    {prior history events : List WireEvent} →
+  (name expected receipt : Bytes) → Survived installed lower end history name receipt →
+  (step : Transition prior name expected receipt) → installed receipt ≡ some step.3 →
+  decode-journal end ≡ some (events, tail, front) → published-in receipt false events ≡ true →
+  Extends lower disk → Complete disk events → last-id name [] events ≢ expected
+passed {disk = disk} {tail = tail} {front} {events = events}
+    name expected receipt kept step hit decoded live grow families =
+  let (closed, present, path) = kept.2 events tail front decoded in
+  λ same-tip.
+    let first = step.9 (rw same-tip at present) in
+    let body : Object disk receipt step.3 =
+      (grow receipt step.3 (kept.0 receipt step.3 hit), step.7) in
+    no-return expected step.3 step.5 step.6 (families receipt live)
+      (preserved {events = events} closed grow) body (rw first at step.8) (keep-path grow path) same-tip

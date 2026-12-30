@@ -2036,15 +2036,17 @@ applied-edit {fd} {read} {loaded} {before} {staged} {built} {authorized} {instal
 
 -- Each possible restart version retains the installed bytes and an
 -- accepted journal containing the receipt, even after later updates.
-abbrev pub Available : FileMap → Bytes → power.Version → Type 0
-Available installed receipt version =
+abbrev pub Available : FileMap → Bytes → Bytes → Bytes → power.Version → Type 0
+Available installed name expected receipt version =
   (valid : reopen.Valid version.0 version.1) × ExtendsFiles installed version.1 ×
-  (published-in receipt false valid.0 ≡ true)
+  (published-in receipt false valid.0 ≡ true) ×
+  ((disk : FileMap) → ExtendsFiles version.1 disk → parents.Complete disk valid.0 →
+    last-id name [] valid.0 ≢ expected)
 
-abbrev pub Retained : FileMap → Bytes → Bytes → Type 0
-Retained installed bytes receipt =
+abbrev pub Retained : FileMap → Bytes → Bytes → Bytes → Bytes → Type 0
+Retained installed bytes name expected receipt =
   (later : power.State) → power.Run (bytes, installed) later →
-  Available installed receipt later.0 × Available installed receipt later.1
+  Available installed name expected receipt later.0 × Available installed name expected receipt later.1
 
 carried : (id : Bytes) (seen : Bool) (xs ys : List WireEvent) →
   published-in id seen xs ≡ true → published-in id seen (xs ++ ys) ≡ true
@@ -2056,13 +2058,13 @@ retained : {source final : Dictionary} {rows : List Entry} {row : Entry} {old in
   (written : Extended prefix events seal name expected receipt source rows final row) →
   InstalledUpdate old installed events seal name expected receipt written.5.3 →
   reachable.Closed old events → correspondence.Admits old events →
-  Retained installed (update prefix seal name expected receipt) receipt
+  Retained installed (update prefix seal name expected receipt) name expected receipt
 retained {source} {final} {rows} {row} {installed = installed}
     prefix events seal name expected receipt written files closed prior later run =
   let paths = power.both run in (live later.0 paths.0, live later.1 paths.1)
   where
     live : (v : power.Version) →
-      power.Follows (update prefix seal name expected receipt, installed) v → Available installed receipt v
+      power.Follows (update prefix seal name expected receipt, installed) v → Available installed name expected receipt v
     live v path =
       let kept = continuity.survived {source = source} {final = final} {rows = rows} {row = row}
         prefix events seal name expected receipt written files closed path in
@@ -2071,8 +2073,13 @@ retained {source} {final} {rows} {row} {installed = installed}
       let valid = reopen.continued initial path in
       let e = wire-event seal name expected receipt in
       let eq : valid.0 ≡ (events ++ [ e ]) ++ kept.1.0 = grind_qf only (valid.3, kept.1.3) in
-      (valid, kept.0, rw eq (carried receipt false (events ++ [ e ]) kept.1.0
-        (rw (reachable.last receipt false events e, same-bytes receipt) refl)))
+      let published : published-in receipt false valid.0 ≡ true =
+        rw eq (carried receipt false (events ++ [ e ]) kept.1.0
+          (rw (reachable.last receipt false events e, same-bytes receipt) refl)) in
+      (valid, kept.0, published, λ disk grow families.
+        continuity.passed {installed = installed} {lower = v.1} {disk = disk} {end = v.0}
+          {tail = valid.1} {front = valid.2} {prior = events} {history = events ++ [ e ]} {events = valid.0}
+          name expected receipt kept written.5 files.1 valid.3 published grow families)
 
 -- Snapshot, put and rm share everything after conversion to a plan.
 -- The input mode distinguishes a zero-byte stdin from no read at all.
@@ -2109,7 +2116,7 @@ PatchReceipt path name expected reads parse start end =
   ((image : Trace → FileMap) → Stable fd read loaded (image authorized) →
     Stable fd loaded authorized (image authorized) → Honors image files → Bounded (image installed) →
     reachable.Closed (image authorized) events →
-    Retained (image installed) (update prefix seal name expected receipt) receipt) ×
+    Retained (image installed) (update prefix seal name expected receipt) name expected receipt) ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
@@ -2377,7 +2384,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   ((image : Trace → FileMap) → Stable fd read loaded (image authorized) →
     Stable fd planned authorized (image authorized) → Honors image files → Bounded (image installed) →
     reachable.Closed (image authorized) events →
-    Retained (image installed) (update prefix seal name expected receipt) receipt) ×
+    Retained (image installed) (update prefix seal name expected receipt) name expected receipt) ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, _, events, tail, seal, prefix,
@@ -3343,7 +3350,7 @@ AfterRename {fd} {acquired} {loaded} {events = events} prefix seal name expected
   (live ≡ (update prefix seal name expected next, image mid)) ×
   (reachable.Closed (image ready) events → check (image ready) (image mid) next ×
     (ReplayReads fd create acquired loaded events prefix seal read (image ready) →
-     Retained (image mid) (update prefix seal name expected next) next))
+     Retained (image mid) (update prefix seal name expected next) name expected next))
 
 live-version : (old new : power.Version) (sync : Bool) → (power.replaced old new sync).1 ≡ new
 live-version _ _ true = refl
@@ -3598,9 +3605,9 @@ ReadsVersion fd acquired done closed end answer status value v =
   (disk : FileMap) → ExtendsFiles v.1 disk → Reading fd acquired done v.0 disk →
   FileReply value closed end answer status
 
-pub cli-cat-after : {path : Bytes} {start end : Trace} {status : ℕ} →
+pub cli-cat-after : {path name expected : Bytes} {start end : Trace} {status : ℕ} →
   (installed : FileMap) (journal id q : Bytes) (value : Option Bytes) →
-  Retained installed journal id → Readback installed id q value →
+  Retained installed journal name expected id → Readback installed id q value →
   Exited (T.Repository path (T.Cat id q)) start end status →
   (closed : Trace) × (answer : Result Bytes Bytes) ×
   Delivered (response answer (λ e. e)) closed end status ×
@@ -3610,12 +3617,12 @@ pub cli-cat-after : {path : Bytes} {start end : Trace} {status : ℕ} →
     ((later : power.State) → power.Run (journal, installed) later →
      ReadsVersion fd acquired done closed end answer status value later.0 ×
      ReadsVersion fd acquired done closed end answer status value later.1)))
-cli-cat-after {path} {end = end} {status} installed journal id q value kept bytes exit =
+cli-cat-after {path} {name} {expected} {end = end} {status} installed journal id q value kept bytes exit =
   let (closed, answer, sent, ran) = cli-cat-reopen {path = path} {id = id} {q = q} exit in
   (closed, answer, sent, elim ran [
     inl error ↦ inl error
   | inr (fd, acquired, done, result, attached, close, reading) ↦
-      let check : (v : power.Version) → Available installed id v →
+      let check : (v : power.Version) → Available installed name expected id v →
             ReadsVersion fd acquired done closed end answer status value v =
         λ v available disk grow reads.
           let (actual, found, result) = (reading v.0 v.1 disk available.0 grow reads).1 available.2 in
