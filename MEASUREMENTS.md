@@ -1,5 +1,9 @@
 # Tig 1 measurements
 
+For the latest [native comparisons](NATIVE-WRITERS.md), including
+1,000 concurrent clients, see the x86-64 results. The historical
+comparisons below run Tig under emulation on ARM64.
+
 ## Verified CLI
 
 The [driver at 21ce825](https://github.com/vtemian/tig/tree/21ce82589a709136406651ab412115a5169bfd65)

@@ -130,15 +130,19 @@ check publication order and inject sync, close and rename failures.
 
 ## Measurements
 
-`make burst WORKERS=100` releases ready workers together. Use
-`PROFILE=1` to also measure replay and trace a separate write with
-`strace`. At 1,000 workers allow room for at least 3,000 processes
-and 1,000 Git worktrees. `make refs` creates 1,000 lightweight branches. `make bench` drives
-1, 10 and 100 independent writers using Tig and ordinary Git worktrees.
-In the [measured run](MEASUREMENTS.md#verified-cli), 1,000 Tig refs
-added 160 KiB without creating any objects. Native Git completed
-the 100-agent edits faster than emulated Tig on both fixture sizes.
-See the [driver](bench.mk) and the raw data for the comparison,
-including setup costs. Both targets require Linux,
-Git and GNU time. The [v0 benchmarks](BENCHMARK.md) and
-[writer profiles](PROFILING.md) refer to a retired storage format.
+[Native writer measurements](NATIVE-WRITERS.md) compare Tig and Git
+on the same x86-64 host. Git took less time in every synchronized
+burst of 100 or 1,000 edits. Tig's writers hold a repository lock
+while replaying history. Two checked optimizations reduced mean replay
+CPU time by 23.5% on a fixed 1,000-edit history. Wall times varied
+with host load. Creating 1,000 Tig refs added 160 KiB and no objects.
+
+Use the Linux [driver](bench.mk) with Bash 5+, Git and GNU time.
+`make burst WORKERS=100` releases ready clients together. Add
+`PROFILE=1` for replay timings and a separate traced write with
+`strace`. At 1,000 clients allow room for at least 3,000 processes
+and 1,000 Git worktrees. `make refs` creates 1,000 branches without
+worktrees. `make bench` drives 1, 10 and 100 independent writers.
+The [earlier measurements](MEASUREMENTS.md) used emulation for Tig.
+The [v0 benchmarks](BENCHMARK.md) and [writer profiles](PROFILING.md)
+refer to a retired storage format.
