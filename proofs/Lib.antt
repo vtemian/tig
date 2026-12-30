@@ -2945,6 +2945,23 @@ patch-stage prefix name expected _ _ seed facts
     edit-stage prefix name expected [] [] changes start seed facts (grow-both tested grew)
       (raw, edited, line) sent good current))
 
+abbrev pub Checks : ℕ → List Entry → List WireEvent → Bytes → Bytes → List Bytes → Index →
+  T.cli-Request → Bytes → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+Checks fd rows events prefix seal names table cmd payload loaded done closed end answer status =
+  (name expected : Bytes) → Changing name expected cmd →
+  Decision name expected events loaded done closed end answer status ×
+  ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
+   hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status) ×
+  (cmd ≡ T.Snapshot name expected →
+   hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   PatchStage (names, table) fd rows prefix seal name expected (patch-plan payload) (duplicate payload)
+     loaded done closed end answer status) ×
+  ((key : Bytes) (put : Bool) → cmd ≡ T.Edit name expected key put →
+   hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   PatchStage (names, table) fd rows prefix seal name expected (single-plan key payload put) false
+     loaded done closed end answer status)
+
 -- Classify every normal exit for an existing repository, including
 -- read commands. A failed replay can never proceed to dispatch.
 pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
@@ -2970,19 +2987,7 @@ pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
          Damaged fd rows events loaded done error × (status ≢ 0)) ×
        (cmd ≡ T.Recover → (disk : FileMap) → reachable.Closed disk events →
          io-proof.Reads fd loaded done disk → answer ≡ Ok (json [ 123 ] true (wire-refs events) ++ [ 10 ])) ×
-       ((name expected : Bytes) → Changing name expected cmd →
-        Decision name expected events loaded done closed end answer status ×
-        ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
-         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status) ×
-        (cmd ≡ T.Snapshot name expected →
-         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         PatchStage (names, table) fd rows prefix seal name expected (patch-plan payload) (duplicate payload)
-           loaded done closed end answer status) ×
-        ((key : Bytes) (put : Bool) → cmd ≡ T.Edit name expected key put →
-         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         PatchStage (names, table) fd rows prefix seal name expected (single-plan key payload put) false
-           loaded done closed end answer status)))))))
+       Checks fd rows events prefix seal names table cmd payload loaded done closed end answer status)))))
 cli-preflight _ (inl early) = inl early
 cli-preflight {path} {cmd} _ (inr (inl (test, _))) =
   elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
@@ -4324,3 +4329,89 @@ branch-conflict _ (inr (valid, inl (walk, inr (inl (taken, checked, refused)))))
   (walk, refused, (valid, taken, checked))
 branch-conflict special (inr (_, inl (_, inr (inr (_, _, _, bad))))) = absurd (special.1 bad.1)
 branch-conflict special (inr (_, inr (_, _, _, _, receipt))) = absurd (no-recording special receipt)
+
+-- Classify the command from the same argv and journal as the error.
+-- In particular, a stale comparison precedes parsing or merge planning.
+abbrev Stale : Bytes → Bytes → List WireEvent → Trace → Trace → Type 0
+Stale name expected events loaded done =
+  (done ≡ loaded) × (hexword expected 64 ≡ true) × (last-id name [] events ≢ expected)
+
+abbrev pub Cause : Dictionary → ℕ → List Entry → List WireEvent → Bytes → T.cli-Request → Trace → Trace → Type 0
+Cause source fd rows events seal (T.Branch name id) loaded done =
+  Occupied source fd rows events seal name id loaded done
+Cause _ _ _ events _ (T.Snapshot name expected) loaded done = Stale name expected events loaded done
+Cause _ _ _ events _ (T.Edit name expected _ _) loaded done = Stale name expected events loaded done
+Cause source fd rows events _ (T.Merge name expected incoming guard) loaded done =
+  Stale name expected events loaded done ⊎
+  ((hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
+   MergeCause source.1 fd rows events expected incoming guard loaded done)
+Cause _ _ _ _ _ _ _ _ = ⊥
+
+abbrev DispatchConflict : Dictionary → ℕ → List Entry → List WireEvent → Bytes → T.cli-Request →
+  Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+DispatchConflict source fd rows events seal cmd loaded done closed end answer status =
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status ×
+  Cause source fd rows events seal cmd loaded done
+
+patch-conflict : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal name expected : Bytes} {work : Option (Entries × Entries)} {dup : Bool}
+    {loaded done closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → Decision name expected events loaded done closed end answer status →
+  (hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   PatchStage source fd rows prefix seal name expected work dup loaded done closed end answer status) →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status × Stale name expected events loaded done
+patch-conflict {work = work} {dup} special (inl (valid, current)) stage =
+  absurd (no-patch {work = work} {dup = dup} special (stage valid current))
+patch-conflict special (inr (_, inl (_, bad))) _ = absurd (special.1 bad.1)
+patch-conflict _ (inr (stop, inr (valid, differs, refused))) _ =
+  (rw stop still, refused, (stop, valid, differs))
+
+dispatch-cause : {fd : ℕ} {read loaded done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} {status : ℕ} →
+  (prefix payload error : Bytes) (cmd : T.cli-Request) →
+  is-init cmd ≡ false → (mode cmd).0 ≡ true →
+  Seeded names table → Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done (Err error) →
+  Delivered (response (Err error) (λ e. e)) closed end status →
+  Checks fd rows events prefix seal names table cmd payload loaded done closed end (Err error) status →
+  Special status → (errors.Ordinary error → ⊥) →
+  DispatchConflict (names, table) fd rows events seal cmd loaded done closed end (Err error) status
+dispatch-cause _ _ _ T.Init bad _ _ _ _ _ _ _ _ = absurd grind_qf
+dispatch-cause _ _ _ T.Invalid _ bad _ _ _ _ _ _ _ = absurd grind_qf
+dispatch-cause _ _ error (T.Cat id key) _ _ _ _ (_, failed) _ _ _ other =
+  absurd (other (errors.lookup {pending = []} id key error failed))
+dispatch-cause _ _ error (T.List id) _ _ _ _ (_, _, failed) _ _ _ other =
+  absurd (other (errors.manifest {pending = []} {id = id} error failed))
+dispatch-cause {events = events} _ _ error T.Recover _ _ seed facts (_, failed) _ _ _ other =
+  absurd (other (audit-status {events = events} error (failed-audit {error = error} seed facts failed)))
+dispatch-cause _ _ error (T.Head name) _ _ seed facts (_, reply) _ _ _ other =
+  let exact = head-from-events seed facts.0 name in
+  let reason : error ≡ literal "unknown ref" = grind_qf only (reply, exact) in
+  absurd (other (rw reason refl))
+dispatch-cause _ _ error (T.Log name) _ _ seed facts (_, reply) _ _ _ other =
+  let exact = log-from-events seed facts.0 name in
+  let reason : error ≡ literal "unknown ref" = grind_qf only (reply, exact) in
+  absurd (other (rw reason refl))
+dispatch-cause {events = events} prefix _ _ (T.Branch name id) _ _ seed facts call sent _ special _ =
+  branch-conflict {events = events} {prefix = prefix} {name = name} {id = id} special
+    (branch-stage prefix name id seed facts.0 call sent)
+dispatch-cause {events = events} prefix payload _ (T.Snapshot name expected) _ _ _ _ _ _ checks special _ =
+  let check = checks name expected patch-ref in
+  patch-conflict {events = events} {prefix = prefix} {name = name} {expected = expected}
+    {work = patch-plan payload} {dup = duplicate payload} special check.0 (check.2 refl)
+dispatch-cause {events = events} prefix payload _ (T.Edit name expected key put) _ _ _ _ _ _ checks special _ =
+  let check = checks name expected (change-path key put) in
+  patch-conflict {events = events} {prefix = prefix} {name = name} {expected = expected}
+    {work = single-plan key payload put} {dup = false} special check.0 (check.3 key put refl)
+dispatch-cause {events = events} prefix _ _ (T.Merge name expected incoming guard) _ _ _ _ _ _ checks special _ =
+  let check = checks name expected (merge-ref incoming guard) in
+  elim check.0 [
+    inl (valid, current) ↦
+      let (walk, refused, cause) = merge-conflict {events = events} {prefix = prefix} {name = name} {expected = expected}
+        {incoming = incoming} {guard = guard} special (check.1 incoming guard refl valid current) in
+      (walk, refused, inr (valid, current, cause))
+  | inr (stop, denied) ↦ elim denied [
+      inl (_, bad) ↦ absurd (special.1 bad.1)
+    | inr (valid, differs, refused) ↦ (rw stop still, refused, inl (stop, valid, differs))
+    ]
+  ]
