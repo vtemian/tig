@@ -98,9 +98,17 @@ pub fn digest(data: &[u8]) -> [u8; 32]
     ensures { result ≡ specs.digest data.now }
 {
     let mut s = IV;
+    let mut rest = data;
+    // Consume a complete block at once. The original slice bounds the
+    // loop even when the last partial block is empty.
+    for budget in data {
+        let Some((whole, tail)) = rest.split_first_chunk::<64>() else { break; };
+        s = compress(s, whole);
+        rest = tail;
+    }
     let mut block = [0u8; 64];
     let mut used = 0;
-    for &byte in data {
+    for &byte in rest {
         block[used] = byte;
         if used == 63 {
             s = compress(s, &block);
