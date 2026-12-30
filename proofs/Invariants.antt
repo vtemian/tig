@@ -201,7 +201,9 @@ abbrev pub codec-read_pairs {𝓁} : codec-read_pairs-given {𝓁, _}
 codec-read_pairs = record {
   loop-budget = λ n. (length n.input.rest.now ≤ length n.budget-iterator) ×
       (model.scan n.root n.last n.map n.input.rest.now n.budget-iterator ≡
-       model.decode-pairs n.root n.bytes.now);
+       model.decode-pairs n.root n.bytes.now) ×
+      ((model.pairs-problem n.root n.last n.input.rest.now n.budget-iterator).0 ≡
+       (model.pairs-problem n.root [] n.bytes.now n.bytes.now).0);
 }
 
 abbrev pub codec-pairs {𝓁} : codec-pairs-given {𝓁, _}

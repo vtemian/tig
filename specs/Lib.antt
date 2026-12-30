@@ -3,7 +3,7 @@ from native.Bool use eqb
 from native.List use length, get_or, get_elem?, set, replicate
 from std.Bool use Bool, cond, not, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌, map, reverse
-from std.Path use ◌≡◌
+from std.Path use ◌≡◌, refl
 from std.Option use Option, some, none
 from RattleGenerated.Prelude use Result, Ok, Err
 from RattleGenerated.Prelude use bit_and, bit_xor, ◌%◌, ◌^◌, ◌/◌, ◌-◌, ◌*◌
@@ -976,6 +976,61 @@ diagnostic reason =
   let conflict = [ 99, 111, 110, 102, 108, 105, 99, 116 ] in
   let usage = [ 117, 115, 97, 103, 101 ] in
   (2, reason ++ [ 10 ], cond (same reason conflict) 3 (cond (same reason usage) 2 1))
+
+-- These selectors are used only when the corresponding decoder rejects.
+-- Each diagnostic carries its exit classification, even on a failed write.
+abbrev pub Problem : Type 0
+Problem = (reason : Bytes) × (diagnostic reason ≡ (2, reason ++ [ 10 ], 1))
+
+abbrev pub field-problem : Bytes → Problem
+field-problem input = elim (field input) [
+    none ↦ (literal "truncated field", refl)
+  | some _ ↦ (literal "invalid UTF-8", refl)
+]
+
+abbrev pub entry-problem : Bool → Bytes → Bytes → Problem
+entry-problem root last input = elim (text input) [
+    none ↦ field-problem input
+  | some key ↦ elim (text key.1) [
+      none ↦ field-problem key.1
+    | some value ↦ cond (follows key.0 last && hexword value.0 64)
+        (cond root (literal "invalid bucket slot", refl) (literal "invalid key", refl))
+        (literal "invalid or unordered entry", refl)
+    ]
+]
+
+abbrev pub pairs-problem : Bool → Bytes → Bytes → Bytes → Problem
+pairs-problem root last input [] = entry-problem root last input
+pairs-problem root last input (_ ∷ budget) = elim (entry root last input) [
+    none ↦ entry-problem root last input
+  | some kv ↦ pairs-problem root kv.0 kv.2 budget
+]
+
+abbrev pub blob-problem : Bytes → Problem
+blob-problem _ = (literal "expected blob", refl)
+
+abbrev pub bucket-problem : Bytes → Problem
+bucket-problem bytes = elim (strip bytes [ 98, 117, 99, 107, 101, 116, 0 ]) [
+    none ↦ (literal "expected bucket", refl)
+  | some rest ↦ elim (decode-pairs false rest) [
+      none ↦ pairs-problem false [] rest rest
+    | some _ ↦ (literal "empty bucket", refl)
+    ]
+]
+
+abbrev pub snapshot-problem : Bytes → Problem
+snapshot-problem bytes = elim (strip bytes [ 115, 110, 97, 112, 115, 104, 111, 116, 0 ]) [
+    none ↦ (literal "expected snapshot", refl)
+  | some rest ↦ elim (text rest) [
+      none ↦ field-problem rest
+    | some first ↦ elim (text first.1) [
+        none ↦ field-problem first.1
+      | some second ↦ cond (parents first.0 second.0)
+          (pairs-problem true [] second.1 second.1)
+          (literal "invalid snapshot parent", refl)
+      ]
+    ]
+]
 
 abbrev pub response : {E : Type 0} → Result Bytes E → (E → Bytes) → ℕ × Bytes × ℕ
 response (Ok bytes) _ = (1, bytes, 0)
