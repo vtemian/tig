@@ -708,7 +708,7 @@ pub tree-impl-Store-check_tree-io-returns-in_err-tag {𝓁} :
 tree-impl-Store-check_tree-io-returns-in_err-tag k =
   let read = rw (k.in_ok-bucket.is, k.deref-2.ensures.value) at k.bucket.ensures.io in
   let failed = rw (k.in_err-tag.is, k.deref-3.ensures.value) at k.number-tag.ensures.value in
-  absurd (grind_qf only (read.2, failed))
+  absurd (grind_qf only (read.2, failed.0))
 
 pub tree-impl-Store-check_tree-io-loop-pair-preserved {𝓁} :
   needs.tree-impl-Store-check_tree-io-loop-pair-preserved-goal {𝓁}

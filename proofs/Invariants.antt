@@ -90,7 +90,9 @@ abbrev pub tree-assemble {𝓁} : tree-assemble-given {𝓁, _}
 tree-assemble = record {
   loop-pair = λ n. IsExact n.pair-iterator ×
     (model.prepare n.root n.inputs.now n.steps n.pair-iterator.left ≡
-     model.assemble n.args.root n.args.changes n.args.inputs.now);
+     model.assemble n.args.root n.args.changes n.args.inputs.now) ×
+    ((model.prepare-problem n.root n.inputs.now n.pair-iterator.left).0 ≡
+     (model.assembly-problem n.args.root n.args.changes n.args.inputs.now).0);
 }
 
 abbrev pub tree-build {𝓁} : tree-build-given {𝓁, _}

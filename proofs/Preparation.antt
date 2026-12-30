@@ -84,7 +84,7 @@ tree-impl-Store-stage_buckets-io-returns-in_err-number k =
     (joined prior.4 checked.0,
      (item.0, item.1, item.2.id, item.2.bytes, outputs k.borrow-next.new (λ obj. (obj.id, obj.bytes)),
       k.loop-key.self.pending, k.loop-key.self.checked, k.loop-key.io, rw step at prior.5,
-      inr (k.check_blobs.io, checked.1, inl (grind auto, grind auto, refl, grind auto)))); }
+      inr (k.check_blobs.io, checked.1, inl (grind auto, grind auto, refl, grind auto, grind auto)))); }
 
 pub tree-impl-Store-stage_buckets-io-stage_prepared-always {𝓁} :
   needs.tree-impl-Store-stage_buckets-io-stage_prepared-always-goal {𝓁}
@@ -204,7 +204,7 @@ tree-impl-Store-prepare_edit-io-returns-in_err-tree k =
   let bad = rw k.in_err-tree.is at k.assemble-tree.ensures.value in
   record { plain = grind auto; io = (joined (root-walk loaded) fetched.0,
     inr (k.root-root.io, root.first, root.second, root.tree, loaded,
-      inr (k.prefetch-inputs.io, k.in_ok-inputs.field-0, fetched.1, inl (bad, refl)))); }
+      inr (k.prefetch-inputs.io, k.in_ok-inputs.field-0, fetched.1, inl (bad.0, bad.1, refl)))); }
 
 pub tree-impl-Store-prepare_edit-io-stage_buckets-always {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-stage_buckets-always-goal {𝓁}

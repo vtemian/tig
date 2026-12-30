@@ -1444,6 +1444,40 @@ assemble root edits inputs = elim (group [] edits) [
   | some groups ↦ prepare root inputs [] groups
 ]
 
+abbrev pub checked-bucket-problem : Bytes → Bytes → Problem
+checked-bucket-problem key bytes = elim (decode-bucket bytes) [
+    none ↦ bucket-problem bytes
+  | some _ ↦ elim (number key) [
+        none ↦ (literal "invalid slot", refl)
+      | some _ ↦ (literal "wrong bucket slot", refl)
+    ]
+]
+
+abbrev pub previous-problem : Entries → Bytes → Entries → Problem
+previous-problem root key inputs = elim (find-path key root) [
+    none ↦ (literal "missing bucket", refl)
+  | some id ↦ elim (find-path id inputs) [
+        none ↦ (literal "missing bucket", refl)
+      | some bytes ↦ cond (same id (address bytes))
+          (checked-bucket-problem key bytes) (literal "object digest mismatch", refl)
+    ]
+]
+
+-- All touched buckets are loaded before build can reject a deletion.
+-- Only consult this selector when prepare returned none.
+abbrev pub prepare-problem : Entries → Entries → Groups → Problem
+prepare-problem _ _ [] = (literal "unknown key", refl)
+prepare-problem root inputs (pair ∷ rest) = elim (previous root pair.0 inputs) [
+    none ↦ previous-problem root pair.0 inputs
+  | some _ ↦ prepare-problem root inputs rest
+]
+
+abbrev pub assembly-problem : Entries → Entries → Entries → Problem
+assembly-problem root edits inputs = elim (group [] edits) [
+    none ↦ (literal "invalid key", refl)
+  | some groups ↦ prepare-problem root inputs groups
+]
+
 abbrev pub link : ℕ → ℕ → Edge → Bool
 link kind slot e =
   cond (eqb kind 2) (eqb e.0 slot && eqb e.1 1)
@@ -2233,7 +2267,8 @@ FailedBucket dir old prior before objects after new checked error =
   StagedBuckets dir old prior before objects ((key, entries, id, bytes) ∷ rest) pending batch middle ×
   (((new ≡ pending) × (checked ≡ batch) × BrokenBlob dir pending entries middle after error) ⊎
    ((verified : List Exchange) × Children false dir pending entries middle [] [] verified ×
-    (((new ≡ pending) × (checked ≡ batch) × (after ≡ verified) × (number key ≡ none)) ⊎
+    (((new ≡ pending) × (checked ≡ batch) × (after ≡ verified) × (number key ≡ none) ×
+      (error ≡ literal "invalid slot")) ⊎
      ((tag : ℕ) × (number key ≡ some tag) ×
       Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Err error)))))
 
@@ -2278,7 +2313,8 @@ FailedPreparation table dir old prior rows expected incoming changes before afte
    (FailedInput dir old root changes loaded after error ⊎
     ((fetched : List Exchange) × (inputs : Entries) ×
      Prefetched dir old root changes loaded [] inputs fetched ×
-     (((assemble root changes inputs ≡ none) × (after ≡ fetched)) ⊎
+     (((assemble root changes inputs ≡ none) × (error ≡ (assembly-problem root changes inputs).0) ×
+       (after ≡ fetched)) ⊎
       ((tree : Entries) × (out : List Output) × (assemble root changes inputs ≡ some (tree, out)) ×
        FailedSubmission dir old prior expected incoming tree out fetched after error)))))
 

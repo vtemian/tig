@@ -13,7 +13,8 @@ fn number(key: &str) -> Check<u64>
     ensures {
         elim result [
           Ok n ↦ specs.number key.now ≡ Some n
-        | Err _ ↦ specs.number key.now ≡ None
+        | Err e ↦ (specs.number key.now ≡ None)
+                × (e.now ≡ specs.literal "invalid slot")
         ]
     }
 {
@@ -41,7 +42,8 @@ fn validate_bucket(bytes: &[u8], key: &str) -> Check<Map>
     ensures {
         elim result [
           Ok m ↦ specs.validate-bucket bytes.now key.now ≡ Some m
-        | Err _ ↦ specs.validate-bucket bytes.now key.now ≡ None
+        | Err e ↦ (specs.validate-bucket bytes.now key.now ≡ None)
+                × (e.now ≡ (specs.checked-bucket-problem key.now bytes.now).0)
         ]
     }
 {
@@ -70,7 +72,8 @@ fn group(changes: Map) -> Check<Groups>
     ensures {
         elim result [
           Ok g ↦ (specs.group [] changes ≡ Some g) × specs.Routes [] changes g
-        | Err _ ↦ specs.group [] changes ≡ None
+        | Err e ↦ (specs.group [] changes ≡ None)
+                × (e.now ≡ specs.literal "invalid key")
         ]
     }
 {
@@ -105,7 +108,8 @@ fn apply(mut map: Map, edits: Map) -> Check<Map>
     ensures {
         elim result [
           Ok m ↦ (specs.apply-edits map edits ≡ Some m) × specs.Effects map edits m
-        | Err _ ↦ specs.apply-edits map edits ≡ None
+        | Err e ↦ (specs.apply-edits map edits ≡ None)
+                × (e.now ≡ specs.literal "unknown key")
         ]
     }
 {
@@ -120,7 +124,8 @@ fn apply(mut map: Map, edits: Map) -> Check<Map>
 fn revise(root: &mut Map, key: String, old: Map, edits: Map) -> Check<(Map, Option<Prepared>)>
     ensures {
         elim result [
-          Err _ ↦ (specs.apply-edits old edits ≡ None) × (root.new ≡ root.old)
+          Err e ↦ (specs.apply-edits old edits ≡ None) × (root.new ≡ root.old)
+                × (e.now ≡ specs.literal "unknown key")
         | Ok pair ↦ specs.Revised root.old root.new key old edits pair.0 ×
             elim pair.1 [
               None ↦ length pair.0 ≡ 0
@@ -148,7 +153,8 @@ fn build(mut root: Map, first: String, second: String, steps: Vec<Step>)
     -> Check<(Map, Vec<Output>, Prepared)>
     ensures {
         elim result [
-          Err _ ↦ specs.build root [] steps ≡ None
+          Err e ↦ (specs.build root [] steps ≡ None)
+                × (e.now ≡ specs.literal "unknown key")
         | Ok plan ↦ (specs.build root [] steps ≡
                      Some (plan.0, specs.outputs plan.1 (λ obj. (obj.id, obj.bytes))))
                   × (plan.2.bytes ≡ specs.snapshot first second plan.0)
@@ -175,7 +181,8 @@ fn previous(root: &Map, key: &String, inputs: &Inputs) -> Check<Map>
     ensures {
         elim result [
           Ok m ↦ specs.previous root.now key.now inputs.now ≡ Some m
-        | Err _ ↦ specs.previous root.now key.now inputs.now ≡ None
+        | Err e ↦ (specs.previous root.now key.now inputs.now ≡ None)
+                × (e.now ≡ (specs.previous-problem root.now key.now inputs.now).0)
         ]
     }
 {
@@ -190,7 +197,8 @@ fn assemble(root: Map, first: String, second: String, changes: Map, inputs: &Inp
     -> Check<(Map, Vec<Output>, Prepared)>
     ensures {
         elim result [
-          Err _ ↦ specs.assemble root changes inputs.now ≡ None
+          Err e ↦ (specs.assemble root changes inputs.now ≡ None)
+                × (e.now ≡ (specs.assembly-problem root changes inputs.now).0)
         | Ok plan ↦ (specs.assemble root changes inputs.now ≡
                      Some (plan.0, specs.outputs plan.1 (λ obj. (obj.id, obj.bytes))))
                   × (plan.2.bytes ≡ specs.snapshot first second plan.0)
