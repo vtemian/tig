@@ -87,5 +87,21 @@ scale      runtime 6e447ce72382e49c1564b288c03cd3473a242cef before the argv and 
 crossx     x86-64 ELF linked on Spark using the same generated C, GNU Rust target, Clang and LLD
            QEMU smoke with SDK glibc passed check-codec, sha256, init, binary put/cat, recover
 
-No native x86-64 measurement for the executable Lean build. The prior Rust results in native.txt
-refer to a different program and an earlier Rattle revision.
+Native x86-64 pair, Bastion, job tig-lean-a81f-2301, 2026-12-30 UTC
+The prior Rust results in native.txt refer to another program and an earlier Rattle revision.
+Driver commit ea44028a06f5008edb6323cca38c6c1dfcac4be4
+Driver tree c00b7d0113a8f69f9681b81940b16952d52b1504
+Reference 30bfc7067be2d1b6d45ea345d2cfe26ef1548252 (Makefile and bench.mk as above).
+The ELF hashes, machine types, driver hashes, fixture and limits are in lean-native-burst.txt.
+Both ran directly on Linux x86-64 without a runner. No Git baseline was timed.
+checks     21:54:11 to 21:54:41 UTC, exit 0. Both passed make -j1 test test-sync-errors
+           with absolute TIG_KERNEL paths, TIG_RUNNER empty, ENGINES=tig.
+           Raw argv including invalid final UTF-8 passed on Lean.
+           Lost stdout, stale retry after equal content, guarded merge and exact readback passed
+           in both directions. Guarded result d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+           Equal status, stdout, stderr and repository bytes on 36 differential cases.
+           Mixed CAS with 100 writers returned 1 receipt and 99 conflicts.
+burst2     22:05:56 to 22:10:08 UTC, exit 0. A previous admission check stopped before any trial.
+           Release-relative worker times, setup and completion use microseconds.
+           Rattle, Lean, Lean, Rattle. All four canonical worker and fixture records matched.
+c023f0665f7e53d2d83d9610a2239a08ae4735246799b44e3f4f84815ce48a10  lean-native-burst.txt

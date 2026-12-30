@@ -84,8 +84,9 @@ the newest root both break the proofs. It removes a superseded payload
 in a disposable repository and confirms that the mutant reports success
 while the original CLI rejects the damaged store.
 [negative-readback.sh](negative-readback.sh) checks durable file
-retention, rejects an incomplete batch after the directory sync and catches a `cat` command that silently reads the latest
-version instead of the requested historical binary payload.
+retention, rejects an incomplete batch after the directory sync and catches
+a `cat` command that reads the latest version instead of the requested
+historical binary payload.
 [negative-patch.sh](negative-patch.sh) adds a spurious byte before hashing
 each payload in a test build. The store passes recovery, but the staging
 proof and exact `put` and `snapshot` readback checks reject the change.
@@ -98,6 +99,65 @@ pinned compiler and its ARM64 build environment.
 ```sh
 sha256sum -c evidence/lean-source.sha256
 (cd target/native && sha256sum -c ../../evidence/lean-c.sha256)
+```
+
+## Native x86-64 comparison with executable Lean
+
+In two runs per engine, **100 synchronized edits took 7.87–7.99 seconds
+in Rattle and 28.23–28.26 seconds in Lean with the Rust host**. The ratio
+of mean completion times was 3.56. Both engines produced identical
+snapshot IDs for all 100 edits in every run.
+
+| Engine in trial order | Branch setup (s) | Median (s) | p95 (s) | Last completion (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Rattle | 2.702 | 3.410 | 7.508 | 7.992 |
+| Lean | 4.184 | 10.353 | 26.087 | 28.227 |
+| Lean | 4.180 | 10.125 | 26.066 | 28.258 |
+| Rattle | 2.571 | 3.363 | 7.395 | 7.868 |
+
+Each trial used a fresh 1,024 × 4,096-byte fixture and a distinct branch
+and file per writer. Completion times start at the common release of the
+100 armed workers. They include process startup, waiting for the lock,
+replay and publication. Setup, recovery, checking that main stayed put
+and reading every receipt's data fall outside the timed interval. The
+object count rose from 1,278 to 1,578 each time. [Raw samples](evidence/lean-native-burst.txt)
+include release-relative times in microseconds, memory, CPU and worker IDs.
+
+These are short paired observations on a shared Ryzen 5 3600 running Linux.
+All trials had affinity to CPUs 4 and 5, one CPU of quota, 5 GiB RAM,
+no swap for the job, nice 19, idle I/O, CPU and I/O weights of 1 and
+a 650-task limit. Other services continued to run. The records include
+system load, pressure and cgroup throttling. The results describe these
+two specific binaries and this workload. They are separate from older
+emulated runs, native Git comparisons and the earlier Rust CLI below.
+
+### Reproduce the pinned comparison
+
+Use an available x86-64 Linux host with Bash 5, GNU Make, GNU time,
+Git, Python 3, strace and util-linux. The driver requires a local disk
+with at least 14 GiB free. Use the two Linux x86-64 artifacts whose
+hashes are in the [verification record](evidence/lean-checks.txt).
+The Lean binary was cross-linked from the verified C on ARM64. A local
+rebuild with other tooling may produce a different hash, in which case
+the pinned comparison refuses to run.
+
+From the checkout root, provide absolute executable paths in `RATTLE`
+and `LEAN_TIG`. Use the same resource limits for each invocation.
+The reference Makefile is taken from main to include its extra fault tests.
+
+```sh
+set -eu
+work=$(mktemp -d)
+mkdir "$work/bin" "$work/scratch"
+git archive 30bfc7067be2d1b6d45ea345d2cfe26ef1548252 Makefile bench.mk | tar xf - -C "$work"
+git archive ea44028a06f5008edb6323cca38c6c1dfcac4be4 lean-rust/compare-lean.sh \
+  lean-rust/arguments.py lean-rust/parity.py | tar xf - -C "$work"
+install -m 500 "${RATTLE:?}" "$work/bin/rattle"
+install -m 500 "${LEAN_TIG:?}" "$work/bin/lean"
+export TMPDIR="$work/scratch"
+"$work/lean-rust/compare-lean.sh" checks
+"$work/lean-rust/compare-lean.sh" burst
+"$work/lean-rust/compare-lean.sh" refs
 ```
 
 ## Earlier Rust CLI with generated Lean decisions
