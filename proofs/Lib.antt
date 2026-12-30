@@ -1988,7 +1988,7 @@ pub applied-edit : {fd : ℕ} {read loaded before staged built authorized instal
   (files : Installed fd pending authorized [] installed) →
   store-proof.Submitted before receipt (snapshot expected incoming tree.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files →
-  closure.InstalledEdit before events seal name expected changes receipt files →
+  closure.InstalledEdit before events seal name expected incoming changes receipt files →
   AppliedEdit read events rows facts.0.5 (approval.4, approval.5) (approval.0, approval.1, approval.2)
     approval.3 checked files
 applied-edit {fd} {read} {loaded} {before} {staged} {built} {authorized} {installed}
@@ -2098,7 +2098,7 @@ PatchReceipt path name expected reads parse start end =
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted loaded receipt (snapshot expected [] built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
-  closure.InstalledEdit loaded events seal name expected changes receipt files ×
+  closure.InstalledEdit loaded events seal name expected [] changes receipt files ×
   AppliedEdit read events rows facts.0.5 (approval.4, approval.5) (approval.0, approval.1, approval.2)
     approval.3 checked files ×
   ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
@@ -2366,7 +2366,7 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
   (files : Installed fd pending authorized [] installed) ×
   store-proof.Submitted planned receipt (snapshot expected incoming built-edit.8)
     approval.7.0 approval.7.1 approval.7.2 approval.7.3 files ×
-  closure.InstalledEdit planned events seal name expected changes receipt files ×
+  closure.InstalledEdit planned events seal name expected incoming changes receipt files ×
   AppliedEdit read events rows facts.0.5 (approval.4, approval.5) (approval.0, approval.1, approval.2)
     approval.3 checked files ×
   ((image : List Exchange → FileMap) → Stable fd loaded authorized (image authorized) →
@@ -2967,7 +2967,7 @@ prior-audit _ false _ _ _ _ _ source disk stable = source.3 disk stable
 -- A surviving publication determines the contents at every path.
 abbrev pub VisiblePatch : Bytes → Option Patch → tx.Meaning
 VisiblePatch expected parsed disk final next =
-  (edits : Patch) × (parsed ≡ some edits) ×
+  closure.ParentPair final next expected [] × (edits : Patch) × (parsed ≡ some edits) ×
   ((q : Bytes) → (prior : Option Bytes) × (contents.read-file disk expected q ≡ some prior) ×
     Readback final next q (payloads.update q prior edits))
 
@@ -2976,10 +2976,10 @@ visible-patch : {fd : ℕ} {loaded : Trace} {events : List WireEvent} →
   tx.PatchFacts fd loaded events expected (payloads.work parsed) disk final next →
   VisiblePatch expected parsed disk final next
 visible-patch expected parsed disk final next
-    (delta, objects, plan, _, _, _, staged, (_, stable, saved, grow, _, root, published, edits)) =
+    (delta, objects, plan, _, _, _, staged, (_, stable, saved, grow, _, root, published, edits, pair)) =
   let (patch, input, compiled) = payloads.unpack parsed delta objects plan in
   let stored = payloads.staged {final = final} staged stable (empty-files disk) saved tt in
-  (patch, input, λ q.
+  (pair, patch, input, λ q.
     let (prior, before, after) = payloads.result disk final expected next patch delta objects compiled
       root grow stored edits q in
     let (value, reads) = readback final next q published in
@@ -2988,6 +2988,7 @@ visible-patch expected parsed disk final next
 
 abbrev pub VisibleMerge : Index → List Entry → List WireEvent → Bytes → Bytes → Option Bytes → tx.Meaning
 VisibleMerge table rows events expected incoming guard _ final next =
+  closure.ParentPair final next expected incoming ×
   ((guard ≡ none) ⊎ (guard ≡ some next)) × (x y : ℕ) × (ancestor : Bytes) ×
   SelectedBase table rows events expected incoming x y ancestor ×
   three.Outcome final ancestor expected incoming next × MergeReadback final ancestor expected incoming next
@@ -3000,18 +3001,18 @@ visible-merge : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry
   tx.MergeFacts fd loaded events (names, table) rows expected incoming guard disk final next →
   VisibleMerge table rows events expected incoming guard disk final next
 visible-merge {events} expected incoming guard seed facts disk final next
-    (valid, _, _, tested, growth, plan, (agreed, stable, _, grow, closed, _, published, edits)) =
+    (valid, _, _, tested, growth, plan, (agreed, stable, _, grow, closed, _, published, edits, pair)) =
   let inputs = plan-inputs seed facts (tested, growth, plan) in
   let outcome = three.installed inputs.2 expected incoming next inputs.13 inputs.14 inputs.15
     inputs.16 inputs.17 stable grow edits in
   let kept = reachable.preserved {events = events} closed grow in
-  (matched guard next valid (guard-matches (required-id guard) next agreed),
+  (pair, matched guard next valid (guard-matches (required-id guard) next agreed),
    inputs.0, inputs.1, inputs.2, (inputs.9, inputs.10, inputs.11, inputs.12), outcome,
    merge-readback final inputs.2 expected incoming next
      (kept inputs.2 inputs.11.2) (kept expected inputs.9.2) (kept incoming inputs.10.2) published outcome)
 
 abbrev pub Consequence : Index → List Entry → List WireEvent → T.cli-Request → Bytes → tx.Meaning
-Consequence _ _ _ T.Init _ = λ _ _ next. next ≡ address genesis
+Consequence _ _ _ T.Init _ = tx.Initial
 Consequence _ _ _ (T.Branch _ id) _ = λ _ _ next. next ≡ id
 Consequence _ _ _ (T.Snapshot _ expected) payload = VisiblePatch expected (patch payload)
 Consequence _ _ _ (T.Edit _ expected key put) payload = VisiblePatch expected (some [ (key, content put payload) ])
