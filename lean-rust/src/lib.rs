@@ -38,3 +38,4 @@ pub mod kernel {
 
 pub mod codec;
 pub mod journal;
+pub mod store;
