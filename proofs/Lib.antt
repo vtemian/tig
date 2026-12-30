@@ -44,6 +44,7 @@ pub mod Namespace
 pub mod Layers
 pub mod Realize
 pub mod Reservation
+pub mod Failures
 pub mod Retention
 pub mod BatchKeys
 pub mod Batch
@@ -151,7 +152,8 @@ from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, Journ
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
 from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited, Loaded, journal-file
 from Rattle.kernel.specs use Started, Dispatched, is-init
-from Rattle.kernel.specs use mode, Opened, Delivered, response, lined
+from Rattle.kernel.specs use mode, Opened, Delivered, response, lined, invocation, help
+from Rattle.kernel.crate.proofs.Diagnostic use cli-codec
 from Rattle.kernel.crate.proofs.Dispatch use repository-success, accepted-case
 use Rattle.kernel.types as T
 
@@ -166,6 +168,7 @@ use Rattle.kernel.crate.proofs.Projection as projection
 from Rattle.kernel.crate.proofs.Projection use occurs
 from Rattle.kernel.crate.proofs.Graph use rescan, write as model-write
 use Rattle.kernel.crate.proofs.Reservation as reservation
+use Rattle.kernel.crate.proofs.Failures as errors
 use Rattle.kernel.crate.proofs.Batch as batch
 use Rattle.kernel.crate.proofs.TreeBatch as tree-batch
 from Rattle.kernel.crate.proofs.Files use view as overlay
@@ -1178,6 +1181,13 @@ Unloaded fd acquired done error =
     (RowFields events [] [] table [] ordered seal × Cached fd [] read [] table ordered cache ids done ×
      (error ≡ literal "journal rejected") × BadRow (reverse ordered))))
 
+load-status : {fd : ℕ} {acquired done : Trace} →
+  (error : Bytes) → Unloaded fd acquired done error → errors.Ordinary error
+load-status error (inl journal) = errors.journal error journal
+load-status error (inr (_, _, _, _, _, _, _, _, _, _, _, _, _, inl (event, _, _, _, _, _, _, _, bad, _, _))) =
+  errors.target {pending = []} event.2 error bad
+load-status _ (inr (_, _, _, _, _, _, _, _, _, _, _, _, _, inr (_, _, reason, _))) = rw reason refl
+
 pub load-failure : {fd : ℕ} {acquired done : Trace} {error : Bytes} →
   Opened fd false acquired done (Err error) → Unloaded fd acquired done error
 load-failure (inl failed) = inl failed
@@ -1424,6 +1434,11 @@ Damaged fd rows events start end error =
    ((opened : Trace) × (first second : Bytes) × (tree : Entries) ×
     Decoded fd [] id decode-snapshot now opened (Ok (first, second, tree)) ×
     FailedSlots fd [] tree buckets blobs opened end error))
+
+audit-status : {fd : ℕ} {rows : List Entry} {events : List WireEvent} {loaded done : Trace} →
+  (error : Bytes) → Damaged fd rows events loaded done error → errors.Ordinary error
+audit-status error (id, _, _, _, _, _, _, _, inl bad) = errors.target {pending = []} id error bad
+audit-status error (_, _, _, _, _, _, _, _, inr (_, _, _, _, _, bad)) = errors.slots error bad
 
 -- After replay the two map folds are total. An audit failure has to
 -- reach the root decoder or a cache miss on one of its descendants.
@@ -2674,7 +2689,7 @@ EditCommit source fd pending rows batch prefix seal name expected next guard bui
   ((refname name ≡ true) ×
    ((Walk fd built done ×
      (((error : Bytes) × Targeted fd pending next [] built done (Err error) ×
-       (answer ≡ Err error) × (status ≢ 0)) ⊎
+       Rejected error 1 closed end answer status) ⊎
       (Authorized fd pending source seal name expected next guard rows batch built done 0 ×
        Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
     ((ready : Trace) × Authorized fd pending source seal name expected next guard rows batch built ready 1 ×
@@ -2693,10 +2708,8 @@ edit-commit _ _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
   inl (invalid, stop, rejected (literal "invalid ref") (grind_qf only (err, line)) sent refl grind_qf)
 edit-commit {pending = pending} _ _ _ next _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
   inr (valid, inl (target-walk {table = []} {pending = pending} {id = next} (Err error) failed,
-    inl (error, failed, grind_qf only (err, line), elim sent [
-      inl ok ↦ grind_qf only (err, line, ok.0)
-    | inr bad ↦ grind_qf only (err, line, bad.0)
-    ])))
+    inl (error, failed, rejected error (grind_qf only (err, line)) sent
+      (errors.target {pending = pending} next error failed) grind_qf)))
 edit-commit {pending = pending} _ _ _ next _ check
     (_, inr (valid, inr (code, ready, checked, inl (refused, stop, err))), line) sent =
   let walk = target-walk {table = checked.5} {pending = pending} {id = next} (Ok checked.1) checked.7 in
@@ -2718,7 +2731,7 @@ abbrev pub EditStage : Dictionary → ℕ → Entries → List Candidate → Lis
   Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
 EditStage source fd old prior rows prefix seal name expected incoming guard changes before done closed end answer status =
   (Walk fd before done ×
-   (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
+   (((error : Bytes) × Rejected error 1 closed end answer status ×
      (tested : Dictionary) × Preserves source tested × Known tested.1 rows expected ×
      FailedPreparation tested.1 fd old prior rows expected incoming changes before done error) ⊎
     ((pending : Entries) × (batch : List Candidate) × (next : Bytes) ×
@@ -2749,15 +2762,13 @@ edit-stage _ name expected _ _ _ _ seed facts grew
   let choice = expected-from-journal {name = name} {expected = expected} {error = some e}
     seed facts (grow-both grew more) failed in
   absurd (grind_qf only (valid, same-id, choice, same-bytes expected))
-edit-stage {events = events} _ name expected _ _ _ _ _ facts grew
+edit-stage {events = events} _ name expected _ _ changes _ _ facts grew
     (_, inl (error, err, walk, (tested, more, inr (_, inl failed))), line) sent valid same-id =
   let live = closure.previous name [] expected events (λ bad. absurd grind_qf) same-id in
   let (i, named, present) = known-id facts.0 expected live in
-  inl (walk, inl (error, grind_qf only (err, line),
-    elim sent [
-      inl ok ↦ grind_qf only (err, line, ok.0)
-    | inr bad ↦ grind_qf only (err, line, bad.0)
-    ], tested, more, (i, more.0 expected i (grew.0 expected i named), present), failed))
+  inl (walk, inl (error, rejected error (grind_qf only (err, line)) sent
+    (errors.preparation changes error failed) grind_qf,
+    tested, more, (i, more.0 expected i (grew.0 expected i named), present), failed))
 edit-stage _ _ _ _ guard _ _ _ _ _
     (_, inl (_, err, walk, (_, _, inr (_, inr (pending, batch, next, built, mismatch, reason)))), line) sent _ _ =
   inl (walk, inr (pending, batch, next, built, built.18.0,
@@ -2811,7 +2822,7 @@ MergeStage table fd rows events prefix seal name expected incoming guard loaded 
      Rejected (literal "conflict") 3 closed end answer status) ⊎
     ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
      Walk fd loaded done ×
-     (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
+     (((error : Bytes) × Rejected error 1 closed end answer status ×
        FailedInputs table fd [] rows id expected incoming loaded done error ×
        ((disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk → ⊥)) ⊎
       ((ancestor ours : Trace) × (old left right : Entries) ×
@@ -2859,11 +2870,9 @@ merge-stage {fd} {loaded = loaded} {done} {events = events} {name = name} {expec
             let eq : key ≡ id = grind_qf only (ok, spell) in
             (source, keep-both before.0 keep, rw eq at broken)
         ] in
-      inr (inl (x, y, id, selected, walk, inl (error, grind_qf only (err, line),
-        elim sent [
-          inl ok ↦ grind_qf only (err, line, ok.0)
-        | inr bad ↦ grind_qf only (err, line, bad.0)
-        ], failed, unreadable-input {fd = fd} {loaded = loaded} {done = done} {events = events}
+      inr (inl (x, y, id, selected, walk, inl (error,
+        rejected error (grind_qf only (err, line)) sent (errors.inputs error failed) grind_qf,
+        failed, unreadable-input {fd = fd} {loaded = loaded} {done = done} {events = events}
           {table = table} {rows = rows} {x = x} {y = y} id expected incoming error selected failed)))
   ])
 merge-stage {expected = expected} {incoming}
@@ -2937,6 +2946,23 @@ patch-stage prefix name expected _ _ seed facts
     edit-stage prefix name expected [] [] changes start seed facts (grow-both tested grew)
       (raw, edited, line) sent good current))
 
+abbrev pub Checks : ℕ → List Entry → List WireEvent → Bytes → Bytes → List Bytes → Index →
+  T.cli-Request → Bytes → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+Checks fd rows events prefix seal names table cmd payload loaded done closed end answer status =
+  (name expected : Bytes) → Changing name expected cmd →
+  Decision name expected events loaded done closed end answer status ×
+  ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
+   hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status) ×
+  (cmd ≡ T.Snapshot name expected →
+   hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   PatchStage (names, table) fd rows prefix seal name expected (patch-plan payload) (duplicate payload)
+     loaded done closed end answer status) ×
+  ((key : Bytes) (put : Bool) → cmd ≡ T.Edit name expected key put →
+   hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   PatchStage (names, table) fd rows prefix seal name expected (single-plan key payload put) false
+     loaded done closed end answer status)
+
 -- Classify every normal exit for an existing repository, including
 -- read commands. A failed replay can never proceed to dispatch.
 pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
@@ -2962,19 +2988,7 @@ pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
          Damaged fd rows events loaded done error × (status ≢ 0)) ×
        (cmd ≡ T.Recover → (disk : FileMap) → reachable.Closed disk events →
          io-proof.Reads fd loaded done disk → answer ≡ Ok (json [ 123 ] true (wire-refs events) ++ [ 10 ])) ×
-       ((name expected : Bytes) → Changing name expected cmd →
-        Decision name expected events loaded done closed end answer status ×
-        ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
-         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status) ×
-        (cmd ≡ T.Snapshot name expected →
-         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         PatchStage (names, table) fd rows prefix seal name expected (patch-plan payload) (duplicate payload)
-           loaded done closed end answer status) ×
-        ((key : Bytes) (put : Bool) → cmd ≡ T.Edit name expected key put →
-         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         PatchStage (names, table) fd rows prefix seal name expected (single-plan key payload put) false
-           loaded done closed end answer status)))))))
+       Checks fd rows events prefix seal names table cmd payload loaded done closed end answer status)))))
 cli-preflight _ (inl early) = inl early
 cli-preflight {path} {cmd} _ (inr (inl (test, _))) =
   elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
@@ -4014,7 +4028,7 @@ BranchStage source fd rows events prefix seal name id loaded done closed end ans
   ((refname name ≡ true) ×
    ((Walk fd loaded done ×
      (((error : Bytes) × Targeted fd [] id [] loaded done (Err error) ×
-       (answer ≡ Err error) × (status ≢ 0) ×
+       Rejected error 1 closed end answer status ×
        ((disk : FileMap) → reachable.Snapshot disk id → io-proof.Reads fd loaded done disk → ⊥)) ⊎
       ((last-id name [] events ≢ []) × Authorized fd [] source seal name [] id [] rows [] loaded done 2 ×
        Rejected (literal "conflict") 3 closed end answer status) ⊎
@@ -4039,11 +4053,9 @@ branch-stage _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
   inl (invalid, stop, rejected (literal "invalid ref") (grind_qf only (err, line)) sent refl grind_qf)
 branch-stage _ _ id _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
   inr (valid, inl (target-walk {table = []} {pending = []} {id = id} (Err error) failed,
-    inl (error, failed, grind_qf only (err, line),
-      elim sent [
-        inl ok ↦ grind_qf only (err, line, ok.0)
-      | inr bad ↦ grind_qf only (err, line, bad.0)
-      ], λ _ snapshot reads. io-proof.readable-root {error = error} reads snapshot failed)))
+    inl (error, failed, rejected error (grind_qf only (err, line)) sent
+      (errors.target {pending = []} id error failed) grind_qf,
+      λ _ snapshot reads. io-proof.readable-root {error = error} reads snapshot failed)))
 branch-stage {events = events} _ name id seed replay
     (_, inr (valid, inr (code, _, checked, inl (refused, stop, err))), line) sent =
   let exact = branch-check name id valid seed replay checked in
@@ -4074,7 +4086,7 @@ pub branch-taken : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events 
   (disk : FileMap) → reachable.Snapshot disk id → io-proof.Reads fd loaded done disk →
   Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status
 branch-taken _ _ valid _ (inl (bad, _, _)) _ _ _ = absurd (grind_qf only (valid, bad))
-branch-taken _ _ _ _ (inr (_, inl (_, inl (_, _, _, _, bad)))) disk snapshot reads =
+branch-taken _ _ _ _ (inr (_, inl (_, inl (_, _, _, bad)))) disk snapshot reads =
   absurd (bad disk snapshot reads)
 branch-taken _ _ _ _ (inr (_, inl (walk, inr (inl (_, _, conflict))))) _ _ _ = (walk, conflict)
 branch-taken _ _ _ taken (inr (_, inl (_, inr (inr (free, _, _, _))))) _ _ _ = absurd (taken free)
@@ -4200,3 +4212,391 @@ cli-init-stage {path} (inr (inr (d, c, _, _, closed, answer, (start, same), ran,
         (rw (opened.0, opened.1, opened.2, opened.3) at dispatch) sent)
     ])
   ])
+
+-- Invert a status outside {0, 1}. A receipt can only succeed or fail
+-- while writing stdout. Even an ambiguous publication cannot conflict.
+abbrev Special : ℕ → Type 0
+Special status = (status ≢ 0) × (status ≢ 1)
+
+no-receipt : {bytes : Bytes} {closed end : Trace} {status : ℕ} →
+  Special status → Delivered (1, bytes, 0) closed end status → ⊥
+no-receipt special (inl ok) = special.0 ok.0
+no-receipt special (inr bad) = special.1 bad.0
+
+no-recording : {fd : ℕ} {pending : Entries} {log next : Bytes} {ready done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → Recording fd pending log next ready done closed end answer status → ⊥
+no-recording special (_, inl (_, _, wrote)) = no-receipt special wrote
+no-recording special (_, inr (_, _, bad)) = special.1 bad.1
+
+no-commit : {source : Dictionary} {fd : ℕ} {pending : Entries} {rows : List Entry} {batch : List Candidate}
+    {prefix seal name expected next guard : Bytes} {built done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → EditCommit source fd pending rows batch prefix seal name expected next guard
+    built done closed end answer status → ⊥
+no-commit special (inl (_, _, bad)) = special.1 bad.1
+no-commit special (inr (_, inl (_, inl (_, _, bad)))) = special.1 bad.1
+no-commit special (inr (_, inl (_, inr (_, bad)))) = special.1 bad.1
+no-commit special (inr (_, inr (_, _, receipt))) = no-recording special receipt
+
+no-init : {path : Bytes} {start end : Trace} {status : ℕ} →
+  Special status → Exited (T.Repository path T.Init) start end status → ⊥
+no-init {path} special exit =
+  elim (cli-init-stage {path = path} exit).3 [
+    inl (_, _, bad) ↦ special.1 bad.1
+  | inr (_, _, _, _, _, _, _, _, _, stage) ↦ elim stage [
+      inl (_, _, bad) ↦ special.1 bad.1
+    | inr (_, _, batch, _, _, _, result) ↦
+        no-commit {rows = []} {batch = batch} {prefix = literal "Tig 1" ++ [ 10 ]} {seal = []}
+          {name = literal "main"} {expected = []} {guard = []} special result
+    ]
+  ]
+
+-- After a successful comparison against the live head, the only
+-- remaining source of a conflict in the editor is an explicit guard.
+abbrev Mismatch : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Bytes → Entries →
+  Trace → Trace → Type 0
+Mismatch fd old prior rows expected incoming guard edits before done =
+  (pending : Entries) × (batch : List Candidate) × (next : Bytes) ×
+  (built : BuiltEdit fd old prior rows expected incoming edits before done pending batch next) ×
+  (next ≡ address (snapshot expected incoming built.8)) × (guard ≢ []) × (guard ≢ next)
+
+edit-conflict : {source : Dictionary} {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
+    {prefix seal name expected incoming guard : Bytes} {edits : Entries} {before done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → EditStage source fd old prior rows prefix seal name expected incoming guard edits
+    before done closed end answer status →
+  Walk fd before done × Rejected (literal "conflict") 3 closed end answer status ×
+  Mismatch fd old prior rows expected incoming guard edits before done
+edit-conflict special (inl (_, inl (_, bad, _, _, _, _))) = absurd (special.1 bad.1)
+edit-conflict _ (inl (walk, inr (pending, batch, next, built, hash, set, differs, refused))) =
+  (walk, refused, (pending, batch, next, built, hash, set, differs))
+edit-conflict special (inr (_, _, batch, _, _, _, _, _, _, _, _, result)) =
+  absurd (no-commit {batch = batch} special result)
+
+no-patch : {source : Dictionary} {fd : ℕ} {rows : List Entry} {prefix seal name expected : Bytes}
+    {work : Option (Entries × Entries)} {dup : Bool} {loaded done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → PatchStage source fd rows prefix seal name expected work dup loaded done closed end answer status → ⊥
+no-patch special (inl (_, _, bad)) = special.1 bad.1
+no-patch special (inr (_, _, _, inl (_, _, _, _, _, _, _, bad))) = special.1 bad.1
+no-patch special (inr (_, _, _, inr (_, _, _, _, _, _, _, stage))) =
+  (edit-conflict {incoming = []} {guard = []} special stage).2.5 refl
+
+abbrev pub MergeCause : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes → Option Bytes →
+  Trace → Trace → Type 0
+MergeCause table fd rows events expected incoming guard loaded done =
+  (valid-guard guard ≡ true) ×
+  (((done ≡ loaded) × Unselectable table rows events expected incoming) ⊎
+   ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
+    (ancestor ours : Trace) × (old left right : Entries) ×
+    Manifest fd [] rows id loaded ancestor old × Manifest fd [] rows expected ancestor ours left ×
+    Manifest fd [] rows incoming ours done right × (merge-plan old left right ≡ none) ×
+    FileConflict fd id expected incoming loaded done old left right) ⊎
+   ((planned : Trace) × (edits : Entries) × MergePlan table fd rows events expected incoming loaded planned edits ×
+    Mismatch fd [] [] rows expected incoming (required-id guard) edits planned done))
+
+merge-conflict : {table : Index} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal name expected incoming : Bytes} {guard : Option Bytes} {loaded done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → MergeStage table fd rows events prefix seal name expected incoming guard
+    loaded done closed end answer status →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status ×
+  MergeCause table fd rows events expected incoming guard loaded done
+merge-conflict special (inl (_, _, bad)) = absurd (special.1 bad.1)
+merge-conflict _ (inr (valid, inl (stop, bad, refused))) = (rw stop still, refused, (valid, inl (stop, bad)))
+merge-conflict special (inr (_, inr (inl (_, _, _, _, _, inl (_, bad, _, _))))) = absurd (special.1 bad.1)
+merge-conflict _ (inr (valid, inr (inl (x, y, id, selected, walk,
+    inr (ancestor, ours, old, left, right, base, a, b, failed, file, refused))))) =
+  (walk, refused, (valid, inr (inl (x, y, id, selected, ancestor, ours, old, left, right, base, a, b, failed, file))))
+merge-conflict {incoming = incoming} {guard} special (inr (valid, inr (inr (planned, edits, plan, _, stage)))) =
+  let (walk, refused, mismatch) = edit-conflict {incoming = incoming} {guard = required-id guard} special stage in
+  let inputs = joined (tx.manifest plan.13) (joined (tx.manifest plan.14) (tx.manifest plan.15)) in
+  (joined inputs walk, refused, (valid, inr (inr (planned, edits, plan, mismatch))))
+
+abbrev Occupied : Dictionary → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Trace → Trace → Type 0
+Occupied source fd rows events seal name id loaded done =
+  (refname name ≡ true) × (last-id name [] events ≢ []) ×
+  Authorized fd [] source seal name [] id [] rows [] loaded done 2
+
+branch-conflict : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal name id : Bytes} {loaded done closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → BranchStage source fd rows events prefix seal name id loaded done closed end answer status →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status ×
+  Occupied source fd rows events seal name id loaded done
+branch-conflict special (inl (_, _, bad)) = absurd (special.1 bad.1)
+branch-conflict special (inr (_, inl (_, inl (_, _, bad, _)))) = absurd (special.1 bad.1)
+branch-conflict _ (inr (valid, inl (walk, inr (inl (taken, checked, refused))))) =
+  (walk, refused, (valid, taken, checked))
+branch-conflict special (inr (_, inl (_, inr (inr (_, _, _, bad))))) = absurd (special.1 bad.1)
+branch-conflict special (inr (_, inr (_, _, _, _, receipt))) = absurd (no-recording special receipt)
+
+-- Classify the command from the same argv and journal as the error.
+-- In particular, a stale comparison precedes parsing or merge planning.
+abbrev Stale : Bytes → Bytes → List WireEvent → Trace → Trace → Type 0
+Stale name expected events loaded done =
+  (done ≡ loaded) × (hexword expected 64 ≡ true) × (last-id name [] events ≢ expected)
+
+abbrev pub Cause : Dictionary → ℕ → List Entry → List WireEvent → Bytes → T.cli-Request → Trace → Trace → Type 0
+Cause source fd rows events seal (T.Branch name id) loaded done =
+  Occupied source fd rows events seal name id loaded done
+Cause _ _ _ events _ (T.Snapshot name expected) loaded done = Stale name expected events loaded done
+Cause _ _ _ events _ (T.Edit name expected _ _) loaded done = Stale name expected events loaded done
+Cause source fd rows events _ (T.Merge name expected incoming guard) loaded done =
+  Stale name expected events loaded done ⊎
+  ((hexword expected 64 ≡ true) × (last-id name [] events ≡ expected) ×
+   MergeCause source.1 fd rows events expected incoming guard loaded done)
+Cause _ _ _ _ _ _ _ _ = ⊥
+
+abbrev DispatchConflict : Dictionary → ℕ → List Entry → List WireEvent → Bytes → T.cli-Request →
+  Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+DispatchConflict source fd rows events seal cmd loaded done closed end answer status =
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status ×
+  Cause source fd rows events seal cmd loaded done
+
+patch-conflict : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal name expected : Bytes} {work : Option (Entries × Entries)} {dup : Bool}
+    {loaded done closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  Special status → Decision name expected events loaded done closed end answer status →
+  (hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+   PatchStage source fd rows prefix seal name expected work dup loaded done closed end answer status) →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status × Stale name expected events loaded done
+patch-conflict {work = work} {dup} special (inl (valid, current)) stage =
+  absurd (no-patch {work = work} {dup = dup} special (stage valid current))
+patch-conflict special (inr (_, inl (_, bad))) _ = absurd (special.1 bad.1)
+patch-conflict _ (inr (stop, inr (valid, differs, refused))) _ =
+  (rw stop still, refused, (stop, valid, differs))
+
+dispatch-cause : {fd : ℕ} {read loaded done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} {status : ℕ} →
+  (prefix payload error : Bytes) (cmd : T.cli-Request) →
+  is-init cmd ≡ false → (mode cmd).0 ≡ true →
+  Seeded names table → Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done (Err error) →
+  Delivered (response (Err error) (λ e. e)) closed end status →
+  Checks fd rows events prefix seal names table cmd payload loaded done closed end (Err error) status →
+  Special status → (errors.Ordinary error → ⊥) →
+  DispatchConflict (names, table) fd rows events seal cmd loaded done closed end (Err error) status
+dispatch-cause _ _ _ T.Init bad _ _ _ _ _ _ _ _ = absurd grind_qf
+dispatch-cause _ _ _ T.Invalid _ bad _ _ _ _ _ _ _ = absurd grind_qf
+dispatch-cause _ _ error (T.Cat id key) _ _ _ _ (_, failed) _ _ _ other =
+  absurd (other (errors.lookup {pending = []} id key error failed))
+dispatch-cause _ _ error (T.List id) _ _ _ _ (_, _, failed) _ _ _ other =
+  absurd (other (errors.manifest {pending = []} {id = id} error failed))
+dispatch-cause {events = events} _ _ error T.Recover _ _ seed facts (_, failed) _ _ _ other =
+  absurd (other (audit-status {events = events} error (failed-audit {error = error} seed facts failed)))
+dispatch-cause _ _ error (T.Head name) _ _ seed facts (_, reply) _ _ _ other =
+  let exact = head-from-events seed facts.0 name in
+  let reason : error ≡ literal "unknown ref" = grind_qf only (reply, exact) in
+  absurd (other (rw reason refl))
+dispatch-cause _ _ error (T.Log name) _ _ seed facts (_, reply) _ _ _ other =
+  let exact = log-from-events seed facts.0 name in
+  let reason : error ≡ literal "unknown ref" = grind_qf only (reply, exact) in
+  absurd (other (rw reason refl))
+dispatch-cause {events = events} prefix _ _ (T.Branch name id) _ _ seed facts call sent _ special _ =
+  branch-conflict {events = events} {prefix = prefix} {name = name} {id = id} special
+    (branch-stage prefix name id seed facts.0 call sent)
+dispatch-cause {events = events} prefix payload _ (T.Snapshot name expected) _ _ _ _ _ _ checks special _ =
+  let check = checks name expected patch-ref in
+  patch-conflict {events = events} {prefix = prefix} {name = name} {expected = expected}
+    {work = patch-plan payload} {dup = duplicate payload} special check.0 (check.2 refl)
+dispatch-cause {events = events} prefix payload _ (T.Edit name expected key put) _ _ _ _ _ _ checks special _ =
+  let check = checks name expected (change-path key put) in
+  patch-conflict {events = events} {prefix = prefix} {name = name} {expected = expected}
+    {work = single-plan key payload put} {dup = false} special check.0 (check.3 key put refl)
+dispatch-cause {events = events} prefix _ _ (T.Merge name expected incoming guard) _ _ _ _ _ _ checks special _ =
+  let check = checks name expected (merge-ref incoming guard) in
+  elim check.0 [
+    inl (valid, current) ↦
+      let (walk, refused, cause) = merge-conflict {events = events} {prefix = prefix} {name = name} {expected = expected}
+        {incoming = incoming} {guard = guard} special (check.1 incoming guard refl valid current) in
+      (walk, refused, inr (valid, current, cause))
+  | inr (stop, denied) ↦ elim denied [
+      inl (_, bad) ↦ absurd (special.1 bad.1)
+    | inr (valid, differs, refused) ↦ (rw stop still, refused, inl (stop, valid, differs))
+    ]
+  ]
+
+-- The entire conflict trace, including the actual startup, lock,
+-- journal, object probes, close attempt and stderr delivery. No
+-- installation or journal publication is possible in either walk.
+abbrev pub Conflict : T.cli-Invocation → Trace → Trace → Type 0
+Conflict (T.Repository path cmd) start end =
+  (is-init cmd ≡ false) × ((mode cmd).0 ≡ true) ×
+  (payload : Bytes) × (fd : ℕ) × (ready acquired read loaded done closed : Trace) ×
+  (result : Result ℕ ℕ) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
+  (rows : List Entry) × (original names : List Bytes) × (initial table : Index) ×
+  Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+  Attached path false ready acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done (Err (literal "conflict")) ×
+  Walk fd loaded done × Cause (names, table) fd rows events seal cmd loaded done ×
+  Answered (closing fd) done closed result × Delivered (2, literal "conflict" ++ [ 10 ], 3) closed end 3
+Conflict _ _ _ = ⊥
+
+special-reply : {closed end : Trace} {status : ℕ} →
+  (answer : Result Bytes Bytes) → Delivered (response answer (λ e. e)) closed end status → Special status →
+  (error : Bytes) × (answer ≡ Err error) × (errors.Ordinary error → ⊥)
+special-reply (Ok _) sent special = absurd (no-receipt special sent)
+special-reply (Err error) sent special =
+  (error, refl, λ ordinary. special.1 (rejected error refl sent ordinary grind_qf).1)
+
+early-input : {start end : Trace} {status : ℕ} →
+  (path : Bytes) (cmd : T.cli-Request) (flags : Bool × Bool) → flags.0 ≡ true →
+  Accepted path cmd flags start end (T.Finished status) →
+  (status ≡ 1) × (before : Trace) × Delivered (2, literal "input error" ++ [ 10 ], 1) before end 1
+early-input _ _ (false, _) bad _ = absurd grind_qf
+early-input _ _ (true, false) _ (_, bad) = absurd grind_qf
+early-input _ _ (true, true) _ (inl (_, _, bad)) = absurd grind_qf
+early-input _ _ (true, true) _ (inr (_, before, code, _, sent, done)) =
+  let one : code ≡ 1 = elim sent [ inl wrote ↦ wrote.0 | inr failed ↦ failed.0 ] in
+  (grind_qf only (one, done), before, rw one at sent)
+
+repository-conflict : {start end : Trace} {status : ℕ} →
+  (path : Bytes) (cmd : T.cli-Request) → is-init cmd ≡ false → (mode cmd).0 ≡ true →
+  Special status → Exited (T.Repository path cmd) start end status →
+  (status ≡ 3) × Conflict (T.Repository path cmd) start end
+repository-conflict path cmd existing valid special exit =
+  elim (cli-preflight {path = path} {cmd = cmd} existing exit) [
+    inl early ↦ absurd (special.1 (early-input path cmd (mode cmd) valid early).0)
+  | inr (payload, ready, closed, answer, accepted, sent, store) ↦
+    elim store [
+      inl (error, failed, err) ↦ absurd (special.1 (attach-failure {path = path} false error failed err sent).1)
+    | inr (fd, acquired, done, result, attached, close, locked) ↦
+      elim locked [
+        inl (error, failed, err, _, _) ↦
+          absurd (special.1 (rejected error err sent (load-status error failed) grind_qf).1)
+      | inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+          journal, walked, seed, facts, call, _, _, checks) ↦
+        let (error, err, other) = special-reply answer sent special in
+        let (walk, refused, cause) = dispatch-cause {events = events} {tail = tail} {original = original}
+          {initial = initial} prefix payload error cmd existing valid seed facts (rw err at call)
+          (rw err at sent) (rw err at checks) special other in
+        let conflict = err ∙ refused.0 in
+        (refused.1, (existing, valid, payload, fd, ready, acquired, read, loaded, done, closed, result,
+          events, tail, seal, prefix, rows, original, names, initial, table, accepted, attached, journal,
+          walked, seed, facts, rw conflict at call, walk, cause, close, rw refused.1 at refused.2))
+      ]
+    ]
+  ]
+
+-- Classify all normal returns. In particular a failed stdout write
+-- has a prefix witness and does not imply a failed transaction.
+abbrev pub Success : T.cli-Invocation → Trace → Trace → Type 0
+Success inv start end =
+  ((inv ≡ T.CheckCodec) × (end ≡ start)) ⊎
+  ((bytes : Bytes) × (before : Trace) × WritesOn 1 bytes before end [] ×
+   (bytes_out 1 end ≡ bytes_out 1 before ++ bytes))
+
+abbrev pub Failure : T.cli-Invocation → Trace → Trace → Type 0
+Failure inv start end =
+  ((inv ≡ T.Sha256) × (e : ℕ) × Consumed 0 start end (Err e)) ⊎
+  ((error : Bytes) × (before : Trace) × errors.Ordinary error × Delivered (2, error ++ [ 10 ], 1) before end 1) ⊎
+  ((bytes : Bytes) × (before : Trace) × (e : ℕ) × GivesUp 1 bytes before end e ×
+   (left : Bytes) × WritesOn 1 bytes before end left ×
+   (bytes_out 1 end ++ left ≡ bytes_out 1 before ++ bytes))
+
+abbrev pub Syntax : T.cli-Invocation → Trace → Trace → Type 0
+Syntax inv start end =
+  ((inv ≡ T.EncodingError) × (end ≡ start)) ⊎
+  ((path : Bytes) × (inv ≡ T.Repository path T.Invalid) ×
+   Delivered (2, literal "usage" ++ [ 10 ], 2) start end 2)
+
+abbrev pub Outcome : T.cli-Invocation → Trace → Trace → ℕ → Type 0
+Outcome inv start end status =
+  ((status ≡ 0) × Success inv start end) ⊎ ((status ≡ 1) × Failure inv start end) ⊎
+  ((status ≡ 2) × Syntax inv start end) ⊎ ((status ≡ 3) × Conflict inv start end)
+
+stdout : {inv : T.cli-Invocation} {start before end : Trace} {status : ℕ} →
+  (bytes : Bytes) → Delivered (1, bytes, 0) before end status → Outcome inv start end status
+stdout {before = before} bytes (inl (ok, wrote, out)) = inl (ok, inr (bytes, before, wrote, out))
+stdout {before = before} bytes (inr (bad, e, stopped, left, wrote, out)) =
+  inr (inl (bad, inr (inr (bytes, before, e, stopped, left, wrote, out))))
+
+-- Split an ordinary error from the remaining conflict case.
+reported : {inv : T.cli-Invocation} {start before end : Trace} {status : ℕ} →
+  (answer : Result Bytes Bytes) → Delivered (response answer (λ e. e)) before end status →
+  (Special status → (status ≡ 3) × Conflict inv start end) → Outcome inv start end status
+reported (Ok bytes) sent _ = stdout bytes sent
+reported {before = before} {status = status} (Err error) sent other =
+  by_bool (eqb status 1)
+    (λ one.
+      let code : status ≡ 1 = grind_qf only one in
+      let ordinary : errors.Ordinary error = elim sent [
+        inl wrote ↦ grind_qf only (code, wrote.0)
+      | inr failed ↦ grind_qf only (code, failed.0)
+      ] in
+      let wrote = (rejected error refl sent ordinary grind_qf).2 in
+      inr (inl (code, inr (inl (error, before, ordinary, rw code at wrote)))))
+    (λ different. inr (inr (inr (other (elim sent [
+        inl wrote ↦ grind_qf only wrote.0
+      | inr failed ↦ grind_qf only failed.0
+      ], grind_qf only different)))))
+
+request-kind : (cmd : T.cli-Request) → (cmd ≡ T.Invalid) ⊎
+  (((mode cmd).0 ≡ true) × ((cmd ≡ T.Init) ⊎ (is-init cmd ≡ false)))
+request-kind T.Invalid = inl refl
+request-kind T.Init = inr (refl, inl refl)
+request-kind T.Recover = inr (refl, inr refl)
+request-kind (T.Head _) = inr (refl, inr refl)
+request-kind (T.Log _) = inr (refl, inr refl)
+request-kind (T.List _) = inr (refl, inr refl)
+request-kind (T.Branch _ _) = inr (refl, inr refl)
+request-kind (T.Cat _ _) = inr (refl, inr refl)
+request-kind (T.Snapshot _ _) = inr (refl, inr refl)
+request-kind (T.Edit _ _ _ _) = inr (refl, inr refl)
+request-kind (T.Merge _ _ _ _) = inr (refl, inr refl)
+
+usage-exit : {start end : Trace} {status : ℕ} →
+  (path : Bytes) → Exited (T.Repository path T.Invalid) start end status →
+  Outcome (T.Repository path T.Invalid) start end status
+usage-exit path (inl (code, sent, done)) =
+  let two : code ≡ 2 = elim sent [ inl wrote ↦ wrote.0 | inr failed ↦ failed.0 ] in
+  inr (inr (inl (grind_qf only (two, done), inr (path, refl, rw two at sent))))
+usage-exit _ (inr (inl ((_, _, bad), _))) = absurd grind_qf
+usage-exit _ (inr (inr (_, _, _, _, _, _, (_, _, bad), _, _))) = absurd grind_qf
+
+pub cli-outcome : {start end : Trace} {status : ℕ} →
+  (inv : T.cli-Invocation) → Exited inv start end status → Outcome inv start end status
+cli-outcome T.CheckCodec exit =
+  let (ok, silent) = cli-codec exit in inl (ok, inl (refl, silent))
+cli-outcome T.EncodingError (inl (silent, done)) =
+  inr (inr (inl (grind_qf only done, inl (refl, silent))))
+cli-outcome T.EncodingError (inr (inl ((_, bad), _))) = absurd grind_qf
+cli-outcome T.EncodingError (inr (inr (_, _, _, _, _, _, (_, bad), _, _))) = absurd grind_qf
+cli-outcome {status = status} T.Help (inl (code, sent, done)) =
+  let same : code ≡ status = grind_qf only done in stdout help (rw same at sent)
+cli-outcome T.Help (inr (inl ((_, _, bad), _))) = absurd grind_qf
+cli-outcome T.Help (inr (inr (_, _, _, _, _, _, (_, _, bad), _, _))) = absurd grind_qf
+cli-outcome T.Sha256 (inl (_, inl (e, failed, one), done)) =
+  inr (inl (grind_qf only (done, one), inl (refl, e, failed)))
+cli-outcome {status = status} T.Sha256 (inl (code, inr (payload, _, _, sent), done)) =
+  let same : code ≡ status = grind_qf only done in stdout (address payload ++ [ 10 ]) (rw same at sent)
+cli-outcome T.Sha256 (inr (inl ((_, _, bad), _))) = absurd grind_qf
+cli-outcome T.Sha256 (inr (inr (_, _, _, _, _, _, (_, _, bad), _, _))) = absurd grind_qf
+cli-outcome {start} {end} {status} (T.Repository path cmd) exit =
+  elim (request-kind cmd) [
+    inl invalid ↦ rw invalid (usage-exit path (rw invalid at exit))
+  | inr (valid, kind) ↦
+    let conflict : Special status → (status ≡ 3) × Conflict (T.Repository path cmd) start end =
+      λ special. elim kind [
+        inl init ↦ absurd (no-init {path = path} special (rw init at exit))
+      | inr existing ↦ repository-conflict path cmd existing valid special exit
+      ] in
+    elim exit [
+      inl early ↦
+        let (one, before, sent) = early-input path cmd (mode cmd) valid early in
+        inr (inl (one, inr (inl (literal "input error", before, refl, sent))))
+    | inr (inl (test, _)) ↦ elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
+        inl (_, _, bad) ↦ absurd grind_qf
+      | inr (_, bad) ↦ absurd grind_qf
+      ]
+    | inr (inr (_, _, _, _, _, answer, _, _, sent)) ↦ reported answer sent conflict
+    ]
+  ]
+
+-- Specialize to the exact argument vector of Guarantee.checked.
+pub argv-outcome : {end : Trace} {status : ℕ} →
+  (argv : List Bytes) → Exited (invocation argv) [] end status → Outcome (invocation argv) [] end status
+argv-outcome argv = cli-outcome (invocation argv)

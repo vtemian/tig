@@ -41,7 +41,39 @@ test-install-order:
 	reject lost "$$(printf '%064d' 0)" 1 'missing object'; \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay test-prefetch test-visible
+# Exercise each conflict source, including precedence over a malformed
+# patch or guard. Trace attempted filesystem changes as well as final bytes.
+.PHONY: test-conflict-io
+test-conflict-io:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; export LC_ALL=C; \
+	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
+	inventory() { (cd "$$d/repo"; sha256sum -- *); }; \
+	conflict() { \
+	  inventory >"$$d/before"; \
+	  for dest in "$$d/error" /dev/full; do \
+	    strace -qq -s 256 -e trace=openat,renameat,renameat2,unlinkat,fsync -o "$$d/trace" \
+	      $(TIG) -d "$$d/repo" "$$@" <"$$d/input" >"$$d/out" 2>"$$dest" && exit 1 || test $$? = 3; \
+	    test ! -s "$$d/out"; grep -q '^openat(.*"journal"' "$$d/trace"; \
+	    if grep -Eq '^(renameat2?|unlinkat|fsync)\(|^openat\(.*O_(WRONLY|RDWR|CREAT|TRUNC)' "$$d/trace"; then \
+	      cat "$$d/trace" >&2; exit 1; \
+	    fi; \
+	    inventory | cmp - "$$d/before"; \
+	  done; \
+	  printf 'conflict\n' | cmp - "$$d/error"; echo "conflict checked $$1 $$2"; \
+	}; \
+	printf 'invalid JSON' >"$$d/input"; base=$$(t init); \
+	t branch side "$$base" >/dev/null; t branch rival "$$base" >/dev/null; \
+	left=$$(printf one | t put main "$$base" a); right=$$(printf two | t put side "$$base" b); \
+	rival=$$(printf three | t put rival "$$base" a); \
+	conflict branch main "$$base"; conflict snapshot main "$$base"; \
+	conflict put absent "$$left" k; conflict rm main "$$base" a; \
+	conflict merge main "$$base" "$$right" --require invalid; \
+	conflict merge main "$$left" unpublished; conflict merge main "$$left" "$$rival"; \
+	conflict merge main "$$left" "$$right" --require "$$left"; \
+	first=$$(t merge main "$$left" "$$right"); second=$$(t merge side "$$right" "$$left"); \
+	conflict merge main "$$first" "$$second"; t recover >/dev/null
+
+test-sync-errors: test-install-order test-conflict-io test-probe-errors test-lock test-parent test-replay test-prefetch test-visible
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	diagnostic="$$d/error"; trace_put() { \
@@ -888,7 +920,10 @@ evidence:
 	field_rev=$$(sed -n 's/^Field control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$field_rev:src/codec.rt" | sed 's/Err("truncated field")/Err("conflict")/' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/falsefield1/src/codec.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev, $$patch_rev, $$parent_rev and $$field_rev"
+	exit_rev=$$(sed -n 's/^Exit control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$exit_rev:specs/Lib.antt" | sed '/^Started T.EncodingError / s/T.Finished 2/T.Finished 3/' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/falseexit1/specs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev, $$patch_rev, $$parent_rev, $$field_rev and $$exit_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \
