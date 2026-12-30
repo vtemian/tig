@@ -946,23 +946,28 @@ evidence:
 	  fi; echo "Verified run inputs at $$run"; \
 	done
 
-	@cd evidence/aca7d9a; sha256sum --check runs.sha256
-	@p=evidence/aca7d9a; run=$$(sed -n '2p' "$$p/edits.txt"); \
-	proof() { git show "$$run:evidence/current/verification.txt"; }; \
-	rev=$$(proof | sed -n 's/^revision //p'); \
-	test "$$(git rev-parse "$$rev^{tree}")" = "$$(proof | sed -n 's/^tree //p')"; \
-	git diff --exit-code "$$rev" "$$run" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
-	header() { git rev-parse "$$run^{tree}" "$$run"; proof | grep -E '  kernel(\.theorem)?$$'; }; \
-	receipts() { awk '/^fixture /{print} /^edit /{print $$2,$$3,$$4,$$7}' "$$1"; }; \
-	for name in branches edits large overlap probe; do \
-	  f="$$p/$$name.txt"; header | cmp - <(head -4 "$$f"); test "$$(tail -1 "$$f")" = 'exit 0'; \
-	  for path in Makefile bench.mk; do \
-	    hash=$$(git show "$$run:$$path" | sha256sum | cut -d' ' -f1); grep -Fxq "$$hash  $$path" "$$f"; \
-	  done; \
-	  if test "$$name" != probe; then \
-	    prior=$$name; if test "$$prior" = overlap; then prior=large; fi; \
-	    receipts "evidence/native/$$prior.txt" | cmp - <(receipts "$$f"); \
-	  fi; \
-	done; echo "Verified driver, theorem and binary hashes and fixture and edit IDs at $$run"
+	@for p in evidence/aca7d9a evidence/21ce825; do \
+	  (cd "$$p"; sha256sum --check runs.sha256); \
+	  run=$$(sed -n '2p' "$$p/edits.txt"); test "$$p" = "evidence/$${run:0:7}"; \
+	  names='branches edits large probe'; if test "$$p" = evidence/aca7d9a; then names="$$names overlap"; fi; \
+	  proof() { git show "$$run:evidence/current/verification.txt"; }; \
+	  rev=$$(proof | sed -n 's/^revision //p'); \
+	  test "$$(git rev-parse "$$rev^{tree}")" = "$$(proof | sed -n 's/^tree //p')"; \
+	  git diff --exit-code "$$rev" "$$run" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
+	  header() { git rev-parse "$$run^{tree}" "$$run"; proof | grep -E '  kernel(\.theorem)?$$'; }; \
+	  receipts() { awk '/^fixture /{print} /^edit /{print $$2,$$3,$$4,$$7}' "$$1"; }; \
+	  for name in $$names; do \
+	    f="$$p/$$name.txt"; header | cmp - <(head -4 "$$f"); test "$$(tail -1 "$$f")" = 'exit 0'; \
+	    for path in Makefile bench.mk; do \
+	      hash=$$(git show "$$run:$$path" | sha256sum | cut -d' ' -f1); grep -Fxq "$$hash  $$path" "$$f"; \
+	    done; \
+	    if test "$$name" != probe; then \
+	      prior=$$name; if test "$$prior" = overlap; then prior=large; fi; \
+	      receipts "evidence/native/$$prior.txt" | cmp - <(receipts "$$f"); \
+	    fi; \
+	  done; echo "Verified driver, theorem and binary hashes and fixture and edit IDs at $$run"; \
+	done
+	@probes() { grep -E '^(fixture |overlap |interrupted |rejected |restored$$)' "$$1"; }; \
+	probes evidence/aca7d9a/probe.txt | cmp - <(probes evidence/21ce825/probe.txt)
 
 include bench.mk
