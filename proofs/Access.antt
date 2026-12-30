@@ -14,7 +14,8 @@ from Rattle.kernel.specs use Index, token, Faithful, Keeps, Grows, Interned, no-
 from Rattle.kernel.specs use Seeded, literal, cold, hit-target, read-target
 from native.List use length
 from std.Option use Option, some
-from Rattle.kernel.specs use Root, Decoded, Child, Searched, Looked, Entry
+from Rattle.kernel.specs use Root, Decoded, Explained, Problem, Child, Searched, Looked, Entry
+from Rattle.kernel.specs use snapshot-problem, blob-problem, checked-bucket-problem, slot
 from Rattle.kernel.specs use address, slot, find-path, decode-snapshot, validate-bucket, decode-blob
 from std.Logic use inl, inr
 from std.Path use ◌≡◌, refl
@@ -39,7 +40,7 @@ pub target-walk : {table : Index} {dir : ℕ} {pending : Entries} {id : Bytes} {
   Targeted dir pending id table before after answer → Walk dir before after
 target-walk (Ok _) (_, _, _, _, read, _, _, _, _, _) = inspected read
 target-walk (Err _) (inl read) = inspected read
-target-walk (Err _) (inr (_, read, _)) = inspected read
+target-walk (Err _) (inr (_, read, _, _)) = inspected read
 
 pub extend-index : {old new : Index} {before after : List Bytes} {key : Bytes} {i : ℕ} →
   Interned before old key i after new → Grows before old after new
@@ -207,23 +208,38 @@ decoded-walk (Ok _) (_, read, _) = inspected read
 decoded-walk (Err _) (inl read) = inspected read
 decoded-walk (Err _) (inr (_, read, _)) = inspected read
 
+pub forget : {A : Type 0} {dir : ℕ} {pending : Entries} {id : Bytes}
+  {parse : Bytes → Option A} {why : Bytes → Problem} {before after : List Exchange} →
+  (answer : Result A Bytes) → Explained dir pending id parse why before after answer →
+  Decoded dir pending id parse before after answer
+forget (Ok _) read = read
+forget (Err _) (inl read) = inl read
+forget (Err _) (inr (bytes, read, bad, _)) = inr (bytes, read, bad)
+
+pub explained-walk : {A : Type 0} {dir : ℕ} {pending : Entries} {id : Bytes}
+  {parse : Bytes → Option A} {why : Bytes → Problem} {before after : List Exchange} →
+  (answer : Result A Bytes) → Explained dir pending id parse why before after answer → Walk dir before after
+explained-walk {pending = pending} {id} {parse} {why} answer read =
+  decoded-walk answer (forget {pending = pending} {id = id} {parse = parse} {why = why} answer read)
+
 pub root-walk : {dir : ℕ} {pending : Entries} {rows : List Entry} {id : Bytes}
   {before after : List Exchange} {answer : Result (Bytes × Bytes × Entries) Bytes} →
   Root dir pending rows id before after answer → Walk dir before after
 root-walk (_, inl (_, same, _)) = rw same still
-root-walk {answer = answer} (_, inr (_, read)) = decoded-walk answer read
+root-walk {answer = answer} (_, inr (_, read)) = explained-walk {why = snapshot-problem} answer read
 
 pub child-walk : {dir : ℕ} {pending bucket : Entries} {path : Bytes}
   {before after : List Exchange} {answer : Result Bytes Bytes} →
   Child dir pending bucket path before after answer → Walk dir before after
 child-walk (inl (_, same, _)) = rw same still
-child-walk {answer = answer} (inr (_, _, read)) = decoded-walk answer read
+child-walk {answer = answer} (inr (_, _, read)) = explained-walk {why = blob-problem} answer read
 
 pub searched-walk : {dir : ℕ} {pending tree : Entries} {path : Bytes}
   {before after : List Exchange} {answer : Result Bytes Bytes} →
   Searched dir pending tree path before after answer → Walk dir before after
 searched-walk (inl (_, same, _)) = rw same still
-searched-walk (inr (_, _, inl (error, read, _))) = decoded-walk (Err error) read
+searched-walk {path = path} (inr (_, _, inl (error, read, _))) =
+  explained-walk {why = checked-bucket-problem (slot path)} (Err error) read
 searched-walk {path = path} (inr (_, _, inr (_, bucket, read, child))) =
   joined (decoded-walk (Ok bucket) read) (child-walk {bucket = bucket} {path = path} child)
 
@@ -367,7 +383,7 @@ tree-impl-Store-entries-io-returns-in_err-bucket k =
   let read = rw (k.in_err-bucket.is, f.0, f.1, k.deref.ensures.value, k.deref-2.ensures.value)
     at k.bucket-bucket.ensures.io in
   record { plain = grind auto; io =
-    (joined old.invariant.1 (decoded-walk (Err k.in_err-bucket.field-0.now) read),
+    (joined old.invariant.1 (explained-walk {why = checked-bucket-problem key} (Err k.in_err-bucket.field-0.now) read),
      inr (root.first, root.second, root.tree, old.entries, key, id, k.borrow-next.new.left,
        old.io, (old.invariant.2.0, old.invariant.2.1, rw step at old.invariant.2.2), old.invariant.3,
        inl read)); }
@@ -439,7 +455,7 @@ pub tree-impl-Store-visit_blob-io-returns-in_err-blob {𝓁} :
 tree-impl-Store-visit_blob-io-returns-in_err-blob k =
   let read = rw k.in_err-blob.is at k.blob.ensures.io in
   record { plain = tt; io =
-    (decoded-walk (Err k.in_err-blob.field-0.now) read,
+    (explained-walk {why = blob-problem} (Err k.in_err-blob.field-0.now) read,
      (grind auto, rw k.deref.ensures.value at read)); }
 
 pub tree-impl-Store-visit_blob-io-returns {𝓁} :
@@ -498,7 +514,7 @@ pub tree-impl-Store-visit_bucket-io-returns-in_err-bucket {𝓁} :
 tree-impl-Store-visit_bucket-io-returns-in_err-bucket k =
   let read = rw k.in_err-bucket.is at k.bucket-bucket.ensures.io in
   record { plain = tt; io =
-    (decoded-walk (Err k.in_err-bucket.field-0.now) read,
+    (explained-walk {why = checked-bucket-problem k.deref-3.result.now} (Err k.in_err-bucket.field-0.now) read,
      (grind auto, inl (rw (k.deref-2.ensures.value, k.deref-3.ensures.value) at read))); }
 
 pub tree-impl-Store-visit_bucket-io-audit_blobs-always {𝓁} :
@@ -671,7 +687,7 @@ tree-impl-Store-check_blobs-io-returns-in_err-blob k =
   let step : old.pair-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
   let read = rw (k.in_err-blob.is, k.deref.ensures.value) at k.blob.ensures.io in
   record { plain = tt; io =
-    (joined old.invariant.1 (decoded-walk (Err k.in_err-blob.field-0.now) read),
+    (joined old.invariant.1 (explained-walk {why = blob-problem} (Err k.in_err-blob.field-0.now) read),
      (key, id, k.borrow-next.new.left, old.io, rw step at old.invariant.2, read)); }
 
 pub tree-impl-Store-check_blobs-io-loop-pair-preserved {𝓁} :
@@ -700,7 +716,7 @@ tree-impl-Store-check_tree-io-returns-in_err-bucket k =
   let step : old.pair-iterator.left ≡ (key, id) ∷ k.borrow-next.new.left = grind auto in
   let read = rw (k.in_err-bucket.is, k.deref.ensures.value, k.deref-2.ensures.value) at k.bucket.ensures.io in
   record { plain = tt; io =
-    (joined old.invariant.1 (decoded-walk (Err k.in_err-bucket.field-0.now) read),
+    (joined old.invariant.1 (explained-walk {why = checked-bucket-problem key} (Err k.in_err-bucket.field-0.now) read),
      (key, id, k.borrow-next.new.left, old.edges, old.io, rw step at old.invariant.2, read)); }
 
 pub tree-impl-Store-check_tree-io-returns-in_err-tag {𝓁} :

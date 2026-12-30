@@ -144,7 +144,7 @@ from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-p
 use Rattle.kernel.crate.needs
 from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs, BrokenManifest
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk, duplicate, patch-error, FailedBlob
-from Rattle.kernel.specs use AuditFailure, Decoded, FailedSlots, start-roots, visit-root
+from Rattle.kernel.specs use AuditFailure, Decoded, Explained, snapshot-problem, FailedSlots, start-roots, visit-root
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
 from Rattle.kernel.specs use agrees, Edited, FailedPreparation, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
@@ -1420,7 +1420,7 @@ Damaged fd rows events start end error =
   (id marker : Bytes) × (rest buckets blobs : Entries) × (now : Trace) ×
   (published-in id false events ≡ true) ×
   RootScan fd [] rows (wire-roots events) start ((id, marker) ∷ rest) buckets blobs now ×
-  (Decoded fd [] id decode-snapshot now end (Err error) ⊎
+  (Explained fd [] id decode-snapshot snapshot-problem now end (Err error) ⊎
    ((opened : Trace) × (first second : Bytes) × (tree : Entries) ×
     Decoded fd [] id decode-snapshot now opened (Ok (first, second, tree)) ×
     FailedSlots fd [] tree buckets blobs opened end error))

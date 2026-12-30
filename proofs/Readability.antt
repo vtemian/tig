@@ -4,7 +4,8 @@ mod Readability ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Ok, Err, Result
 from Rattle.kernel.specs use Bytes, Entries, Entry, Index, WireEvent, RowFields, no-events, one-event
-from Rattle.kernel.specs use Walk, joined, still, Loaded, Inspected, Decoded, hexword
+from Rattle.kernel.specs use Walk, joined, still, Loaded, Inspected, Decoded, Explained, Problem, snapshot-problem, hexword
+from Rattle.kernel.specs use blob-problem, checked-bucket-problem
 from Rattle.kernel.specs use decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.specs use BlobScan, start-blobs, visit-blob, SlotScan, start-slots, visit-slot
 from Rattle.kernel.specs use FailedBlobs, FailedSlots
@@ -12,7 +13,7 @@ from Rattle.kernel.crate.proofs.Files use Files
 from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket, Snapshot, published-in
 from Rattle.kernel.crate.proofs.Recovery use Trace, All
 from Rattle.kernel.crate.proofs.LogCodec use address-id, same-self
-from Rattle.kernel.crate.proofs.Access use decoded-walk
+from Rattle.kernel.crate.proofs.Access use decoded-walk, explained-walk, forget
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Option use Option, some
 from std.Path use ◌≡◌, refl
@@ -54,6 +55,15 @@ decoded _ _ reads object _ (Err error) (inl file) =
 decoded _ _ reads object exact (Err _) (inr (raw, file, parsed)) =
   absurd (grind_qf only (inspected reads object (Ok raw) file, exact, parsed))
 
+pub explained : {A : Type 0} {dir : ℕ} {start end : Trace} {disk : Files} {id raw : Bytes}
+    {why : Bytes → Problem} →
+  (parse : Bytes → Option A) (value : A) → Reads dir start end disk →
+  Object disk id raw → parse raw ≡ some value →
+  (answer : Result A Bytes) → Explained dir [] id parse why start end answer → answer ≡ Ok value
+explained {id = id} {why = why} parse value reads object exact answer read =
+  decoded parse value reads object exact answer
+    (forget {pending = []} {id = id} {parse = parse} {why = why} answer read)
+
 -- A partial scan drops a prefix. It cannot introduce a new edge.
 blobs : {dir : ℕ} {before : Trace} {bucket cache rest updated : Entries} {now : Trace} →
   BlobScan dir [] bucket cache before rest updated now →
@@ -84,10 +94,10 @@ failed-blobs : {dir : ℕ} {start end : Trace} {bucket cache : Entries} {error :
   ((disk : Files) → Reads dir start end disk → All (Blob disk) bucket → ⊥)
 failed-blobs {error = error} (_, id, _, _, _, scan, (_, failed)) =
   let (prefix, tail) = blobs scan in
-  (joined prefix (decoded-walk {pending = []} {id = id} {parse = decode-blob} (Err error) failed),
+  (joined prefix (explained-walk {pending = []} {id = id} {parse = decode-blob} {why = blob-problem} (Err error) failed),
    λ disk reads all.
      let (_, payload, object, parsed) = (tail disk all).0 in
-     let ok = decoded decode-blob payload (within reads prefix still) object parsed (Err error) failed in
+     let ok = explained {why = blob-problem} decode-blob payload (within reads prefix still) object parsed (Err error) failed in
      absurd (grind_qf only ok))
 
 pub failed-slots : {dir : ℕ} {start end : Trace} {tree buckets cache : Entries} {error : Bytes} →
@@ -96,10 +106,10 @@ pub failed-slots : {dir : ℕ} {start end : Trace} {tree buckets cache : Entries
 failed-slots {error = error} (key, id, _, _, _, _, scan, (_, inl failed)) =
   let (prefix, tail) = slots scan in
   let parse = λ (b : Bytes). validate-bucket b key in
-  (joined prefix (decoded-walk {pending = []} {id = id} {parse = parse} (Err error) failed),
+  (joined prefix (explained-walk {pending = []} {id = id} {parse = parse} {why = checked-bucket-problem key} (Err error) failed),
    λ disk reads all.
      let (_, entries, object, parsed, _) = (tail disk all).0 in
-     let ok = decoded parse entries (within reads prefix still) object parsed (Err error) failed in
+     let ok = explained {why = checked-bucket-problem key} parse entries (within reads prefix still) object parsed (Err error) failed in
      absurd (grind_qf only ok))
 failed-slots {error = error} (key, id, _, _, _, _, scan, (_, inr (bucket, _, read, failed))) =
   let (prefix, tail) = slots scan in
@@ -131,7 +141,7 @@ next {rest = rest} e fields = in-log fields e.2 (grind_qf only (same-self e.2, s
 
 pub readable-root : {dir : ℕ} {before after : Trace} {id error : Bytes} {disk : Files} →
   Reads dir before after disk → Snapshot disk id →
-  Decoded dir [] id decode-snapshot before after (Err error) → ⊥
+  Explained dir [] id decode-snapshot snapshot-problem before after (Err error) → ⊥
 readable-root {error = error} reads (_, a, b, slots, object, parsed, _) failed =
-  let ok = decoded decode-snapshot (a, b, slots) reads object parsed (Err error) failed in
+  let ok = explained {why = snapshot-problem} decode-snapshot (a, b, slots) reads object parsed (Err error) failed in
   absurd (grind_qf only ok)

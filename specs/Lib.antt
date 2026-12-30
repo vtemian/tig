@@ -1720,6 +1720,25 @@ Replayed events prior first tail names table next updated rows seal =
   (footer : ℕ) × (ids : List ℕ) × (token updated tail ≡ some footer) ×
   (recover (length ordered, footer) rows ids ≡ true)
 
+abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
+  List Exchange → List Exchange → Result A Bytes → Type 0
+Decoded dir pending id parse before after (Ok value) =
+  (bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ some value)
+Decoded dir pending id parse before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
+
+-- Preserve the decoder's diagnostic on every failed inspection of
+-- well-addressed bytes. Successful reads use the same byte witness.
+abbrev pub Explained : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
+  (Bytes → Problem) → List Exchange → List Exchange → Result A Bytes → Type 0
+Explained dir pending id parse _ before after (Ok value) =
+  Decoded dir pending id parse before after (Ok value)
+Explained dir pending id parse why before after (Err error) =
+  Inspected dir pending id before after (Err error) ⊎
+  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) ×
+   (parse bytes ≡ none) × (error ≡ (why bytes).0))
+
 abbrev pub Targeted : ℕ → Entries → Bytes → Index → List Exchange → List Exchange →
   Result Target Bytes → Type 0
 Targeted dir pending id table before after (Ok target) =
@@ -1729,8 +1748,7 @@ Targeted dir pending id table before after (Ok target) =
   (target.0 ≡ 3) × (target.3 ≡ length tree) ×
   (token table first ≡ some target.1) × (token table second ≡ some target.2)
 Targeted dir pending id _ before after (Err error) =
-  Inspected dir pending id before after (Err error) ⊎
-  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (decode-snapshot bytes ≡ none))
+  Explained dir pending id decode-snapshot snapshot-problem before after (Err error)
 
 abbrev pub Targets : Type 0
 Targets = List (ℕ × Target)
@@ -2000,14 +2018,6 @@ merge-plan old left right = elim (collect old left right [] old) [
   | some changes ↦ collect old left right changes right
   ]
 
-abbrev pub Decoded : {A : Type 0} → ℕ → Entries → Bytes → (Bytes → Option A) →
-  List Exchange → List Exchange → Result A Bytes → Type 0
-Decoded dir pending id parse before after (Ok value) =
-  (bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ some value)
-Decoded dir pending id parse before after (Err error) =
-  Inspected dir pending id before after (Err error) ⊎
-  ((bytes : Bytes) × Inspected dir pending id before after (Ok bytes) × (parse bytes ≡ none))
-
 -- Recovery may reuse an earlier successful read. A bucket hit requires
 -- both its address and its slot. The separate blob cache uses empty tags.
 abbrev pub hit : Entries → Bytes → Bytes → Bool
@@ -2056,7 +2066,7 @@ abbrev pub Root : ℕ → Entries → List Entry → Bytes → List Exchange →
 Root dir pending rows id before after answer =
   (n : ℕ) ×
   (((seen n rows ≡ 0) × (after ≡ before) × (answer ≡ Err (literal "unpublished snapshot"))) ⊎
-   ((¬ (seen n rows ≡ 0)) × Decoded dir pending id decode-snapshot before after answer))
+   ((¬ (seen n rows ≡ 0)) × Explained dir pending id decode-snapshot snapshot-problem before after answer))
 
 -- Traverse the distinct historical snapshot IDs, including superseded
 -- targets. Thread both caches through all slots of every decoded root.
@@ -2079,7 +2089,7 @@ Audited dir pending names rows start end =
 -- entries. A matching cache hit cannot account for this failure.
 abbrev pub FailedBlobVisit : ℕ → Entries → Bytes → Entries → List Exchange → List Exchange → Bytes → Type 0
 FailedBlobVisit dir pending id cache start end error =
-  (hit cache id [] ≡ false) × Decoded dir pending id decode-blob start end (Err error)
+  (hit cache id [] ≡ false) × Explained dir pending id decode-blob blob-problem start end (Err error)
 
 abbrev pub FailedBlobs : ℕ → Entries → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
 FailedBlobs dir pending bucket cache start end error =
@@ -2091,7 +2101,7 @@ abbrev pub FailedBucketVisit : ℕ → Entries → Bytes → Bytes → Entries �
   List Exchange → List Exchange → Bytes → Type 0
 FailedBucketVisit dir pending key id buckets blobs start end error =
   (hit buckets id key ≡ false) ×
-  (Decoded dir pending id (λ b. validate-bucket b key) start end (Err error) ⊎
+  (Explained dir pending id (λ b. validate-bucket b key) (checked-bucket-problem key) start end (Err error) ⊎
    ((bucket : Entries) × (opened : List Exchange) ×
     Decoded dir pending id (λ b. validate-bucket b key) start opened (Ok bucket) ×
     FailedBlobs dir pending bucket blobs opened end error))
@@ -2107,7 +2117,7 @@ FailedGraph dir pending rows table roots start end error =
   (id marker : Bytes) × (rest buckets blobs : Entries) × (now : List Exchange) ×
   RootScan dir pending rows roots start ((id, marker) ∷ rest) buckets blobs now ×
   ((Root dir pending rows id now end (Err error) ×
-    (Known table rows id → Decoded dir pending id decode-snapshot now end (Err error))) ⊎
+    (Known table rows id → Explained dir pending id decode-snapshot snapshot-problem now end (Err error))) ⊎
    ((opened : List Exchange) × (first second : Bytes) × (tree : Entries) ×
     Root dir pending rows id now opened (Ok (first, second, tree)) ×
     FailedSlots dir pending tree buckets blobs opened end error))
@@ -2124,7 +2134,7 @@ abbrev pub Child : ℕ → Entries → Entries → Bytes → List Exchange → L
 Child dir pending bucket path before after answer =
   ((find-path path bucket ≡ none) × (after ≡ before) × (answer ≡ Err (literal "unknown key"))) ⊎
   ((id : Bytes) × (find-path path bucket ≡ some id) ×
-   Decoded dir pending id decode-blob before after answer)
+   Explained dir pending id decode-blob blob-problem before after answer)
 
 abbrev pub Searching : ℕ → Entries → Entries → Bytes → List Exchange → List Exchange → Type 0
 Searching dir pending tree path before now =
@@ -2141,7 +2151,7 @@ Searched dir pending tree path before after answer =
   let key = slot path in
   ((find-path key tree ≡ none) × (after ≡ before) × (answer ≡ Err (literal "unknown key"))) ⊎
   ((id : Bytes) × (find-path key tree ≡ some id) ×
-   (((error : Bytes) × Decoded dir pending id (λ b. validate-bucket b key) before after (Err error) ×
+   (((error : Bytes) × Explained dir pending id (λ b. validate-bucket b key) (checked-bucket-problem key) before after (Err error) ×
      (answer ≡ Err error)) ⊎
     ((middle : List Exchange) × (bucket : Entries) ×
      Decoded dir pending id (λ b. validate-bucket b key) before middle (Ok bucket) ×
@@ -2250,13 +2260,13 @@ abbrev pub BrokenBlob : ℕ → Entries → Entries → List Exchange → List E
 BrokenBlob dir pending m before after error =
   (path id : Bytes) × (rest : Entries) × (opened : List Exchange) ×
   Children false dir pending m before ((path, id) ∷ rest) [] opened ×
-  Decoded dir pending id decode-blob opened after (Err error)
+  Explained dir pending id decode-blob blob-problem opened after (Err error)
 
 abbrev pub BrokenTree : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
 BrokenTree dir pending tree before after error =
   (key id : Bytes) × (rest : Entries) × (edges : List Edge) × (opened : List Exchange) ×
   Children true dir pending tree before ((key, id) ∷ rest) edges opened ×
-  Decoded dir pending id (λ b. validate-bucket b key) opened after (Err error)
+  Explained dir pending id (λ b. validate-bucket b key) (checked-bucket-problem key) opened after (Err error)
 
 -- Blob validation and slot decoding both precede the reservation.
 abbrev pub FailedBucket : ℕ → Entries → List Candidate → List Exchange → List Output →
@@ -2307,7 +2317,7 @@ abbrev pub FailedPreparation : Index → ℕ → Entries → List Candidate → 
   List Exchange → List Exchange → Bytes → Type 0
 FailedPreparation table dir old prior rows expected incoming changes before after error =
   (Root dir old rows expected before after (Err error) ×
-   (Known table rows expected → Decoded dir old expected decode-snapshot before after (Err error))) ⊎
+   (Known table rows expected → Explained dir old expected decode-snapshot snapshot-problem before after (Err error))) ⊎
   ((loaded : List Exchange) × (first second : Bytes) × (root : Entries) ×
    Root dir old rows expected before loaded (Ok (first, second, root)) ×
    (FailedInput dir old root changes loaded after error ⊎
@@ -2457,7 +2467,7 @@ BrokenManifest source dir pending rows id before after error =
    (rest : Entries) × (now : List Exchange) ×
    (scan : Listing dir pending rows id before now first second tree ((key, child) ∷ rest) acc) ×
    Identified source id scan.1.0 ×
-   (Decoded dir pending child (λ raw. validate-bucket raw key) now after (Err error) ⊎
+   (Explained dir pending child (λ raw. validate-bucket raw key) (checked-bucket-problem key) now after (Err error) ⊎
     ((opened : List Exchange) × (m : Entries) ×
      Decoded dir pending child (λ raw. validate-bucket raw key) now opened (Ok m) ×
      BrokenBlob dir pending m opened after error)))

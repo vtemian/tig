@@ -4,9 +4,10 @@ mod Contents ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
 from Rattle.kernel.specs use Dictionary, Bytes, Entries, Entry, Looked, still, joined
 from Rattle.kernel.specs use same, slot, address, find-path, decode-snapshot, validate-bucket, decode-blob
+from Rattle.kernel.specs use blob-problem, checked-bucket-problem
 from Rattle.kernel.crate.proofs.Access use decoded-walk, child-walk, searched-walk
 from Rattle.kernel.specs use Child, Searched, Known, literal
-from Rattle.kernel.crate.proofs.Readability use Reads, within, readable-root, decoded
+from Rattle.kernel.crate.proofs.Readability use Reads, within, readable-root, decoded, explained
 from Rattle.kernel.crate.proofs.Recovery use Trace, All, lookup-covered
 from Rattle.kernel.crate.proofs.Files use Files, Stable, between, inspect, Extends
 from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket, Snapshot
@@ -145,7 +146,7 @@ answer-blob _ _ _ _ _ (inl (miss, _, err)) = (none, rw miss refl, err)
 answer-blob {answer = answer} disk bucket q all reads (inr (id, found, read)) =
   let (raw, bytes, file, parsed) = edge (Blob disk) bucket all q id found in
   (some bytes, rw found (body disk id raw bytes file parsed),
-   decoded decode-blob bytes reads file parsed answer read)
+   explained {why = blob-problem} decode-blob bytes reads file parsed answer read)
 
 answer-tree : {dir : ℕ} {before after : Trace} {answer : Result Bytes Bytes} →
   (disk : Files) (tree : Entries) (q : Bytes) → All (Bucket disk) tree →
@@ -154,7 +155,7 @@ answer-tree : {dir : ℕ} {before after : Trace} {answer : Result Bytes Bytes} �
 answer-tree _ _ _ _ _ (inl (miss, _, err)) = (none, none, rw miss refl, refl, err)
 answer-tree disk tree q all reads (inr (id, found, inl (error, failed, _))) =
   let (_, m, file, parsed, _) = edge (Bucket disk) tree all (slot q) id found in
-  let ok = decoded (λ b. validate-bucket b (slot q)) m reads file parsed (Err error) failed in
+  let ok = explained {why = checked-bucket-problem (slot q)} (λ b. validate-bucket b (slot q)) m reads file parsed (Err error) failed in
   absurd (grind_qf only ok)
 answer-tree disk tree q all reads (inr (id, found, inr (_, bucket, read, child))) =
   let (raw, m, file, parsed, links) = edge (Bucket disk) tree all (slot q) id found in

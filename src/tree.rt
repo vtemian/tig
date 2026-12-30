@@ -254,7 +254,8 @@ impl Store {
             (read : specs.Root self.old.fd self.old.pending self.old.rows id.now io.old io.new
               (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ]))
             × (specs.Known self.old.index self.old.rows id.now →
-               specs.Decoded self.old.fd self.old.pending id.now specs.decode-snapshot io.old io.new
+               specs.Explained self.old.fd self.old.pending id.now specs.decode-snapshot specs.snapshot-problem
+                 io.old io.new
                  (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ]))
             × (specs.token self.new.index id.now ≡ Some read.0)
         }
@@ -268,7 +269,7 @@ impl Store {
     fn blob(&self, id: &str) -> Check<Vec<u8>>
         always io { specs.Own (specs.Fetching self.now.fd self.now.pending id.now io.old) io.log }
         ensures io {
-            specs.Decoded self.now.fd self.now.pending id.now specs.decode-blob io.old io.new
+            specs.Explained self.now.fd self.now.pending id.now specs.decode-blob specs.blob-problem io.old io.new
               (specs.outcome result (λ e. e.now))
         }
     {
@@ -279,7 +280,8 @@ impl Store {
     fn bucket(&self, id: &str, key: &str) -> Check<Map>
         always io { specs.Own (specs.Fetching self.now.fd self.now.pending id.now io.old) io.log }
         ensures io {
-            specs.Decoded self.now.fd self.now.pending id.now (λ b. specs.validate-bucket b key.now)
+            specs.Explained self.now.fd self.now.pending id.now (λ b. specs.validate-bucket b key.now)
+              (specs.checked-bucket-problem key.now)
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {
