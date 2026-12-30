@@ -1,0 +1,203 @@
+# Tig 1 in Rust and Lean
+
+This directory contains a second Linux implementation of the
+[Tig CLI](../README.md) and [repository format](../DESIGN.md).
+It reads and writes the same repositories. The original `./tig` symlink,
+Rattle implementation and proof build are unchanged. Use disposable
+repositories under the same trusted-directory assumptions.
+
+## Build and try it
+
+Use Rust 1.96.0 with Cargo and Lean 4.24.0 on Linux. With elan installed,
+[lean-toolchain](lean-toolchain) selects the Lean release. No Rattle
+compiler, runtime or generated Rattle code participates in the build.
+Run from the root of this checkout.
+
+```sh
+set -eu
+cd lean-rust
+bash proof.sh
+cargo test --locked
+cargo build --locked --release
+bin="$PWD/target/release/tig"
+db="$(mktemp -d)/demo"
+t() { "$bin" -d "$db" "$@"; }
+root=$(t init)
+base=$(printf '%s' '{"README":"first"}' | t snapshot main "$root")
+t branch worker "$base"
+left=$(printf second | t put main "$base" README)
+right=$(printf new | t put worker "$base" src/agent)
+t branch candidate "$left"
+approved=$(t merge candidate "$left" "$right")
+tip=$(t merge main "$left" "$right" --require "$approved")
+test "$tip" = "$approved"
+test "$(t cat "$tip" src/agent)" = new
+t ls "$tip"
+t log main
+t recover
+```
+
+All commands in `--help` work, including `rm`, `head` and binary `put`.
+The default directory is `tig.db`. The two diagnostics `check-codec` and
+`sha256` take no database option. Malformed commands exit 2. A conflict
+exits 3 without publishing. On exit 1 or a lost response, use `log REF`
+to locate the immediate successor of the expected ID and inspect its
+contents. Later writes may already have moved the head again. See the
+[API failure contract](../API.md#failures).
+
+## How the proofs reach the executable
+
+[build.rs](build.rs) runs [Kernel.lean](Kernel.lean) with warnings treated
+as errors. Lean checks the definitions and proofs, evaluates every Boolean
+input and prints four exhaustive Rust matches into Cargo's output directory.
+[lib.rs](src/lib.rs) includes that file at compile time. There is no
+checked-in fallback. The generated matches contain 148 rows in total.
+
+| Lean definition | Rust call site | Checked property |
+| --- | --- | --- |
+| `reserve` | [Store::stage](src/store.rs) after comparing full bytes | Occupied objects cannot be overwritten. Only equality permits reuse. |
+| `resolve` | [plan](src/merge.rs) on optional blob IDs | Independent changes survive and divergent changes conflict, including deletion. |
+| `eligible` | [Journal::check](src/journal.rs) on replay and live append | Branch creation after genesis requires a published target. Updates require a changed ID and matching first and valid second parents. |
+| `decideWrite` | [Store::expect](src/tree.rs) and `Journal::check` | A stale expectation or mismatched guard conflicts. Acceptance requires both checks and eligibility. |
+
+The executable Lean model uses newest-first authenticated events. Rust
+decodes chronological frames, authenticates the seal chain, checks the
+footer and loads the distinct targets before replay. Its growing ref and
+parent maps supply the observations corresponding to Lean's `head` and
+`seen`. Empty parent and expected fields represent absence. An edit also
+checks its required ID before entering the final publication path.
+
+* `accepted` proves that appending an accepted live event preserves
+  replay, which omits the original guard. `requiredID` identifies the
+  accepted result. `parent` links an update to its exact former head.
+* `restart` retains the old log before rename, permits either complete
+  log between rename and final directory sync and keeps the new log
+  after successful sync. `recoveredReceipt` proves that an acknowledged
+  event remains present after any finite modeled sequence, and that the
+  recovered ref tip descends from its ID by first-parent links.
+* [History.lean](History.lean) imports those same definitions. Assuming
+  an ID always has the same first parent, `earlier` orders parents by
+  first publication. `superseded` proves a retry with the old expected
+  ID always conflicts on that ref after an acknowledged update, even if
+  the original content returns. Run [proof.sh](proof.sh) for this
+  additional theorem. Both printed axiom lists contain only
+  `propext`, `Classical.choice` and `Quot.sound`.
+
+**Boundary.** Lean reasons over authenticated metadata and per-path values.
+The Rust implementation, Boolean argument wiring, code emitter, compilers,
+JSON and binary codecs, SHA-256, graph traversal, unique-base selection,
+file contents and syscall traces remain outside the proof. In particular,
+the history theorem assumes the allowed restart outcomes. It does not
+establish disk durability or prove that Rust reconstructs the model.
+Rust uses an exclusive directory lock, verifies addressed reads, reuses
+equal objects, syncs and renames files from `pending`, and syncs the
+directory before and after replacing `journal`. Recovery walks all
+published roots, including superseded versions. A power cut, hostile
+writer or rollback to an older complete store was not tested. CLI parity
+was checked with inherited standard streams, including failing writes,
+without testing already-closed file descriptors.
+
+## Reproduce the comparison
+
+On native x86-64 Linux, use the reference executable matching the
+[recorded Rattle digest](../evidence/current/verification.txt). Run from
+the checkout root with Bash 5+, GNU make, GNU time and coreutils, Git,
+util-linux, Python 3 and strace with child tracing permitted. Set
+`RATTLE` to the reference executable. The example uses the measured
+static target. Install the matching Rust standard library for that target.
+
+```sh
+set -eu
+RATTLE=$(realpath "${RATTLE:?set RATTLE to the reference binary}")
+test "$(sha256sum "$RATTLE" | cut -d' ' -f1)" = \
+  "$(awk '$2=="kernel" {print $1}' evidence/current/verification.txt)"
+sha256sum -c lean-rust/evidence/sources.sha256
+target=x86_64-unknown-linux-musl
+(cd lean-rust && cargo build --locked --release --target "$target")
+rust="$PWD/lean-rust/target/$target/release/tig"
+for bin in "$RATTLE" "$rust"; do
+  make TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig test test-sync-errors
+done
+python3 lean-rust/parity.py "$RATTLE" "$rust"
+nice -n 15 taskset -c 2,3 bash lean-rust/measure.sh "$RATTLE" "$rust"
+```
+
+[parity.py](parity.py) checks status, both streams and on-disk bytes in
+36 cases. It alternates writers on one store in both directions, forces a
+lost reply through `/dev/full`, verifies the successor after another edit,
+and checks rejected stale and guarded writes leave the entire store intact.
+A separate race starts 50 processes of each implementation on one ref.
+Exactly one acknowledged write and 99 conflicts were observed. Both
+readers recovered the winning ID and exact payload. The parent suite's
+`test-visible` includes final-sync failure and SIGKILL for all six write
+commands. `test-stale` covers content restoration and lost merge replies.
+
+[negative.sh](negative.sh) builds a **deliberately incorrect test binary**
+in a temporary source copy. It forces the CAS input to true in the Lean
+emitter while leaving the proved functions intact. The same parity test
+must fail specifically at the stale put. The [check excerpts](evidence/checks.txt)
+show the mutant returning 0 with a receipt. Never use it on a real store.
+
+```sh
+work=$(mktemp -d)
+bash lean-rust/negative.sh "$work/mutant" "$target"
+if python3 lean-rust/parity.py "$RATTLE" "$work/mutant" 2>"$work/error"; then
+  exit 1
+fi
+grep -F "AssertionError: ('expected conflict', ('put', 'main'" "$work/error"
+```
+
+## Native observations
+
+[measure.sh](measure.sh) invokes the unchanged [bench.mk](../bench.mk)
+on the same shared AMD Ryzen 5 3600 Linux host, pinned to logical CPUs
+2 and 3 at nice 15. Each trial starts from 1,024 files of 4,096 bytes.
+The fixed order for each workload was Rattle, Rust, Rust, Rattle.
+Each cell lists the two observations in seconds. Only the edit interval
+from the common release through the last completion is in the burst rows.
+
+| Workload | Rattle | Rust + Lean |
+| --- | ---: | ---: |
+| 1 writer | 0.0587 / 0.0548 | 0.0574 / 0.0569 |
+| 10 isolated writers | 0.618 / 0.597 | 0.636 / 0.627 |
+| 100 isolated writers | 8.033 / 7.717 | 6.999 / 6.611 |
+| Setup of the 100 refs | 2.921 / 2.668 | 2.682 / 2.662 |
+| 1,000 virtual branches | 42.286 / 32.598 | 52.125 / 37.867 |
+
+The Rust runs finished sooner at 100 writers and took longer to create
+1,000 refs in each pairing. Two trials on a shared filesystem do not
+establish a general speed ranking. All four 1,000-ref trials retained
+1,278 objects, added 163,840 allocated bytes and ended with a 164,371-byte
+journal. All four 100-writer trials ended with 1,578 objects. The driver
+checks every isolated receipt and its bytes, the unchanged main ref, and
+recovery. [Raw results](evidence/native.txt) include release-relative
+worker latencies, nearest-rank p50 and p95, setup and burst in microseconds,
+and refs elapsed time in nanoseconds. No emulated results enter this table.
+
+## Provenance
+
+The [input manifest](evidence/sources.sha256) binds sources and observations
+at the versions in [96d7757](https://github.com/vtemian/tig/tree/96d775713d624c04931b1102ed04550627bdcfa8/lean-rust).
+The runtime was built at `308a82a`, the parity checks at `87a7004`, the
+benchmark at `5ff4cd3` and the additional history proof at `96d7757`.
+The measured Rattle kernel comes from `5d5e7fc` with unchanged executable
+inputs at the shared baseline `f176cb6`. The ARM64 build used one job,
+Rust's bundled rust-lld and the musl target standard library on Spark.
+Both x86-64 binaries ran directly on Bastion. A fresh `lean --run` output
+matched Cargo's included file byte for byte. Hashes below are SHA-256.
+Tool hashes identify the front-end executables, excluding shared libraries.
+
+```text
+Lean 4.24.0 797c613eb9b6d4ec95db23e3e00af9ac6657f24b
+rustc 1.96.0 ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96
+Cargo 1.96.0 30a34c682
+e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
+2425682b7dd432769e2600eb2b3ea5113a00d37f41a754598f2af2e56e4fa2fe  rustc
+7db170801729d4775347548ed5970b459844fc2f6b20798efb96f444b5b94fc3  cargo
+5db97a55255219eafaa9cd4afc63c81cbe4bf088eeb3df2cdf8fcba6f561f087  Kernel.lean
+48908cbfc6300193e3222967154cd114d595464b0cbf8d5eb8dbf7c8deb61b47  History.lean
+20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  generated kernel.rs
+8795797a67df53f4a87db2407ef5d9eb111b737798388ad94e69e98f1052624b  Rust tig
+ce91d8f9bd53620d9f596690c14382d9d55396e68beb51012750ea09be5bb8c4  Rattle tig
+c53d359cb4930e8ce3ef86d939802a5d97ce25bdebff64e3ac4e8a5cb1a4ecff  test mutant
+```
