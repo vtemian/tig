@@ -11,6 +11,7 @@ from Rattle.kernel.specs use Bytes, WireEvent, Entry, Index, Seeded, token, audi
 from Rattle.kernel.specs use RowFields, no-events, one-event
 from Rattle.kernel.crate.proofs.Files use Files, Extends, transitive
 from Rattle.kernel.crate.proofs.Parents use Observed
+from Rattle.kernel.crate.proofs.Journal use ForRows
 from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Renaming use Pair, Views, Agreement, start, views, advance
 
@@ -51,8 +52,7 @@ complete fields =
 -- A cache hit or an installation supplies these facts independently
 -- of the event decoder. Both observations are of the very same file.
 abbrev pub Backed : Files → Index → List Entry → Type 0
-Backed _ _ [] = Unit
-Backed disk a (r ∷ rs) = Observed disk a r.0.2 r.1 × Backed disk a rs
+Backed disk a rows = ForRows (Observed disk a) rows
 
 pub paired : {u v : List Bytes} {a b : Index} {disk : Files} {r s : Entry} →
   (e : WireEvent) (es : List WireEvent) → Seeded u a → Seeded v b →

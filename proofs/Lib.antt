@@ -121,6 +121,9 @@ use Rattle.kernel.crate.proofs.Continuity as continuity
 pub from Rattle.kernel.crate.proofs.Reachable use published-in
 from Rattle.kernel.crate.proofs.Files use Stable, Files as FileMap, Honors, between, inspect
 use Rattle.kernel.crate.proofs.Parents as parents
+from Rattle.kernel.crate.proofs.Journal use ForRows
+use Rattle.kernel.crate.proofs.Correspondence as correspondence
+use Rattle.kernel.crate.proofs.Reopen as reopen
 from Rattle.kernel.crate.proofs.LogCodec use event as wire-event
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
@@ -1090,18 +1093,24 @@ mod _ {dir : ℕ} {pending : Entries} {start : List Exchange} {index : Index} wh
 
   -- Inserting only on a miss preserves the observation for every
   -- previous row, even across intervening publications to other refs.
+  pub cache-all : {rows : List Entry} {cache : Targets} {ids : List ℕ} {end : List Exchange} →
+    Cached dir pending start [] index rows cache ids end →
+    (holds : ℕ → Target → Type 0) → ((i : ℕ) (t : Target) → lookup (nat_cmp i) cache ≡ some t → holds i t) →
+    ForRows holds (reverse rows)
+  cache-all cold _ _ = tt
+  cache-all (hit-target {rows} r past hit) holds keep =
+    rw (reverse-append rows [ r ]) (keep r.0.2 r.1 hit, cache-all past holds keep)
+  cache-all (read-target {rows} {cache} r _ past sorted missing _ _) holds keep =
+    let inserted = lookup-inserted nat_total r.0.2 r.1 in
+    rw (reverse-append rows [ r ])
+      (keep r.0.2 r.1 (grind_qf only (inserted r.0.2 cache sorted)),
+       cache-all past holds (λ i t hit. keep i t (grind_qf only (inserted i cache sorted, missing, hit))))
+
   pub cache-bound : {rows : List Entry} {cache : Targets} {ids : List ℕ} {end : List Exchange} →
     Cached dir pending start [] index rows cache ids end →
     (at : ℕ → Target) → ((i : ℕ) (t : Target) → lookup (nat_cmp i) cache ≡ some t → at i ≡ t) →
     Bound at (reverse rows)
-  cache-bound cold _ _ = tt
-  cache-bound (hit-target {rows} r past hit) at keep =
-    rw (reverse-append rows [ r ]) (keep r.0.2 r.1 hit, cache-bound past at keep)
-  cache-bound (read-target {rows} {cache} r _ past sorted missing _ _) at keep =
-    let inserted = lookup-inserted nat_total r.0.2 r.1 in
-    rw (reverse-append rows [ r ])
-      (keep r.0.2 r.1 (grind_qf only (inserted r.0.2 cache sorted)),
-       cache-bound past at (λ i t hit. keep i t (grind_qf only (inserted i cache sorted, missing, hit))))
+  cache-bound loaded at = cache-all loaded (λ i t. at i ≡ t)
 
 -- Audit is the only consistency check that can fail after every
 -- target has loaded from a successfully decoded journal.
@@ -1270,6 +1279,18 @@ cache-objects loaded stable i t hit =
   let (key, _, _, token-key, prior, read, later) = (cache-source loaded).1 i t hit in
   let found = inspect [] key read.0 (between stable prior later) read.4 in
   (key, read.0, read.1, read.2, read.3, token-key, found, read.5, read.8, read.9, read.6, read.7)
+
+-- Replay in the writer establishes the premise for every later
+-- dictionary, including a reader which interns no staged objects.
+cache-admits : {fd : ℕ} {read loaded : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  (disk : FileMap) → Stable fd read loaded disk → correspondence.Admits disk events
+cache-admits {events = events} {table = table} {rows} seed (fields, _, loaded) disk stable =
+  correspondence.admits events rows seed (rw fields.2 (correspondence.complete fields.3))
+    (rw fields.2 (cache-all loaded (parents.Observed disk table) (cache-objects loaded stable)))
+    (grind_qf only fields.7)
 
 -- Every cache hit names the bytes at its logical key, even in a later
 -- dictionary and file image. The enumerated IDs match snapshot kind
@@ -2673,7 +2694,25 @@ abbrev pub Source : ℕ → Bool → Trace → Trace → List WireEvent → Byte
 Source _ true acquired loaded events prefix seal =
   (loaded ≡ acquired) × (events ≡ []) × (prefix ≡ literal "Tig 1" ++ [ 10 ]) × (seal ≡ [])
 Source fd false acquired loaded events prefix seal =
-  (read : Trace) × JournalRead fd acquired read (Ok (events, seal, prefix)) × Walk fd read loaded
+  (read : Trace) × JournalRead fd acquired read (Ok (events, seal, prefix)) × Walk fd read loaded ×
+  ((disk : FileMap) → Stable fd read loaded disk → correspondence.Admits disk events)
+
+abbrev pub ReplayReads : (fd : ℕ) (create : Bool) (acquired loaded : Trace)
+  (events : List WireEvent) (prefix seal : Bytes) →
+  Source fd create acquired loaded events prefix seal → FileMap → Type 0
+ReplayReads _ true _ _ _ _ _ _ _ = Unit
+ReplayReads fd false _ loaded _ _ _ source disk = Stable fd source.0 loaded disk
+
+empty-admits : (disk : FileMap) → correspondence.Admits disk []
+empty-admits _ _ _ _ _ [] _ _ _ = refl
+empty-admits _ _ _ _ _ (_ ∷ _) _ bad _ = absurd bad
+
+prior-audit : (fd : ℕ) (create : Bool) (acquired loaded : Trace)
+  (events : List WireEvent) (prefix seal : Bytes) (source : Source fd create acquired loaded events prefix seal)
+  (disk : FileMap) → ReplayReads fd create acquired loaded events prefix seal source disk →
+  correspondence.Admits disk events
+prior-audit _ true _ _ _ _ _ source disk _ = rw source.1 (empty-admits disk)
+prior-audit _ false _ _ _ _ _ source disk stable = source.3 disk stable
 
 abbrev pub Returned : ℕ → Bool → Trace → Trace → Trace → List Entry → Bytes → Bytes →
   Dictionary → Bytes → Bytes → Result Bytes Bytes → Type 0
@@ -2716,7 +2755,7 @@ write-dispatched {seal = seal} {prefix} {names} {table}
   let opened = open-prefix journal seed facts.0 in
   let stage = tx.branching {source = (names, table)} {events = events} seal name id
     (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
-  (events, raw, line, (read, rw (seal-agrees seed facts.0) journal, walk), opened,
+  (events, raw, line, (read, rw (seal-agrees seed facts.0) journal, walk, cache-admits seed facts), opened,
    tx.returned {pending = []} {batch = []} prefix seal name [] id [] opened
      ((λ _ _ h. h), λ h. h) stage refl tried)
 write-dispatched {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
@@ -2726,7 +2765,8 @@ write-dispatched {payload = payload} {fd} {seal = seal} {prefix} (changes change
   let (raw, line, effect) = finish-change {payload = payload} {fd = fd} {seal = seal} {prefix = prefix}
     change ready dispatched in
   (events, raw, line, rw ordinary (read, rw (seal-agrees {tail = tail} {original = original}
-     {initial = initial} seed facts.0) journal, walk), ready, effect)
+     {initial = initial} seed facts.0) journal, walk,
+     cache-admits {tail = tail} {original = original} {initial = initial} seed facts), ready, effect)
 
 abbrev pub UnderLockResult : ℕ → T.cli-Request → Bytes → Bytes → Trace → Trace →
   Result Bytes Bytes → Type 0
@@ -2845,7 +2885,7 @@ write-dispatching {seal = seal} {prefix} {names} {table}
   let opened = open-prefix journal seed facts.0 in
   let stage = tx.branching {source = (names, table)} {events = events} seal name id
     (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
-  (events, (read, rw (seal-agrees seed facts.0) journal, walk), opened,
+  (events, (read, rw (seal-agrees seed facts.0) journal, walk, cache-admits seed facts), opened,
    flight.committing {pending = []} {batch = []} prefix seal name [] id [] opened
      ((λ _ _ h. h), λ h. h) stage refl tried)
 write-dispatching {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
@@ -2855,7 +2895,8 @@ write-dispatching {payload = payload} {fd} {seal = seal} {prefix} (changes chang
   let effect = changing {payload = payload} {fd = fd} {seal = seal} {prefix = prefix}
     change ready dispatched in
   (events, rw ordinary (read, rw (seal-agrees {tail = tail} {original = original}
-     {initial = initial} seed facts.0) journal, walk), ready, effect)
+     {initial = initial} seed facts.0) journal, walk,
+     cache-admits {tail = tail} {original = original} {initial = initial} seed facts), ready, effect)
 
 abbrev pub WhileLocked : ℕ → T.cli-Request → Bytes → Bytes → Trace → Trace → Type 0
 WhileLocked fd cmd name expected acquired now =
@@ -2943,9 +2984,10 @@ returned-step prefix seal name expected image start s call past read prior condi
 -- The durable point is the last directory sync, before close and
 -- receipt output. Later calls can already run when the bytes arrive.
 abbrev pub Acknowledged : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
-    {source : Dictionary} {rows : List Entry} (prefix seal name expected id : Bytes) →
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected id : Bytes)
+    (create : Bool) (acquired : Trace) → Source fd create acquired loaded events prefix seal →
   tx.Effect fd loaded done events prefix seal name expected source rows (some (Ok id)) → Type 0
-Acknowledged {fd} {loaded} {done} {events} {source} {rows} prefix seal name expected id effect =
+Acknowledged {fd} {loaded} {done} {events} {source} {rows} prefix seal name expected id create acquired read effect =
   (next : Bytes) × (id ≡ next) × (pending : Entries) × (ready mid visible : Trace) ×
   (final : Dictionary) × (row : Entry) × (files : Installed fd pending ready [] mid) ×
   Visible fd (update prefix seal name expected next) mid visible × Synced fd visible done ×
@@ -2958,23 +3000,35 @@ Acknowledged {fd} {loaded} {done} {events} {source} {rows} prefix seal name expe
     (later : power.State) (disk : FileMap) →
     power.Run (update prefix seal name expected next, image mid) later → ExtendsFiles later.1.1 disk →
     continuity.Survived (image mid) disk later.1.0
-      (events ++ [ wire-event seal name expected next ]) name id)
+      (events ++ [ wire-event seal name expected next ]) name id) ×
+  ((image : Trace → FileMap) → ReplayReads fd create acquired loaded events prefix seal read (image ready) →
+    Stable fd loaded ready (image ready) → Honors image files → Bounded (image mid) →
+    reachable.Closed (image ready) events → (later : power.State) →
+    power.Run (update prefix seal name expected next, image mid) later →
+    reopen.Valid later.0.0 later.0.1 × reopen.Valid later.1.0 later.1.1)
 
 acknowledgement : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
-    {source : Dictionary} {rows : List Entry} (prefix seal name expected id : Bytes) →
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected id : Bytes)
+    (create : Bool) (acquired : Trace) (read : Source fd create acquired loaded events prefix seal) →
   (effect : tx.Effect fd loaded done events prefix seal name expected source rows (some (Ok id))) →
-  Acknowledged prefix seal name expected id effect
-acknowledgement _ _ _ _ _ (inl ((_, bad), _)) = absurd grind_qf
-acknowledgement _ _ _ _ _ (inr (_, _, _, _, inl ((_, bad), _))) = absurd grind_qf
-acknowledgement {events = events} {source} {rows} prefix seal name expected id
+  Acknowledged prefix seal name expected id create acquired read effect
+acknowledgement _ _ _ _ _ _ _ _ (inl ((_, bad), _)) = absurd grind_qf
+acknowledgement _ _ _ _ _ _ _ _ (inr (_, _, _, _, inl ((_, bad), _))) = absurd grind_qf
+acknowledgement {fd} {loaded} {events = events} {source} {rows} prefix seal name expected id create acquired read
     (inr (pending, ready, _, _, inr (next, mid, visible, final, row, files, order, sync, written, installs))) =
   let proof = barriers.acknowledged next id sync in
   (next, proof.0, pending, ready, mid, visible, final, row, files, order,
    barriers.last-sync next (some (Ok id)) sync proof.1, written,
    (λ image old. rw proof.1 refl),
-   λ image stable honors small closed later disk future extra.
+   (λ image stable honors small closed later disk future extra.
      rw proof.0 (power.retained {source = source} {final = final} {rows = rows} {row = row}
-       prefix events seal name expected next written (installs image stable honors small) closed future extra))
+       prefix events seal name expected next written (installs image stable honors small) closed future extra)),
+   λ image reads stable honors small closed later future.
+     let prior = prior-audit fd create acquired loaded events prefix seal read (image ready) reads in
+     let initial = reopen.installed {source = source} {final = final} {rows = rows} {row = row}
+       prefix events seal name expected next written (installs image stable honors small) closed prior in
+     let paths = power.both future in
+     (reopen.continued initial paths.0, reopen.continued initial paths.1))
 
 receipt-id : (raw : Result Bytes Bytes) (bytes : Bytes) → Ok bytes ≡ lined raw →
   (id : Bytes) × (raw ≡ Ok id) × (bytes ≡ id ++ [ 10 ])
@@ -2989,9 +3043,9 @@ pub cli-durable : {path : Bytes} {cmd : T.cli-Request} {name expected : Bytes} {
   (events : List WireEvent) × (prefix seal : Bytes) × (source : Dictionary) × (rows : List Entry) ×
   Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
   Attached path (is-init cmd) ready acquired (Ok fd) ×
-  Source fd (is-init cmd) acquired loaded events prefix seal × OpenPrefix prefix events seal source rows ×
+  (read : Source fd (is-init cmd) acquired loaded events prefix seal) × OpenPrefix prefix events seal source rows ×
   (effect : tx.Effect fd loaded done events prefix seal name expected source rows (some (Ok id))) ×
-  Acknowledged prefix seal name expected id effect × Receipt fd id done end
+  Acknowledged prefix seal name expected id (is-init cmd) acquired read effect × Receipt fd id done end
 cli-durable {path} {cmd} {name} {expected} writer success =
   let (payload, bytes, ready, closed, accepted, ran, wrote, out) =
     repository-success {dir = path} {cmd = cmd} success in
@@ -3003,7 +3057,8 @@ cli-durable {path} {cmd} {name} {expected} writer success =
       let (id, success, exact) = receipt-id raw bytes line in
       let action = rw success at effect in
       (payload, id, fd, ready, acquired, loaded, done, events, prefix, seal, (names, table), rows,
-       accepted, attached, read, opened, action, acknowledgement prefix seal name expected id action,
+       accepted, attached, read, opened, action,
+       acknowledgement prefix seal name expected id (is-init cmd) acquired read action,
        (closed, status, close, rw exact at wrote, rw exact at out))
     ]
   ]

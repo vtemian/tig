@@ -44,9 +44,12 @@ pub update : (e : Entry) (obs : Command) → eligible e obs ≡ true →
 update e obs ok exists = (grind_qf, grind_qf)
 
 -- The observed target is the decoding of the immutable object at next.
+abbrev pub ForRows : (ℕ → Target → Type 0) → List Entry → Type 0
+ForRows _ [] = Unit
+ForRows holds (e ∷ rest) = holds e.0.2 e.1 × ForRows holds rest
+
 abbrev pub Bound : (ℕ → Target) → List Entry → Type 0
-Bound table [] = Unit
-Bound table (e ∷ rest) = (table e.0.2 ≡ e.1) × Bound table rest
+Bound table rows = ForRows (λ i t. table i ≡ t) rows
 
 abbrev pub Legal : (ℕ → Target) → Event → Type 0
 Legal table event = (event.1 ≢ 0) × ((table event.1).0 ≡ 3) ×
