@@ -83,7 +83,7 @@ from std.List use reverse, reverse-append, reverse-reverse, append_assoc, append
 from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, Manifest
 from Rattle.kernel.specs use ref-map, wire-refs, remember, root-map, wire-roots, RootScan
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
-from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
+from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed, Recorded
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot, Looked
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log
 pub from Rattle.kernel.crate.proofs.Extension use unique-token
@@ -3674,3 +3674,61 @@ branch-check {events = events} {seal = seal} {rows = rows} name id valid seed
   grind_qf only (result, absent, extended.1, expected, pin, named-ref, nz, published, target.6,
     seq, good.2, good.3, journal-proof.sequence rows good.0, reversed, prior, cursor-seal,
     seal-id, hash, checked-hash)
+
+abbrev pub BranchStage : Dictionary → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Bytes →
+  Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+BranchStage source fd rows events prefix seal name id loaded done closed end answer status =
+  ((refname name ≡ false) × (done ≡ loaded) ×
+   Rejected (literal "invalid ref") 1 closed end answer status) ⊎
+  ((refname name ≡ true) ×
+   ((Walk fd loaded done ×
+     (((error : Bytes) × Targeted fd [] id [] loaded done (Err error) ×
+       (answer ≡ Err error) × (status ≢ 0) ×
+       ((disk : FileMap) → reachable.Snapshot disk id → io-proof.Reads fd loaded done disk → ⊥)) ⊎
+      ((last-id name [] events ≢ []) × Authorized fd [] source seal name [] id [] rows [] loaded done 2 ×
+       Rejected (literal "conflict") 3 closed end answer status) ⊎
+      ((last-id name [] events ≡ []) × (published-in id false events ≡ false) ×
+       Authorized fd [] source seal name [] id [] rows [] loaded done 0 ×
+       Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
+    ((last-id name [] events ≡ []) × (published-in id false events ≡ true) × (ready : Trace) ×
+     Authorized fd [] source seal name [] id [] rows [] loaded ready 1 ×
+     Replied (Recorded fd [] (update prefix seal name [] id) id ready done) answer)))
+
+-- A malformed name is rejected before target lookup. Once the target
+-- has been read, the history alone determines whether recording starts.
+pub branch-stage : {fd : ℕ} {loaded done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  (prefix name id : Bytes) → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  Replied (Committed fd [] (names, table) prefix seal name [] id [] rows [] loaded done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  BranchStage (names, table) fd rows events prefix seal name id loaded done closed end answer status
+branch-stage _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
+  inl (invalid, stop, rejected (literal "invalid ref") (grind_qf only (err, line)) sent refl grind_qf)
+branch-stage _ _ id _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
+  inr (valid, inl (target-walk {table = []} {pending = []} {id = id} (Err error) failed,
+    inl (error, failed, grind_qf only (err, line),
+      elim sent [
+        inl ok ↦ grind_qf only (err, line, ok.0)
+      | inr bad ↦ grind_qf only (err, line, bad.0)
+      ], λ _ snapshot reads. io-proof.readable-root {error = error} reads snapshot failed)))
+branch-stage {events = events} _ name id seed replay
+    (_, inr (valid, inr (code, _, checked, inl (refused, stop, err))), line) sent =
+  let exact = branch-check name id valid seed replay checked in
+  let walk = target-walk {table = checked.5} {pending = []} {id = id} (Ok checked.1) checked.7 in
+  let last = last-id name [] events in
+  inr (valid, inl (rw stop walk, inr (by_bool (same last [])
+    (λ miss.
+      let bad : code ≡ 0 = grind_qf only (miss, exact, refused) in
+      inr (equal-bytes last [] miss, grind_qf only (miss, exact, refused), rw stop (rw bad at checked),
+        rejected (literal "invalid publication") (grind_qf only (bad, err, line)) sent refl grind_qf))
+    λ hit.
+      let stale : code ≡ 2 = grind_qf only (hit, exact) in
+      inl ((λ eq. absurd (grind_qf only (hit, eq, same-bytes []))), rw stop (rw stale at checked),
+        rejected (literal "conflict") (grind_qf only (stale, err, line)) sent refl grind_qf))))
+branch-stage {events = events} _ name id seed replay
+    (raw, inr (valid, inr (code, ready, checked, inr (ok, stored))), line) _ =
+  let exact = branch-check name id valid seed replay checked in
+  inr (valid, inr (equal-bytes (last-id name [] events) [] (grind_qf only (exact, ok)),
+    grind_qf only (exact, ok), ready, rw ok at checked, (raw, stored, line)))
