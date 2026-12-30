@@ -4,12 +4,12 @@ namespace Tig
 
 -- Lookups in a fresh batch are unambiguous. Subset allows reordering by
 -- the installer, and does not rely on disjointness of hash preimages.
-private theorem lookup_member {b : Batch} {k x} (ok : b.lookup k = some x) :
+theorem lookup_member {α : Type} {b : List (String × α)} {k x} (ok : b.lookup k = some x) :
     (k,x) ∈ b := by
   obtain ⟨l,r,eq,_⟩ := List.lookup_eq_some_iff.mp ok
   simp [eq]
 
-theorem member_lookup {b : Batch} {k x} (keys : (b.map Prod.fst).Nodup) (mem : (k,x) ∈ b) :
+theorem member_lookup {α : Type} {b : List (String × α)} {k x} (keys : (b.map Prod.fst).Nodup) (mem : (k,x) ∈ b) :
     b.lookup k = some x := by
   induction b with
   | nil => contradiction
