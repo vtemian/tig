@@ -771,7 +771,13 @@ copy falls outside those rules and can pass recovery.
   values. The proof covers UTF-8, escapes, surrogate pairs, whitespace,
   duplicate decoded keys, delimiters and trailing bytes. Success returns
   the exact ordered map. Deletion and an empty string are distinct.
-  Error messages are unspecified. Path validation runs separately.
+  On failure, `duplicate` follows the complete members to the first
+  error. A repeated decoded key returns `duplicate patch key` before
+  checking its colon or value. Other syntax failures return
+  `invalid JSON patch`. Path validation runs separately. In a separate
+  trial at [d221809](https://github.com/vtemian/tig/tree/d221809a566f3dc428df0d3b7ebf7bd116624a1b),
+  changing the duplicate diagnostic to `conflict` failed the
+  `contains_key` branch of `Parser::member`.
 * [Patch preparation](src/patch.rt) connects the raw JSON bytes to the
   path-to-ID map and ordered list of prepared objects. Every string emits
   the blob tag followed by exactly its UTF-8 bytes and the corresponding
@@ -820,10 +826,18 @@ copy falls outside those rules and can pass recovery.
   update between directory syncs. A nonempty guard supplied to `edit`
   must equal that receipt byte for byte. `patch-order` extends the
   result to `Store::patch` and `Store::change` using the exact compiled
-  input and the expected ID as sole parent. `invalid-plan` proves that
-  a plan rejected by the parser can only return an error and perform
-  object probes. These are normal-return properties. They do not prove
-  that every valid edit succeeds or that every rejection is necessary.
+  input and the expected ID as sole parent.
+* [`PatchStage`](proofs/Lib.antt) classifies normal returns for
+  `snapshot`, `put` and `rm` after replay and a matching preflight.
+  `invalid-plan` proves that an invalid patch returns an error with
+  no additional repository I/O. The CLI reports the exact parser
+  diagnostic with status 1 even if stderr fails. For valid plans,
+  [`FailedBlob`](specs/Lib.antt) identifies the successful staging
+  prefix and the exact reservation that failed. The pending map and
+  candidate list are unchanged by that failure. Only probes can
+  have occurred and the CLI returns status 1. Otherwise all objects
+  have been staged and the editor receives the compiled changes.
+  These properties do not prove that every valid edit succeeds.
 
 ## Trusted boundary
 
@@ -846,7 +860,7 @@ copy falls outside those rules and can pass recovery.
    transaction proof now covers successful exits of all six writers.
    A later recovery can use different token numbers. It relies on
    the chosen journal and required files being stable and readable.
-   Some edit failures after preflight still admit a generic error
+   Some failures inside the tree editor still admit a generic error
    without identifying the exact cause.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
@@ -891,7 +905,7 @@ make test
 
 ## Evidence
 
-[Runtime d861b5e](https://github.com/vtemian/tig/tree/d861b5eb4afe221f11068a731b7047b1eeb0a284)
+[Runtime d221809](https://github.com/vtemian/tig/tree/d221809a566f3dc428df0d3b7ebf7bd116624a1b)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -899,7 +913,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/recovered5` the extraction.
+call tables, `inputs` the build inputs and `out/failedblob3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -966,6 +980,10 @@ stored first parent and verifies that two stale retries leave the new
 journal unchanged.
 
 `make test-sync-errors` uses Linux `strace` on disposable child processes.
+Its `test-lock` cases include matched expectations with malformed JSON,
+a duplicate decoded key and an injected failure on stderr. A damaged
+second blob in a three-blob patch stops staging before the third probe.
+The test checks that no file is installed and the journal stays intact.
 It checks that a failed lock closes the descriptor without opening
 the journal, and that close precedes output on success, a load error
 and a conflict after loading. On a genesis repository it checks stale
