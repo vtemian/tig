@@ -1,0 +1,49 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Attach ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err
+from std.List use ◌++◌, [], ◌∷◌
+from std.Bool use Bool, true, false
+from native.Bool use eqb
+from std.Logic use inl, inr
+from std.Option use some
+from std.Path use ◌≡◌, refl
+from Rattle.kernel.specs use Bytes, diagnostic, literal, Acquired, Entered, Parent, Attached
+from Rattle.kernel.crate.proofs.Recovery use Trace
+from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
+
+abbrev Ordinary : Bytes → Type 0
+Ordinary error = diagnostic error ≡ (2, error ++ [ 10 ], 1)
+
+acquired : {path : Bytes} {create : Bool} {a b : Trace} →
+  (error : Bytes) → Acquired path create a b (Err error) → Ordinary error
+acquired error (inl (_, _, bad)) =
+  let reason : error ≡ literal "invalid repository path" = grind_qf only bad in rw reason refl
+acquired error (inr (_, inl (_, _, _, bad))) =
+  let reason : error ≡ literal "cannot create new repository" = grind_qf only bad in rw reason refl
+acquired _ (inr (_, inr (_, _, Ok _, _, bad))) = absurd grind_qf
+acquired error (inr (_, inr (_, _, Err e, _, bad))) =
+  by_bool (eqb e 20)
+    (λ enotdir.
+      let reason : error ≡ literal "expected a Tig 1 directory" = grind_qf only (enotdir, bad) in rw reason refl)
+    λ other.
+      let reason : error ≡ literal "cannot open repository" = grind_qf only (other, bad) in rw reason refl
+
+entered : {path : Bytes} {create : Bool} {a b : Trace} →
+  (error : Bytes) → Entered path create a b (Err error) → Ordinary error
+entered error (inl bad) = acquired error bad
+entered _ (inr (_, _, _, _, _, _, _, _, reason)) = rw reason refl
+
+parent : {fd : ℕ} {a b : Trace} → (error : Bytes) → Parent fd a b (some error) →
+  error ≡ literal "parent directory sync failed"
+parent _ (inl (_, _, bad)) = grind_qf only bad
+parent _ (inr (_, _, _, Ok _, Ok _, _, _, _, bad)) = absurd grind_qf
+parent _ (inr (_, _, _, Ok _, Err _, _, _, _, bad)) = grind_qf only bad
+parent _ (inr (_, _, _, Err _, _, _, _, _, bad)) = grind_qf only bad
+
+pub attached : {path : Bytes} {a b : Trace} → (create : Bool) (error : Bytes) →
+  Attached path create a b (Err error) → diagnostic error ≡ (2, error ++ [ 10 ], 1)
+attached false error bad = entered error bad
+attached true error (inl bad) = entered error bad
+attached true error (inr (_, _, _, _, _, bad, _)) = rw (parent error bad) refl

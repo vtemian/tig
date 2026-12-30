@@ -26,6 +26,7 @@ pub mod Immutability
 pub mod Reachable
 pub mod Readability
 pub mod Record
+pub mod Attach
 pub mod TreeOrigin
 pub mod Query
 pub mod Contents
@@ -97,6 +98,7 @@ use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Readability as io-proof
 use Rattle.kernel.crate.proofs.Record as record-proof
+use Rattle.kernel.crate.proofs.Attach as attach-proof
 from Rattle.kernel.specs use Persisted
 from Rattle.kernel.crate.proofs.Access use decoded-walk
 use Rattle.kernel.crate.proofs.Closure as closure
@@ -2514,6 +2516,12 @@ rejected {closed} {end} {status = status} reason err sent shape nonzero =
   | inr bad ↦ grind_qf only (nonzero, bad.0)
   ], wrote)
 
+pub attach-failure : {path : Bytes} {ready closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  (create : Bool) (error : Bytes) → Attached path create ready closed (Err error) → answer ≡ Err error →
+  Delivered (response answer (λ e. e)) closed end status → Rejected error 1 closed end answer status
+attach-failure {path} {ready} {closed} create error failed err sent =
+  rejected error err sent (attach-proof.attached {path = path} {a = ready} {b = closed} create error failed) grind_qf
+
 abbrev pub Decision : Bytes → Bytes → List WireEvent → List Exchange → List Exchange →
   List Exchange → List Exchange → Result Bytes Bytes → ℕ → Type 0
 Decision name expected events loaded done closed end answer status =
@@ -4172,7 +4180,7 @@ pub cli-init-stage : {path : Bytes} {start end : Trace} {status : ℕ} →
   Exited (T.Repository path T.Init) start end status →
   (closed : Trace) × (answer : Result Bytes Bytes) ×
   Delivered (response answer (λ e. e)) closed end status ×
-  (((error : Bytes) × Attached path true start closed (Err error) × (answer ≡ Err error)) ⊎
+  (((error : Bytes) × Attached path true start closed (Err error) × Rejected error 1 closed end answer status) ⊎
    ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
     Attached path true start acquired (Ok fd) × Answered (closing fd) done closed result ×
     (names : List Bytes) × (table : Index) × Seeded names table ×
@@ -4183,7 +4191,7 @@ cli-init-stage {path} (inr (inr (d, c, _, _, closed, answer, (start, same), ran,
   let dir : d ≡ path = grind_qf only same in
   let request : c ≡ T.Init = grind_qf only same in
   (closed, answer, sent, elim (rw (dir, request, start) at ran) [
-    inl failed ↦ inl failed
+    inl (error, failed, err) ↦ inl (error, failed, attach-failure {path = path} true error failed err sent)
   | inr (fd, acquired, done, result, attached, locked, close) ↦
     inr (elim locked [
       inl (_, impossible, _) ↦ absurd impossible
