@@ -3583,3 +3583,52 @@ pub cli-list-reopen : {path id : Bytes} {start end : Trace} {status : ℕ} →
 cli-list-reopen {path} {id} {end = end} {status} exit =
   query-reopen {path = path} (T.List id) refl refl (ListReply id end status)
     (list-reply id end status) exit
+
+-- Head and log use the same existence test. Their output is determined
+-- entirely by chronological events, independent of the new token table.
+abbrev pub RefReply : Bytes → (List WireEvent → Bytes) → Trace → ℕ → QueryResult
+RefReply name render end status events _ closed answer =
+  ((last-id name [] events ≡ []) × Rejected (literal "unknown ref") 1 closed end answer status) ⊎
+  ((last-id name [] events ≢ []) × (answer ≡ Ok (render events ++ [ 10 ])) ×
+   Delivered (1, render events ++ [ 10 ], 0) closed end status)
+
+ref-reply : {end closed : Trace} {status : ℕ} {answer : Result Bytes Bytes} →
+  (name : Bytes) (render : List WireEvent → Bytes) (events : List WireEvent) (disk : FileMap) →
+  answer ≡ cond (same (last-id name [] events) []) (Err (literal "unknown ref")) (Ok (render events ++ [ 10 ])) →
+  Delivered (response answer (λ e. e)) closed end status →
+  RefReply name render end status events disk closed answer
+ref-reply {answer = answer} name render events disk exact sent =
+  let id = last-id name [] events in
+  by_bool (same id [])
+    (λ miss. inl (equal-bytes id [] miss,
+      rejected (literal "unknown ref") (grind_qf only (exact, miss)) sent refl grind_qf))
+    λ hit.
+      let ok : answer ≡ Ok (render events ++ [ 10 ]) = grind_qf only (exact, hit) in
+      inr ((λ bad. absurd (grind_qf only (hit, bad, same-bytes []))), ok, rw ok at sent)
+
+head-query : (name : Bytes) (end : Trace) (status : ℕ) →
+  QueryProof (T.Head name) end status (RefReply name (last-id name []) end status)
+head-query name _ _ _ _ _ _ events _ _ _ _ _ _ _ _ _ seed replay _ (stop, reply) sent =
+  (rw stop still, λ disk _ _ _.
+    ref-reply name (last-id name []) events disk (reply ∙ head-from-events seed replay name) sent)
+
+log-query : (name : Bytes) (end : Trace) (status : ℕ) →
+  QueryProof (T.Log name) end status (RefReply name (wire-history name [ 91 ] true) end status)
+log-query name _ _ _ _ _ _ events _ _ _ _ _ _ _ _ _ seed replay _ (stop, reply) sent =
+  let mapped = log-from-events seed replay name in
+  (rw stop still, λ disk _ _ _.
+    ref-reply name (wire-history name [ 91 ] true) events disk (grind_qf only (mapped, reply)) sent)
+
+pub cli-head-reopen : {path name : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Head name)) start end status →
+  Reopened path start end status (RefReply name (last-id name []) end status)
+cli-head-reopen {path} {name} {end = end} {status} exit =
+  query-reopen {path = path} (T.Head name) refl refl (RefReply name (last-id name []) end status)
+    (head-query name end status) exit
+
+pub cli-log-reopen : {path name : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Log name)) start end status →
+  Reopened path start end status (RefReply name (wire-history name [ 91 ] true) end status)
+cli-log-reopen {path} {name} {end = end} {status} exit =
+  query-reopen {path = path} (T.Log name) refl refl (RefReply name (wire-history name [ 91 ] true) end status)
+    (log-query name end status) exit
