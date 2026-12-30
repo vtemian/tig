@@ -27,7 +27,8 @@ impl<'a> Parser<'a> {
         ensures {
             elim result [
               Ok x ↦ self.old.input.now ≡ x ∷ self.new.input.now
-            | Err _ ↦ (self.old.input.now ≡ []) × (self.new.input.now ≡ [])
+            | Err e ↦ (self.old.input.now ≡ []) × (self.new.input.now ≡ [])
+                    × (e.now ≡ specs.literal "invalid JSON patch")
             ]
         }
     {
@@ -67,8 +68,8 @@ impl<'a> Parser<'a> {
               Ok n ↦ (specs.quad self.old.input.now ≡ Some (n, self.new.input.now))
                    × (length self.new.input.now + 4 ≡ length self.old.input.now)
                    × (n < 65536)
-            | Err _ ↦ (specs.quad self.old.input.now ≡ None)
-                    × (self.new.input.now ≡ self.old.input.now)
+            | Err e ↦ (specs.quad self.old.input.now ≡ None)
+                    × (self.new.input.now ≡ self.old.input.now) × (e.now ≡ specs.literal "invalid JSON patch")
             ]
         }
     {
@@ -89,7 +90,8 @@ impl<'a> Parser<'a> {
             elim result [
               Ok c ↦ (specs.unicode self.old.input.now ≡ Some (c, self.new.input.now))
                    × (length self.new.input.now < length self.old.input.now)
-            | Err _ ↦ specs.unicode self.old.input.now ≡ None
+            | Err e ↦ (specs.unicode self.old.input.now ≡ None)
+                    × (e.now ≡ specs.literal "invalid JSON patch")
             ]
         }
     {
@@ -112,7 +114,8 @@ impl<'a> Parser<'a> {
             elim result [
               Ok _ ↦ (specs.escape out.old self.old.input.now ≡ Some (out.new, self.new.input.now))
                    × (length self.new.input.now < length self.old.input.now)
-            | Err _ ↦ specs.escape out.old self.old.input.now ≡ None
+            | Err e ↦ (specs.escape out.old self.old.input.now ≡ None)
+                    × (e.now ≡ specs.literal "invalid JSON patch")
             ]
         }
     {
@@ -138,7 +141,8 @@ impl<'a> Parser<'a> {
             elim result [
               Ok s ↦ (specs.quoted self.old.input.now ≡ Some (s, self.new.input.now))
                    × (length self.new.input.now < length self.old.input.now)
-            | Err _ ↦ specs.quoted self.old.input.now ≡ None
+            | Err e ↦ (specs.quoted self.old.input.now ≡ None)
+                    × (e.now ≡ specs.literal "invalid JSON patch")
             ]
         }
     {
@@ -161,7 +165,8 @@ impl<'a> Parser<'a> {
             elim result [
               Ok _ ↦ (specs.member edits.old self.old.input.now ≡ Some (edits.new, self.new.input.now))
                    × (length self.new.input.now < length self.old.input.now)
-            | Err _ ↦ specs.member edits.old self.old.input.now ≡ None
+            | Err e ↦ (specs.member edits.old self.old.input.now ≡ None)
+                    × (e.now ≡ specs.patch-error (specs.repeated-key edits.old self.old.input.now))
             ]
         }
     {
@@ -181,7 +186,8 @@ impl<'a> Parser<'a> {
         ensures {
             elim result [
               Ok m ↦ specs.end-patch edits self.input.now ≡ Some m
-            | Err _ ↦ specs.end-patch edits self.input.now ≡ None
+            | Err e ↦ (specs.end-patch edits self.input.now ≡ None)
+                    × (e.now ≡ specs.literal "invalid JSON patch")
             ]
         }
     {
@@ -197,8 +203,9 @@ type Patch = BTreeMap<String, Option<String>>;
 fn parse(bytes: &[u8]) -> Check<Patch>
     ensures {
         elim result [
-          Ok m ↦ specs.patch bytes.now ≡ Some m
-        | Err _ ↦ specs.patch bytes.now ≡ None
+          Ok m ↦ (specs.patch bytes.now ≡ Some m) × (specs.duplicate bytes.now ≡ false)
+        | Err e ↦ (specs.patch bytes.now ≡ None)
+                × (e.now ≡ specs.patch-error (specs.duplicate bytes.now))
         ]
     }
 {
@@ -243,9 +250,11 @@ fn single(key: String, bytes: &[u8], put: bool) -> Work
 fn plan(bytes: &[u8]) -> Check<Work>
     ensures {
         elim result [
-          Err _ ↦ specs.patch-plan bytes.now ≡ None
-        | Ok work ↦ specs.patch-plan bytes.now ≡
-            Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))
+          Err e ↦ (specs.patch-plan bytes.now ≡ None)
+                × (e.now ≡ specs.patch-error (specs.duplicate bytes.now))
+        | Ok work ↦ (specs.patch-plan bytes.now ≡
+            Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes))))
+            × (specs.duplicate bytes.now ≡ false)
         ]
     }
 {
@@ -273,7 +282,7 @@ impl Store {
         }
         ensures io {
             specs.Patched (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
-              name.now expected.now (specs.patch-plan data.now)
+              name.now expected.now (specs.patch-plan data.now) (specs.duplicate data.now)
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {
@@ -290,7 +299,7 @@ impl Store {
         }
         ensures io {
             specs.Patched (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
-              name.now expected.now (specs.single-plan key data.now put)
+              name.now expected.now (specs.single-plan key data.now put) false
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {
@@ -313,7 +322,8 @@ impl Store {
                 (specs.blobs objects (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new ×
                 specs.Named self.new.index self.old.checked
                   (specs.blob-ids (specs.blobs objects (λ obj. (obj.id, obj.bytes)))) [] self.new.checked
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedBlob self.old.fd self.old.pending self.old.checked io.old
+                (specs.blobs objects (λ obj. (obj.id, obj.bytes))) io.new self.new.pending self.new.checked e.now
             ]
         }
     {
@@ -331,7 +341,7 @@ impl Store {
         }
         ensures io {
             specs.Applied (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
-              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes))))
+              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))) false
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {

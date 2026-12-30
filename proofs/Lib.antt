@@ -138,7 +138,7 @@ from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected
 from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
 use Rattle.kernel.crate.needs
 from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs
-from Rattle.kernel.specs use Patched, StagedBlobs, Walk
+from Rattle.kernel.specs use Patched, StagedBlobs, Walk, duplicate, patch-error, FailedBlob
 from Rattle.kernel.specs use AuditFailure, Decoded, FailedSlots, start-roots, visit-root
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
@@ -256,9 +256,9 @@ Passed source rows name expected =
 
 -- The receipt names the staged snapshot from the exact patch plan.
 pub patch-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
-  {prefix seal name expected receipt : Bytes} {work : Option (Entries × Entries)}
+  {prefix seal name expected receipt : Bytes} {work : Option (Entries × Entries)} {dup : Bool}
   {before after : List Exchange} →
-  Patched source dir old prior rows prefix seal name expected work before after (Ok receipt) →
+  Patched source dir old prior rows prefix seal name expected work dup before after (Ok receipt) →
   Passed source rows name expected ×
   (changes objects : Entries) × (work ≡ some (changes, objects)) ×
   (overlay pending : Entries) × (blobs checked : List Candidate) ×
@@ -271,7 +271,7 @@ pub patch-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : Lis
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
 patch-order (_, _, inl (_, _, _, bad)) = absurd grind_qf
-patch-order (_, _, inr (_, inl (_, bad, _))) = absurd grind_qf
+patch-order (_, _, inr (_, inl (_, bad, _, _))) = absurd grind_qf
 patch-order {seal = seal} (tested, first, inr (pass,
     inr (changes, objects, plan, staged, overlay, batch, prepared, start, middle, edited, blobs))) =
   let (_, pending, checked, ready, authorized, installed, built, (initial, final, approval, ids), files, order, named)
@@ -281,11 +281,12 @@ patch-order {seal = seal} (tested, first, inr (pass,
    (initial, grow-both first (grow-both middle final), approval, combine blobs final.0 ids), files, order, named)
 
 pub invalid-plan : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
-  {prefix seal name expected : Bytes} {before after : List Exchange} {answer : Result Bytes Bytes} →
-  Patched source dir old prior rows prefix seal name expected none before after answer →
-  (error : Bytes) × (answer ≡ Err error) × Walk dir before after
-invalid-plan (_, _, inl (error, _, same, failed)) = (error, failed, rw same still)
-invalid-plan (_, _, inr (_, inl stopped)) = stopped
+  {prefix seal name expected : Bytes} {before after : List Exchange} {answer : Result Bytes Bytes} {dup : Bool} →
+  Patched source dir old prior rows prefix seal name expected none dup before after answer →
+  (error : Bytes) × (answer ≡ Err error) × (after ≡ before)
+invalid-plan (_, _, inl (error, _, same, failed)) = (error, failed, same)
+invalid-plan (_, _, inr (_, inl (error, failed, _, inl (_, same, _)))) = (error, failed, same)
+invalid-plan (_, _, inr (_, inl (_, _, _, inr (_, _, _, _, bad, _)))) = absurd grind_qf
 invalid-plan (_, _, inr (_, inr (_, _, bad, _, _, _, _, _, _, _, _))) = absurd grind_qf
 
 pub store-verify-returns-then-same {𝓁} : store-verify-returns-then-same-goal {𝓁}
@@ -2067,24 +2068,24 @@ PatchReceipt path name expected reads parse start end =
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
-  (parse : Bytes → Option Patch) →
+  (parse : Bytes → Option Patch) (dup : Bool) →
   {fd : ℕ} {payload body : Bytes} {ready acquired read loaded done closed : List Exchange}
   {events : List WireEvent} {tail seal prefix : Bytes} {rows : List Entry}
   {original names : List Bytes} {initial table : Index} {status : Result ℕ ℕ} →
   Input reads start ready payload → Attached path false ready acquired (Ok fd) →
   JournalRead fd acquired read (Ok (events, tail, prefix)) → Seeded names table →
   Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
-  Replied (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) loaded done) (Ok body) →
+  Replied (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) dup loaded done) (Ok body) →
   Answered (closing fd) done closed status → WritesOn 1 body closed end [] →
   bytes_out 1 end ≡ bytes_out 1 closed ++ body → PatchReceipt path name expected reads parse start end
-patch-receipt {name = name} {expected} parse {fd} {payload} {ready = ready} {acquired} {read}
+patch-receipt {name = name} {expected} parse dup {fd} {payload} {ready = ready} {acquired} {read}
     {loaded} {done} {closed} {events} {tail} {seal} {prefix} {rows} {original} {names} {initial}
     {table} {status} input attached journal seed facts dispatch close wrote out =
   let (receipt, result, line) =
-    replied-id (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) loaded done) dispatch in
+    replied-id (Patched (names, table) fd [] [] rows prefix seal name expected (payloads.work (parse payload)) dup loaded done) dispatch in
   let (pass, changes, objects, compiled, overlay, pending, blobs, checked, staged, built, authorized, installed,
        prepared, tree, (source, growth, approval, ids), files, order, named) =
-    patch-order {prior = []} {seal = seal} {work = payloads.work (parse payload)} result in
+    patch-order {prior = []} {seal = seal} {work = payloads.work (parse payload)} {dup = dup} result in
   let matched = expected-tip {name = name} {expected = expected} seed facts pass in
   let earlier = store-proof.blobs prepared in
   let (edits, parsed, mapped) = payloads.unpack (parse payload) changes objects compiled in
@@ -2142,7 +2143,7 @@ cli-snapshot {path} {name} {expected} {start} success =
   let (fd, _, _, _, _, _, _, _, payload, _, _, _, _, _, _, _, _, _, _,
        accepted, attached, journal, _, seed, facts, dispatch, close, wrote, out) =
     existing-success {path = path} {cmd = T.Snapshot name expected} refl success in
-  patch-receipt {name = name} {expected = expected} {reads = true} {start = start} patch {payload = payload}
+  patch-receipt {name = name} {expected = expected} {reads = true} {start = start} patch (duplicate payload) {payload = payload}
     (input-bytes true accepted) attached journal seed facts dispatch close wrote out
 
 pub cli-edit : {path name expected key : Bytes} {put : Bool} {start end : List Exchange} →
@@ -2152,7 +2153,7 @@ cli-edit {path} {name} {expected} {key} {put} success =
   let (fd, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
        accepted, attached, journal, _, seed, facts, dispatch, close, wrote, out) =
     existing-success {path = path} {cmd = T.Edit name expected key put} refl success in
-  patch-receipt {name = name} {expected = expected} (λ input. some [ (key, content put input) ])
+  patch-receipt {name = name} {expected = expected} (λ input. some [ (key, content put input) ]) false
     (input-bytes put accepted) attached journal seed facts dispatch close wrote out
 
 -- A published token is already present at the end of replay, even
@@ -2582,6 +2583,57 @@ merge-stage seed facts (raw, (tested, grew, inr (_, inr (valid, planned, changes
     _ _ _ =
   inr (valid, inr (inr (planned, changes, plan-inputs seed facts (tested, grew, plan), start, (raw, edited, line))))
 
+-- The first failure after preflight is either a parser error with
+-- no I/O or a specific failed reservation after the consumed prefix.
+-- Only a fully staged plan can reach the editor.
+abbrev pub PatchStage : Dictionary → ℕ → List Entry → Bytes → Bytes → Bytes → Bytes →
+  Option (Entries × Entries) → Bool → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+PatchStage source fd rows prefix seal name expected work dup loaded done closed end answer status =
+  ((work ≡ none) × (done ≡ loaded) × Rejected (patch-error dup) 1 closed end answer status) ⊎
+  ((changes objects : Entries) × (work ≡ some (changes, objects)) ×
+   (((error : Bytes) × (pending : Entries) × (checked : List Candidate) ×
+     (failure : FailedBlob fd [] [] loaded objects done pending checked error) ×
+     (pending ≡ failure.3) × (checked ≡ failure.4) ×
+     Walk fd loaded done × Rejected error 1 closed end answer status) ⊎
+    ((staged : Trace) × (pending : Entries) × (checked : List Candidate) ×
+     StagedBlobs fd [] [] loaded objects [] pending checked staged ×
+     (start : Dictionary) × Preserves source start × Named start.1 [] (blob-ids objects) [] checked ×
+     Replied (Edited start fd pending checked rows prefix seal name expected [] [] changes staged done) answer)))
+
+parse-status : (dup : Bool) → response (Err (patch-error dup)) (λ e. e) ≡
+  (2, patch-error dup ++ [ 10 ], 1)
+parse-status true = refl
+parse-status false = refl
+
+patch-stage : {fd : ℕ} {read loaded done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  (prefix name expected : Bytes) (work : Option (Entries × Entries)) (dup : Bool) →
+  Seeded names table →
+  Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  Replied (Patched (names, table) fd [] [] rows prefix seal name expected work dup loaded done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+  PatchStage (names, table) fd rows prefix seal name expected work dup loaded done closed end answer status
+patch-stage _ name expected _ _ seed facts (_, (_, grew, inl (e, failed, _, _)), _) _ valid same-id =
+  let choice = expected-from-journal {name = name} {expected = expected} {error = some e}
+    seed facts grew failed in
+  absurd (grind_qf only (valid, same-id, choice, same-bytes expected))
+patch-stage _ _ _ _ dup _ _
+    (_, (_, _, inr (_, inl (_, err, _, inl (bad, stop, reason)))), line) sent _ _ =
+  inl (bad, stop, rejected (patch-error dup) (grind_qf only (reason, err, line)) sent (parse-status dup) grind_qf)
+patch-stage _ _ _ _ _ _ _
+    (_, (_, _, inr (_, inl (error, err, walk, inr (changes, objects, pending, checked, plan, failure)))), line)
+    sent _ _ =
+  let result = reservation.refusal error failure.7.0 in
+  inr (changes, objects, plan, inl (error, pending, checked, failure, result.0, failure.7.1, walk,
+    rejected error (grind_qf only (err, line)) sent result.1 grind_qf))
+patch-stage _ _ _ _ _ _ _
+    (raw, (_, tested, inr (_, inr (changes, objects, plan, staged, pending, checked, prepared,
+        start, grew, edited, named))), line) _ _ _ =
+  inr (changes, objects, plan, inr (staged, pending, checked, prepared,
+    start, grow-both tested grew, named, (raw, edited, line)))
+
 -- Classify every normal exit for an existing repository, including
 -- read commands. A failed replay can never proceed to dispatch.
 pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
@@ -2611,7 +2663,15 @@ pub cli-preflight : {path : Bytes} {cmd : T.cli-Request}
         Decision name expected events loaded done closed end answer status ×
         ((incoming : Bytes) (guard : Option Bytes) → cmd ≡ T.Merge name expected incoming guard →
          hexword expected 64 ≡ true → last-id name [] events ≡ expected →
-         MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status)))))))
+         MergeStage table fd rows events prefix seal name expected incoming guard loaded done closed end answer status) ×
+        (cmd ≡ T.Snapshot name expected →
+         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+         PatchStage (names, table) fd rows prefix seal name expected (patch-plan payload) (duplicate payload)
+           loaded done closed end answer status) ×
+        ((key : Bytes) (put : Bool) → cmd ≡ T.Edit name expected key put →
+         hexword expected 64 ≡ true → last-id name [] events ≡ expected →
+         PatchStage (names, table) fd rows prefix seal name expected (single-plan key payload put) false
+           loaded done closed end answer status)))))))
 cli-preflight _ (inl early) = inl early
 cli-preflight {path} {cmd} _ (inr (inl (test, _))) =
   elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
@@ -2656,10 +2716,15 @@ cli-preflight {path} {cmd} ordinary (inr (inr (d, c, payload, ready, closed, ans
                  λ name expected change.
                  let test = gate {fd = fd} {prefix = prefix} {seal = seal} {payload = payload} change dispatch in
                  (decision-at {tail = tail} {original = original} {initial = initial} seed facts test sent,
-                 λ incoming guard merge.
+                 (λ incoming guard merge.
                    merge-stage {tail = tail} {prefix = prefix} {name = name} {expected = expected}
                      {incoming = incoming} {guard = guard} {original = original} {initial = initial}
-                     seed facts (rw merge at dispatch) sent))
+                     seed facts (rw merge at dispatch) sent),
+                 (λ snapshot. patch-stage {tail = tail} {original = original} {initial = initial}
+                   prefix name expected (patch-plan payload) (duplicate payload)
+                   seed facts (rw snapshot at dispatch) sent),
+                 λ key put edit. patch-stage {tail = tail} {original = original} {initial = initial}
+                   prefix name expected (single-plan key payload put) false seed facts (rw edit at dispatch) sent))
           ])
       ])
   ]
@@ -2730,10 +2795,10 @@ finish-change : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
   (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
   tx.Effect fd loaded done events prefix seal name expected (names, table) rows (some raw)
 finish-change {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref opened (raw, tried, line) =
-  (raw, line, tx.patched prefix seal name expected (patch-plan payload) opened tried)
+  (raw, line, tx.patched prefix seal name expected (patch-plan payload) (duplicate payload) opened tried)
 finish-change {name = name} {expected} {payload} {seal = seal} {prefix}
     (change-path key put) opened (raw, tried, line) =
-  (raw, line, tx.patched prefix seal name expected (single-plan key payload put) opened tried)
+  (raw, line, tx.patched prefix seal name expected (single-plan key payload put) false opened tried)
 finish-change {name = name} {expected} {seal = seal} {prefix}
     (merge-ref incoming guard) opened (raw, tried, line) =
   (raw, line, tx.merged prefix seal name expected incoming guard opened tried)

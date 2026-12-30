@@ -120,10 +120,16 @@ pub patch-impl-Store-stage_blobs-io-returns-in_err-stage_prepared {𝓁} :
   needs.patch-impl-Store-stage_blobs-io-returns-in_err-stage_prepared-goal {𝓁}
 patch-impl-Store-stage_blobs-io-returns-in_err-stage_prepared k =
   let prior = k.loop-item.invariant in
+  let item = k.in-Some.field-0 in
+  let step : k.loop-item.item-iterator ≡ item ∷ k.borrow-next.new = grind auto in
+  let pending : k.args.self.new.pending ≡ k.borrow-stage_prepared.new.pending = grind auto in
+  let checked : k.args.self.new.checked ≡ k.borrow-stage_prepared.new.checked = grind auto in
   let failed = rw (k.in_err-stage_prepared.is, prior.0) at k.stage_prepared.ensures.io in
   record { plain = grind auto; io =
-    (joined prior.4
-       (visited k.loop-item.self.pending k.in-Some.field-0.id failed.0.0 failed.0.1), tt); }
+    (joined prior.4 (visited k.loop-item.self.pending item.id failed.0.0 failed.0.1),
+     (item.id, item.bytes, blobs k.borrow-next.new (λ obj. (obj.id, obj.bytes)),
+      k.loop-item.self.pending, k.loop-item.self.checked, k.loop-item.io,
+      rw step at prior.5, rw (pending, checked) failed)); }
 
 pub patch-impl-Store-stage_blobs-io-loop-item-preserved {𝓁} :
   needs.patch-impl-Store-stage_blobs-io-loop-item-preserved-goal {𝓁}
@@ -311,10 +317,21 @@ patch-impl-Store-patch-io-returns-in_err-expect k =
 pub patch-impl-Store-patch-io-returns-in_err-plan {𝓁} :
   needs.patch-impl-Store-patch-io-returns-in_err-plan-goal {𝓁}
 patch-impl-Store-patch-io-returns-in_err-plan k =
+  let bad = rw k.in_err-plan.is at k.plan.ensures.value in
   let f = k.expect.ensures.value in
   record { plain = tt; io =
     ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
-     inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-plan.field-0.now, refl, still))); }
+     inr (rw k.in_ok-expect.is at f.7, inl (k.in_err-plan.field-0.now, refl, still,
+       inl (bad.0, refl, bad.1)))); }
+
+pub patch-impl-Store-patch-io-returns {𝓁} : needs.patch-impl-Store-patch-io-returns-goal {𝓁}
+patch-impl-Store-patch-io-returns k =
+  let plan = rw k.in_ok-plan.is at k.plan.ensures.value in
+  let f = k.expect.ensures.value in
+  let applied = rw (f.0, f.1, f.2, f.3, f.4, f.5) at k.apply_patch.ensures.io in
+  record { plain = tt; io =
+    ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
+     inr (rw k.in_ok-expect.is at f.7, rw (plan.0, plan.1) applied)); }
 
 pub patch-impl-Store-change-io-returns-in_err-expect {𝓁} :
   needs.patch-impl-Store-change-io-returns-in_err-expect-goal {𝓁}
@@ -323,6 +340,15 @@ patch-impl-Store-change-io-returns-in_err-expect k =
   record { plain = tt; io =
     ((k.borrow-expect.new.names, k.borrow-expect.new.index), f.6,
      inl (k.in_err-expect.field-0.now, rw k.in_err-expect.is at f.7, refl, refl)); }
+
+pub patch-impl-Store-apply_patch-io-returns-in_err-stage_blobs {𝓁} :
+  needs.patch-impl-Store-apply_patch-io-returns-in_err-stage_blobs-goal {𝓁}
+patch-impl-Store-apply_patch-io-returns-in_err-stage_blobs k =
+  let stopped = rw k.in_err-stage_blobs.is at k.stage_blobs.ensures.io in
+  record { plain = tt; io =
+    inl (k.in_err-stage_blobs.field-0.now, refl, stopped.0,
+      inr (k.args.work.0, blobs k.args.work.1 (λ obj. (obj.id, obj.bytes)),
+        k.borrow-stage_blobs.new.pending, k.borrow-stage_blobs.new.checked, refl, stopped.1)); }
 
 pub patch-impl-Store-apply_patch-io-edit-always {𝓁} :
   needs.patch-impl-Store-apply_patch-io-edit-always-goal {𝓁}

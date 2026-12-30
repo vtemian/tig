@@ -152,12 +152,14 @@ abbrev pub patch-plan {𝓁} : patch-plan-given {𝓁, _}
 patch-plan = record {
   loop-pair = λ n. IsExact n.pair-iterator ×
     (model.patch-plan n.args.bytes.now ≡ some (model.compile-patch n.changes
-      (model.blobs n.objects (λ obj. (obj.id, obj.bytes))) n.pair-iterator.left));
+      (model.blobs n.objects (λ obj. (obj.id, obj.bytes))) n.pair-iterator.left)) ×
+    (model.duplicate n.args.bytes.now ≡ false);
 }
 
 abbrev pub patch-parse {𝓁} : patch-parse-given {𝓁, _}
 patch-parse = record {
-  loop-budget = λ n. model.members n.edits n.p.input.now n.budget-iterator ≡ model.patch n.bytes.now;
+  loop-budget = λ n. (model.members n.edits n.p.input.now n.budget-iterator ≡ model.patch n.bytes.now) ×
+    (model.repeated n.edits n.p.input.now n.budget-iterator ≡ model.duplicate n.bytes.now);
 }
 
 abbrev pub patch-impl-Parser-a-string {𝓁} : patch-impl-Parser-a-string-given {𝓁, _}
