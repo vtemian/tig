@@ -28,8 +28,10 @@ the reference model's transaction conditions. The stored history
 proof models finite crashes and restarts. After acquiring the lock,
 a fresh `recover` process reading either allowed journal and its intact
 objects computes the exact ref map, even if it assigns different numbers
-to the IDs. Output can still fail. Some edit rejection paths need
-stronger proofs. Actual device durability remains an assumption.
+to the IDs. Output can still fail. After a successful plan, a mismatch
+between the required and computed merge IDs stops publication and
+returns status 3, even if stderr fails. Some preparation errors still
+lack exact diagnostic proofs. Actual device durability remains an assumption.
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
 

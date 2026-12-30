@@ -614,7 +614,11 @@ copy falls outside those rules and can pass recovery.
   equality. A mismatch returns the specified diagnostic. Both staged and
   disk reads use this check. The object reader links the bytes checked to
   the probe result. Every insertion into the prefetch map for an edit
-  uses the bytes returned by a probe for that exact key.
+  uses the bytes returned by a probe for that exact key. The
+  [prefetch loop](proofs/Access.antt) consumes changes in order.
+  Each step fetches the original bucket by ID, skips an absent slot
+  or reuses an existing cache entry. A failed fetch identifies the
+  path, original slot binding and cache miss after the completed prefix.
 * The [lookup proofs](proofs/Lib.antt) cover every query. `untouched`
   preserves an unedited path even in a changed bucket. `root-lookup`
   preserves all other slots, removes an emptied slot and installs the
@@ -837,7 +841,21 @@ copy falls outside those rules and can pass recovery.
   candidate list are unchanged by that failure. Only probes can
   have occurred and the CLI returns status 1. Otherwise all objects
   have been staged and the editor receives the compiled changes.
-  These properties do not prove that every valid edit succeeds.
+* [`EditStage`](proofs/Lib.antt) covers the editor on normal exits of
+  all four update commands. A second expectation check cannot reject
+  the current head after a matching preflight. The expected ID is
+  known from replay, so rejecting its root requires a failed read,
+  address check or decode. Later preparation failures identify a
+  failed prefetch, rejected assembly, failed bucket staging, failed
+  final tree check or failed snapshot reservation. The proof retains
+  each completed phase. A failed bucket names the first rejected
+  output and identifies a child, slot or reservation failure.
+* If preparation completes, the guard compares against the address
+  of the exact snapshot with the requested parents and result tree.
+  A mismatch requires a nonempty guard, returns `conflict` with
+  status 3 even on stderr failure and allows only probes in the
+  editor. Publication requires an empty guard or equality to that ID.
+  A matching guard alone cannot guarantee publication.
 
 ## Trusted boundary
 
@@ -860,8 +878,11 @@ copy falls outside those rules and can pass recovery.
    transaction proof now covers successful exits of all six writers.
    A later recovery can use different token numbers. It relies on
    the chosen journal and required files being stable and readable.
-   Some failures inside the tree editor still admit a generic error
-   without identifying the exact cause.
+   The proof identifies the phase that rejected an edit. For example,
+   assembly rejection requires the reference computation to return
+   `none`. Some decoding and preparation failures still allow more
+   than one diagnostic or nonzero status. The proof does not establish
+   that every valid edit succeeds.
    Ordinary operations assume a valid initial store. Run recovery before
    resuming writes after suspected damage.
 3. **Machine and storage.** Trust the pinned research compiler, AnTT,
@@ -905,7 +926,7 @@ make test
 
 ## Evidence
 
-[Runtime d221809](https://github.com/vtemian/tig/tree/d221809a566f3dc428df0d3b7ebf7bd116624a1b)
+[Runtime 18f7e02](https://github.com/vtemian/tig/tree/18f7e024ebe48f78b9ed097e632381bab17ddf45)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -913,7 +934,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/failedblob3` the extraction.
+call tables, `inputs` the build inputs and `out/editstage2` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -937,7 +958,10 @@ even on an incoming-only edit. AnTT rejected the incoming case of
 file conflict. AnTT rejected the CLI proof at the diagnostic response,
 which computes status 3. An eighth control made the codec self-test
 slice one byte past the end of its buffer. Rattle rejected the
-subslice bounds obligation. Auxiliary proofs can share the same theorem
+subslice bounds obligation. A ninth control changed the result-ID
+mismatch diagnostic from `conflict` to `invalid key`. AnTT rejected
+the guard return proof in `Preparation.antt`.
+Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
 The [measured builds](MEASUREMENTS.md)
@@ -984,7 +1008,14 @@ Its `test-lock` cases include matched expectations with malformed JSON,
 a duplicate decoded key and an injected failure on stderr. A damaged
 second blob in a three-blob patch stops staging before the third probe.
 The test checks that no file is installed and the journal stays intact.
-It checks that a failed lock closes the descriptor without opening
+`test-prefetch` deletes three paths in two buckets. It removes the
+first bucket and then the second in separate runs. Two edits share
+the first bucket, which is opened only once. A third run retains
+the missing second slot and fails during the final tree check.
+Each trace checks the repository opens, error, unchanged journal
+and absence of syncs, unlinks and renames. Restoring the files lets
+the patch produce an empty tree.
+`test-lock` checks that a failed lock closes the descriptor without opening
 the journal, and that close precedes output on success, a load error
 and a conflict after loading. On a genesis repository it checks stale
 and malformed expectations on all four update commands, plus a missing
