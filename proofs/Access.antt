@@ -334,16 +334,20 @@ tree-impl-Store-entries-io-root-root-always k =
 pub tree-impl-Store-entries-io-returns-in_err-root {𝓁} :
   needs.tree-impl-Store-entries-io-returns-in_err-root-goal {𝓁}
 tree-impl-Store-entries-io-returns-in_err-root k =
-  let read = rw k.in_err-root.is at k.root-root.ensures.io.0 in
-  record { plain = grind auto; io = (root-walk read, inl read); }
+  let read = rw k.in_err-root.is at k.root-root.ensures.io in
+  let next = k.borrow-root.new in
+  record { plain = grind auto; io = (root-walk read.0,
+    inl (read.0, ((next.names, next.index), k.root-root.ensures.plain.value.6, read.2))); }
 
 pub tree-impl-Store-entries-io-loop-key-init {𝓁} :
   needs.tree-impl-Store-entries-io-loop-key-init-goal {𝓁}
 tree-impl-Store-entries-io-loop-key-init k =
-  let read = rw k.in_ok-root.is at k.root-root.ensures.io.0 in
+  let read = rw k.in_ok-root.is at k.root-root.ensures.io in
+  let next = k.borrow-root.new in
   let start : k.into_iter.result.left ≡ k.in_ok-root.field-0.tree = grind auto in
   let empty : k.new-entries.result ≡ [] = grind auto in
-  (grind auto, root-walk read, (k.root-root.io, read, rw (start, empty) no-slots))
+  (grind auto, root-walk read.0, (k.root-root.io, read.0, rw (start, empty) no-slots),
+   ((next.names, next.index), k.root-root.ensures.plain.value.6, read.2))
 
 pub tree-impl-Store-entries-io-bucket-bucket-always {𝓁} :
   needs.tree-impl-Store-entries-io-bucket-bucket-always-goal {𝓁}
@@ -365,7 +369,8 @@ tree-impl-Store-entries-io-returns-in_err-bucket k =
   record { plain = grind auto; io =
     (joined old.invariant.1 (decoded-walk (Err k.in_err-bucket.field-0.now) read),
      inr (root.first, root.second, root.tree, old.entries, key, id, k.borrow-next.new.left,
-       old.io, rw step at old.invariant.2, inl read)); }
+       old.io, (old.invariant.2.0, old.invariant.2.1, rw step at old.invariant.2.2), old.invariant.3,
+       inl read)); }
 
 pub tree-impl-Store-entries-io-check_blobs-always {𝓁} :
   needs.tree-impl-Store-entries-io-check_blobs-always-goal {𝓁}
@@ -392,7 +397,8 @@ tree-impl-Store-entries-io-returns-in_err-check_blobs k =
   record { plain = grind auto; io =
     (joined opened bad.0,
      inr (root.first, root.second, root.tree, old.entries, key, id, k.borrow-next.new.left,
-       old.io, rw step at old.invariant.2, inr (k.bucket-bucket.io, k.in_ok-bucket.field-0, read, bad.1))); }
+       old.io, (old.invariant.2.0, old.invariant.2.1, rw step at old.invariant.2.2), old.invariant.3,
+       inr (k.bucket-bucket.io, k.in_ok-bucket.field-0, read, bad.1))); }
 
 pub tree-impl-Store-entries-io-loop-key-preserved {𝓁} :
   needs.tree-impl-Store-entries-io-loop-key-preserved-goal {𝓁}
@@ -408,7 +414,7 @@ tree-impl-Store-entries-io-loop-key-preserved k =
   let prior = old.invariant.2 in
   (grind auto, joined old.invariant.1 (joined (decoded-walk (Ok k.in_ok-bucket.field-0) read) children.0),
    (prior.0, prior.1, rw k.extend.ensures.value (next-slot key id k.in_ok-bucket.field-0
-     (rw step at prior.2) read children.1)))
+     (rw step at prior.2) read children.1)), old.invariant.3)
 
 pub tree-impl-Store-entries-io-returns {𝓁} :
   needs.tree-impl-Store-entries-io-returns-goal {𝓁}

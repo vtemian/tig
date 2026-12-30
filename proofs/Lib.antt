@@ -88,7 +88,7 @@ from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, Pu
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log
 pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
-from Rattle.kernel.crate.proofs.Access use grow-both
+from Rattle.kernel.crate.proofs.Access use grow-both, keep-both
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
 from Rattle.kernel.crate.proofs.PathEffects use one-edit
 use Rattle.kernel.crate.proofs.Recovery as scan-proof
@@ -2671,7 +2671,7 @@ MergeStage table fd rows events prefix seal name expected incoming guard loaded 
     ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
      Walk fd loaded done ×
      (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
-       FailedInputs fd [] rows id expected incoming loaded done error) ⊎
+       FailedInputs table fd [] rows id expected incoming loaded done error) ⊎
       ((ancestor ours : Trace) × (old left right : Entries) ×
        Manifest fd [] rows id loaded ancestor old × Manifest fd [] rows expected ancestor ours left ×
        Manifest fd [] rows incoming ours done right × (merge-plan old left right ≡ none) ×
@@ -2715,8 +2715,9 @@ merge-stage {events = events} {name = name} {expected} {incoming}
         | inr bad ↦ grind_qf only (err, line, bad.0)
         ], elim failure [
           inl (bad, _) ↦ absurd (grind_qf only (bad, spell))
-        | inr (key, ok, broken) ↦
-            let eq : key ≡ id = grind_qf only (ok, spell) in rw eq at broken
+        | inr (key, ok, (source, keep, broken)) ↦
+            let eq : key ≡ id = grind_qf only (ok, spell) in
+            (source, keep-both before.0 keep, rw eq at broken)
         ])))
   ])
 merge-stage {expected = expected} {incoming}
