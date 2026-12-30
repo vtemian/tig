@@ -121,8 +121,8 @@ no replication, pruning, access control, working tree or Git import yet.
 
 ## Verify
 
-`make test` exercises the executable with Bash, GNU coreutils and
-util-linux. `make evidence` audits the recorded sources and revisions
+`make test` exercises the executable with Bash 5+, GNU coreutils, GNU time,
+Git and util-linux. `make evidence` audits the recorded sources and revisions
 in a full Git clone. See [proof setup](PROOFS.md) for reproduction,
 compiler flags and the negative control. On Linux with `strace` and
 permission to trace child processes, run `make test-sync-errors` to
@@ -130,7 +130,10 @@ check publication order and inject sync, close and rename failures.
 
 ## Measurements
 
-`make refs` creates 1,000 lightweight branches. `make bench` drives
+`make burst WORKERS=100` releases ready workers together. Use
+`PROFILE=1` to also measure replay and trace a separate write with
+`strace`. At 1,000 workers allow room for at least 3,000 processes
+and 1,000 Git worktrees. `make refs` creates 1,000 lightweight branches. `make bench` drives
 1, 10 and 100 independent writers using Tig and ordinary Git worktrees.
 In the [measured run](MEASUREMENTS.md#verified-cli), 1,000 Tig refs
 added 160 KiB without creating any objects. Native Git completed
