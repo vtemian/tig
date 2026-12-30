@@ -3732,3 +3732,74 @@ branch-stage {events = events} _ name id seed replay
   let exact = branch-check name id valid seed replay checked in
   inr (valid, inr (equal-bytes (last-id name [] events) [] (grind_qf only (exact, ok)),
     grind_qf only (exact, ok), ready, rw ok at checked, (raw, stored, line)))
+
+-- A new process need not agree on any numeric name with the winner.
+-- The target check comes first and can still fail on damaged storage.
+pub branch-taken : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events : List WireEvent}
+    {prefix seal : Bytes} {loaded done closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  (name id : Bytes) → refname name ≡ true → last-id name [] events ≢ [] →
+  BranchStage source fd rows events prefix seal name id loaded done closed end answer status →
+  (disk : FileMap) → reachable.Snapshot disk id → io-proof.Reads fd loaded done disk →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status
+branch-taken _ _ valid _ (inl (bad, _, _)) _ _ _ = absurd (grind_qf only (valid, bad))
+branch-taken _ _ _ _ (inr (_, inl (_, inl (_, _, _, _, bad)))) disk snapshot reads =
+  absurd (bad disk snapshot reads)
+branch-taken _ _ _ _ (inr (_, inl (walk, inr (inl (_, _, conflict))))) _ _ _ = (walk, conflict)
+branch-taken _ _ _ taken (inr (_, inl (_, inr (inr (free, _, _, _))))) _ _ _ = absurd (taken free)
+branch-taken _ _ _ taken (inr (_, inr (free, _, _, _, _))) _ _ _ = absurd (taken free)
+
+pub branch-after : {source final current : Dictionary} {old rows : List Entry} {row : Entry}
+    {fd : ℕ} {acquired read loaded done closed end : Trace} {later : List WireEvent}
+    {tail front seal : Bytes} {answer : Result Bytes Bytes} {status : ℕ} →
+  (prefix : Bytes) (events : List WireEvent) (prior name winner id : Bytes) →
+  refname name ≡ true → published-in id false events ≡ true →
+  Extended prefix events prior name [] winner source old final row →
+  (journal : JournalRead fd acquired read (Ok (later, tail, front))) →
+  journal.0 ≡ update prefix prior name [] winner →
+  BranchStage current fd rows later front seal name id loaded done closed end answer status →
+  (disk : FileMap) → reachable.Closed disk later → io-proof.Reads fd loaded done disk →
+  Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status
+branch-after {current = current} {rows = rows} {later = later} {front = front} {seal}
+    prefix events prior name winner id valid live written journal bytes stage disk graph reads =
+  let added = [ wire-event prior name [] winner ] in
+  let eq : later ≡ events ++ added = grind_qf only (journal.2, bytes, written.0) in
+  let taken : last-id name [] later ≢ [] =
+    grind_qf only (eq, written.1 name, same-bytes name, written.5.2) in
+  let snapshot = graph id (rw eq (carried id false events added live)) in
+  branch-taken {source = current} {rows = rows} {events = later} {prefix = front} {seal = seal}
+    name id valid taken stage disk snapshot reads
+
+-- Preserve the actual journal and dispatch for branch-after. If replay
+-- did not complete, the same intact, readable version rules that out.
+pub cli-branch-decision : {path name id : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Branch name id)) start end status →
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    (((error : Bytes) × Unloaded fd acquired done error × (answer ≡ Err error) × (status ≢ 0) ×
+      ((bytes : Bytes) (disk : FileMap) → reopen.Valid bytes disk → Reading fd acquired done bytes disk → ⊥)) ⊎
+     ((read loaded : Trace) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
+      (rows : List Entry) × (original names : List Bytes) × (initial table : Index) ×
+      JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+      Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+      BranchStage (names, table) fd rows events prefix seal name id loaded done closed end answer status))))
+cli-branch-decision {path} {name} {id} exit =
+  elim (cli-preflight {path = path} {cmd = T.Branch name id} refl exit) [
+    inl early ↦ absurd (grind_qf only early.1)
+  | inr (_, _, closed, answer, accepted, sent, ran) ↦
+      (closed, answer, sent, elim ran [
+        inl (error, failed, reason) ↦ inl (error, rw accepted.0 at failed, reason)
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, rw accepted.0 at attached, close, elim locked [
+            inl (error, failed, reason, nz, _) ↦
+              inl (error, failed, reason, nz, λ bytes disk valid reads.
+                cannot-refuse {error = error} bytes disk valid reads failed)
+          | inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+                journal, walked, seed, facts, dispatch, _, _, _) ↦
+              inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+                journal, walked, seed, facts, branch-stage prefix name id seed facts.0 dispatch sent)
+          ])
+      ])
+  ]

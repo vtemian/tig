@@ -182,6 +182,12 @@ test-replay:
 	printf 'unpublished snapshot\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); \
 	traced ls "$$orphan" && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
 	printf 'unpublished snapshot\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); \
+	traced branch unused "$$orphan" && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	printf 'invalid publication\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" "$$orphan" | cmp - <(files); \
+	traced branch main "$$orphan" && exit 1 || test $$? = 3; test ! -s "$$d/out"; \
+	printf 'conflict\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" "$$orphan" | cmp - <(files); \
+	mv "$$dir/$$orphan" "$$d/private"; traced branch main "$$orphan" && exit 1 || test $$? = 1; \
+	printf 'missing object\n' | cmp - "$$d/err"; test ! -s "$$d/out"; cmp "$$dir/journal" "$$d/prior"; \
 	traced ls "$$tip"; printf '{"k":"%s"}\n' "$$blob" | cmp - "$$d/out"; \
 	printf '%s\n' journal "$$base" "$$tip" "$$tip" "$$bucket" "$$blob" | cmp - <(files); \
 	mv "$$dir/$$blob" "$$d/away"; traced ls "$$tip" && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
@@ -299,6 +305,8 @@ test-lock:
 	test ! -e "$$dir/$$first"; printf damaged | cmp - "$$dir/$$second"; cmp "$$d/prior" "$$dir/journal"; \
 	cmd=(branch main "$$base"); traced && exit 1 || test $$? = 3; \
 	test "$$(order)" = LJCW; test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; \
+	traced -e inject=write:error=ENOSPC:when=1 && exit 1 || test $$? = 3; \
+	test "$$(order)" = LJCW; grep -q 'ENOSPC .*INJECTED' "$$d/trace"; test ! -s "$$d/err"; test ! -s "$$d/out"; \
 	cmp "$$d/prior" "$$dir/journal"; cmd=(head main); \
 	traced -e inject=flock:error=EIO:when=1 && exit 1 || test $$? = 1; \
 	test "$$(order)" = LCW; test ! -s "$$d/out"; grep -q 'EIO .*INJECTED' "$$d/trace"; \
@@ -454,7 +462,17 @@ test-races: test-retry
 	for i in {1..12}; do \
 	  id=$$(cat "$$d/out$$i"); test "$$(t head "w$$i")" = "$$id"; \
 	  t cat "$$id" k | cmp - "$$d/input$$i"; \
-	done; echo 'Same parent: 1 commit, 11 conflicts. Independent refs: 12 commits.'
+	done; echo 'Same parent: 1 commit, 11 conflicts. Independent refs: 12 commits.'; \
+	winner=; for i in {1..12}; do \
+	  t branch shared "$$(cat "$$d/out$$i")" >"$$d/create$$i" 2>"$$d/error$$i" & pid[i]=$$!; \
+	done; \
+	for i in {1..12}; do \
+	  if wait "$${pid[i]}"; then test -z "$$winner"; winner=$$i; test ! -s "$$d/error$$i"; \
+	    cmp "$$d/create$$i" "$$d/out$$i"; \
+	  else test $$? = 3; test ! -s "$$d/create$$i"; printf 'conflict\n' | cmp - "$$d/error$$i"; fi; \
+	done; \
+	test -n "$$winner"; id=$$(cat "$$d/out$$winner"); test "$$(t head shared)" = "$$id"; \
+	test "$$(t log shared)" = "[\"$$id\"]"; t recover >/dev/null; echo 'One branch created and 11 conflicts'
 
 # All new objects fit under 256 bytes. The next journal cannot fit.
 .PHONY: test-retry
