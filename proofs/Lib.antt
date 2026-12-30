@@ -25,6 +25,7 @@ pub mod Preparation
 pub mod Immutability
 pub mod Reachable
 pub mod Readability
+pub mod Record
 pub mod TreeOrigin
 pub mod Query
 pub mod Contents
@@ -95,6 +96,8 @@ use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Readability as io-proof
+use Rattle.kernel.crate.proofs.Record as record-proof
+from Rattle.kernel.specs use Persisted
 from Rattle.kernel.crate.proofs.Access use decoded-walk
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
@@ -2607,6 +2610,26 @@ unpublished-cat id _ seed replay (inr (_, _, _, _, (i, inr (seen, _)), (next, gr
   let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
   absurd (grind_qf only (missing, live))
 
+abbrev pub Recording : ℕ → Entries → Bytes → Bytes → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+Recording fd pending log next ready done closed end answer status =
+  Replied (Recorded fd pending log next ready done) answer ×
+  ((Persisted fd pending log ready done none × (answer ≡ Ok (next ++ [ 10 ])) ×
+    Delivered (1, next ++ [ 10 ], 0) closed end status) ⊎
+   ((error : Bytes) × Persisted fd pending log ready done (some error) ×
+    Rejected error 1 closed end answer status))
+
+recording : {fd : ℕ} {pending : Entries} {ready done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  (log next : Bytes) → Replied (Recorded fd pending log next ready done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  Recording fd pending log next ready done closed end answer status
+recording _ next (Ok receipt, (saved, same), line) sent =
+  let ok : _ ≡ Ok (next ++ [ 10 ]) = rw same at line in
+  ((Ok receipt, (saved, same), line), inl (saved, ok, rw ok at sent))
+recording _ _ (Err error, failed, line) sent =
+  ((Err error, failed, line), inr (error, failed,
+    rejected error line sent (record-proof.persisted error failed) grind_qf))
+
 -- Preflight selects the current ID. The editor has also compared the
 -- computed ID with any result guard. Neither check can change when
 -- authorization interns more names in the same process.
@@ -2647,7 +2670,7 @@ EditCommit source fd pending rows batch prefix seal name expected next guard bui
       (Authorized fd pending source seal name expected next guard rows batch built done 0 ×
        Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
     ((ready : Trace) × Authorized fd pending source seal name expected next guard rows batch built ready 1 ×
-     Replied (Recorded fd pending (update prefix seal name expected next) next ready done) answer)))
+     Recording fd pending (update prefix seal name expected next) next ready done closed end answer status)))
 
 edit-commit : {fd : ℕ} {built done closed end : Trace} {events : List WireEvent} {tail seal : Bytes}
     {original names : List Bytes} {initial table : Index} {rows : List Entry}
@@ -2677,8 +2700,9 @@ edit-commit {pending = pending} {batch} _ name expected next guard seed replay g
   ] in
   inr (valid, inl (rw stop walk, inr (rw stop (rw bad at checked),
     rejected (literal "invalid publication") (grind_qf only (bad, err, line)) sent refl grind_qf)))
-edit-commit _ _ _ _ _ _ _ _ _ _ (raw, inr (valid, inr (_, ready, checked, inr (ok, stored))), line) _ =
-  inr (valid, inr (ready, rw ok at checked, (raw, stored, line)))
+edit-commit {seal = seal} prefix name expected next _ _ _ _ _ _
+    (raw, inr (valid, inr (_, ready, checked, inr (ok, stored))), line) sent =
+  inr (valid, inr (ready, rw ok at checked, recording (update prefix seal name expected next) next (raw, stored, line) sent))
 
 -- A second check in the editor cannot contradict the first. On an
 -- intact preflight the editor can only fail during preparation, reject
@@ -3990,7 +4014,7 @@ BranchStage source fd rows events prefix seal name id loaded done closed end ans
        Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
     ((last-id name [] events ≡ []) × (published-in id false events ≡ true) × (ready : Trace) ×
      Authorized fd [] source seal name [] id [] rows [] loaded ready 1 ×
-     Replied (Recorded fd [] (update prefix seal name [] id) id ready done) answer)))
+     Recording fd [] (update prefix seal name [] id) id ready done closed end answer status)))
 
 -- A malformed name is rejected before target lookup. Once the target
 -- has been read, the history alone determines whether recording starts.
@@ -4025,11 +4049,12 @@ branch-stage {events = events} _ name id seed replay
       let stale : code ≡ 2 = grind_qf only (hit, exact) in
       inl ((λ eq. absurd (grind_qf only (hit, eq, same-bytes []))), rw stop (rw stale at checked),
         rejected (literal "conflict") (grind_qf only (stale, err, line)) sent refl grind_qf))))
-branch-stage {events = events} _ name id seed replay
-    (raw, inr (valid, inr (code, ready, checked, inr (ok, stored))), line) _ =
+branch-stage {events = events} {seal = seal} prefix name id seed replay
+    (raw, inr (valid, inr (code, ready, checked, inr (ok, stored))), line) sent =
   let exact = branch-check name id valid seed replay checked in
   inr (valid, inr (equal-bytes (last-id name [] events) [] (grind_qf only (exact, ok)),
-    grind_qf only (exact, ok), ready, rw ok at checked, (raw, stored, line)))
+    grind_qf only (exact, ok), ready, rw ok at checked,
+    recording (update prefix seal name [] id) id (raw, stored, line) sent))
 
 -- A new process need not agree on any numeric name with the winner.
 -- The target check comes first and can still fail on damaged storage.
