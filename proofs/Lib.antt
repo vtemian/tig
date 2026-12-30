@@ -44,6 +44,7 @@ pub mod Namespace
 pub mod Layers
 pub mod Realize
 pub mod Reservation
+pub mod Failures
 pub mod Retention
 pub mod BatchKeys
 pub mod Batch
@@ -166,6 +167,7 @@ use Rattle.kernel.crate.proofs.Projection as projection
 from Rattle.kernel.crate.proofs.Projection use occurs
 from Rattle.kernel.crate.proofs.Graph use rescan, write as model-write
 use Rattle.kernel.crate.proofs.Reservation as reservation
+use Rattle.kernel.crate.proofs.Failures as failure
 use Rattle.kernel.crate.proofs.Batch as batch
 use Rattle.kernel.crate.proofs.TreeBatch as tree-batch
 from Rattle.kernel.crate.proofs.Files use view as overlay
@@ -2674,7 +2676,7 @@ EditCommit source fd pending rows batch prefix seal name expected next guard bui
   ((refname name ≡ true) ×
    ((Walk fd built done ×
      (((error : Bytes) × Targeted fd pending next [] built done (Err error) ×
-       (answer ≡ Err error) × (status ≢ 0)) ⊎
+       Rejected error 1 closed end answer status) ⊎
       (Authorized fd pending source seal name expected next guard rows batch built done 0 ×
        Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
     ((ready : Trace) × Authorized fd pending source seal name expected next guard rows batch built ready 1 ×
@@ -2693,10 +2695,8 @@ edit-commit _ _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
   inl (invalid, stop, rejected (literal "invalid ref") (grind_qf only (err, line)) sent refl grind_qf)
 edit-commit {pending = pending} _ _ _ next _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
   inr (valid, inl (target-walk {table = []} {pending = pending} {id = next} (Err error) failed,
-    inl (error, failed, grind_qf only (err, line), elim sent [
-      inl ok ↦ grind_qf only (err, line, ok.0)
-    | inr bad ↦ grind_qf only (err, line, bad.0)
-    ])))
+    inl (error, failed, rejected error (grind_qf only (err, line)) sent
+      (failure.target {pending = pending} next error failed) grind_qf)))
 edit-commit {pending = pending} _ _ _ next _ check
     (_, inr (valid, inr (code, ready, checked, inl (refused, stop, err))), line) sent =
   let walk = target-walk {table = checked.5} {pending = pending} {id = next} (Ok checked.1) checked.7 in
@@ -4014,7 +4014,7 @@ BranchStage source fd rows events prefix seal name id loaded done closed end ans
   ((refname name ≡ true) ×
    ((Walk fd loaded done ×
      (((error : Bytes) × Targeted fd [] id [] loaded done (Err error) ×
-       (answer ≡ Err error) × (status ≢ 0) ×
+       Rejected error 1 closed end answer status ×
        ((disk : FileMap) → reachable.Snapshot disk id → io-proof.Reads fd loaded done disk → ⊥)) ⊎
       ((last-id name [] events ≢ []) × Authorized fd [] source seal name [] id [] rows [] loaded done 2 ×
        Rejected (literal "conflict") 3 closed end answer status) ⊎
@@ -4039,11 +4039,9 @@ branch-stage _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
   inl (invalid, stop, rejected (literal "invalid ref") (grind_qf only (err, line)) sent refl grind_qf)
 branch-stage _ _ id _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
   inr (valid, inl (target-walk {table = []} {pending = []} {id = id} (Err error) failed,
-    inl (error, failed, grind_qf only (err, line),
-      elim sent [
-        inl ok ↦ grind_qf only (err, line, ok.0)
-      | inr bad ↦ grind_qf only (err, line, bad.0)
-      ], λ _ snapshot reads. io-proof.readable-root {error = error} reads snapshot failed)))
+    inl (error, failed, rejected error (grind_qf only (err, line)) sent
+      (failure.target {pending = []} id error failed) grind_qf,
+      λ _ snapshot reads. io-proof.readable-root {error = error} reads snapshot failed)))
 branch-stage {events = events} _ name id seed replay
     (_, inr (valid, inr (code, _, checked, inl (refused, stop, err))), line) sent =
   let exact = branch-check name id valid seed replay checked in
@@ -4074,7 +4072,7 @@ pub branch-taken : {source : Dictionary} {fd : ℕ} {rows : List Entry} {events 
   (disk : FileMap) → reachable.Snapshot disk id → io-proof.Reads fd loaded done disk →
   Walk fd loaded done × Rejected (literal "conflict") 3 closed end answer status
 branch-taken _ _ valid _ (inl (bad, _, _)) _ _ _ = absurd (grind_qf only (valid, bad))
-branch-taken _ _ _ _ (inr (_, inl (_, inl (_, _, _, _, bad)))) disk snapshot reads =
+branch-taken _ _ _ _ (inr (_, inl (_, inl (_, _, _, bad)))) disk snapshot reads =
   absurd (bad disk snapshot reads)
 branch-taken _ _ _ _ (inr (_, inl (walk, inr (inl (_, _, conflict))))) _ _ _ = (walk, conflict)
 branch-taken _ _ _ taken (inr (_, inl (_, inr (inr (free, _, _, _))))) _ _ _ = absurd (taken free)

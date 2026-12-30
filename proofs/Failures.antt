@@ -1,0 +1,106 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Failures ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Logic use inl, inr
+from std.Path use ◌≡◌, refl
+from Rattle.kernel.specs use Bytes, Entries, Entry, Dictionary, Index, Problem, diagnostic, literal
+from Rattle.kernel.specs use Fetched, Inspected, Explained, decode-snapshot, snapshot-problem
+from Rattle.kernel.specs use JournalRead, journal-problem, Root, Looked, slot, blob-problem, checked-bucket-problem
+from Rattle.kernel.specs use BrokenBlob, BrokenManifest, FailedInputs, FailedSlots
+from Rattle.kernel.crate.proofs.Recovery use Trace
+
+-- Object and journal errors cannot be mistaken for syntax or a conflict,
+-- even when they propagate through several layers of a command.
+abbrev pub Ordinary : Bytes → Type 0
+Ordinary error = diagnostic error ≡ (2, error ++ [ 10 ], 1)
+
+pub journal : {fd : ℕ} {a b : Trace} →
+  (error : Bytes) → JournalRead fd a b (Err error) → Ordinary error
+journal _ (inl (inl (_, _, reason))) = rw reason refl
+journal _ (inl (inr (_, reason))) = rw reason refl
+journal _ (inr (bytes, _, _, reason)) = rw reason (journal-problem bytes).1
+
+fetched : {fd : ℕ} {a b : Trace} {pending : Entries} {id : Bytes} →
+  (error : Bytes) → Fetched fd pending id a b (Err error) → Ordinary error
+fetched error (Err _, inl (_, _, bad), err) =
+  let reason : error ≡ literal "invalid object ID" = grind_qf only (bad, err) in
+  rw reason refl
+fetched _ (Err _, inr (_, inl (_, _, _, bad)), _) = absurd grind_qf
+fetched _ (Err _, inr (_, inr (_, Ok _, _, bad)), _) = absurd grind_qf
+fetched error (Err _, inr (_, inr (_, Err _, _, bad)), err) =
+  let reason : error ≡ literal "missing object" = grind_qf only (bad, err) in
+  rw reason refl
+fetched error (Ok none, _, err) =
+  let reason : error ≡ literal "missing object" = grind_qf only err in
+  rw reason refl
+fetched _ (Ok (some _), _, bad) = absurd grind_qf
+
+inspected : {fd : ℕ} {a b : Trace} {pending : Entries} {id : Bytes} →
+  (error : Bytes) → Inspected fd pending id a b (Err error) → Ordinary error
+inspected error (Err e, read, bad, _) =
+  let reason : error ≡ e = grind_qf only bad in
+  rw reason (fetched e read)
+inspected error (Ok _, _, bad, _) =
+  let reason : error ≡ literal "object digest mismatch" = grind_qf only bad in
+  rw reason refl
+
+decoded : {A : Type 0} {fd : ℕ} {a b : Trace} {pending : Entries} {id : Bytes} {parse : Bytes → Option A} →
+  (why : Bytes → Problem) (error : Bytes) → Explained fd pending id parse why a b (Err error) → Ordinary error
+decoded _ error (inl read) = inspected error read
+decoded why _ (inr (bytes, _, _, reason)) = rw reason (why bytes).1
+
+pub target : {fd : ℕ} {a b : Trace} {pending : Entries} →
+  (id error : Bytes) → Explained fd pending id decode-snapshot snapshot-problem a b (Err error) → Ordinary error
+target _ error read = decoded snapshot-problem error read
+
+root : {fd : ℕ} {a b : Trace} {pending : Entries} {rows : List Entry} {id : Bytes} →
+  (error : Bytes) → Root fd pending rows id a b (Err error) → Ordinary error
+root error (_, inl (_, _, bad)) =
+  let reason : error ≡ literal "unpublished snapshot" = grind_qf only bad in
+  rw reason refl
+root {id = id} error (_, inr (_, read)) = target id error read
+
+pub lookup : {fd : ℕ} {a b : Trace} {pending : Entries} {rows : List Entry} {source : Dictionary} →
+  (id path error : Bytes) → Looked source fd pending rows id path a b (Err error) → Ordinary error
+lookup _ _ error (inl (e, failed, _, err)) =
+  let reason : error ≡ e = grind_qf only err in
+  rw reason (root e failed)
+lookup _ _ error (inr (_, _, _, _, _, _, inl (_, _, err))) =
+  let reason : error ≡ literal "unknown key" = grind_qf only err in
+  rw reason refl
+lookup _ path error (inr (_, _, _, _, _, _, inr (_, _, inl (e, failed, err)))) =
+  let reason : error ≡ e = grind_qf only err in
+  rw reason (decoded (checked-bucket-problem (slot path)) e failed)
+lookup _ _ error (inr (_, _, _, _, _, _, inr (_, _, inr (_, _, _, inl (_, _, err))))) =
+  let reason : error ≡ literal "unknown key" = grind_qf only err in
+  rw reason refl
+lookup _ _ error (inr (_, _, _, _, _, _, inr (_, _, inr (_, _, _, inr (_, _, failed))))) =
+  decoded blob-problem error failed
+
+blobs : {fd : ℕ} {a b : Trace} {pending m : Entries} →
+  (error : Bytes) → BrokenBlob fd pending m a b error → Ordinary error
+blobs error (_, _, _, _, _, failed) = decoded blob-problem error failed
+
+pub manifest : {fd : ℕ} {a b : Trace} {pending : Entries} {rows : List Entry} {source : Dictionary} {id : Bytes} →
+  (error : Bytes) → BrokenManifest source fd pending rows id a b error → Ordinary error
+manifest error (inl (failed, _)) = root error failed
+manifest error (inr (_, _, _, _, key, _, _, _, _, _, inl failed)) =
+  decoded (checked-bucket-problem key) error failed
+manifest error (inr (_, _, _, _, _, _, _, _, _, _, inr (_, _, _, failed))) = blobs error failed
+
+pub inputs : {fd : ℕ} {a b : Trace} {pending : Entries} {rows : List Entry} {table : Index}
+    {original expected incoming : Bytes} →
+  (error : Bytes) → FailedInputs table fd pending rows original expected incoming a b error → Ordinary error
+inputs error (_, _, inl bad) = manifest error bad
+inputs error (_, _, inr (_, _, _, inl bad)) = manifest error bad
+inputs error (_, _, inr (_, _, _, inr (_, _, _, bad))) = manifest error bad
+
+pub slots : {fd : ℕ} {a b : Trace} {pending tree buckets blobs : Entries} →
+  (error : Bytes) → FailedSlots fd pending tree buckets blobs a b error → Ordinary error
+slots error (key, _, _, _, _, _, _, (_, inl failed)) = decoded (checked-bucket-problem key) error failed
+slots error (_, _, _, _, _, _, _, (_, inr (_, _, _, (_, _, _, _, _, _, (_, failed))))) =
+  decoded blob-problem error failed
