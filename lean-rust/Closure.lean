@@ -100,6 +100,18 @@ theorem prepare_name {f v b r g p} (ok : Probe.inspect f (prepare v b r g) = .ok
   · contradiction
   · next valid => simpa using valid
 
+theorem staged_parent {f v expected batch s} (fresh : Fresh f batch) (parent : TreeBacked f expected)
+    (root : Probe.inspect f (View.root v expected) = .ok s) : Staged f (s.tree,batch) := by
+  unfold View.root at root
+  split at root <;> try contradiction
+  obtain ⟨old,auth,edges⟩ := parent
+  have eq := auth.same (snapshot_auth root)
+  subst old
+  refine ⟨fresh,?_⟩
+  intro e mem
+  obtain ⟨items,obj,_,_,all⟩ := edges e mem
+  exact StoredBucket.grow ⟨items,obj,fun p h => (all p h).2⟩ (fresh.preserves (.refl _))
+
 -- The certificate refers to the new encoded root, not just the input
 -- manifests. Its prior root may have been published on any branch.
 theorem edit_closed {f v name expected incoming g batch changes p}
@@ -110,16 +122,7 @@ theorem edit_closed {f v name expected incoming g batch changes p}
       Authenticated (overlay f p.batch) p.row.next p.target ∧ validRef p.row.name = true := by
   unfold View.edit at ok
   obtain ⟨s,root,h⟩ := Probe.sequence ok
-  unfold View.root at root
-  split at root <;> try contradiction
-  obtain ⟨old,auth,edges⟩ := parent
-  have eq := auth.same (snapshot_auth root)
-  subst old
-  have start : Staged f (s.tree,batch) := by
-    refine ⟨fresh,?_⟩
-    intro e mem
-    obtain ⟨items,obj,_,_,all⟩ := edges e mem
-    exact StoredBucket.grow ⟨items,obj,fun p h => (all p h).2⟩ (fresh.preserves (.refl _))
+  have start := staged_parent fresh parent root
   obtain ⟨_,_,h⟩ := Probe.sequence h
   obtain ⟨_,_,h⟩ := Probe.sequence h
   obtain ⟨⟨tree,b⟩,fold,h⟩ := Probe.sequence h
