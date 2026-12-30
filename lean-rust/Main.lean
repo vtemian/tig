@@ -40,16 +40,39 @@ def help := utf8 "tig [-d DIR] COMMAND
   merge REF EXPECTED INCOMING [--require RESULT]
   cat ID PATH | ls ID\n"
 
+def labelsOK : Bool :=
+  let bad := ["","/","/x","x/","a//b",".","..","a/../b","a/.","a\x00b"]
+  let repeatChar := fun n ch => String.mk (List.replicate n ch)
+  !bad.any validPath && validPath ".../.a/λ./..b" &&
+  validRef "a/Z_0.-" && !validRef "" && !validRef "a b" && !validRef "zλ" &&
+  validRef (repeatChar 128 'x') && !validRef (repeatChar 129 'x') &&
+  hexWord 2 "0f" && !hexWord 2 "0F" && !hexWord 64 "00" &&
+  !hexWord 64 (repeatChar 64 '/') && !hexWord 64 (repeatChar 64 'g')
+
 def codecCheck : Result Unit := do
+  if !labelsOK then throw "invalid identifier check"
+  if (text (field [0xc0,0x80])).isOk then throw "accepted overlong UTF-8"
+  if (splitField (List.replicate 8 255)).isOk then throw "invalid length"
   let data := tagged "blob" [0,255,17]
-  let tag := slot "src/λ"
-  let items := bucket [("src/λ",address data)]
-  let root : Snapshot := ⟨address (snapshot {}),"",[(tag,address items)]⟩
-  if (← strip "blob" data) != [0,255,17] ||
-     bucket (← readBucket items tag) != items || (← readSnapshot (snapshot root)) != root ||
-     validPath "x/../y" || hexWord 64 (String.mk (List.replicate 64 'A')) ||
-     (List.range items.length).any (fun n => (readBucket (items.take n) tag).isOk) then
-    throw "codec self-test failed"
+  if (← strip "blob" data) != [0,255,17] then throw "blob roundtrip"
+  let tag := slot "a/λ"
+  let id := address data
+  let items := bucket [("a/λ",id)]
+  if (strip "blob" items).isOk || (readBucket (bucket []) tag).isOk ||
+      (readSnapshot items).isOk then throw "object tag or shape"
+  if bucket (← readBucket items tag) != items then throw "bucket roundtrip"
+  if (List.range items.length).any (fun n => (readBucket (items.take n) tag).isOk) then
+    throw "accepted truncation"
+  if (readBucket (items ++ pairs [("a/λ",id)]) tag).isOk then throw "accepted duplicate"
+  if (readBucket (items ++ pairs [("a",id)]) tag).isOk then throw "accepted decreasing key"
+  let childID := address items
+  if (readSnapshot (snapshot ⟨"",childID,[]⟩)).isOk then throw "missing first parent"
+  let root : Snapshot := ⟨childID,"",[(tag,childID)]⟩
+  let bytes := snapshot root
+  let decoded ← readSnapshot bytes
+  if snapshot decoded != bytes then throw "snapshot roundtrip"
+  if decoded.tree.length != 1 then throw "snapshot width"
+  if (readSnapshot (bytes ++ [0])).isOk then throw "trailing bytes"
 
 def dispatch (path : String) (cmd : List String) : Script (Result Bytes) :=
   let query := fun (f : View → Probe Bytes) => repository path false fun _ => do
