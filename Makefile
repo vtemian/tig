@@ -44,9 +44,9 @@ test-install-order:
 test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay test-prefetch test-visible
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
-	trace_put() { \
-	  printf data | strace -qq -yy -s 256 -e trace=fsync,close,renameat,renameat2 -o "$$d/trace" "$$@" \
-	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$d/error"; \
+	diagnostic="$$d/error"; trace_put() { \
+	  printf data | strace -qq -yy -s 256 -e trace=fsync,close,renameat,renameat2,write -o "$$d/trace" "$$@" \
+	    $(TIG) -d "$$dir" put main "$$base" k >"$$d/ack" 2>"$$diagnostic"; \
 	}; \
 	dir="$$d/control"; base=$$(t init); trace_put; tip=$$(cat "$$d/ack"); \
 	test "$$(t cat "$$tip" k)" = data; test "$$(grep -c '^fsync(' "$$d/trace")" = 6; \
@@ -78,7 +78,13 @@ test-sync-errors: test-install-order test-probe-errors test-lock test-parent tes
 	    cmp "$$d/prior" "$$dir/journal"; test "$$(t head main)" = "$$base"; \
 	    test "$$(printf data | t put main "$$base" k)" = "$$tip"; \
 	  fi; \
-	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; echo "$$event checked"; \
+	  test "$$(t recover)" = "{\"main\":\"$$tip\"}"; \
+	  dir="$$d/full-$$event"; test "$$(t init)" = "$$base"; \
+	  diagnostic=/dev/full trace_put -e "inject=$$call:error=EIO:when=$$nth" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/ack"; test "$$(grep -c 'EIO .*INJECTED' "$$d/trace")" = 1; \
+	  grep -Eq '^write\(2</dev/full.*ENOSPC' "$$d/trace"; \
+	  if test "$$event" = fsync-6; then cmp "$$d/$$event/journal" "$$dir/journal"; \
+	  else cmp "$$d/prior" "$$dir/journal"; fi; echo "$$event checked"; \
 	done
 
 # Find the last sync and repository close in a successful execution
@@ -275,7 +281,8 @@ test-parent:
 test-directory:
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	refuse() { $(TIG) -d "$$1" "$$2" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
-	  test ! -s "$$d/out"; printf '%s\n' "$$3" | cmp - "$$d/err"; }; \
+	  test ! -s "$$d/out"; printf '%s\n' "$$3" | cmp - "$$d/err"; \
+	  $(TIG) -d "$$1" "$$2" >"$$d/out" 2>/dev/full && exit 1 || test $$? = 1; test ! -s "$$d/out"; }; \
 	refuse "$$d/missing/subdir" init 'cannot create new repository'; test ! -e "$$d/missing"; \
 	refuse "$$(printf '%04096d' 0)" init 'invalid repository path'; \
 	printf old >"$$d/file"; refuse "$$d/file" recover 'expected a Tig 1 directory'; printf old | cmp - "$$d/file"; \
