@@ -132,7 +132,10 @@ check publication order and inject sync, close and rename failures.
 
 `make refs` creates 1,000 lightweight branches. `make bench` drives
 1, 10 and 100 independent writers using Tig and ordinary Git worktrees.
-See [results and raw data](MEASUREMENTS.md#patch-and-tree-build) and [bench.mk](bench.mk)
-for the controls. Both targets require Linux,
+In the [measured run](MEASUREMENTS.md#verified-cli), 1,000 Tig refs
+added 160 KiB without creating any objects. Native Git completed
+the 100-agent edits faster than emulated Tig on both fixture sizes.
+See the [driver](bench.mk) and the raw data for the comparison,
+including setup costs. Both targets require Linux,
 Git and GNU time. The [v0 benchmarks](BENCHMARK.md) and
 [writer profiles](PROFILING.md) refer to a retired storage format.

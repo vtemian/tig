@@ -1,5 +1,83 @@
 # Tig 1 measurements
 
+## Verified CLI
+
+The [driver at 21ce825](https://github.com/vtemian/tig/tree/21ce82589a709136406651ab412115a5169bfd65)
+used the [checked build at 28d887a](https://github.com/vtemian/tig/blob/21ce82589a709136406651ab412115a5169bfd65/evidence/current/verification.txt).
+It includes the directory-relative reader, checked storage protocol and
+[CLI exit proof](PROOFS.md#cli-exit-codes). The data below are process
+measurements. The proofs make no performance claims.
+
+[Creating 1,000 refs](evidence/21ce825/branches.txt) without worktrees
+took 35.71 s for Tig and 4.67 s for Git. Tig added 163,840 allocated
+bytes and Git added 8,224,768. Tig retained 1,278 objects and Git
+retained 1,026. All 1,000 refs in each store pointed to the initial
+snapshot. The Tig journal reached the predicted
+[164,371 bytes](#branch-costs).
+
+Each batch ran one independent change per process against an existing
+file. Setup created a ref per process in Tig and a ref and ordinary
+worktree per process in Git. Setup and edit bytes are incremental
+allocated space for those two phases. At 100 agents on the 64 MiB
+fixture, Tig added 16 KiB for the refs and Git added 6.29 GiB for refs
+and worktrees. Tig provides isolation by snapshot ID. Materializing
+private files for execution would add cost. Native Git had higher edit
+throughput at 100 agents on both sizes. All batches added three objects
+per edit in both engines.
+
+| MiB | Agents | Engine | Setup s | Median ms | p95 ms | Edits/s | Max RSS KiB | Setup bytes | Edit bytes |
+| ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 1 | Tig | 0.03 | 58.01 | 58.01 | 16.69 | 7,388 | 0 | 32,768 |
+| 4 | 1 | Git | 0.06 | 40.11 | 40.11 | 23.90 | 5,080 | 4,337,664 | 40,960 |
+| 4 | 10 | Tig | 0.25 | 323.44 | 575.70 | 17.26 | 7,396 | 0 | 335,872 |
+| 4 | 10 | Git | 0.43 | 119.95 | 129.83 | 74.39 | 5,104 | 43,339,776 | 409,600 |
+| 4 | 100 | Tig | 2.73 | 4126.98 | 8951.94 | 10.01 | 7,556 | 16,384 | 3,330,048 |
+| 4 | 100 | Git | 4.38 | 1297.26 | 1551.24 | 62.36 | 5,104 | 433,389,568 | 4,120,576 |
+| 64 | 1 | Git | 0.20 | 174.09 | 174.09 | 5.68 | 5,808 | 67,551,232 | 102,400 |
+| 64 | 1 | Tig | 0.04 | 92.98 | 92.98 | 10.56 | 7,388 | 0 | 32,768 |
+| 64 | 10 | Git | 1.52 | 624.52 | 664.51 | 15.01 | 5,904 | 675,475,456 | 1,024,000 |
+| 64 | 10 | Tig | 0.26 | 429.58 | 759.18 | 13.08 | 7,396 | 0 | 335,872 |
+| 64 | 100 | Git | 20.05 | 6525.65 | 6738.99 | 14.73 | 5,968 | 6,754,648,064 | 10,240,000 |
+| 64 | 100 | Tig | 2.86 | 5022.52 | 10938.73 | 8.30 | 7,556 | 16,384 | 3,309,568 |
+
+The [4 MiB run](evidence/21ce825/edits.txt) used 1,024 files of 4 KiB
+and ran Tig first. The [64 MiB run](evidence/21ce825/large.txt) used
+4,096 files of 16 KiB and ran Git first. The [fault run](evidence/21ce825/probe.txt)
+passed the [failure probes](#failure-probes). Its log keeps the fixture,
+overlap, interruption, damage and restoration results. The exit code
+also covers the prerequisite retry tests.
+
+The harness checked each worker's content and tip, the original main
+tip and full recovery or `git fsck`. All 444 worker IDs matched the
+corresponding historical results for the same engine and fixture.
+`make evidence` checks these IDs, the fault results and the run headers
+against the recorded revisions. Each header includes the Git tree,
+commit, executable, theorem, emulator and driver hashes.
+
+Both sizes used CPUs 6 and 7 on the same shared ARM64 Linux host.
+The job had a two-core quota, an 8 GiB limit, nice level 19 and idle
+I/O priority. One-minute load averages at run boundaries ranged from
+3.08 to 13.26. Tig ran under QEMU 8.2.2 and Git 2.43.0 ran natively.
+Each row represents one batch with uncontrolled caches and background
+load. RSS is the largest single measured command peak, including QEMU
+for Tig. The [measurement definitions](#conditions-and-reproduction)
+below apply. The earlier runs used different CPU settings, so these
+numbers cannot isolate the cost of the new code.
+
+To repeat, use the linked driver revision, follow the
+[build instructions](PROOFS.md#reproduce) and set the runner for ARM64.
+Use at least 10 GiB of scratch space. Under the same CPU and memory
+limits, run the following commands in order.
+
+```sh
+export LC_ALL=C QEMU_CPU=max
+export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
+taskset -c 6,7 nice -n 19 ionice -c 3 make refs
+taskset -c 6,7 nice -n 19 ionice -c 3 make bench
+taskset -c 6,7 nice -n 19 ionice -c 3 make faults
+taskset -c 6,7 nice -n 19 ionice -c 3 make bench FILES=4096 BYTES=16384 ENGINES='git tig'
+```
+
 ## Patch and tree build
 
 The [driver at aca7d9a](https://github.com/vtemian/tig/tree/aca7d9a2dc56d16bf28c0a42e9c3fe37c2349ca1)
