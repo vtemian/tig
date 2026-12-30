@@ -3327,6 +3327,51 @@ returned-step prefix seal name expected image start s call past read prior condi
     (rw read at call.3.1.2) prior conditions in
   (power.more past step.0, step.1)
 
+-- When restart selects the live version, subsequent histories start
+-- at that exact journal and installed image. Before the final sync
+-- the other restart choice may still discard this publication.
+abbrev pub AfterRename : {fd : ℕ} {acquired loaded done : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected : Bytes) (reply : tx.Reply)
+    (create : Bool) → Source fd create acquired loaded events prefix seal →
+  tx.Meaning → (Trace → FileMap) → power.Version →
+  tx.Effect fd loaded done events prefix seal name expected source rows reply → Type 0
+AfterRename _ _ _ _ _ _ _ _ _ _ (inl _) = Unit
+AfterRename _ _ _ _ _ _ _ _ _ _ (inr (_, _, _, _, inl _)) = Unit
+AfterRename {fd} {acquired} {loaded} {events = events} prefix seal name expected _ create read check image live
+    (inr (_, ready, _, _, inr (next, mid, _, _, _, _, _, _, _, _))) =
+  (live ≡ (update prefix seal name expected next, image mid)) ×
+  (reachable.Closed (image ready) events → check (image ready) (image mid) next ×
+    (ReplayReads fd create acquired loaded events prefix seal read (image ready) →
+     Retained (image mid) (update prefix seal name expected next) next))
+
+live-version : (old new : power.Version) (sync : Bool) → (power.replaced old new sync).1 ≡ new
+live-version _ _ true = refl
+live-version _ _ false = refl
+
+-- Use the very same effect and image as pending-step or returned-step.
+-- Retained then supplies both later versions to cli-cat-after.
+pub visible-restart : {fd : ℕ} {acquired loaded done : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} →
+  (prefix seal name expected : Bytes) (reply : tx.Reply) (create : Bool)
+  (read : Source fd create acquired loaded events prefix seal)
+  (check : tx.Meaning) (image : Trace → FileMap) (s : power.State)
+  (call : tx.Showing fd loaded done events prefix seal name expected source rows reply check) →
+  barriers.Compatible prefix seal name expected reply image call.0 →
+  let t = barriers.advance prefix seal name expected reply image s call.0 in
+  AfterRename prefix seal name expected reply create read check image t.1 call.0
+visible-restart _ _ _ _ _ _ _ _ _ _ (inl _, _) _ = tt
+visible-restart _ _ _ _ _ _ _ _ _ _ (inr (_, _, _, _, inl _), _) _ = tt
+visible-restart {fd} {acquired} {loaded} {events = events} {source} {rows}
+    prefix seal name expected reply create read _ image s
+    (inr (_, ready, _, _, inr (next, mid, _, final, row, _, _, response, written, installs)), proof)
+    (_, stable, (honors, small, _)) =
+  (live-version (s.1.0, image mid) (update prefix seal name expected next, image mid)
+     (barriers.confirmed next reply response),
+   λ closed. (proof image stable honors small closed, λ replay.
+     retained {source = source} {final = final} {rows = rows} {row = row}
+       prefix events seal name expected next written (installs image stable honors small) closed
+       (prior-audit fd create acquired loaded events prefix seal read (image ready) replay)))
+
 -- The durable point is the last directory sync, before close and
 -- receipt output. Later calls can already run when the bytes arrive.
 abbrev pub Acknowledged : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
