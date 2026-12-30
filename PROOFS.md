@@ -862,7 +862,13 @@ copy falls outside those rules and can pass recovery.
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
   full message blocks, both padding cases, bit length, output byte order
-  and lowercase hex. Object addresses and the first-byte slot function
+  and lowercase hex. `absorb-block` proves that compressing a borrowed
+  64-byte block followed by any suffix gives the same state as consuming
+  the bytes one at a time. The executable passes whole blocks to
+  `compress` and uses the byte loop for the remaining input. The model
+  stays byte-oriented. `make test-digest` also compares nonuniform
+  inputs spanning block and read boundaries against `sha256sum`.
+  Object addresses and the first-byte slot function
   use that model. Correspondence between this specification and
   [FIPS 180-4](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.180-4.pdf)
   was reviewed by inspection. SHA-256 takes fewer than 2⁶¹ whole bytes.
@@ -1089,7 +1095,7 @@ make test
 
 ## Evidence
 
-[Runtime 5d5e7fc](https://github.com/vtemian/tig/tree/5d5e7fc1556fad5e21e6ec4623bee03a339de24f)
+[Runtime 674f1bb](https://github.com/vtemian/tig/tree/674f1bbb2ac09cfc598e86b26c9765afb62772ba)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -1097,7 +1103,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/slotsfull` the extraction.
+call tables, `inputs` the build inputs and `out/blocksfull` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
