@@ -118,7 +118,8 @@ fn read_event(r: &mut Reader, prior: &str) -> Check<Option<WireEvent>>
         elim result [
           Ok row ↦ (specs.read-event prior.now r.old.rest.now ≡ Some (row, r.new.rest.now))
                  × (length r.new.rest.now < length r.old.rest.now)
-        | Err _ ↦ specs.read-event prior.now r.old.rest.now ≡ None
+        | Err e ↦ (specs.read-event prior.now r.old.rest.now ≡ None)
+                × (e.now ≡ (specs.event-problem r.old.rest.now).0)
         ]
     }
 {
@@ -145,7 +146,8 @@ fn decode_journal(log: &[u8]) -> Check<WireLog>
     ensures {
         elim result [
           Ok decoded ↦ specs.decode-journal log.now ≡ Some decoded
-        | Err _ ↦ specs.decode-journal log.now ≡ None
+        | Err e ↦ (specs.decode-journal log.now ≡ None)
+                × (e.now ≡ (specs.journal-problem log.now).0)
         ]
     }
 {

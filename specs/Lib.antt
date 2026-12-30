@@ -1124,6 +1124,46 @@ decode-journal log =
   | some rest ↦ scan-journal log [] [] rest rest
   ]
 
+-- Replay stops on the first invalid frame. Read the fields in the
+-- same order as read-event, distinguishing syntax from a wrong seal.
+abbrev pub event-problem : Bytes → Problem
+event-problem input = elim (text input) [
+    none ↦ field-problem input
+  | some name ↦ elim (text name.1) [
+      none ↦ field-problem name.1
+    | some expected ↦ elim (text expected.1) [
+        none ↦ field-problem expected.1
+      | some next ↦ elim (text next.1) [
+          none ↦ field-problem next.1
+        | some seal ↦
+          let valid = cond (eqb (length expected.0) 0) true (hexword expected.0 64) in
+          cond (refname name.0 && (valid && (hexword next.0 64 && hexword seal.0 64)))
+            (literal "event seal mismatch", refl) (literal "invalid event", refl)
+        ]
+      ]
+    ]
+]
+
+abbrev pub log-problem : Bytes → Bytes → Bytes → Problem
+log-problem _ _ [] = (literal "missing journal footer", refl)
+log-problem prior input (_ ∷ budget) = elim (read-event prior input) [
+    none ↦ event-problem input
+  | some p ↦ elim p.0 [
+      some e ↦ log-problem e.3 p.1 budget
+    | none ↦ elim (text p.1) [
+        none ↦ field-problem p.1
+      | some tail ↦ cond (eqb (length tail.1) 0)
+          (literal "invalid journal footer", refl) (literal "trailing journal data", refl)
+      ]
+    ]
+]
+
+abbrev pub journal-problem : Bytes → Problem
+journal-problem log = elim (strip log [ 84, 105, 103, 32, 49, 10 ]) [
+    none ↦ (literal "unknown Tig format", refl)
+  | some rest ↦ log-problem [] rest rest
+]
+
 abbrev pub JournalRead : ℕ → List Exchange → List Exchange → Result WireLog Bytes → Type 0
 JournalRead dir before after (Ok decoded) =
   (bytes : Bytes) × Loaded dir journal-file before after (Ok (some bytes)) ×
@@ -1132,7 +1172,7 @@ JournalRead dir before after (Err error) =
   (((e : ℕ) × Loaded dir journal-file before after (Err e) × (error ≡ literal "missing journal")) ⊎
    (Loaded dir journal-file before after (Ok none) × (error ≡ literal "missing journal"))) ⊎
   ((bytes : Bytes) × Loaded dir journal-file before after (Ok (some bytes)) ×
-   (decode-journal bytes ≡ none))
+   (decode-journal bytes ≡ none) × (error ≡ (journal-problem bytes).0))
 
 -- Whether a command is valid and whether it consumes stdin.
 abbrev pub mode : T.cli-Request → Bool × Bool

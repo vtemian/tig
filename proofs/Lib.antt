@@ -3599,7 +3599,7 @@ cannot-refuse _ _ _ reads (inl (inl (inl (_, load, _)))) =
   absurd (grind_qf only (reads _ _ load still).0)
 cannot-refuse _ _ _ reads (inl (inl (inr (load, _)))) =
   absurd (grind_qf only (reads _ _ load still).0)
-cannot-refuse _ _ valid reads (inl (inr (_, load, bad))) =
+cannot-refuse _ _ valid reads (inl (inr (_, load, bad, _))) =
   absurd (grind_qf only ((reads _ _ load still).0, bad, valid.3))
 cannot-refuse _ disk valid reads (inr (read, events, _, _, journal, walk, names, table, seed,
     ordered, _, _, _, failed)) =

@@ -145,7 +145,9 @@ abbrev pub store-decode_journal {𝓁} : store-decode_journal-given {𝓁, _}
 store-decode_journal = record {
   loop-budget = λ n. (length n.r.rest.now ≤ length n.log.now) ×
     (model.scan-journal n.log.now n.prior n.events n.r.rest.now n.budget-iterator ≡
-     model.decode-journal n.log.now);
+     model.decode-journal n.log.now) ×
+    ((model.log-problem n.prior n.r.rest.now n.budget-iterator).0 ≡
+     (model.journal-problem n.log.now).0);
 }
 
 abbrev pub patch-plan {𝓁} : patch-plan-given {𝓁, _}
