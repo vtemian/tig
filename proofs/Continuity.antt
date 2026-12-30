@@ -12,7 +12,10 @@ from Rattle.kernel.crate.proofs.Links use Bounded
 from Rattle.kernel.crate.proofs.Closure use PreservesGraph
 from Rattle.kernel.crate.proofs.Reachable use Snapshot, Closed, Object, preserved, keep-snapshot
 from Rattle.kernel.crate.proofs.Extension use Extended
-from Rattle.kernel.crate.proofs.LogCodec use event, same-self
+from Rattle.kernel.crate.proofs.LogCodec use event, same-self, address-id
+from Rattle.kernel.crate.proofs.Parents use Family, node
+from Rattle.kernel.crate.proofs.Reachable use published-in
+from std.Bool use true, false
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes
 from Rattle.kernel.crate.proofs.Closure use previous
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_bool
@@ -158,3 +161,53 @@ reloaded {history = history} {events} {seal} {prefix} {q} {receipt} result obser
   let prefix-proof = journal.reloaded {history = history} {q = q} {receipt = receipt} result.1 observed same in
   let state = result.2 events seal prefix (rw same at observed.2) in
   (prefix-proof.0, prefix-proof.1, state.0, state.2)
+
+-- The two paths meet in the same immutable directory image.
+join-path : {disk : Files} {a b c : Bytes} → Path disk a b → Path disk b c → Path disk a c
+join-path left (origin _) = left
+join-path left (child old next raw second tree prior obj parsed) =
+  child old next raw second tree (join-path left prior) obj parsed
+
+present-id : {disk : Files} {start tip : Bytes} → Path disk start tip → tip ≢ []
+present-id (origin root) empty = absurd (grind_qf only (empty, root.4.1, address-id root.0))
+present-id (child _ _ raw _ _ _ obj _) empty = absurd (grind_qf only (empty, obj.1, address-id raw))
+
+listed-id : {disk : Files} {events : List WireEvent} {id : Bytes} →
+  Family disk events id → published-in id false events ≡ true
+listed-id (node _ _ _ _ _ known _ _ _ _) = known
+
+-- A first-parent edge from id to first plus a descending path from
+-- id back to first would form a nonempty cycle.
+abbrev Cycle : Files → Bytes → Type 0
+Cycle disk id = (raw first second : Bytes) × (tree : Entries) × Object disk id raw ×
+  (decode-snapshot raw ≡ some (first, second, tree)) × Path disk id first
+
+-- Move the last edge of the path to the front of the same cycle.
+rotate : {disk : Files} {id first : Bytes} →
+  (raw second : Bytes) (tree : Entries) → Object disk id raw →
+  decode-snapshot raw ≡ some (first, second, tree) → Path disk id first →
+  Snapshot disk first → Cycle disk first
+rotate {id = id} raw second tree obj parsed (origin root) _ =
+  (raw, id, second, tree, obj, parsed, origin root)
+rotate {id = id} raw second tree obj parsed (child parent first body other entries prior hit read) root =
+  (body, parent, other, entries, hit, read,
+   join-path (child first id raw second tree (origin root) obj parsed) prior)
+
+-- Repeated visits to an ID must decode the same first parent.
+-- Rotation preserves a putative cycle while the family gets smaller.
+acyclic : {disk : Files} {events : List WireEvent} {id : Bytes} →
+  Family disk events id → Closed disk events → Cycle disk id → ⊥
+acyclic {disk} (node id raw first second tree _ obj parsed left _) closed
+    (body, parent, _, _, hit, read, path) =
+  let same : first ≡ parent = grind_qf only (obj.0, hit.0, parsed, read) in
+  let back : Path disk id first = rw same path in
+  let prior = left (present-id back) in
+  acyclic (left (present-id back)) closed
+    (rotate raw second tree obj parsed back (closed first (listed-id prior)))
+
+pub no-return : {disk : Files} {events : List WireEvent} {next tip : Bytes} →
+  (expected raw second : Bytes) (tree : Entries) →
+  Family disk events next → Closed disk events → Object disk next raw →
+  decode-snapshot raw ≡ some (expected, second, tree) → Path disk next tip → tip ≢ expected
+no-return expected raw second tree family closed hit parsed path equal =
+  acyclic family closed (raw, expected, second, tree, hit, parsed, rw equal at path)
