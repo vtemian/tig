@@ -583,8 +583,11 @@ copy falls outside those rules and can pass recovery.
   published IDs have no unique maximal common ancestor. A nonzero
   base proves all three IDs published before any manifest read.
   On a manifest failure the proof retains the completed manifests
-  and the failed root, bucket or blob check. It does not show that a
-  root rejection is necessary or every read error has the right text.
+  and the failed root, bucket or blob check. Each failure uses the
+  actual token for the requested ID, even after dictionary growth.
+  `unreadable-input` excludes this case when the published graph is
+  closed and its objects readable. On damaged storage some errors
+  still lack an exact diagnostic proof.
   On a file conflict `FileConflict` gives a path with pairwise distinct
   base, local and incoming file IDs or absence. Under stable reads
   their payloads or absence are also pairwise distinct. This follows
@@ -777,6 +780,20 @@ copy falls outside those rules and can pass recovery.
   reader of that version gets the writer's per-path answer, even
   after the ref moves. No successful exit or prior recovery is
   required of this reader.
+* [Other read commands](proofs/Lib.antt) share `query-reopen`.
+  It separates attachment failure, rules out replay rejection under
+  the same conditions as `cli-reopen` and retains the actual output
+  outcome on any normal exit. For `cli-list-reopen` an unpublished
+  ID yields `unpublished snapshot` and status 1. For a published ID,
+  [`broken`](proofs/Flatten.antt) rules out a failed snapshot, bucket
+  or blob read by following the first remaining edge of each partial
+  scan. The result is a sorted JSON manifest with LF agreeing with
+  lookup by snapshot ID for every path. `cli-head-reopen` and
+  `cli-log-reopen` derive the latest ID and chronological history
+  from the chosen journal. Both give `unknown ref` and status 1
+  for an absent ref. These diagnostics keep their status even on
+  failed stderr delivery. A failed stdout write can still prevent
+  the caller from receiving a complete answer.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -944,7 +961,7 @@ make test
 
 ## Evidence
 
-[Runtime 687df88](https://github.com/vtemian/tig/tree/687df8878a1b4485330a3aaddd4b84859b641ad7)
+[Runtime 9101bd5](https://github.com/vtemian/tig/tree/9101bd5f7c797b7abe0357ae4b74bec2800e41e4)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -952,7 +969,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/retained3` the extraction.
+call tables, `inputs` the build inputs and `out/refquery2` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1047,8 +1064,10 @@ A bad header stops before object access and a missing first snapshot
 stops before the second. A successful `cat` then opens the selected
 snapshot, bucket and blob with names computed independently. A missing
 slot stops at the snapshot. The test also installs a correctly hashed
-snapshot outside the journal. `cat` rejects it without opening it.
-A separate recovery fixture has four
+snapshot outside the journal. Both `cat` and `ls` reject it without
+opening it. The fixture checks the exact JSON listing of the tip,
+then removes a blob and checks for a missing object error and
+empty stdout. A separate recovery fixture has four
 distinct snapshots and a duplicate branch tip. It checks all 16
 repository file opens, one for the journal, two per snapshot, one
 per distinct bucket (four) and one per distinct blob (three).

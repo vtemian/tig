@@ -484,7 +484,8 @@ merge-impl-Store-merge_changes-io-returns-in_err-old k =
   record { plain = grind auto; io =
     (bad.0, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
       k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
-      inr (grind auto, inr (k.deref-2.result.now, grind auto, inl bad.1)))); }
+      inr (grind auto, inr (k.deref-2.result.now, grind auto,
+        ((named.names, named.index), (λ _ _ h. h), inl bad.1))))); }
 
 pub merge-impl-Store-merge_changes-io-entries-left-always {𝓁} :
   needs.merge-impl-Store-merge_changes-io-entries-left-always-goal {𝓁}
@@ -514,7 +515,8 @@ merge-impl-Store-merge_changes-io-returns-in_err-left k =
     (joined old.0 left.0, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
       k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
       inr (grind auto, inr (k.deref-2.result.now, grind auto,
-        inr (k.entries-old.io, k.in_ok-old.field-0, old.1, inl left.1))))); }
+        ((k.borrow-entries.new.names, k.borrow-entries.new.index), a.6.0,
+         inr (k.entries-old.io, k.in_ok-old.field-0, old.1, inl left.1)))))); }
 
 pub merge-impl-Store-merge_changes-io-entries-right-always {𝓁} :
   needs.merge-impl-Store-merge_changes-io-entries-right-always-goal {𝓁}
@@ -549,7 +551,9 @@ merge-impl-Store-merge_changes-io-returns-in_err-right k =
     (joined (joined old.0 left.0) right.0, inl (k.token-x.result, k.token-y.result, (named.names, named.index), intern,
       k.token-y.ensures.intern.2 _ _ k.token-x.ensures.intern.1, k.token-y.ensures.intern.1,
       inr (grind auto, inr (k.deref-2.result.now, grind auto,
-        inr (k.entries-old.io, k.in_ok-old.field-0, old.1, inr (k.entries-left.io, k.in_ok-left.field-0, left.1, right.1)))))); }
+        ((k.borrow-entries-2.new.names, k.borrow-entries-2.new.index), left-read.0,
+         inr (k.entries-old.io, k.in_ok-old.field-0, old.1,
+           inr (k.entries-left.io, k.in_ok-left.field-0, left.1, right.1))))))); }
 
 lift-known : {old new : Index} {rows : List Entry} {id : Bytes} →
   Keeps old new → Known old rows id → Known new rows id

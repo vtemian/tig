@@ -338,7 +338,8 @@ impl Store {
             specs.Walk self.old.fd io.old io.new ×
             elim result [
               Ok m ↦ specs.Manifest self.old.fd self.old.pending self.old.rows id.now io.old io.new m
-            | Err e ↦ specs.BrokenManifest self.old.fd self.old.pending self.old.rows id.now io.old io.new e.now
+            | Err e ↦ specs.BrokenManifest (self.old.names, self.old.index) self.old.fd
+                self.old.pending self.old.rows id.now io.old io.new e.now
             ]
         }
     {

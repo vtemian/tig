@@ -298,8 +298,9 @@ covered = record {
 abbrev pub tree-impl-Store-entries-io {𝓁} : tree-impl-Store-entries-io-given {𝓁, _}
 tree-impl-Store-entries-io = record {
   loop-key = λ n. IsExact n.key-iterator × model.Walk n.args.self.old.fd n.io.old n.io.now ×
-    model.Listing n.args.self.old.fd n.args.self.old.pending n.args.self.old.rows n.args.id.now
-      n.io.old n.io.now n.root.first n.root.second n.root.tree n.key-iterator.left n.entries;
+    (scan : model.Listing n.args.self.old.fd n.args.self.old.pending n.args.self.old.rows n.args.id.now
+      n.io.old n.io.now n.root.first n.root.second n.root.tree n.key-iterator.left n.entries) ×
+    model.Identified (n.args.self.old.names, n.args.self.old.index) n.args.id.now scan.1.0;
 }
 
 abbrev pub tree-extend {𝓁} : tree-extend-given {𝓁, _}

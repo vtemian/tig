@@ -2316,12 +2316,16 @@ abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange
 Manifest dir pending rows id before after entries =
   (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries
 
-abbrev pub BrokenManifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Bytes → Type 0
-BrokenManifest dir pending rows id before after error =
-  Root dir pending rows id before after (Err error) ⊎
+-- Keep the token checked against the journal, including after a
+-- partial scan. An unrelated unseen token cannot explain a refusal.
+abbrev pub BrokenManifest : Dictionary → ℕ → Entries → List Entry → Bytes →
+  List Exchange → List Exchange → Bytes → Type 0
+BrokenManifest source dir pending rows id before after error =
+  ((root : Root dir pending rows id before after (Err error)) × Identified source id root.0) ⊎
   ((first second : Bytes) × (tree acc : Entries) × (key child : Bytes) ×
    (rest : Entries) × (now : List Exchange) ×
-   Listing dir pending rows id before now first second tree ((key, child) ∷ rest) acc ×
+   (scan : Listing dir pending rows id before now first second tree ((key, child) ∷ rest) acc) ×
+   Identified source id scan.1.0 ×
    (Decoded dir pending child (λ raw. validate-bucket raw key) now after (Err error) ⊎
     ((opened : List Exchange) × (m : Entries) ×
      Decoded dir pending child (λ raw. validate-bucket raw key) now opened (Ok m) ×
@@ -2357,16 +2361,19 @@ Planned source dir pending rows expected incoming before after changes =
 
 -- Before all three maps are available, retain the first failed
 -- lookup and the manifests already consumed in this attempt.
-abbrev pub FailedInputs : ℕ → Entries → List Entry → Bytes → Bytes → Bytes →
+-- Only the first failing call needs its entry dictionary. Earlier
+-- successful calls must retain each token from operand selection.
+abbrev pub FailedInputs : Index → ℕ → Entries → List Entry → Bytes → Bytes → Bytes →
   List Exchange → List Exchange → Bytes → Type 0
-FailedInputs dir pending rows original expected incoming before after error =
-  BrokenManifest dir pending rows original before after error ⊎
+FailedInputs table dir pending rows original expected incoming before after error =
+  (source : Dictionary) × Keeps table source.1 ×
+  (BrokenManifest source dir pending rows original before after error ⊎
   ((ancestor : List Exchange) × (old : Entries) ×
    Manifest dir pending rows original before ancestor old ×
-   (BrokenManifest dir pending rows expected ancestor after error ⊎
+   (BrokenManifest source dir pending rows expected ancestor after error ⊎
     ((ours : List Exchange) × (left : Entries) ×
      Manifest dir pending rows expected ancestor ours left ×
-     BrokenManifest dir pending rows incoming ours after error)))
+     BrokenManifest source dir pending rows incoming ours after error))))
 
 abbrev pub Unavailable : Dictionary → ℕ → Entries → List Entry → Bytes → Bytes →
   List Exchange → List Exchange → Bytes → Type 0
@@ -2377,7 +2384,7 @@ Unavailable source dir pending rows expected incoming before after error =
    ((¬ (base x y rows ≡ 0)) ×
     (((spelling named.0 (base x y rows) ≡ Err error) × (after ≡ before)) ⊎
      ((original : Bytes) × (spelling named.0 (base x y rows) ≡ Ok original) ×
-      FailedInputs dir pending rows original expected incoming before after error))))
+      FailedInputs named.1 dir pending rows original expected incoming before after error))))
 
 -- A file conflict requires the same evidence of operand selection
 -- and all three successful manifest reads as a successful plan.
@@ -2466,7 +2473,8 @@ Dispatched dir pending _ rows _ _ names table (T.Cat id path) _ start end =
   λ answer. PublishedRoot (names, table) rows id answer × Looked (names, table) dir pending rows id path start end answer
 Dispatched dir pending _ rows _ _ names table (T.List id) _ start end =
   λ answer. PublishedRoot (names, table) rows id answer × Walk dir start end ×
-            MapReply (Manifest dir pending rows id start end) (BrokenManifest dir pending rows id start end) answer
+            MapReply (Manifest dir pending rows id start end)
+              (BrokenManifest (names, table) dir pending rows id start end) answer
 Dispatched dir pending _ rows _ _ names table T.Recover _ start end =
   λ answer. Walk dir start end × MapReply (λ refs.
     (ref-map names [] rows ≡ some refs) × Audited dir pending names rows start end)

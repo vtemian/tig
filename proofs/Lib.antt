@@ -88,7 +88,7 @@ from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, Pu
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log
 pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
-from Rattle.kernel.crate.proofs.Access use grow-both
+from Rattle.kernel.crate.proofs.Access use grow-both, keep-both
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes, sorted-put
 from Rattle.kernel.crate.proofs.PathEffects use one-edit
 use Rattle.kernel.crate.proofs.Recovery as scan-proof
@@ -137,7 +137,7 @@ from std.Logic use inl, inr, ◌⊎◌
 from Rattle.kernel.specs use choose-file, file-id, decision, mentions, Collected, Resolved
 from Rattle.kernel.specs use queried, save-change, saved-value, collect, merge-plan
 use Rattle.kernel.crate.needs
-from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs
+from Rattle.kernel.specs use Merged, Planned, valid-guard, required-id, Known, base, FailedInputs, BrokenManifest
 from Rattle.kernel.specs use Patched, StagedBlobs, Walk, duplicate, patch-error, FailedBlob
 from Rattle.kernel.specs use AuditFailure, Decoded, FailedSlots, start-roots, visit-root
 from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
@@ -2658,6 +2658,28 @@ edit-stage _ _ _ _ guard _ _ _ _ _
   inr (ready, pending, batch, next, built, built.18.0, guard-matches guard next agree,
     initial, growth, named, (raw, committed, line))
 
+-- All three IDs are published once the merge base has been selected.
+-- Preserve the prior reads when isolating a later failed input.
+unreadable-input : {fd : ℕ} {loaded done : Trace} {events : List WireEvent} {table : Index}
+    {rows : List Entry} {x y : ℕ} →
+  (id expected incoming error : Bytes) → SelectedBase table rows events expected incoming x y id →
+  FailedInputs table fd [] rows id expected incoming loaded done error →
+  (disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk → ⊥
+unreadable-input {rows = rows} {x} {y} id _ _ error chosen (source, keep, inl failed) disk closed reads =
+  let i = base x y rows in
+  listing.broken {source = source} {rows = rows} {error = error} disk id
+    (i, keep id i chosen.2.0, chosen.2.1) (closed id chosen.2.2) reads failed
+unreadable-input {rows = rows} {x} _ expected _ error chosen
+    (source, keep, inr (_, _, root, inl failed)) disk closed reads =
+  listing.broken {source = source} {rows = rows} {error = error} disk expected
+    (x, keep expected x chosen.0.0, chosen.0.1) (closed expected chosen.0.2)
+    (io-proof.within reads (tx.manifest root) still) failed
+unreadable-input {rows = rows} {y = y} _ _ incoming error chosen
+    (source, keep, inr (_, _, root, inr (_, _, left, failed))) disk closed reads =
+  listing.broken {source = source} {rows = rows} {error = error} disk incoming
+    (y, keep incoming y chosen.1.0, chosen.1.1) (closed incoming chosen.1.2)
+    (io-proof.within reads (joined (tx.manifest root) (tx.manifest left)) still) failed
+
 -- Classify every normal return after the expected head has matched.
 -- Only the last arm can enter the editor or mutate storage.
 abbrev pub MergeStage : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Bytes → Bytes →
@@ -2671,7 +2693,8 @@ MergeStage table fd rows events prefix seal name expected incoming guard loaded 
     ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
      Walk fd loaded done ×
      (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
-       FailedInputs fd [] rows id expected incoming loaded done error) ⊎
+       FailedInputs table fd [] rows id expected incoming loaded done error ×
+       ((disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk → ⊥)) ⊎
       ((ancestor ours : Trace) × (old left right : Entries) ×
        Manifest fd [] rows id loaded ancestor old × Manifest fd [] rows expected ancestor ours left ×
        Manifest fd [] rows incoming ours done right × (merge-plan old left right ≡ none) ×
@@ -2698,7 +2721,8 @@ merge-stage {name = name} {expected} seed facts (_, (_, grew, inl (e, failed, _,
 merge-stage seed facts (_, (_, _, inr (_, inl (_, err, _, inl (invalid, stop, reason)))), line) sent _ _ =
   inl (invalid, stop, rejected (literal "invalid required ID")
     (grind_qf only (reason, err, line)) sent refl grind_qf)
-merge-stage {events = events} {name = name} {expected} {incoming}
+merge-stage {fd} {loaded = loaded} {done} {events = events} {name = name} {expected} {incoming}
+    {table = table} {rows}
     seed facts (_, (_, grew, inr (_, inl (error, err, walk, inr (valid, inl
       (x, y, named, intern, ours, theirs, unavailable))))), line) sent good current =
   let before = grow-both grew intern in
@@ -2709,15 +2733,19 @@ merge-stage {events = events} {name = name} {expected} {incoming}
         rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf)
   | inr (nz, failure) ↦
       let (id, spell, selected) = selected-base seed facts named before expected incoming x y ours theirs nz in
+      let failed : FailedInputs table fd [] rows id expected incoming loaded done error =
+        elim failure [
+          inl (bad, _) ↦ absurd (grind_qf only (bad, spell))
+        | inr (key, ok, (source, keep, broken)) ↦
+            let eq : key ≡ id = grind_qf only (ok, spell) in
+            (source, keep-both before.0 keep, rw eq at broken)
+        ] in
       inr (inl (x, y, id, selected, walk, inl (error, grind_qf only (err, line),
         elim sent [
           inl ok ↦ grind_qf only (err, line, ok.0)
         | inr bad ↦ grind_qf only (err, line, bad.0)
-        ], elim failure [
-          inl (bad, _) ↦ absurd (grind_qf only (bad, spell))
-        | inr (key, ok, broken) ↦
-            let eq : key ≡ id = grind_qf only (ok, spell) in rw eq at broken
-        ])))
+        ], failed, unreadable-input {fd = fd} {loaded = loaded} {done = done} {events = events}
+          {table = table} {rows = rows} {x = x} {y = y} id expected incoming error selected failed)))
   ])
 merge-stage {expected = expected} {incoming}
     seed facts (_, (_, grew, inr (_, inl (error, err, walk, inr (valid, inr
@@ -3453,3 +3481,154 @@ cli-cat-after {path} {end = end} {status} installed journal id q value kept byte
       inr (fd, acquired, done, result, attached, close,
         λ later run. let both = kept later run in (check later.0 both.0, check later.1 both.1))
   ])
+
+-- Read-only commands share a single attach, replay and close argument.
+-- The command supplies the walk, so the journal and object assumptions
+-- concern only loads that actually occurred before unlocking.
+abbrev QueryResult : Type 1
+QueryResult = List WireEvent → FileMap → Trace → Result Bytes Bytes → Type 0
+
+abbrev pub Reopened : Bytes → Trace → Trace → ℕ → QueryResult → Type 0
+Reopened path start end status outcome =
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    ((bytes : Bytes) (old disk : FileMap) (valid : reopen.Valid bytes old) →
+     ExtendsFiles old disk → Reading fd acquired done bytes disk → outcome valid.0 disk closed answer)))
+
+abbrev QueryProof : T.cli-Request → Trace → ℕ → QueryResult → Type 0
+QueryProof cmd end status outcome =
+  (fd : ℕ) (loaded done closed : Trace) (events : List WireEvent) (tail seal prefix input : Bytes)
+  (rows : List Entry) (original names : List Bytes) (initial table : Index) →
+  Seeded names table → Replayed events [] [] tail original initial names table rows seal →
+  (answer : Result Bytes Bytes) → Dispatched fd [] [] rows prefix seal names table cmd input loaded done answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  Walk fd loaded done × ((disk : FileMap) → reachable.Closed disk events →
+   Stable fd loaded done disk → io-proof.Reads fd loaded done disk → outcome events disk closed answer)
+
+query-reopen : {path : Bytes} {start end : Trace} {status : ℕ} →
+  (cmd : T.cli-Request) → is-init cmd ≡ false → mode cmd ≡ (true, false) →
+  (outcome : QueryResult) → QueryProof cmd end status outcome →
+  Exited (T.Repository path cmd) start end status → Reopened path start end status outcome
+query-reopen {path} cmd existing mode-ok outcome prove exit =
+  elim (cli-preflight {path = path} {cmd = cmd} existing exit) [
+    inl early ↦
+      let invalid = rw mode-ok at early in absurd (grind_qf only invalid.1)
+  | inr (input, _, closed, answer, accepted, sent, ran) ↦
+      let start = rw mode-ok at accepted in
+      (closed, answer, sent, elim ran [
+        inl (error, failed, reason) ↦ inl (error, rw start.0 at failed, reason)
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, rw start.0 at attached, close,
+            λ bytes old disk valid grow reads. elim locked [
+              inl (error, failed, _, _, _) ↦
+                absurd (cannot-refuse {error = error} bytes disk (reopen.extras {bytes = bytes} valid grow) reads failed)
+            | inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+                  journal, walked, seed, facts, dispatch, _, _, _) ↦
+                let (walk, check) = prove fd loaded done closed events tail seal prefix input rows
+                  original names initial table seed facts.0 answer dispatch sent in
+                let files = reads read _ journal.1 (joined walked walk) in
+                let eq : valid.0 ≡ events = grind_qf only (files.0, journal.2, valid.3) in
+                let graph = reachable.preserved {events = valid.0} valid.4 grow in
+                rw eq (check disk (rw eq at graph) (between files.1 walked still)
+                  (io-proof.within files.2 walked still))
+            ])
+      ])
+  ]
+
+abbrev pub ListReply : Bytes → Trace → ℕ → QueryResult
+ListReply id end status events disk closed answer =
+  ((published-in id false events ≡ false) ×
+   Rejected (literal "unpublished snapshot") 1 closed end answer status) ⊎
+  ((published-in id false events ≡ true) × (m : Entries) × listing.Exact disk id m ×
+   (answer ≡ Ok (json [ 123 ] true m ++ [ 10 ])) ×
+   Delivered (1, json [ 123 ] true m ++ [ 10 ], 0) closed end status)
+
+unpublished-list : {fd : ℕ} {loaded done : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry} →
+  (id error : Bytes) → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  BrokenManifest (names, table) fd [] rows id loaded done error → published-in id false events ≡ false →
+  (done ≡ loaded) × (error ≡ literal "unpublished snapshot")
+unpublished-list _ _ _ _ (inl ((_, inl (_, stop, reason)), _)) _ = (stop, grind_qf only reason)
+unpublished-list id _ seed replay (inl ((i, inr (seen, _)), (next, grow, named))) missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
+unpublished-list _ _ _ _ (inr (_, _, _, _, _, _, _, _, (_, (_, inl (_, _, bad)), _), _, _)) _ =
+  absurd grind_qf
+unpublished-list id _ seed replay
+    (inr (_, _, _, _, _, _, _, _, (_, (i, inr (seen, _)), _), (next, grow, named), _)) missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
+
+list-reply : (id : Bytes) (end : Trace) (status : ℕ) →
+  QueryProof (T.List id) end status (ListReply id end status)
+list-reply id _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ seed replay (Ok bytes) (known, walk, (m, scan, body)) sent =
+  let live = recorded-in {id = id} {payload = bytes} seed replay known in
+  (walk, λ disk _ stable _. inr (live, m, listing.exact id scan disk stable,
+     grind_qf only body, rw body at sent))
+list-reply id _ _ _ _ _ _ events _ _ _ _ rows _ names _ table seed replay (Err error) (_, walk, bad) sent =
+  (walk, λ disk graph _ reads. by_bool (published-in id false events)
+    (λ live. absurd (listing.broken {source = (names, table)} {rows = rows} {error = error}
+      disk id (known-id replay id live) (graph id live) reads bad))
+    λ absent.
+      let reason = (unpublished-list id error seed replay bad absent).1 in
+      inl (absent, rejected (literal "unpublished snapshot") (grind_qf only reason) sent refl grind_qf))
+
+pub cli-list-reopen : {path id : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.List id)) start end status →
+  Reopened path start end status (ListReply id end status)
+cli-list-reopen {path} {id} {end = end} {status} exit =
+  query-reopen {path = path} (T.List id) refl refl (ListReply id end status)
+    (list-reply id end status) exit
+
+-- Head and log use the same existence test. Their output is determined
+-- entirely by chronological events, independent of the new token table.
+abbrev pub RefReply : Bytes → (List WireEvent → Bytes) → Trace → ℕ → QueryResult
+RefReply name render end status events _ closed answer =
+  ((last-id name [] events ≡ []) × Rejected (literal "unknown ref") 1 closed end answer status) ⊎
+  ((last-id name [] events ≢ []) × (answer ≡ Ok (render events ++ [ 10 ])) ×
+   Delivered (1, render events ++ [ 10 ], 0) closed end status)
+
+ref-reply : {end closed : Trace} {status : ℕ} {answer : Result Bytes Bytes} →
+  (name : Bytes) (render : List WireEvent → Bytes) (events : List WireEvent) (disk : FileMap) →
+  answer ≡ cond (same (last-id name [] events) []) (Err (literal "unknown ref")) (Ok (render events ++ [ 10 ])) →
+  Delivered (response answer (λ e. e)) closed end status →
+  RefReply name render end status events disk closed answer
+ref-reply {answer = answer} name render events disk exact sent =
+  let id = last-id name [] events in
+  by_bool (same id [])
+    (λ miss. inl (equal-bytes id [] miss,
+      rejected (literal "unknown ref") (grind_qf only (exact, miss)) sent refl grind_qf))
+    λ hit.
+      let ok : answer ≡ Ok (render events ++ [ 10 ]) = grind_qf only (exact, hit) in
+      inr ((λ bad. absurd (grind_qf only (hit, bad, same-bytes []))), ok, rw ok at sent)
+
+head-query : (name : Bytes) (end : Trace) (status : ℕ) →
+  QueryProof (T.Head name) end status (RefReply name (last-id name []) end status)
+head-query name _ _ _ _ _ _ events _ _ _ _ _ _ _ _ _ seed replay _ (stop, reply) sent =
+  (rw stop still, λ disk _ _ _.
+    ref-reply name (last-id name []) events disk (reply ∙ head-from-events seed replay name) sent)
+
+log-query : (name : Bytes) (end : Trace) (status : ℕ) →
+  QueryProof (T.Log name) end status (RefReply name (wire-history name [ 91 ] true) end status)
+log-query name _ _ _ _ _ _ events _ _ _ _ _ _ _ _ _ seed replay _ (stop, reply) sent =
+  let mapped = log-from-events seed replay name in
+  (rw stop still, λ disk _ _ _.
+    ref-reply name (wire-history name [ 91 ] true) events disk (grind_qf only (mapped, reply)) sent)
+
+pub cli-head-reopen : {path name : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Head name)) start end status →
+  Reopened path start end status (RefReply name (last-id name []) end status)
+cli-head-reopen {path} {name} {end = end} {status} exit =
+  query-reopen {path = path} (T.Head name) refl refl (RefReply name (last-id name []) end status)
+    (head-query name end status) exit
+
+pub cli-log-reopen : {path name : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Log name)) start end status →
+  Reopened path start end status (RefReply name (wire-history name [ 91 ] true) end status)
+cli-log-reopen {path} {name} {end = end} {status} exit =
+  query-reopen {path = path} (T.Log name) refl refl (RefReply name (wire-history name [ 91 ] true) end status)
+    (log-query name end status) exit
