@@ -492,8 +492,35 @@ test-races: test-retry
 	test "$$(t log shared)" = "[\"$$id\"]"; t recover >/dev/null; echo 'One branch created and 11 conflicts'
 
 # All new objects fit under 256 bytes. The next journal cannot fit.
+.PHONY: test-stale
+test-stale:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
+	t() { $(TIG) -d "$$dir" "$$@"; }; \
+	root=$$(t init); old=$$(printf original | t put main "$$root" k); \
+	t branch side "$$old" >/dev/null; \
+	printf changed | t put main "$$old" k >/dev/full && exit 1 || test $$? = 1; \
+	child=$$(t head main); t cat "$$child" k | cmp - <(printf changed); \
+	left=$$(printf original | t put main "$$child" k); test "$$left" != "$$old"; \
+	printf '%s' "$$child" | cmp - <(dd if="$$dir/$$left" bs=1 skip=17 count=64 status=none); \
+	printf '\0%.0s' {1..8} | cmp - <(dd if="$$dir/$$left" bs=1 skip=81 count=8 status=none); \
+	right=$$(printf '{}' | t snapshot side "$$old"); \
+	t merge main "$$left" "$$right" >/dev/full && exit 1 || test $$? = 1; \
+	t recover >"$$d/refs"; tip=$$(t head main); test "$$tip" != "$$old"; test "$$tip" != "$$left"; \
+	printf '%s' "$$left" | cmp - <(dd if="$$dir/$$tip" bs=1 skip=17 count=64 status=none); \
+	printf '%s' "$$right" | cmp - <(dd if="$$dir/$$tip" bs=1 skip=89 count=64 status=none); \
+	t ls "$$old" >"$$d/manifest"; t ls "$$left" | cmp - "$$d/manifest"; t ls "$$tip" | cmp - "$$d/manifest"; \
+	cp "$$dir/journal" "$$d/before"; \
+	retry() { \
+	  printf 'invalid JSON' | t "$$@" >"$$d/out" 2>"$$d/error" && exit 1 || test $$? = 3; \
+	  test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/error"; cmp "$$dir/journal" "$$d/before"; \
+	}; \
+	for id in "$$old" "$$child" "$$left"; do \
+	  retry put main "$$id" k; retry rm main "$$id" k; retry snapshot main "$$id"; retry merge main "$$id" "$$right"; \
+	done; \
+	t recover | cmp - "$$d/refs"; echo 'stale retries after content restoration and merge checked'
+
 .PHONY: test-retry
-test-retry: test-patch
+test-retry: test-patch test-stale
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; ulimit -c 0; \
 	t() { $(TIG) -d "$$d/repo" "$$@"; }; \
 	base=$$(t init); cp "$$d/repo/journal" "$$d/old"; \

@@ -3632,6 +3632,75 @@ cli-cat-after {path} {name} {expected} {end = end} {status} installed journal id
         λ later run. let both = kept later run in (check later.0 both.0, check later.1 both.1))
   ])
 
+-- Replay may fail only outside the intact-read assumptions. On a
+-- successful load, restrict the assumptions to the walk before dispatch.
+abbrev pub StaleVersion : ℕ → Trace → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ →
+  power.Version → Type 0
+StaleVersion fd acquired loaded done closed end answer status version =
+  (disk : FileMap) → ExtendsFiles version.1 disk → Reading fd acquired loaded version.0 disk →
+  (done ≡ loaded) × Rejected (literal "conflict") 3 closed end answer status
+
+abbrev pub ReplayPoint : ℕ → Trace → Trace → Trace → Type 0
+ReplayPoint fd acquired loaded done =
+  ((loaded ≡ done) × (error : Bytes) × Unloaded fd acquired done error) ⊎
+  ((read : Trace) × (events : List WireEvent) × (tail prefix : Bytes) ×
+   JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded)
+
+-- Compose a retained publication with a later attempt to edit the same
+-- ref at the superseded ID. Neither adjacent journal versions nor a
+-- shared process dictionary are required.
+pub cli-stale-after : {path : Bytes} {cmd : T.cli-Request} {start end : Trace} {status : ℕ} →
+  (installed : FileMap) (journal name expected receipt : Bytes) →
+  Retained installed journal name expected receipt → hexword expected 64 ≡ true →
+  Changing name expected cmd → Exited (T.Repository path cmd) start end status →
+  Started (T.Repository path cmd) start end (T.Finished status) ⊎
+  ((payload : Bytes) × (ready closed : Trace) × (answer : Result Bytes Bytes) ×
+   Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+   Delivered (response answer (λ e. e)) closed end status ×
+   (((error : Bytes) × Attached path false ready closed (Err error) × (answer ≡ Err error)) ⊎
+    ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+     Attached path false ready acquired (Ok fd) × Answered (closing fd) done closed result ×
+     ((loaded : Trace) × ReplayPoint fd acquired loaded done ×
+     ((later : power.State) → power.Run (journal, installed) later →
+       StaleVersion fd acquired loaded done closed end answer status later.0 ×
+       StaleVersion fd acquired loaded done closed end answer status later.1)))))
+cli-stale-after {path} {cmd} {end = end} {status} installed journal name expected receipt kept valid change exit =
+  elim (cli-preflight {path = path} {cmd = cmd} (existing change) exit) [
+    inl early ↦ inl early
+  | inr (payload, ready, closed, answer, accepted, sent, ran) ↦
+      inr (payload, ready, closed, answer, accepted, sent, elim ran [
+        inl error ↦ inl error
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, attached, close, elim locked [
+            inl (error, failed, _, _, _) ↦
+              let impossible : (v : power.Version) → Available installed name expected receipt v →
+                    StaleVersion fd acquired done done closed end answer status v =
+                λ v available disk grow reads.
+                  absurd (cannot-refuse {error = error} v.0 disk (reopen.extras {bytes = v.0} available.0 grow)
+                    reads failed) in
+              (done, inl (refl, error, failed), λ later run.
+                let both = kept later run in (impossible later.0 both.0, impossible later.1 both.1))
+          | inr (read, loaded, events, tail, _, prefix, _, original, _, initial, _, observed, walk,
+                seed, facts, _, _, _, decide) ↦
+              let check : (v : power.Version) → Available installed name expected receipt v →
+                    StaleVersion fd acquired loaded done closed end answer status v =
+                λ v available disk grow reads.
+                  let files = reads read _ observed.1 walk in
+                  let eq : available.0.0 ≡ events = grind_qf only (files.0, observed.2, available.0.3) in
+                  let families = stored-parents {tail = tail} {original = original} {initial = initial}
+                    seed facts disk files.1 in
+                  let stale = available.3 disk grow (rw eq families) in
+                  elim (decide name expected change).0 [
+                    inl (_, same) ↦ absurd (stale (rw eq same))
+                  | inr (_, inl (bad, _)) ↦ absurd (grind_qf only (bad, valid))
+                  | inr (stop, inr (_, _, refusal)) ↦ (stop, refusal)
+                  ] in
+              (loaded, inr (read, events, tail, prefix, observed, walk), λ later run.
+                let both = kept later run in (check later.0 both.0, check later.1 both.1))
+          ])
+      ])
+  ]
+
 -- Read-only commands share a single attach, replay and close argument.
 -- The command supplies the walk, so the journal and object assumptions
 -- concern only loads that actually occurred before unlocking.
