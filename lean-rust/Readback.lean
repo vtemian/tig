@@ -68,23 +68,23 @@ theorem dispatch_cat (dir id path) : dispatch dir ["cat",id,path] =
 def crossed (pre : List Step) : Bool :=
   pre.any fun s => match s with | .barrier _ => true | _ => false
 
-inductive FileSessions : Image → Probe.Files → Image → Probe.Files → Probe.Files → Prop where
-  | start (i f) : FileSessions i f i f f
+inductive FileSessions (admit : Probe.Files → Proposal → Prop) : Image → Probe.Files → Image → Probe.Files → Probe.Files → Prop where
+  | start (i f) : FileSessions admit i f i f f
   | cut {base f i durable live} {p : Proposal} {pre : List Step} {kept : Batch} :
-      FileSessions base f i durable live → i.live = p.prior.log → Fresh live p.batch →
+      FileSessions admit base f i durable live → i.live = p.prior.log → Fresh live p.batch → admit live p →
       pre <+: Step.program p.batch p.bytes → kept ⊆ p.batch →
       (crossed pre = true → kept = p.batch) →
-      FileSessions base f (pre.foldl (effect p) i)
+      FileSessions admit base f (pre.foldl (effect p) i)
         (if crossed pre then overlay live kept else durable) (overlay live kept)
   | crash {base f i durable live disk} (survives : Bool) :
-      FileSessions base f i durable live → Extends durable disk → Extends disk live →
-      FileSessions base f ⟨i.crash survives,i.crash survives⟩ disk disk
+      FileSessions admit base f i durable live → Extends durable disk → Extends disk live →
+      FileSessions admit base f ⟨i.crash survives,i.crash survives⟩ disk disk
 
-theorem FileSessions.projects {base f i d l} (run : FileSessions base f i d l) :
+theorem FileSessions.projects {admit base f i d l} (run : FileSessions admit base f i d l) :
     Sessions base i ∧ Extends f d ∧ Extends f l := by
   induction run with
   | start => exact ⟨.stop _,.refl _,.refl _⟩
-  | cut _ log fresh pre sub _ ih =>
+  | cut _ log fresh _ pre sub _ ih =>
     have keep := ih.2.2.trans (fresh.preserves sub)
     refine ⟨.cut ih.1 log fresh.separate pre,?_,keep⟩
     split
@@ -96,11 +96,11 @@ theorem FileSessions.projects {base f i d l} (run : FileSessions base f i d l) :
 
 -- Start with a readable payload at the acknowledged ID. Later cuts may
 -- drop unflushed orphans. The host supplies the chosen journal on reopen.
-theorem read_after_restart {p : Proposal} {dir t reply start f v path bytes i d l g w}
+theorem read_after_restart {admit} {p : Proposal} {dir t reply start f v path bytes i d l g w}
     (ack : Script.Runs (finish dir (.ok (.publish p))) t (.ok reply))
     (sep : Separate p.batch)
     (first : Probe.inspect f (View.cat v p.row.next path) = .ok bytes)
-    (later : FileSessions ((Step.program p.batch p.bytes).foldl (effect p) start) f i d l)
+    (later : FileSessions admit ((Step.program p.batch p.bytes).foldl (effect p) start) f i d l)
     (survives : Bool) (chosen : View.log w = i.crash survives)
     (disk : OnDisk g w) (saved : Extends d g)
     {fd trace result} (names : Probe.Names g)

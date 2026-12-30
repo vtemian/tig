@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart)
 
 check_proofs() {
     local out=$1 m
@@ -15,7 +15,11 @@ check_proofs() {
     done
     cat > "$out/Dependencies.lean" <<'EOF'
 import Guarantee
-import Publication
+import Restart
+#print axioms Tig.journal_projection
+#print axioms Tig.recoverable_cuts
+#print axioms Tig.restart_recovery
+#print axioms Tig.acknowledged_readback
 #print axioms Tig.init_ready
 #print axioms Tig.fork_ready
 #print axioms Tig.patch_ready
