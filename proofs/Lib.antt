@@ -124,7 +124,7 @@ use Rattle.kernel.crate.proofs.Parents as parents
 from Rattle.kernel.crate.proofs.Journal use ForRows
 use Rattle.kernel.crate.proofs.Correspondence as correspondence
 use Rattle.kernel.crate.proofs.Reopen as reopen
-from Rattle.kernel.crate.proofs.LogCodec use event as wire-event
+from Rattle.kernel.crate.proofs.LogCodec use event as wire-event, address-id
 from Rattle.kernel.specs use cursor, audit, Accepted, Consumed, patch-plan, single-plan
 from Rattle.kernel.specs use Initialized, Proposed, genesis, Inspected
 use Rattle.kernel.crate.proofs.Journal as journal-proof
@@ -171,7 +171,7 @@ from Rattle.kernel.crate.proofs.LogCodec use cases
 use Rattle.kernel.crate.proofs.Ancestry as ancestors
 from Rattle.kernel.crate.proofs.Graph use Codec, Db, target
 use Rattle.kernel.crate.proofs.Authorize as auth
-from Rattle.kernel.specs use decide, observe, authorize
+from Rattle.kernel.specs use decide, observe, authorize, preimage
 from Prim.Native.Nat use ℕ, zero, suc
 from std.Bool use Bool, true, false, cond, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌, map
@@ -3632,3 +3632,45 @@ pub cli-log-reopen : {path name : Bytes} {start end : Trace} {status : ℕ} →
 cli-log-reopen {path} {name} {end = end} {status} exit =
   query-reopen {path = path} (T.Log name) refl refl (RefReply name (wire-history name [ 91 ] true) end status)
     (log-query name end status) exit
+
+-- Creating a branch is an empty-batch publication with an absent
+-- expected tip. The target is inspected before the compare-and-swap.
+abbrev pub branch-code : List WireEvent → Bytes → Bytes → ℕ
+branch-code events name id =
+  cond (same (last-id name [] events) []) (cond (published-in id false events) 1 0) 2
+
+nonempty-token : {names : List Bytes} {table : Index} {i : ℕ} {key : Bytes} →
+  Seeded names table → token table key ≡ some i → key ≢ [] → i ≢ 0
+nonempty-token seed named nz eq = nz (unique-token seed.0 (rw eq at named) seed.1)
+
+pub branch-check : {fd : ℕ} {loaded ready : Trace} {events : List WireEvent} {tail seal : Bytes}
+    {original names : List Bytes} {initial table : Index} {rows : List Entry} {code : ℕ} →
+  (name id : Bytes) → refname name ≡ true → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  Authorized fd [] (names, table) seal name [] id [] rows [] loaded ready code →
+  code ≡ branch-code events name id
+branch-check {events = events} {seal = seal} {rows = rows} name id valid seed
+    (_, ordered, reversed, fields, footer, ids, _, ok)
+    (cmd, t, stamp, guard, later, final, grew, target, named, expected, next, seq, prior, hash, checked-hash, pin, result) =
+  let extended : Seeded later final =
+        (grew.1 seed.0, grew.0 [] 0 seed.1, grew.0 (literal "main") 1 seed.2) in
+  let lifted = lift-rows grew.0 fields in
+  let (last, found, complete) = wire-head extended lifted name in
+  let tip : token final (last-id name [] events) ≡ some (head cmd.0 rows) =
+        grind_qf only (complete, reversed, named, found) in
+  let empty : head cmd.0 rows ≡ 0 → last-id name [] events ≡ [] =
+        λ eq. unique-token extended.0 (rw eq at tip) extended.1 in
+  let absent : eqb (head cmd.0 rows) 0 ≡ same (last-id name [] events) [] =
+        grind_qf only (tip, extended.1, empty, same-bytes [], equal-bytes (last-id name [] events) []) in
+  let named-ref = nonempty-token extended named (λ bad. absurd (grind_qf only (valid, bad))) in
+  let next-key : hexword id 64 ≡ true = rw target.4.3 (address-id target.0) in
+  let nz = nonempty-token extended next (λ bad. absurd (grind_qf only (next-key, bad))) in
+  let published = seen-in extended.0 lifted id cmd.2 next nz in
+  let actual = address-id (preimage seal name [] id) in
+  let seal-id = nonempty-token {key = address (preimage seal name [] id)} extended hash
+        (λ bad. absurd (grind_qf only (actual, bad))) in
+  let good = checked rows (length ordered, footer) ids ok in
+  let cursor-seal = field-seal extended.1 lifted in
+  grind_qf only (result, absent, extended.1, expected, pin, named-ref, nz, published, target.6,
+    seq, good.2, good.3, journal-proof.sequence rows good.0, reversed, prior, cursor-seal,
+    seal-id, hash, checked-hash)
