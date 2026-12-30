@@ -3300,3 +3300,58 @@ cli-reopen {path} exit = elim (cli-preflight {path = path} {cmd = T.Recover} ref
               (exact, rw exact at sent))
       ])
   ]
+
+-- An empty payload is a success response. Absence is an error with
+-- status 1 even if the diagnostic itself cannot be delivered.
+abbrev pub FileReply : Option Bytes → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+FileReply none closed end answer status = Rejected (literal "unknown key") 1 closed end answer status
+FileReply (some bytes) closed end answer status =
+  (answer ≡ Ok bytes) × Delivered (1, bytes, 0) closed end status
+
+file-reply : {closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  (v : Option Bytes) → answer ≡ contents.reply v →
+  Delivered (response answer (λ e. e)) closed end status → FileReply v closed end answer status
+file-reply none eq sent = rejected (literal "unknown key") eq sent refl grind_qf
+file-reply (some bytes) eq sent = (eq, rw eq at sent)
+
+-- Classify a fresh process without assuming success, a specific token
+-- numbering or prior recovery. Only published IDs enter object lookup.
+pub cli-cat-reopen : {path id q : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Cat id q)) start end status →
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    ((bytes : Bytes) (old disk : FileMap) (valid : reopen.Valid bytes old) →
+     ExtendsFiles old disk → Reading fd acquired done bytes disk →
+     ((published-in id false valid.0 ≡ false →
+       Rejected (literal "unpublished snapshot") 1 closed end answer status) ×
+      (published-in id false valid.0 ≡ true →
+       (v : Option Bytes) × (contents.read-file disk id q ≡ some v) × FileReply v closed end answer status)))))
+cli-cat-reopen {path} {id} {q} exit = elim (cli-preflight {path = path} {cmd = T.Cat id q} refl exit) [
+    inl early ↦ absurd (grind_qf only early.1)
+  | inr (_, _, closed, answer, accepted, sent, ran) ↦
+      (closed, answer, sent, elim ran [
+        inl (error, failed, reason) ↦ inl (error, rw accepted.0 at failed, reason)
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, rw accepted.0 at attached, close,
+            λ bytes old disk valid grow reads. elim locked [
+              inl (error, failed, _, _, _) ↦
+                absurd (cannot-refuse {error = error} bytes disk (reopen.extras {bytes = bytes} valid grow) reads failed)
+            | inr (read, loaded, events, _, _, _, rows, _, names, _, table, journal, walked,
+                  seed, facts, dispatch, _, _, _) ↦
+                let walk = cat-walk {source = (names, table)} {dir = fd} {pending = []} {rows = rows}
+                  {id = id} {path = q} {before = loaded} {after = done} {answer = answer} dispatch.1 in
+                let files = reads read _ journal.1 (joined walked walk) in
+                let eq : valid.0 ≡ events = grind_qf only (files.0, journal.2, valid.3) in
+                ((λ absent. (unpublished-cat id q seed facts.0 dispatch.1 sent (rw eq at absent)).1),
+                 λ published.
+                   let known = known-id facts.0 id (rw eq at published) in
+                   let graph = reachable.preserved {events = valid.0} valid.4 grow id published in
+                   let (v, at, exact) = contents.answered {source = (names, table)} {rows = rows}
+                     disk id q known graph (io-proof.within files.2 walked still) dispatch.1 in
+                   (v, at, file-reply v exact sent))
+            ])
+      ])
+  ]

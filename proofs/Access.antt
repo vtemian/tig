@@ -213,13 +213,13 @@ pub root-walk : {dir : ℕ} {pending : Entries} {rows : List Entry} {id : Bytes}
 root-walk (_, inl (_, same, _)) = rw same still
 root-walk {answer = answer} (_, inr (_, read)) = decoded-walk answer read
 
-child-walk : {dir : ℕ} {pending bucket : Entries} {path : Bytes}
+pub child-walk : {dir : ℕ} {pending bucket : Entries} {path : Bytes}
   {before after : List Exchange} {answer : Result Bytes Bytes} →
   Child dir pending bucket path before after answer → Walk dir before after
 child-walk (inl (_, same, _)) = rw same still
 child-walk {answer = answer} (inr (_, _, read)) = decoded-walk answer read
 
-searched-walk : {dir : ℕ} {pending tree : Entries} {path : Bytes}
+pub searched-walk : {dir : ℕ} {pending tree : Entries} {path : Bytes}
   {before after : List Exchange} {answer : Result Bytes Bytes} →
   Searched dir pending tree path before after answer → Walk dir before after
 searched-walk (inl (_, same, _)) = rw same still
