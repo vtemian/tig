@@ -176,6 +176,10 @@ test-replay:
 	printf '%s\n' journal "$$base" "$$tip" "$$tip" "$$bucket" "$$blob" | cmp - <(files); \
 	traced cat "$$base" k && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
 	printf 'unknown key\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" "$$base" | cmp - <(files); \
+	{ printf 'snapshot\0@\0\0\0\0\0\0\0%s' "$$base"; printf '\0%.0s' {1..8}; } >"$$d/private"; \
+	orphan=$$(sha256sum "$$d/private" | cut -d' ' -f1); test ! -e "$$dir/$$orphan"; mv "$$d/private" "$$dir/$$orphan"; \
+	traced cat "$$orphan" k && exit 1 || test $$? = 1; test ! -s "$$d/out"; \
+	printf 'unpublished snapshot\n' | cmp - "$$d/err"; printf '%s\n' journal "$$base" "$$tip" | cmp - <(files); \
 	cmp "$$dir/journal" "$$d/prior"; mv "$$dir/$$base" "$$d/old"; traced head main && exit 1 || test $$? = 1; \
 	printf '%s\n' journal "$$base" | cmp - <(files); test ! -s "$$d/out"; \
 	printf 'missing object\n' | cmp - "$$d/err"; mv "$$d/old" "$$dir/$$base"; \

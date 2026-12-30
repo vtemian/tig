@@ -174,7 +174,7 @@ pub tree-impl-Store-prepare_edit-io-returns-in_err-root {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-returns-in_err-root-goal {𝓁}
 tree-impl-Store-prepare_edit-io-returns-in_err-root k =
   let read = rw k.in_err-root.is at k.root-root.ensures.io in
-  record { plain = grind auto; io = (root-walk read.0, inl read); }
+  record { plain = grind auto; io = (root-walk read.0, inl (read.0, read.1)); }
 
 pub tree-impl-Store-prepare_edit-io-prefetch-inputs-always {𝓁} :
   needs.tree-impl-Store-prepare_edit-io-prefetch-inputs-always-goal {𝓁}

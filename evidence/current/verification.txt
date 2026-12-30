@@ -1,15 +1,15 @@
-revision 18f7e024ebe48f78b9ed097e632381bab17ddf45
-tree d2485893782d8d1ca6eb4f9001dcfef9c0823fb0
+revision 687df8878a1b4485330a3aaddd4b84859b641ad7
+tree 0b41ddcd5341e3e4190d3be2ac5ecc1ba4e9f493
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux aarch64, x86_64 compiler and executable under QEMU_CPU=max
 theorem + verdict exit 0
-Wed Dec 30 03:29:05 UTC 2026
+Wed Dec 30 04:35:33 UTC 2026
 99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 8072f1dc2627798e4cf5b29daf9295abf92e5f39ffd80943e3cdd508c43a7190  kernel
-e42e026b1bd38e88b0f234010c0cd533eb8314a7bfb1a3a257f1f72ae344d26e  kernel.theorem
+517a147d87da44df771f6a8766363355ba1bb2747f518a3e6ddeaa64ddc0c0c8  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {

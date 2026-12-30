@@ -2025,13 +2025,20 @@ Looking dir pending rows id path before now =
    Root dir pending rows id before middle (Ok (first, second, tree)) ×
    Searching dir pending tree path middle now)
 
-abbrev pub Looked : ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
+-- Bind both outcomes of the publication check to the caller's ID.
+-- Even a failed lookup must use the token interned for that spelling.
+abbrev pub Identified : Dictionary → Bytes → ℕ → Type 0
+Identified source id n =
+  (next : Dictionary) × Preserves source next × (token next.1 id ≡ some n)
+
+abbrev pub Looked : Dictionary → ℕ → Entries → List Entry → Bytes → Bytes → List Exchange → List Exchange →
   Result Bytes Bytes → Type 0
-Looked dir pending rows id path before after answer =
-  ((error : Bytes) × Root dir pending rows id before after (Err error) × (answer ≡ Err error)) ⊎
+Looked source dir pending rows id path before after answer =
+  ((error : Bytes) × (root : Root dir pending rows id before after (Err error)) ×
+   Identified source id root.0 × (answer ≡ Err error)) ⊎
   ((middle : List Exchange) × (first second : Bytes) × (tree : Entries) ×
-   Root dir pending rows id before middle (Ok (first, second, tree)) ×
-   Searched dir pending tree path middle after answer)
+   (root : Root dir pending rows id before middle (Ok (first, second, tree))) ×
+   Identified source id root.0 × Searched dir pending tree path middle after answer)
 
 -- Visit changes in map order, reading an old bucket once per distinct
 -- address. A skipped read requires an absent slot or a cache hit.
@@ -2456,7 +2463,7 @@ Dispatched dir pending batch rows prefix seal names table (T.Edit name expected 
 Dispatched dir pending batch rows prefix seal names table (T.Merge name expected incoming guard) _ start end =
   Replied (Merged (names, table) dir pending batch rows prefix seal name expected incoming guard start end)
 Dispatched dir pending _ rows _ _ names table (T.Cat id path) _ start end =
-  λ answer. PublishedRoot (names, table) rows id answer × Looked dir pending rows id path start end answer
+  λ answer. PublishedRoot (names, table) rows id answer × Looked (names, table) dir pending rows id path start end answer
 Dispatched dir pending _ rows _ _ names table (T.List id) _ start end =
   λ answer. PublishedRoot (names, table) rows id answer × Walk dir start end ×
             MapReply (Manifest dir pending rows id start end) (BrokenManifest dir pending rows id start end) answer

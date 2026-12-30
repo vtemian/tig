@@ -469,10 +469,9 @@ copy falls outside those rules and can pass recovery.
   ID. No other bucket needs to be present for that result. For a closed
   snapshot, every path has a definite answer, either absence or bytes.
   The answer persists through any extension of the object map.
-  `Readback` specializes this result to a later successful `cat` of
-  that ID and path. The file observations must agree with the extended
-  image. The stdout payload must then be the same, and absence rules
-  out a successful exit. This does not guarantee a read will succeed.
+  `Readback` retains that answer in every extension and connects a
+  successful `cat` to the stored bytes. The stronger `cli-cat-after`
+  result below also covers absence and unsuccessful exits.
   `cli-list` gives the manifest and ordered
   JSON bytes with LF. Under stable reads, [the listing proof](proofs/Flatten.antt)
   establishes closure of the requested snapshot. It proves that the
@@ -760,6 +759,24 @@ copy falls outside those rules and can pass recovery.
   remaining scan produces the exact JSON ref map with LF. `Delivered`
   gives complete stdout with status 0 or the written prefix and
   remaining suffix on output failure with status 1.
+* [Reading a receipt](proofs/Lib.antt) covers any normal exit of
+  `cat`. The root check binds the token it tested to the supplied ID
+  even on failure. After replay, `unpublished-cat` proves that an ID
+  outside the journal yields `unpublished snapshot` and status 1
+  without further object I/O. For published IDs [`answered`](proofs/Contents.antt)
+  follows the selected slot, bucket entry and blob. Under the same
+  lock, journal and object assumptions as `cli-reopen`, `cli-cat-reopen`
+  rules out a spurious rejection. An absent path yields `unknown key`
+  and status 1 even if stderr fails. A present path produces its
+  unframed bytes, including an empty reply for an empty blob. Stdout
+  delivery can still fail.
+  Successful `put`, `rm`, `snapshot` and `merge` receipts now give
+  `Retained` and `Readback` for the same installed image and ID.
+  `cli-cat-after` composes them with a fresh process. For either
+  restart choice after any finite modeled continuation, a locked
+  reader of that version gets the writer's per-path answer, even
+  after the ref moves. No successful exit or prior recovery is
+  required of this reader.
 * [SHA-256](src/hash.rt) is checked against the [streaming model](specs/Lib.antt).
   The [proof](proofs/Hash.antt) and [invariants](proofs/Invariants.antt)
   cover the 16 seeded words, schedule expansion, 64 rounds, feed-forward,
@@ -871,8 +888,9 @@ copy falls outside those rules and can pass recovery.
 2. **Storage refinement.** The planner proof covers the complete edit map.
    The byte-level graph proof covers snapshot, bucket and blob
    reachability and per-path contents at installation, including the
-   three merge inputs. The readback theorem assumes a later stable
-   view that preserves the installed files. The stored history proof
+   three merge inputs. Readback across restarts requires the later
+   process to acquire the lock and read the selected journal and its
+   intact objects. The stored history proof
    covers receipts across subsequent dispatches and modeled crashes
    under the lock, file and persistence assumptions above. The numeric
    transaction proof now covers successful exits of all six writers.
@@ -926,7 +944,7 @@ make test
 
 ## Evidence
 
-[Runtime 18f7e02](https://github.com/vtemian/tig/tree/18f7e024ebe48f78b9ed097e632381bab17ddf45)
+[Runtime 687df88](https://github.com/vtemian/tig/tree/687df8878a1b4485330a3aaddd4b84859b641ad7)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -934,7 +952,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/editstage2` the extraction.
+call tables, `inputs` the build inputs and `out/retained3` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1028,7 +1046,9 @@ one journal open followed by one open per snapshot during `head`.
 A bad header stops before object access and a missing first snapshot
 stops before the second. A successful `cat` then opens the selected
 snapshot, bucket and blob with names computed independently. A missing
-slot stops at the snapshot. A separate recovery fixture has four
+slot stops at the snapshot. The test also installs a correctly hashed
+snapshot outside the journal. `cat` rejects it without opening it.
+A separate recovery fixture has four
 distinct snapshots and a duplicate branch tip. It checks all 16
 repository file opens, one for the journal, two per snapshot, one
 per distinct bucket (four) and one per distinct blob (three).

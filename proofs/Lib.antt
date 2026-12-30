@@ -84,7 +84,7 @@ from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, M
 from Rattle.kernel.specs use ref-map, wire-refs, remember, root-map, wire-roots, RootScan
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
-from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
+from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot, Looked
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log
 pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
@@ -980,19 +980,20 @@ Readback disk id q value =
    JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded × Walk fd loaded done ×
    Answered (closing fd) done closed status × WritesOn 1 payload closed end [] ×
    (bytes_out 1 end ≡ bytes_out 1 closed ++ payload) ×
-   ((final : FileMap) → ExtendsFiles disk final → Stable fd loaded done final → value ≡ some payload))
+   ((final : FileMap) → ExtendsFiles disk final → Stable fd loaded done final → value ≡ some payload)) ×
+  ((final : FileMap) → ExtendsFiles disk final → contents.read-file final id q ≡ some value)
 
 pub readback : (disk : FileMap) (id q : Bytes) → reachable.Snapshot disk id →
   (value : Option Bytes) × Readback disk id q value
 readback disk id q snapshot =
   let (value, at, later) = contents.retained disk id q snapshot in
-  (value, (at, λ path start end success.
+  (value, (at, (λ path start end success.
     let (fd, acquired, read, loaded, done, closed, status, events, tail, prefix,
          attached, journal, replay, _, _, _, _, _, _, _, _, payload, walked, close,
          _, _, _, _, _, _, actual, wrote, out) = cli-cat {path = path} {id = id} {key = q} success in
     (fd, acquired, read, loaded, done, closed, status, events, tail, prefix, payload, attached,
      journal, replay, walked, close, wrote, out,
-     λ final growth stable. grind_qf only (later final growth, actual final stable))))
+     λ final growth stable. grind_qf only (later final growth, actual final stable))), later))
 
 pub cli-list : {path id : Bytes} {start end : List Exchange} →
   Exited (T.Repository path (T.List id)) start end 0 →
@@ -2033,6 +2034,46 @@ applied-edit {fd} {read} {loaded} {before} {staged} {built} {authorized} {instal
       {names = approval.4} {table = approval.5} s final base db rows e approval.3 checked receipt
       approval.7 written.2 kept approval.10 (stored.2, stored.3) target loaded.3.0 prepared.3 hashes.0 approval.16))
 
+-- Each possible restart version retains the installed bytes and an
+-- accepted journal containing the receipt, even after later updates.
+abbrev pub Available : FileMap → Bytes → power.Version → Type 0
+Available installed receipt version =
+  (valid : reopen.Valid version.0 version.1) × ExtendsFiles installed version.1 ×
+  (published-in receipt false valid.0 ≡ true)
+
+abbrev pub Retained : FileMap → Bytes → Bytes → Type 0
+Retained installed bytes receipt =
+  (later : power.State) → power.Run (bytes, installed) later →
+  Available installed receipt later.0 × Available installed receipt later.1
+
+carried : (id : Bytes) (seen : Bool) (xs ys : List WireEvent) →
+  published-in id seen xs ≡ true → published-in id seen (xs ++ ys) ≡ true
+carried id seen [] ys live = grind_qf only (live, closure.still-published id ys)
+carried id seen (e ∷ xs) ys live = carried id (cond (same e.2 id) true seen) xs ys live
+
+retained : {source final : Dictionary} {rows : List Entry} {row : Entry} {old installed : FileMap} →
+  (prefix : Bytes) (events : List WireEvent) (seal name expected receipt : Bytes) →
+  (written : Extended prefix events seal name expected receipt source rows final row) →
+  InstalledUpdate old installed events seal name expected receipt written.5.3 →
+  reachable.Closed old events → correspondence.Admits old events →
+  Retained installed (update prefix seal name expected receipt) receipt
+retained {source} {final} {rows} {row} {installed = installed}
+    prefix events seal name expected receipt written files closed prior later run =
+  let paths = power.both run in (live later.0 paths.0, live later.1 paths.1)
+  where
+    live : (v : power.Version) →
+      power.Follows (update prefix seal name expected receipt, installed) v → Available installed receipt v
+    live v path =
+      let kept = continuity.survived {source = source} {final = final} {rows = rows} {row = row}
+        prefix events seal name expected receipt written files closed path in
+      let initial = reopen.installed {source = source} {final = final} {rows = rows} {row = row}
+        prefix events seal name expected receipt written files closed prior in
+      let valid = reopen.continued initial path in
+      let e = wire-event seal name expected receipt in
+      let eq : valid.0 ≡ (events ++ [ e ]) ++ kept.1.0 = grind_qf only (valid.3, kept.1.3) in
+      (valid, kept.0, rw eq (carried receipt false (events ++ [ e ]) kept.1.0
+        (rw (reachable.last receipt false events e, same-bytes receipt) refl)))
+
 -- Snapshot, put and rm share everything after conversion to a plan.
 -- The input mode distinguishes a zero-byte stdin from no read at all.
 abbrev pub PatchReceipt : Bytes → Bytes → Bytes → Bool → (Bytes → Option Patch) →
@@ -2065,6 +2106,10 @@ PatchReceipt path name expected reads parse start end =
     (q : Bytes) → (prior : Option Bytes) × (contents.read-file (image authorized) expected q ≡ some prior) ×
     Readback (image installed) receipt q (payloads.update q prior edits)) ×
   Installs loaded events seal name expected receipt written.5.3 files ×
+  ((image : Trace → FileMap) → Stable fd read loaded (image authorized) →
+    Stable fd loaded authorized (image authorized) → Honors image files → Bounded (image installed) →
+    reachable.Closed (image authorized) events →
+    Retained (image installed) (update prefix seal name expected receipt) receipt) ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 
 patch-receipt : {path name expected : Bytes} {reads : Bool} {start end : List Exchange} →
@@ -2099,6 +2144,10 @@ patch-receipt {name = name} {expected} parse dup {fd} {payload} {ready = ready} 
   let tokens = projected {prior = []} {xs = blob-ids objects ++ (bucket-ids tree.9 ++ [ receipt ])} ids approval.6.0 in
   let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt []
      (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval in
+  let installs : Installs loaded events seal name expected receipt written.0.5.3 files =
+    rw written.1 (connect {events = events} {seal = seal} {name = name}
+      {expected = expected} {files = files} stored.0
+        (λ image stable honors small closed. (graph image stable honors small closed).0)) in
   (fd, payload, receipt, ready, acquired, read, loaded, staged, built, authorized, installed, done,
    events, tail, seal, prefix, rows, original, names, initial, table, changes, objects, overlay, pending,
    blobs, checked, source, input, attached, journal, seed, facts,
@@ -2131,9 +2180,12 @@ patch-receipt {name = name} {expected} parse dup {fd} {payload} {ready = ready} 
      let (value, reads) = readback final receipt q published in
      let exact : value ≡ payloads.update q prior edits = grind_qf only (reads.0, after) in
      (prior, before, rw exact at reads)),
-   rw written.1 (connect {events = events} {seal = seal} {name = name}
-     {expected = expected} {files = files} stored.0
-       (λ image stable honors small closed. (graph image stable honors small closed).0)),
+   installs,
+   (λ image replay stable honors small closed.
+     retained {source = (names, table)} {final = (approval.4, approval.5)} {rows = rows}
+       {row = (approval.0, approval.1, approval.2)}
+       prefix events seal name expected receipt written.0 (installs image stable honors small)
+       closed (cache-admits seed facts (image authorized) replay)),
    order, (closed, status, close, rw line at wrote, rw line at out))
 
 pub cli-snapshot : {path name expected : Bytes} {start end : List Exchange} →
@@ -2322,6 +2374,10 @@ pub cli-merge : {path name expected incoming : Bytes} {guard : Option Bytes} {st
     three.Outcome (image installed) inputs.2 expected incoming receipt ×
     MergeReadback (image installed) inputs.2 expected incoming receipt) ×
   Installs planned events seal name expected receipt written.5.3 files ×
+  ((image : Trace → FileMap) → Stable fd read loaded (image authorized) →
+    Stable fd planned authorized (image authorized) → Honors image files → Bounded (image installed) →
+    reachable.Closed (image authorized) events →
+    Retained (image installed) (update prefix seal name expected receipt) receipt) ×
   JournalOrder fd (update prefix seal name expected receipt) installed done × Receipt fd receipt done end
 cli-merge {path} {name} {expected} {incoming} {guard} success =
   let (fd, _, acquired, read, loaded, done, closed, status, _, _, events, tail, seal, prefix,
@@ -2345,6 +2401,10 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
   let tokens = projected {prior = []} {xs = bucket-ids tree.9 ++ [ receipt ]} ids approval.6.0 in
   let written = extend {pending = pending} {batch = checked} prefix seal name expected receipt (required-id guard)
      (open-prefix journal seed facts.0) growth named (grind_qf only matched.0) approval in
+  let installs : Installs planned events seal name expected receipt written.0.5.3 files =
+    rw written.1 (connect {events = events} {seal = seal} {name = name}
+      {expected = expected} {files = files} stored.0
+        (λ image stable honors small closed. (graph image stable honors small closed).0)) in
   (fd, receipt, acquired, read, loaded, planned, built, authorized, installed, done, events, tail, seal,
    prefix, rows, original, names, initial, table, changes, pending, checked, source,
    grind_qf only (attached, accepted), journal, seed, facts, matched.0, matched.1,
@@ -2367,9 +2427,12 @@ cli-merge {path} {name} {expected} {incoming} {guard} success =
      let published = history.0 receipt (rw (reachable.last receipt false events event, same-bytes receipt) refl) in
      (outcome, merge-readback (image installed) inputs.2 expected incoming receipt
        (kept inputs.2 inputs.11.2) (kept expected inputs.9.2) (kept incoming inputs.10.2) published outcome)),
-   rw written.1 (connect {events = events} {seal = seal} {name = name}
-     {expected = expected} {files = files} stored.0
-       (λ image stable honors small closed. (graph image stable honors small closed).0)), order,
+   installs,
+   (λ image replay stable honors small closed.
+     retained {source = (names, table)} {final = (approval.4, approval.5)} {rows = rows}
+       {row = (approval.0, approval.1, approval.2)}
+       prefix events seal name expected receipt written.0 (installs image stable honors small)
+       closed (cache-admits seed facts (image authorized) replay)), order,
    (closed, status, close, rw line at wrote, rw line at out))
 
 -- Once the journal has opened, a stale, well-formed expectation rules
@@ -2516,6 +2579,26 @@ known-id {rows = rows} (_, ordered, reversed, fields, footer, ids, _, ok) id pub
   let audited = (checked rows (length ordered, footer) ids ok).0 in
   let (i, named, present) = parents.locate fields (rw (← reversed) audited) id published refl in
   (i, named, grind_qf only (reversed, present))
+
+-- An unpublished spelling must stop before any lookup, including when
+-- an object file happens to be present under the requested name.
+pub unpublished-cat : {fd : ℕ} {loaded done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  (id q : Bytes) → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  Looked (names, table) fd [] rows id q loaded done answer →
+  Delivered (response answer (λ e. e)) closed end status → published-in id false events ≡ false →
+  (done ≡ loaded) × Rejected (literal "unpublished snapshot") 1 closed end answer status
+unpublished-cat _ _ _ _ (inl (_, (_, inl (_, stop, reason)), _, err)) sent _ =
+  (stop, rejected (literal "unpublished snapshot") (grind_qf only (reason, err)) sent refl grind_qf)
+unpublished-cat id _ seed replay (inl (_, (i, inr (seen, _)), (next, grow, named), _)) _ missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
+unpublished-cat _ _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _, _)) _ _ = absurd grind_qf
+unpublished-cat id _ seed replay (inr (_, _, _, _, (i, inr (seen, _)), (next, grow, named), _)) _ missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
 
 -- A second check in the editor cannot contradict the first. On an
 -- intact preflight the editor can only fail during preparation, reject
@@ -3280,3 +3363,93 @@ cli-reopen {path} exit = elim (cli-preflight {path = path} {cmd = T.Recover} ref
               (exact, rw exact at sent))
       ])
   ]
+
+-- An empty payload is a success response. Absence is an error with
+-- status 1 even if the diagnostic itself cannot be delivered.
+abbrev pub FileReply : Option Bytes → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+FileReply none closed end answer status = Rejected (literal "unknown key") 1 closed end answer status
+FileReply (some bytes) closed end answer status =
+  (answer ≡ Ok bytes) × Delivered (1, bytes, 0) closed end status
+
+file-reply : {closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  (v : Option Bytes) → answer ≡ contents.reply v →
+  Delivered (response answer (λ e. e)) closed end status → FileReply v closed end answer status
+file-reply none eq sent = rejected (literal "unknown key") eq sent refl grind_qf
+file-reply (some bytes) eq sent = (eq, rw eq at sent)
+
+-- Classify a fresh process without assuming success, a specific token
+-- numbering or prior recovery. Only published IDs enter object lookup.
+pub cli-cat-reopen : {path id q : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path (T.Cat id q)) start end status →
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    ((bytes : Bytes) (old disk : FileMap) (valid : reopen.Valid bytes old) →
+     ExtendsFiles old disk → Reading fd acquired done bytes disk →
+     ((published-in id false valid.0 ≡ false →
+       Rejected (literal "unpublished snapshot") 1 closed end answer status) ×
+      (published-in id false valid.0 ≡ true →
+       (v : Option Bytes) × (contents.read-file disk id q ≡ some v) × FileReply v closed end answer status)))))
+cli-cat-reopen {path} {id} {q} exit = elim (cli-preflight {path = path} {cmd = T.Cat id q} refl exit) [
+    inl early ↦ absurd (grind_qf only early.1)
+  | inr (_, _, closed, answer, accepted, sent, ran) ↦
+      (closed, answer, sent, elim ran [
+        inl (error, failed, reason) ↦ inl (error, rw accepted.0 at failed, reason)
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, rw accepted.0 at attached, close,
+            λ bytes old disk valid grow reads. elim locked [
+              inl (error, failed, _, _, _) ↦
+                absurd (cannot-refuse {error = error} bytes disk (reopen.extras {bytes = bytes} valid grow) reads failed)
+            | inr (read, loaded, events, _, _, _, rows, _, names, _, table, journal, walked,
+                  seed, facts, dispatch, _, _, _) ↦
+                let walk = cat-walk {source = (names, table)} {dir = fd} {pending = []} {rows = rows}
+                  {id = id} {path = q} {before = loaded} {after = done} {answer = answer} dispatch.1 in
+                let files = reads read _ journal.1 (joined walked walk) in
+                let eq : valid.0 ≡ events = grind_qf only (files.0, journal.2, valid.3) in
+                ((λ absent. (unpublished-cat id q seed facts.0 dispatch.1 sent (rw eq at absent)).1),
+                 λ published.
+                   let known = known-id facts.0 id (rw eq at published) in
+                   let graph = reachable.preserved {events = valid.0} valid.4 grow id published in
+                   let (v, at, exact) = contents.answered {source = (names, table)} {rows = rows}
+                     disk id q known graph (io-proof.within files.2 walked still) dispatch.1 in
+                   (v, at, file-reply v exact sent))
+            ])
+      ])
+  ]
+
+-- Compose the writer's exact path value with the later reader's exit.
+-- The same reader trace can be checked against either restart choice.
+abbrev pub ReadsVersion : ℕ → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ →
+  Option Bytes → power.Version → Type 0
+ReadsVersion fd acquired done closed end answer status value v =
+  (disk : FileMap) → ExtendsFiles v.1 disk → Reading fd acquired done v.0 disk →
+  FileReply value closed end answer status
+
+pub cli-cat-after : {path : Bytes} {start end : Trace} {status : ℕ} →
+  (installed : FileMap) (journal id q : Bytes) (value : Option Bytes) →
+  Retained installed journal id → Readback installed id q value →
+  Exited (T.Repository path (T.Cat id q)) start end status →
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    ((later : power.State) → power.Run (journal, installed) later →
+     ReadsVersion fd acquired done closed end answer status value later.0 ×
+     ReadsVersion fd acquired done closed end answer status value later.1)))
+cli-cat-after {path} {end = end} {status} installed journal id q value kept bytes exit =
+  let (closed, answer, sent, ran) = cli-cat-reopen {path = path} {id = id} {q = q} exit in
+  (closed, answer, sent, elim ran [
+    inl error ↦ inl error
+  | inr (fd, acquired, done, result, attached, close, reading) ↦
+      let check : (v : power.Version) → Available installed id v →
+            ReadsVersion fd acquired done closed end answer status value v =
+        λ v available disk grow reads.
+          let (actual, found, result) = (reading v.0 v.1 disk available.0 grow reads).1 available.2 in
+          let exact : actual ≡ value = grind_qf only (found, bytes.2 disk (grow-files available.1 grow)) in
+          rw exact at result in
+      inr (fd, acquired, done, result, attached, close,
+        λ later run. let both = kept later run in (check later.0 both.0, check later.1 both.1))
+  ])

@@ -1,14 +1,16 @@
-from RattleGenerated.Prelude use ThisTarget, Ok
+from RattleGenerated.Prelude use ThisTarget, Ok, Err, Result
 mod Contents ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
-from Rattle.kernel.specs use Bytes, Entries, Entry, Looked, still, joined
+from Rattle.kernel.specs use Dictionary, Bytes, Entries, Entry, Looked, still, joined
 from Rattle.kernel.specs use same, slot, address, find-path, decode-snapshot, validate-bucket, decode-blob
-from Rattle.kernel.crate.proofs.Access use decoded-walk
+from Rattle.kernel.crate.proofs.Access use decoded-walk, child-walk, searched-walk
+from Rattle.kernel.specs use Child, Searched, Known, literal
+from Rattle.kernel.crate.proofs.Readability use Reads, within, readable-root, decoded
 from Rattle.kernel.crate.proofs.Recovery use Trace, All, lookup-covered
 from Rattle.kernel.crate.proofs.Files use Files, Stable, between, inspect, Extends
 from Rattle.kernel.crate.proofs.Reachable use Object, Blob, Bucket, Snapshot
-from Rattle.kernel.crate.proofs.Query use cases, lookup-id, by-id, remembered
+from Rattle.kernel.crate.proofs.Query use cases, lookup-id, by-id, remembered, get
 from Rattle.kernel.crate.proofs.LogCodec use same-self
 from Rattle.std.specs.Lemmas.Io use take-drop
 from Rattle.kernel.crate.proofs.Recovery use equal-bytes
@@ -43,16 +45,16 @@ body disk id raw payload (hit, hash) parsed =
 
 -- Use only the three actual reads. A successful cat need not have
 -- observed any of the other children of this snapshot.
-pub observed : {dir : ℕ} {rows : List Entry} {before after : Trace} →
-  (id q payload : Bytes) → Looked dir [] rows id q before after (Ok payload) →
+pub observed : {source : Dictionary} {dir : ℕ} {rows : List Entry} {before after : Trace} →
+  (id q payload : Bytes) → Looked source dir [] rows id q before after (Ok payload) →
   (disk : Files) → Stable dir before after disk → read-file disk id q ≡ some (some payload)
-observed _ _ _ (inl (_, _, bad)) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _)) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inr _), inl (_, _, bad))) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inr _), inr (_, _, inl (_, _, bad)))) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inr _), inr (_, _, inr (_, _, _, inl (_, _, bad))))) _ _ =
+observed _ _ _ (inl (_, _, _, bad)) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _, _)) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), _, inl (_, _, bad))) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), _, inr (_, _, inl (_, _, bad)))) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), _, inr (_, _, inr (_, _, _, inl (_, _, bad))))) _ _ =
   absurd grind_qf
-observed id q payload (inr (_, a, b, tree, (_, inr (_, root)),
+observed id q payload (inr (_, a, b, tree, (_, inr (_, root)), _,
     inr (child, index, inr (_, bucket, node, inr (blob, found, leaf))))) disk stable =
   let first = decoded-walk {pending = []} {parse = decode-snapshot} (Ok (a, b, tree)) root in
   let second = decoded-walk {pending = []} {parse = λ raw. validate-bucket raw (slot q)} (Ok bucket) node in
@@ -120,3 +122,67 @@ identified disk (some id) value found =
       let hash = equal-bytes id (address raw) (grind_qf only (found, read)) in
       let out : value ≡ some payload = grind_qf only (found, read, parsed) in
       ap some (hash ∙ ap address exact) ∙ sym (ap identifier out)
+
+-- An absent path has a diagnostic. An empty blob has a successful
+-- zero-byte response, even if the caller cannot tell from stdout.
+abbrev pub reply : Option Bytes → Result Bytes Bytes
+reply none = Err (literal "unknown key")
+reply (some bytes) = Ok bytes
+
+edge : (P : Bytes → Bytes → Type 0) (xs : Entries) → All P xs →
+  (q id : Bytes) → find-path q xs ≡ some id → P q id
+edge p xs all q id found =
+  let (key, named, exists) = lookup-covered p xs all q (grind_qf only found) in
+  let eq : key ≡ id = grind_qf only (named, found) in rw eq at exists
+
+-- Follow only the two selected edges. Each actual load of an intact
+-- object determines the decoder's result, even on a claimed error.
+answer-blob : {dir : ℕ} {before after : Trace} {answer : Result Bytes Bytes} →
+  (disk : Files) (bucket : Entries) (q : Bytes) → All (Blob disk) bucket →
+  Reads dir before after disk → Child dir [] bucket q before after answer →
+  (v : Option Bytes) × (fetch disk (find-path q bucket) ≡ some v) × (answer ≡ reply v)
+answer-blob _ _ _ _ _ (inl (miss, _, err)) = (none, rw miss refl, err)
+answer-blob {answer = answer} disk bucket q all reads (inr (id, found, read)) =
+  let (raw, bytes, file, parsed) = edge (Blob disk) bucket all q id found in
+  (some bytes, rw found (body disk id raw bytes file parsed),
+   decoded decode-blob bytes reads file parsed answer read)
+
+answer-tree : {dir : ℕ} {before after : Trace} {answer : Result Bytes Bytes} →
+  (disk : Files) (tree : Entries) (q : Bytes) → All (Bucket disk) tree →
+  Reads dir before after disk → Searched dir [] tree q before after answer →
+  (k v : Option Bytes) × (get disk tree q ≡ some k) × (fetch disk k ≡ some v) × (answer ≡ reply v)
+answer-tree _ _ _ _ _ (inl (miss, _, err)) = (none, none, rw miss refl, refl, err)
+answer-tree disk tree q all reads (inr (id, found, inl (error, failed, _))) =
+  let (_, m, file, parsed, _) = edge (Bucket disk) tree all (slot q) id found in
+  let ok = decoded (λ b. validate-bucket b (slot q)) m reads file parsed (Err error) failed in
+  absurd (grind_qf only ok)
+answer-tree disk tree q all reads (inr (id, found, inr (_, bucket, read, child))) =
+  let (raw, m, file, parsed, links) = edge (Bucket disk) tree all (slot q) id found in
+  let parse = λ (b : Bytes). validate-bucket b (slot q) in
+  let first = decoded-walk {pending = []} {id = id} {parse = parse} (Ok bucket) read in
+  let last = child-walk {pending = []} {bucket = bucket} {path = q} child in
+  let ok = decoded parse m (within reads still last) file parsed (Ok bucket) read in
+  let eq : bucket ≡ m = grind_qf only ok in
+  let hash : same id (address raw) ≡ true = grind_qf only (file.1, same-self id) in
+  let (v, value, exact) = answer-blob disk bucket q (rw eq links) (within reads first still) child in
+  (find-path q bucket, v, rw (found, file.0, hash, parsed, eq) refl, value, exact)
+
+pub answered : {source : Dictionary} {dir : ℕ} {rows : List Entry} {before after : Trace}
+    {answer : Result Bytes Bytes} →
+  (disk : Files) (id q : Bytes) → Known source.1 rows id → Snapshot disk id →
+  Reads dir before after disk → Looked source dir [] rows id q before after answer →
+  (v : Option Bytes) × (read-file disk id q ≡ some v) × (answer ≡ reply v)
+answered _ id _ (i, named, present) _ _
+    (inl (_, (_, inl (missing, _, _)), (_, grew, found), _)) =
+  absurd (grind_qf only (present, missing, grew.0 id i named, found))
+answered _ _ _ _ snapshot reads (inl (error, (_, inr (_, bad)), _, _)) =
+  absurd (readable-root {error = error} reads snapshot bad)
+answered _ _ _ _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _, _)) = absurd grind_qf
+answered disk id q _ (raw, x, y, entries, file, parsed, links) reads
+    (inr (_, a, b, tree, (_, inr (_, root)), _, search)) =
+  let first = decoded-walk {pending = []} {id = id} {parse = decode-snapshot} (Ok (a, b, tree)) root in
+  let last = searched-walk {pending = []} {tree = tree} {path = q} search in
+  let ok = decoded decode-snapshot (x, y, entries) (within reads still last) file parsed (Ok (a, b, tree)) root in
+  let eq : tree ≡ entries = grind_qf only ok in
+  let (k, v, path, value, exact) = answer-tree disk tree q (rw eq links) (within reads first still) search in
+  (v, rw (by-id disk id raw x y entries file parsed q, ← eq, path) value, exact)
