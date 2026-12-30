@@ -7,7 +7,7 @@ dialects. The whole-program theorem and no-fallback verdict passed. **The CLI ha
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions, the executable is free of undefined behavior
-and panics. The crate requires `#![never_panics]`. All 135 functions marked
+and panics. The crate requires `#![never_panics]`. All 139 functions marked
 `#[total]` have explicit functional postconditions. The entry point
 has no termination claim. Resource exhaustion can still abort a run.
 
@@ -236,6 +236,15 @@ copy falls outside those rules and can pass recovery.
   it for the writer's entire extended journal. Neither proof needs
   collision resistance. In a separate trial at [e78f674](https://github.com/vtemian/tig/tree/e78f6742b2e5955d627c560f8b34e1b9f85d66ef),
   swapping expected and next in `seal-of` failed at `rows-sealed`.
+* [Snapshot widths](proofs/RoundTrip.antt) allow replay to read the
+  two parents and count slots without constructing a tree for each
+  historical root. `counted` proves that every successful count on
+  arbitrary bytes yields the length of the canonical decoder's map.
+  Strict ordering rules out duplicate keys. The borrowed parser checks
+  both frames, hex alphabets and lengths. If it declines an input,
+  `width` runs the full decoder for the original diagnostic. The
+  `summary` contract covers both outcomes. It makes no claim about
+  how often the fast path succeeds or how long it takes.
 * [Replay](proofs/Lib.antt) constructs a target cache and an ID vector
   together. `Reconstructed` ties both to the same chronological rows,
   replay trace, final name table and recovery check. `cache-source`
@@ -1080,7 +1089,7 @@ make test
 
 ## Evidence
 
-[Runtime 28d887a](https://github.com/vtemian/tig/tree/28d887a944aa1f924cefd2107b10d42bb91dc999)
+[Runtime 5d5e7fc](https://github.com/vtemian/tig/tree/5d5e7fc1556fad5e21e6ec4623bee03a339de24f)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -1088,7 +1097,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/exitfull` the extraction.
+call tables, `inputs` the build inputs and `out/slotsfull` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were

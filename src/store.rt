@@ -407,8 +407,8 @@ impl Store {
               (specs.outcome result (λ e. e.now))
         }
     {
-        let root = codec::snapshot(&self.read(tip)?)?;
-        Ok((3, self.token(&root.first), self.token(&root.second), root.tree.len() as u64))
+        let (first, second, count) = codec::summary(&self.read(tip)?)?;
+        Ok((3, self.token(&first), self.token(&second), count as u64))
     }
 
     #[unconfined]

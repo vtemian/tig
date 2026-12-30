@@ -88,7 +88,8 @@ from Rattle.kernel.specs use ref-map, wire-refs, remember, root-map, wire-roots,
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed, Recorded
 from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot, Looked
-from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log
+from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log, id-text, slot-text
+from Rattle.kernel.crate.proofs.RoundTrip use counted
 pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
 from Rattle.kernel.crate.proofs.Access use grow-both, keep-both
@@ -425,6 +426,18 @@ patch-impl-Parser-a-unicode-returns-else-from_u32 k =
 pub patch-impl-Parser-a-unicode-returns {𝓁} : patch-impl-Parser-a-unicode-returns-goal {𝓁}
 patch-impl-Parser-a-unicode-returns k =
   grind (auto, k.from_u32-ch.ensures.value k.in-Some-from_u32.field-0)
+
+pub codec-slot_pair-returns {𝓁} : needs.codec-slot_pair-returns-goal {𝓁}
+codec-slot_pair-returns k =
+  let key = k.in_ok-key.field-0.0.now in
+  let value = k.in_ok-value.field-0.0.now in
+  let slot = slot-text key (grind auto) in
+  let id = id-text value (grind auto) in
+  grind (auto, slot.1, id.1)
+
+pub codec-width-returns-in-Some {𝓁} : needs.codec-width-returns-in-Some-goal {𝓁}
+codec-width-returns-in-Some k =
+  counted k.args.bytes.now k.in-Some.field-0 (grind auto)
 
 pub codec-impl-Reader-a-text-returns {𝓁} : codec-impl-Reader-a-text-returns-goal {𝓁}
 codec-impl-Reader-a-text-returns k =
