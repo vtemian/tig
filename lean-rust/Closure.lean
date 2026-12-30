@@ -98,7 +98,8 @@ theorem edit_closed {f v name expected incoming g batch changes p}
     (fresh : Fresh f batch) (parent : TreeBacked f expected)
     (ok : Probe.inspect f (View.edit v name expected incoming g batch changes) = .ok p)
     (inj : Function.Injective utf8) (limit : BoundedObjects (overlay f p.batch)) :
-    TreeBacked (overlay f p.batch) p.row.next ∧ batch ⊆ p.batch := by
+    TreeBacked (overlay f p.batch) p.row.next ∧ batch ⊆ p.batch ∧
+      Authenticated (overlay f p.batch) p.row.next p.target := by
   unfold View.edit at ok
   obtain ⟨s,root,h⟩ := Probe.sequence ok
   unfold View.root at root
@@ -127,7 +128,7 @@ theorem edit_closed {f v name expected incoming g batch changes p}
     have keep := final.grows more
     have same := snapshot_equal inj ((snapshot_link read).1.unique disk)
       ((snapshot_link read).1.flush.size limit)
-    refine ⟨⟨p.target,flush_snapshot read,?_⟩,sub.trans more⟩
+    refine ⟨⟨p.target,flush_snapshot read,?_⟩,sub.trans more,flush_snapshot read⟩
     rw [same]
     intro edge mem
     obtain ⟨items,childRead⟩ := each_bucket (tree := sortedByKey tree) (b := b) checked edge mem
