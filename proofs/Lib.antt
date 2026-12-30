@@ -144,7 +144,7 @@ from Rattle.core.specs.Lemmas.Traits.Cmp use by_ordering
 from Rattle.kernel.specs use agrees, Edited, Candidate, BuiltEdit, Dictionary, Authorized, Installed, update
 from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, JournalOrder
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
-from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited
+from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited, Loaded, journal-file
 from Rattle.kernel.specs use Started, Dispatched, is-init
 from Rattle.kernel.specs use mode, Opened, Delivered, response, lined
 from Rattle.kernel.crate.proofs.Dispatch use repository-success, accepted-case
@@ -3061,4 +3061,84 @@ cli-durable {path} {cmd} {name} {expected} writer success =
        acknowledgement prefix seal name expected id (is-init cmd) acquired read action,
        (closed, status, close, rw exact at wrote, rw exact at out))
     ]
+  ]
+
+-- Assumptions only on actual loads. The journal must return its live
+-- bytes. Existing objects are readable and all observed files stable.
+abbrev pub Reading : ℕ → Trace → Trace → Bytes → FileMap → Type 0
+Reading fd acquired done bytes disk =
+  (read : Trace) (result : Result (Option Bytes) ℕ) →
+  Loaded fd journal-file acquired read result → Walk fd read done →
+  (result ≡ Ok (some bytes)) × Stable fd read done disk × io-proof.Reads fd read done disk
+
+no-bad : (rows : List Entry) → audit rows ≡ true → BadRow rows → ⊥
+no-bad rows ok (later, prior, row, eq, _, bad) = bad (check later (rw eq at ok))
+  where
+    check : (more : List Entry) → audit (more ++ (row ∷ prior)) ≡ true →
+      decide (cursor prior) row (observe row prior) 0 ≡ 1
+    check [] valid = (journal-proof.split row prior valid).0
+    check (r ∷ rest) valid = check rest (journal-proof.split r (rest ++ (row ∷ prior)) valid).1
+
+-- The three causes of load failure are exhaustive. The final case
+-- uses the new process's actual table, cache and rejected row.
+pub cannot-refuse : {fd : ℕ} {acquired done : Trace} {error : Bytes} →
+  (bytes : Bytes) (disk : FileMap) → reopen.Valid bytes disk →
+  Reading fd acquired done bytes disk → Unloaded fd acquired done error → ⊥
+cannot-refuse _ _ _ reads (inl (inl (inl (_, load, _)))) =
+  absurd (grind_qf only (reads _ _ load still).0)
+cannot-refuse _ _ _ reads (inl (inl (inr (load, _)))) =
+  absurd (grind_qf only (reads _ _ load still).0)
+cannot-refuse _ _ valid reads (inl (inr (_, load, bad))) =
+  absurd (grind_qf only ((reads _ _ load still).0, bad, valid.3))
+cannot-refuse _ disk valid reads (inr (read, events, _, _, journal, walk, names, table, seed,
+    ordered, _, _, _, failed)) =
+  let files = reads read _ journal.1 walk in
+  let eq : valid.0 ≡ events = grind_qf only (files.0, journal.2, valid.3) in
+  elim failed [
+    inl (_, _, _, _, _, loaded, _, _, _, _, impossible) ↦
+      impossible disk (rw eq at valid.4) (io-proof.within files.2 (cache-source loaded).0 still)
+  | inr (fields, loaded, _, refused) ↦
+      let aligned = correspondence.complete fields in
+      let backed = cache-all loaded (parents.Observed disk table) (cache-objects loaded files.1) in
+      let admits = rw eq at valid.5 in
+      no-bad (reverse ordered)
+        (admits disk (λ _ _ h. h) names table (reverse ordered) seed aligned backed) refused
+  ]
+
+-- Apply either version returned by cli-durable, with any additional
+-- files. No successful replay or exit code is a premise. An open or
+-- lock error is separate. Once locked, output itself can still fail.
+pub cli-reopen : {path : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path T.Recover) start end status →
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path false start closed (Err error) × (answer ≡ Err error)) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path false start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    ((bytes : Bytes) (old disk : FileMap) (valid : reopen.Valid bytes old) →
+     ExtendsFiles old disk → Reading fd acquired done bytes disk →
+     let out = json [ 123 ] true (wire-refs valid.0) ++ [ 10 ] in
+     (answer ≡ Ok out) × Delivered (1, out, 0) closed end status)))
+cli-reopen {path} exit = elim (cli-preflight {path = path} {cmd = T.Recover} refl exit) [
+    inl early ↦ absurd (grind_qf only early.1)
+  | inr (_, _, closed, answer, accepted, sent, ran) ↦
+      (closed, answer, sent, elim ran [
+        inl (error, failed, reason) ↦ inl (error, rw accepted.0 at failed, reason)
+      | inr (fd, acquired, done, result, attached, close, locked) ↦
+          inr (fd, acquired, done, result, rw accepted.0 at attached, close,
+            λ bytes old disk valid grow reads.
+              let current = reopen.extras {bytes = bytes} valid grow in
+              let out = json [ 123 ] true (wire-refs valid.0) ++ [ 10 ] in
+              let exact : answer ≡ Ok out = elim locked [
+                inl (error, failed, _, _, _) ↦
+                  absurd (cannot-refuse {error = error} bytes disk current reads failed)
+              | inr (read, _, events, _, _, _, _, _, _, _, _, journal, walked,
+                    _, _, dispatch, _, answer-at, _) ↦
+                  let files = reads read _ journal.1 (joined walked dispatch.0) in
+                  let eq : valid.0 ≡ events = grind_qf only (files.0, journal.2, valid.3) in
+                  let graph = reachable.preserved {events = valid.0} valid.4 grow in
+                  rw eq (answer-at refl disk (rw eq at graph) (io-proof.within files.2 walked still))
+              ] in
+              (exact, rw exact at sent))
+      ])
   ]
