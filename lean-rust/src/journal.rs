@@ -2,7 +2,7 @@
 //! An authenticated future object does not count as a published parent.
 use crate::codec::{address, frame, id, reference, Check, Map, Reader, Snapshot};
 use crate::kernel::{decide, eligible, Verdict};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 const MAGIC: &[u8] = b"Tig 1\n";
 
@@ -181,12 +181,7 @@ impl Journal {
     }
 
     pub fn roots(&self) -> impl Iterator<Item = &str> {
-        let mut visited = HashSet::new();
-        self.events
-            .iter()
-            .rev()
-            .map(|e| e.next.as_str())
-            .filter(move |id| visited.insert(*id))
+        self.parents.keys().map(String::as_str)
     }
 }
 
