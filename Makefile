@@ -920,7 +920,10 @@ evidence:
 	field_rev=$$(sed -n 's/^Field control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$field_rev:src/codec.rt" | sed 's/Err("truncated field")/Err("conflict")/' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/falsefield1/src/codec.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev, $$patch_rev, $$parent_rev and $$field_rev"
+	exit_rev=$$(sed -n 's/^Exit control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$exit_rev:specs/Lib.antt" | sed '/^Started T.EncodingError / s/T.Finished 2/T.Finished 3/' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/falseexit1/specs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev, $$patch_rev, $$parent_rev, $$field_rev and $$exit_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

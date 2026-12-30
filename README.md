@@ -43,8 +43,9 @@ ref conflicts even if later edits restore the original files. This
 holds once the retry finishes startup, locks the store and reads
 the intact journal and objects. After a successful plan, a mismatch
 between the required and computed merge IDs stops publication and
-returns status 3, even if stderr fails. Rejected object and journal
-decodes and tree assembly failures now have exact diagnostic proofs.
+returns status 3, even if stderr fails. The [exit proof](PROOFS.md#cli-exit-codes)
+also works backwards. Every status 3 identifies a conflict with no
+publication attempt. Object, journal and tree errors return status 1.
 Actual device durability remains an assumption.
 Use disposable repositories. Tig 1 uses a directory and refuses to
 overwrite an existing database. It cannot open or migrate a v0 SQLite file.
@@ -82,8 +83,9 @@ store recover
 Run `./tig --help` for all commands. The database defaults to `tig.db`.
 Use `head REF` to obtain the expected ID. Mutation commands print the
 resulting ID after commit. Exit 3 means conflict, 1 means an operational
-or data error and 2 means invalid CLI syntax. A lost response is ambiguous.
-Check `log REF` before retrying.
+or data error and 2 means invalid CLI syntax or argument encoding.
+A failed output write can return 1 after the change was committed.
+Check `log REF` before retrying. Keep output files outside the repository.
 
 * `snapshot REF EXPECTED` reads a JSON **patch** on standard input.
   Strings write UTF-8 bytes, null deletes an existing path and omitted

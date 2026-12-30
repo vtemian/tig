@@ -1,7 +1,9 @@
 # What Tig proves
 
-The eleven [Rattle modules](src) form one Linux executable. The last
-whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/O
+The eleven [Rattle modules](src) form one Linux executable. The entry
+point uses plain Rattle. Its ten modules use [Rattle's Rust dialect](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md)
+with explicit contracts. The same compiler and AnTT checker cover both
+dialects. The whole-program theorem and no-fallback verdict passed. **The CLI has a checked I/O
 trace from Linux arguments to normal exit.** The trace uses storage
 contracts with the [remaining gaps](#trusted-boundary) described below.
 Under Rattle's assumptions, the executable is free of undefined behavior
@@ -973,6 +975,40 @@ copy falls outside those rules and can pass recovery.
   and a status 1 diagnostic. Failed stderr delivery preserves that
   status. A failed final directory sync leaves the outcome uncertain.
 
+## CLI exit codes
+
+[Guarantee.checked](proofs/Guarantee.antt) connects the generated entry
+claim to `Exited` for the actual Linux arguments. For every such normal
+return, [argv-outcome](proofs/Lib.antt) proves one of four cases.
+
+| Status | Observation |
+| ---: | --- |
+| 0 | The entire stdout reply was written, or the codec self-test finished without I/O. |
+| 1 | The checksum command failed to read stdin, a status 1 diagnostic was attempted, or a stdout write failed. The write proof identifies the emitted prefix and remaining bytes. |
+| 2 | An argument failed UTF-8 decoding before I/O, or the parsed request was invalid and the CLI attempted to print `usage` on stderr. |
+| 3 | The CLI acquired the repository, replayed the journal, found a conflict, attempted close and tried to write `conflict` with LF on stderr. |
+
+`Conflict` retains the exact request, journal bytes, reconstructed rows
+and object probes through dispatch. The operation has no installation or
+journal publication step. The probe traces allow missing or damaged files.
+[Read and preparation failures](proofs/Failures.antt) carry status 1
+diagnostics and cannot explain a conflict. The classification also holds
+if stderr fails. A status 1 output failure can follow a successful
+publication.
+
+`Cause` depends on the replayed events and the requested operation.
+
+* A branch name was valid and already occupied when authorization ran.
+  A failure reading the target can precede this check.
+* The expected ID was well formed and differed from the current head.
+  This includes an absent ref. The comparison precedes patch parsing
+  and validation of a required merge ID.
+* With a matching head and valid merge guard, the incoming ID was
+  unpublished, the heads had no unique maximal common ancestor, a
+  specific path conflicted, or the computed result differed from a
+  nonempty required ID. `MergeCause` retains the corresponding ancestry,
+  input manifests or constructed snapshot as applicable.
+
 ## Trusted boundary
 
 1. **Bytes to observations.** Recovery covers the reachable graph
@@ -1008,7 +1044,9 @@ copy falls outside those rules and can pass recovery.
    Assume fresh descriptors on successful opens, Linux descriptor
    lifetimes and release of the lock on final close. The caller ignores
    the repository close result. The syscall proofs do not establish
-   ownership or path resolution. The repository path can follow symlinks.
+   ownership or path resolution. Assume standard streams are separate
+   from the repository. Redirecting stderr into an object, for example,
+   could corrupt it even on a conflict. The repository path can follow symlinks.
    Object files and the journal are opened with `O_NOFOLLOW`.
    Resource exhaustion can abort a checked program. System call semantics
    cannot establish actual device persistence. Locks, error reporting,
@@ -1042,7 +1080,7 @@ make test
 
 ## Evidence
 
-[Runtime c9d5f06](https://github.com/vtemian/tig/tree/c9d5f06fbaa513567e183bc9d1affec9cf3cf6e4)
+[Runtime 28d887a](https://github.com/vtemian/tig/tree/28d887a944aa1f924cefd2107b10d42bb91dc999)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -1050,7 +1088,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/exactdecode1` the extraction.
+call tables, `inputs` the build inputs and `out/exitfull` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1085,6 +1123,9 @@ A twelfth control required an empty second parent for a visible merge.
 AnTT rejected the mismatch with the incoming ID in `visible-merge`.
 A thirteenth control changed the truncated field diagnostic to
 `conflict`. The checker rejected the error return in `Reader::text`.
+A fourteenth control changed the modeled exit on invalid argument
+encoding to 3. AnTT rejected `cli-outcome` where the syntax case
+requires status 2. This was a change to the specification only.
 Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
@@ -1187,6 +1228,13 @@ the old journal and allow retry. The fixture repeats all 11 failures
 with stderr on `/dev/full`, checks the failed diagnostic write and
 status 1, and compares the journal bytes. The directory fixture also
 repeats four setup failures with stderr on `/dev/full`.
+
+`make test-conflict-io` traces nine conflicts, each with normal stderr
+and with stderr on `/dev/full`. It checks status 3, empty stdout, the
+diagnostic when writable and the names and hashes of the store files.
+It checks for a journal open and rejects write opens, renames, unlinks
+and file syncs in the traced calls. This includes a guarded merge that
+builds the candidate before refusing it.
 
 `make test-diagnostics` checks six malformed branch targets stored
 under their correct hashes, two invalid edits and five malformed

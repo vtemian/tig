@@ -1,15 +1,15 @@
-revision c9d5f06fbaa513567e183bc9d1affec9cf3cf6e4
-tree 4f8b30a8446b896da0a80b59fbf39d2ad686de88
+revision 28d887a944aa1f924cefd2107b10d42bb91dc999
+tree 51b9c9625475f223a83ba8a3ee7ebd171938cb3c
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux aarch64, x86_64 compiler and executable under QEMU_CPU=max
 theorem + verdict exit 0
-Wed Dec 30 10:04:39 UTC 2026
+Wed Dec 30 11:12:46 UTC 2026
 99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
 7687711a4d6877d1e9086934145c6e92cda9b10fcd5c7fcdbdb13c5b9ca1f985  inputs/bazel/linux_logic.hashes
 8072f1dc2627798e4cf5b29daf9295abf92e5f39ffd80943e3cdd508c43a7190  kernel
-d27d381cd2397e0269e52b56d73610cdbfcaf0da7dba68569e344dcd1cb36b58  kernel.theorem
+9dac69fb99eb4d6900b3507734ea09111083f67548071ee1dcace5c8f6c180e7  kernel.theorem
 
 Negative control, theorem only at bfc5994c8a47b84c47f4149d7b2a37a3cfaded98. In src/hash.rt replace
     if used >= 56 {
@@ -151,3 +151,14 @@ error: `codec-impl-Reader-a-text` has goals that its tactic doesn't prove
 64 |     pub fn text(&mut self) -> Check<String>
    |     ^
     goal returns-else-field, line 75
+
+Exit control at 5d12760b539d92e238553a918e8ac51bfd014a72. In specs/Lib.antt let invalid UTF-8 return status 3 instead of status 2.
+Focused theorem diagnostic with --trial --no-callees --only codec-path. No artifact emitted.
+fba3acec8ee02f8510a73f530d75900db16d354332bba4489440a4f5a1b0bc21  out/falseexit1/specs/Lib.antt
+diagnostic exit 1
+error: list the fact that is missing, such as a lemma at its arguments; or call `grind`, which looks for one; list the hypothesis that the call needs, or take `only` out
+    --> out/falseexit1/proofs/Lib.antt:4565:18
+     |
+4565 |   inr (inr (inl (grind_qf only done, inl (refl, silent))))
+     |                  ^^^^^^^^^^^^^^^^^^
+      under `only` the hypotheses are just those that the goal binds: `grind_qf` finds no proof from the facts alone. As far as they tell, the goal fails, where it asks for `◌≡◌ {A = ℕ} status 2`, at `status` = `3`
