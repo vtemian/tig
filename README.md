@@ -20,7 +20,10 @@ a later `cat` of the receipt ID computes the original bytes or
 reports a missing path. This holds after later updates and either
 modeled restart choice once the reader locks the store and reads the
 intact files. For merges the theorem covers every path across the
-base, both inputs and the result.
+base, both inputs and the result. If a writer dies after the journal
+rename, the new journal already identifies the exact edits at every
+path. A power loss before the final sync can still restore the prior
+journal.
 A successful merge uses the unique maximal common ancestor of the
 published heads and matches any supplied required ID. Successful
 recovery checks every published snapshot and its reachable buckets and
