@@ -243,7 +243,7 @@ pub edit-order : {source : Dictionary} {dir : ℕ} {old : Entries} {prior : List
     Named initial.1 prior (bucket-ids built.9 ++ [ receipt ]) [] checked) ×
   Installed dir pending authorized [] installed ×
   JournalOrder dir (update prefix seal name expected receipt) installed after × (refname name ≡ true)
-edit-order (inl (_, bad, _)) = absurd grind_qf
+edit-order (inl (_, bad, _, _)) = absurd grind_qf
 edit-order {seal = seal} {guard} (inr (ready, pending, checked, next, built, agreed, initial, kept, committed, ids)) =
   let (valid, same-id, authorized, installed, approval, files, order)
     = publish-order {prior = seal} {guard = guard} {batch = checked} committed in

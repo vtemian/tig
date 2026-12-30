@@ -2151,6 +2151,35 @@ BuiltEdit dir old prior rows expected incoming changes before after pending chec
   (next ≡ address bytes) ×
   Proposed dir overlay (address bytes) bytes 3 0 edges batch verified after pending checked (Ok next)
 
+-- Once assembly has succeeded, the first failure is at a changed
+-- bucket, a final tree edge, or the reservation of the snapshot itself.
+abbrev pub FailedSubmission : ℕ → Entries → List Candidate → Bytes → Bytes → Entries → List Output →
+  List Exchange → List Exchange → Bytes → Type 0
+FailedSubmission dir old prior expected incoming tree out before after error =
+  (overlay : Entries) × (batch : List Candidate) ×
+  (FailedBucket dir old prior before out after overlay batch error ⊎
+   ((staged : List Exchange) × StagedBuckets dir old prior before out [] overlay batch staged ×
+    (BrokenTree dir overlay tree staged after error ⊎
+     ((verified : List Exchange) × (edges : List Edge) ×
+      Children true dir overlay tree staged [] edges verified ×
+      (new : Entries) × (checked : List Candidate) ×
+      let bytes = snapshot expected incoming tree in
+      Proposed dir overlay (address bytes) bytes 3 0 edges batch verified after new checked (Err error)))))
+
+abbrev pub FailedPreparation : Index → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Entries →
+  List Exchange → List Exchange → Bytes → Type 0
+FailedPreparation table dir old prior rows expected incoming changes before after error =
+  (Root dir old rows expected before after (Err error) ×
+   (Known table rows expected → Decoded dir old expected decode-snapshot before after (Err error))) ⊎
+  ((loaded : List Exchange) × (first second : Bytes) × (root : Entries) ×
+   Root dir old rows expected before loaded (Ok (first, second, root)) ×
+   (FailedInput dir old root changes loaded after error ⊎
+    ((fetched : List Exchange) × (inputs : Entries) ×
+     Prefetched dir old root changes loaded [] inputs fetched ×
+     (((assemble root changes inputs ≡ none) × (after ≡ fetched)) ⊎
+      ((tree : Entries) × (out : List Output) × (assemble root changes inputs ≡ some (tree, out)) ×
+       FailedSubmission dir old prior expected incoming tree out fetched after error)))))
+
 abbrev pub agrees : Bytes → Bytes → Bool
 agrees guard next = cond (same guard []) true (same guard next)
 
@@ -2164,10 +2193,22 @@ Editing source dir old prior rows prefix seal name expected incoming guard chang
    (initial : Dictionary) × Preserves source initial ×
    Committing dir pending initial prefix seal name expected next guard rows checked middle now)
 
+-- A mismatched required ID is tested against the actual result of
+-- preparation, before any installation or journal replacement.
+abbrev pub GuardMismatch : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Bytes → Entries →
+  List Exchange → List Exchange → Bytes → Type 0
+GuardMismatch dir old prior rows expected incoming guard changes before after error =
+  (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+  BuiltEdit dir old prior rows expected incoming changes before after pending checked next ×
+  (agrees guard next ≡ false) × (error ≡ literal "conflict")
+
 abbrev pub Edited : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
 Edited source dir old prior rows prefix seal name expected incoming guard changes before after answer =
-  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after ×
+   Prechecked source rows name expected before after (Err error) λ tested.
+     FailedPreparation tested.1 dir old prior rows expected incoming changes before after error ⊎
+     GuardMismatch dir old prior rows expected incoming guard changes before after error) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    (built : BuiltEdit dir old prior rows expected incoming changes before middle pending checked next) ×
    (agrees guard next ≡ true) ×

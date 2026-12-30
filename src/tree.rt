@@ -578,7 +578,8 @@ impl Store {
               Ok next ↦ (built : specs.BuiltEdit self.old.fd self.old.pending self.old.checked self.old.rows
                 expected.now incoming.now changes io.old io.new self.new.pending self.new.checked next) ×
                 specs.Named self.new.index self.old.checked (specs.bucket-ids built.9 ++ [ next ]) [] self.new.checked
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedPreparation self.old.index self.old.fd self.old.pending self.old.checked
+                self.old.rows expected.now incoming.now changes io.old io.new e.now
             ]
         }
     {
