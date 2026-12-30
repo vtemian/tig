@@ -2,7 +2,7 @@ from RattleGenerated.Prelude use ThisTarget, Ok
 mod Contents ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ
-from Rattle.kernel.specs use Bytes, Entries, Entry, Looked, still, joined
+from Rattle.kernel.specs use Dictionary, Bytes, Entries, Entry, Looked, still, joined
 from Rattle.kernel.specs use same, slot, address, find-path, decode-snapshot, validate-bucket, decode-blob
 from Rattle.kernel.crate.proofs.Access use decoded-walk
 from Rattle.kernel.crate.proofs.Recovery use Trace, All, lookup-covered
@@ -43,16 +43,16 @@ body disk id raw payload (hit, hash) parsed =
 
 -- Use only the three actual reads. A successful cat need not have
 -- observed any of the other children of this snapshot.
-pub observed : {dir : ℕ} {rows : List Entry} {before after : Trace} →
-  (id q payload : Bytes) → Looked dir [] rows id q before after (Ok payload) →
+pub observed : {source : Dictionary} {dir : ℕ} {rows : List Entry} {before after : Trace} →
+  (id q payload : Bytes) → Looked source dir [] rows id q before after (Ok payload) →
   (disk : Files) → Stable dir before after disk → read-file disk id q ≡ some (some payload)
-observed _ _ _ (inl (_, _, bad)) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _)) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inr _), inl (_, _, bad))) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inr _), inr (_, _, inl (_, _, bad)))) _ _ = absurd grind_qf
-observed _ _ _ (inr (_, _, _, _, (_, inr _), inr (_, _, inr (_, _, _, inl (_, _, bad))))) _ _ =
+observed _ _ _ (inl (_, _, _, bad)) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _, _)) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), _, inl (_, _, bad))) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), _, inr (_, _, inl (_, _, bad)))) _ _ = absurd grind_qf
+observed _ _ _ (inr (_, _, _, _, (_, inr _), _, inr (_, _, inr (_, _, _, inl (_, _, bad))))) _ _ =
   absurd grind_qf
-observed id q payload (inr (_, a, b, tree, (_, inr (_, root)),
+observed id q payload (inr (_, a, b, tree, (_, inr (_, root)), _,
     inr (child, index, inr (_, bucket, node, inr (blob, found, leaf))))) disk stable =
   let first = decoded-walk {pending = []} {parse = decode-snapshot} (Ok (a, b, tree)) root in
   let second = decoded-walk {pending = []} {parse = λ raw. validate-bucket raw (slot q)} (Ok bucket) node in

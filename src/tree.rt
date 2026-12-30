@@ -243,11 +243,12 @@ impl Store {
         }
         always io { specs.Own (specs.Fetching self.old.fd self.old.pending id.now io.old) io.log }
         ensures io {
-            specs.Root self.old.fd self.old.pending self.old.rows id.now io.old io.new
-              (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ])
+            (read : specs.Root self.old.fd self.old.pending self.old.rows id.now io.old io.new
+              (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ]))
             × (specs.Known self.old.index self.old.rows id.now →
                specs.Decoded self.old.fd self.old.pending id.now specs.decode-snapshot io.old io.new
                  (elim result [ Ok s ↦ Ok (s.first, s.second, s.tree) | Err e ↦ Err e.now ]))
+            × (specs.token self.new.index id.now ≡ Some read.0)
         }
     {
         let n = self.token(id);
@@ -311,7 +312,8 @@ impl Store {
               io.log
         }
         ensures io {
-            specs.Looked self.old.fd self.old.pending self.old.rows id.now path.now io.old io.new
+            specs.Looked (self.old.names, self.old.index) self.old.fd self.old.pending self.old.rows
+              id.now path.now io.old io.new
               (specs.outcome result (λ e. e.now))
         }
     {

@@ -84,7 +84,7 @@ from Rattle.kernel.specs use wire-history, history-tail, history, quote, json, M
 from Rattle.kernel.specs use ref-map, wire-refs, remember, root-map, wire-roots, RootScan
 from Rattle.kernel.specs use Reconstructed, Targets, Cached, cold, hit-target, read-target
 from Rattle.kernel.specs use Targeted, still, joined, Keeps, seen, refname, Replied, Committed
-from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot
+from Rattle.kernel.specs use Expected, Grows, hexword, Preserves, Prechecked, PublishedRoot, Looked
 from Rattle.kernel.crate.proofs.LogCodec use same-self as same-bytes, decoded, anchored-log
 pub from Rattle.kernel.crate.proofs.Extension use unique-token
 from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, fresh as empty-prefix, extend
@@ -2516,6 +2516,26 @@ known-id {rows = rows} (_, ordered, reversed, fields, footer, ids, _, ok) id pub
   let audited = (checked rows (length ordered, footer) ids ok).0 in
   let (i, named, present) = parents.locate fields (rw (← reversed) audited) id published refl in
   (i, named, grind_qf only (reversed, present))
+
+-- An unpublished spelling must stop before any lookup, including when
+-- an object file happens to be present under the requested name.
+pub unpublished-cat : {fd : ℕ} {loaded done closed end : Trace} {events : List WireEvent}
+    {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  (id q : Bytes) → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  Looked (names, table) fd [] rows id q loaded done answer →
+  Delivered (response answer (λ e. e)) closed end status → published-in id false events ≡ false →
+  (done ≡ loaded) × Rejected (literal "unpublished snapshot") 1 closed end answer status
+unpublished-cat _ _ _ _ (inl (_, (_, inl (_, stop, reason)), _, err)) sent _ =
+  (stop, rejected (literal "unpublished snapshot") (grind_qf only (reason, err)) sent refl grind_qf)
+unpublished-cat id _ seed replay (inl (_, (i, inr (seen, _)), (next, grow, named), _)) _ missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
+unpublished-cat _ _ _ _ (inr (_, _, _, _, (_, inl (_, _, bad)), _, _)) _ _ = absurd grind_qf
+unpublished-cat id _ seed replay (inr (_, _, _, _, (i, inr (seen, _)), (next, grow, named), _)) _ missing =
+  let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
+  absurd (grind_qf only (missing, live))
 
 -- A second check in the editor cannot contradict the first. On an
 -- intact preflight the editor can only fail during preparation, reject

@@ -3,7 +3,7 @@ mod Access ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ℕ, ◌+◌
 from RattleGenerated.Prelude use Result, Ok, Err
-from Rattle.kernel.specs use Entries, Bytes, Target, Inspected, Targeted, Walk, still, visited, joined
+from Rattle.kernel.specs use Dictionary, Entries, Bytes, Target, Inspected, Targeted, Walk, still, visited, joined
 from Rattle.std.specs.System.Io use Exchange
 from Rattle.core.specs.Lemmas.Auto use auto
 from Rattle.kernel.specs use start-roots, visit-root
@@ -227,41 +227,72 @@ searched-walk (inr (_, _, inl (error, read, _))) = decoded-walk (Err error) read
 searched-walk {path = path} (inr (_, _, inr (_, bucket, read, child))) =
   joined (decoded-walk (Ok bucket) read) (child-walk {bucket = bucket} {path = path} child)
 
-pub cat-walk : {dir : ℕ} {pending : Entries} {rows : List Entry} {id path : Bytes}
+pub cat-walk : {source : Dictionary} {dir : ℕ} {pending : Entries} {rows : List Entry} {id path : Bytes}
   {before after : List Exchange} {answer : Result Bytes Bytes} →
-  Looked dir pending rows id path before after answer → Walk dir before after
-cat-walk (inl (_, root, _)) = root-walk root
-cat-walk (inr (_, _, _, tree, root, read)) =
+  Looked source dir pending rows id path before after answer → Walk dir before after
+cat-walk (inl (_, root, _, _)) = root-walk root
+cat-walk (inr (_, _, _, tree, root, _, read)) =
   joined (root-walk root) (searched-walk {tree = tree} read)
 
 -- The three digest comparisons, two lookups and all decoding obligations
 -- on a successful file read. No injectivity of the digest is needed.
-pub cat-success : {dir : ℕ} {pending : Entries} {rows : List Entry} {id path payload : Bytes}
+pub cat-success : {source : Dictionary} {dir : ℕ} {pending : Entries} {rows : List Entry} {id path payload : Bytes}
   {before after : List Exchange} →
-  Looked dir pending rows id path before after (Ok payload) →
+  Looked source dir pending rows id path before after (Ok payload) →
   (raw first second : Bytes) × (tree : Entries) × (child : Bytes) × (bucket : Entries) × (blob : Bytes) ×
   (id ≡ address raw) × (decode-snapshot raw ≡ some (first, second, tree)) ×
   (find-path (slot path) tree ≡ some (address child)) × (validate-bucket child (slot path) ≡ some bucket) ×
   (find-path path bucket ≡ some (address blob)) × (decode-blob blob ≡ some payload)
-cat-success (inl (_, _, bad)) = absurd grind_qf
-cat-success (inr (_, _, _, _, (_, inl (_, _, bad)), _)) = absurd grind_qf
-cat-success (inr (_, _, _, _, (_, inr _), inl (_, _, bad))) = absurd grind_qf
-cat-success (inr (_, _, _, _, (_, inr _), inr (_, _, inl (_, _, bad)))) = absurd grind_qf
-cat-success (inr (_, _, _, _, (_, inr _), inr (_, _, inr (_, _, _, inl (_, _, bad))))) =
+cat-success (inl (_, _, _, bad)) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inl (_, _, bad)), _, _)) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inr _), _, inl (_, _, bad))) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inr _), _, inr (_, _, inl (_, _, bad)))) = absurd grind_qf
+cat-success (inr (_, _, _, _, (_, inr _), _, inr (_, _, inr (_, _, _, inl (_, _, bad))))) =
   absurd grind_qf
-cat-success (inr (_, first, second, tree, (_, inr (_, (raw, root, decoded))),
+cat-success (inr (_, first, second, tree, (_, inr (_, (raw, root, decoded))), _,
     inr (_, index, inr (_, bucket, (child, node, valid), inr (_, found, (blob, leaf, body)))))) =
   (raw, first, second, tree, child, bucket, blob, root.3, decoded, rw node.3 at index,
     valid, rw leaf.3 at found, body)
+
+pub tree-impl-Store-root-io-returns-then-seen-eq0 {𝓁} :
+  needs.tree-impl-Store-root-io-returns-then-seen-eq0-goal {𝓁}
+tree-impl-Store-root-io-returns-then-seen-eq0 k =
+  let n = k.token-n.result in
+  record { plain = grind auto; io =
+    ((n, inl (grind auto, refl, refl)), grind auto, rw k.end-self k.token-n.ensures.intern.1); }
+
+pub tree-impl-Store-root-io-returns-in_err-read {𝓁} :
+  needs.tree-impl-Store-root-io-returns-in_err-read-goal {𝓁}
+tree-impl-Store-root-io-returns-in_err-read k =
+  let n = k.token-n.result in
+  record { plain = grind auto; io =
+    ((n, inr (grind auto, grind auto)), grind auto, rw k.end-self k.token-n.ensures.intern.1); }
+
+pub tree-impl-Store-root-io-returns {𝓁} :
+  needs.tree-impl-Store-root-io-returns-goal {𝓁}
+tree-impl-Store-root-io-returns k =
+  let n = k.token-n.result in
+  record { plain = grind auto; io =
+    ((n, inr (grind auto, grind auto)), grind auto, rw k.end-self k.token-n.ensures.intern.1); }
 
 pub tree-impl-Store-cat-io-returns {𝓁} : needs.tree-impl-Store-cat-io-returns-goal {𝓁}
 tree-impl-Store-cat-io-returns k =
   let root = k.in_ok-root.field-0 in
   let f = k.root-root.ensures.plain.value in
-  let read = rw k.in_ok-root.is at k.root-root.ensures.io.0 in
+  let read = rw k.in_ok-root.is at k.root-root.ensures.io in
+  let next = k.borrow-root.new in
   record { plain = grind_qf; io =
-    inr (k.root-root.io, root.first, root.second, root.tree, read,
-      rw (f.0, f.1) at k.search.ensures.io); }
+    inr (k.root-root.io, root.first, root.second, root.tree, read.0,
+      ((next.names, next.index), f.6, read.2), rw (f.0, f.1) at k.search.ensures.io); }
+
+pub tree-impl-Store-cat-io-returns-in_err-root {𝓁} :
+  needs.tree-impl-Store-cat-io-returns-in_err-root-goal {𝓁}
+tree-impl-Store-cat-io-returns-in_err-root k =
+  let read = rw k.in_err-root.is at k.root-root.ensures.io in
+  let next = k.borrow-root.new in
+  record { plain = grind auto; io =
+    inl (k.in_err-root.field-0.now, read.0,
+      ((next.names, next.index), k.root-root.ensures.plain.value.6, read.2), refl); }
 
 pub tree-impl-Store-search-io-returns-else-get-2 {𝓁} :
   needs.tree-impl-Store-search-io-returns-else-get-2-goal {𝓁}
