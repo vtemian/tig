@@ -975,5 +975,17 @@ evidence:
 	done
 	@probes() { grep -E '^(fixture |overlap |interrupted |rejected |restored$$)' "$$1"; }; \
 	probes evidence/aca7d9a/probe.txt | cmp - <(probes evidence/21ce825/probe.txt)
+	@cd evidence/bursts; sha256sum --check profiles.sha256
+	@f=evidence/bursts/profiles.txt; test "$$(grep -cx 'exit 0' "$$f")" = 7; \
+	for name in origin optimized blocks; do \
+	  run=$$(awk -v v=$$name '$$1=="manifest" && $$2==v {print $$3}' "$$f"); \
+	  proof() { git show "$$run:evidence/current/verification.txt"; }; \
+	  rev=$$(proof | sed -n 's/^revision //p'); \
+	  test "$$(git rev-parse "$$rev^{tree}")" = "$$(proof | sed -n 's/^tree //p')"; \
+	  git diff --exit-code "$$rev" "$$run" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
+	  proof | sed -n '1,3p;/  kernel\(\.theorem\)\?$$/p' | \
+	    cmp - <(grep -A5 -Fx "manifest $$name $$run" "$$f" | tail -5); \
+	  grep -Fxq "$$(proof | awk '$$2=="kernel" {print $$1}')  bin/$$name" "$$f"; \
+	done; echo "Verified native profile manifests and kernel hashes"
 
 include bench.mk
