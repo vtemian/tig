@@ -38,5 +38,6 @@ pub mod kernel {
 
 pub mod codec;
 pub mod journal;
+mod merge;
 pub mod store;
 pub mod tree;
