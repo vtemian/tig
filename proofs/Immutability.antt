@@ -6,7 +6,7 @@ from RattleGenerated.Prelude use Ok
 from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Edge, Output, Index, Target
 from Rattle.kernel.specs use Walk, joined, still, visited, Installed, Proposed, Targeted
 from Rattle.kernel.specs use StagedBlobs, no-blobs, next-blob, StagedBuckets, no-buckets, next-bucket
-from Rattle.kernel.specs use Prefetched, empty-cache, cached-input, BuiltEdit, snapshot
+from Rattle.kernel.specs use Prefetched, empty-cache, absent-slot, cache-hit, cached-input, BuiltEdit, snapshot
 from Rattle.kernel.specs use Children, unvisited, checked-blob, checked-bucket, address
 from Rattle.kernel.specs use decode-blob, validate-bucket, decode-snapshot
 from Rattle.kernel.crate.proofs.Recovery use Trace
@@ -63,10 +63,12 @@ propose id raw answer proposed =
     let added = reserve id raw stable valid proposed.2 in (added.0, added.1)),
    λ disk stable valid. rw proposed.0 (reserve id raw stable valid proposed.2).2)
 
-pub prefetch : {dir : ℕ} {pending : Entries} {before : Trace} {inputs : Entries} {after : Trace} →
-  Prefetched dir pending before inputs after → Walk dir before after
+pub prefetch : {dir : ℕ} {pending tree changes : Entries} {before : Trace} {rest inputs : Entries} {after : Trace} →
+  Prefetched dir pending tree changes before rest inputs after → Walk dir before after
 prefetch empty-cache = still
-prefetch {pending = pending} (cached-input id raw prior (seen, probe, _)) =
+prefetch (absent-slot _ _ prior _) = prefetch prior
+prefetch (cache-hit _ _ _ prior _ _) = prefetch prior
+prefetch {pending = pending} (cached-input _ _ id raw prior _ _ (seen, probe, _)) =
   joined (prefetch prior) (visited pending id seen probe)
 
 pub children : {root : Bool} {dir : ℕ} {pending entries : Entries} {before : Trace}

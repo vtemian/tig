@@ -351,8 +351,9 @@ tree-impl-Store-audit_slots-io = record {
 
 abbrev pub tree-impl-Store-prefetch-io {𝓁} : tree-impl-Store-prefetch-io-given {𝓁, _}
 tree-impl-Store-prefetch-io = record {
-  loop-path = λ n. model.Walk n.args.self.now.fd n.io.old n.io.now ×
-    model.Prefetched n.args.self.now.fd n.args.self.now.pending n.io.old n.inputs n.io.now;
+  loop-path = λ n. IsExact n.path-iterator × model.Walk n.args.self.now.fd n.io.old n.io.now ×
+    model.Prefetched n.args.self.now.fd n.args.self.now.pending n.args.tree.now n.args.changes.now
+      n.io.old n.path-iterator.left n.inputs n.io.now;
 }
 
 abbrev pub tree-impl-Store-check_blobs-io {𝓁} : tree-impl-Store-check_blobs-io-given {𝓁, _}

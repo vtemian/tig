@@ -64,15 +64,27 @@ pub tree-impl-Store-stage_buckets-io-returns-in_err-check_blobs {𝓁} :
   needs.tree-impl-Store-stage_buckets-io-returns-in_err-check_blobs-goal {𝓁}
 tree-impl-Store-stage_buckets-io-returns-in_err-check_blobs k =
   let prior = k.loop-key.invariant in
-  let checked = rw prior.0 at k.check_blobs.ensures.io in
-  record { plain = grind auto; io = (joined prior.4 checked.0, tt); }
+  let item = k.in-Some.field-0 in
+  let step : k.loop-key.key-iterator ≡ item ∷ k.borrow-next.new = grind auto in
+  let checked = rw (k.in_err-check_blobs.is, prior.0) at k.check_blobs.ensures.io in
+  record { plain = grind auto; io =
+    (joined prior.4 checked.0,
+     (item.0, item.1, item.2.id, item.2.bytes, outputs k.borrow-next.new (λ obj. (obj.id, obj.bytes)),
+      k.loop-key.self.pending, k.loop-key.self.checked, k.loop-key.io, rw step at prior.5,
+      inl (grind auto, grind auto, checked.1))); }
 
 pub tree-impl-Store-stage_buckets-io-returns-in_err-number {𝓁} :
   needs.tree-impl-Store-stage_buckets-io-returns-in_err-number-goal {𝓁}
 tree-impl-Store-stage_buckets-io-returns-in_err-number k =
   let prior = k.loop-key.invariant in
-  let checked = rw prior.0 at k.check_blobs.ensures.io in
-  record { plain = grind auto; io = (joined prior.4 checked.0, tt); }
+  let item = k.in-Some.field-0 in
+  let step : k.loop-key.key-iterator ≡ item ∷ k.borrow-next.new = grind auto in
+  let checked = rw (k.in_ok-check_blobs.is, prior.0) at k.check_blobs.ensures.io in
+  record { plain = grind auto; io =
+    (joined prior.4 checked.0,
+     (item.0, item.1, item.2.id, item.2.bytes, outputs k.borrow-next.new (λ obj. (obj.id, obj.bytes)),
+      k.loop-key.self.pending, k.loop-key.self.checked, k.loop-key.io, rw step at prior.5,
+      inr (k.check_blobs.io, checked.1, inl (grind auto, grind auto, refl, grind auto)))); }
 
 pub tree-impl-Store-stage_buckets-io-stage_prepared-always {𝓁} :
   needs.tree-impl-Store-stage_buckets-io-stage_prepared-always-goal {𝓁}
@@ -86,11 +98,17 @@ pub tree-impl-Store-stage_buckets-io-returns-in_err-stage_prepared {𝓁} :
   needs.tree-impl-Store-stage_buckets-io-returns-in_err-stage_prepared-goal {𝓁}
 tree-impl-Store-stage_buckets-io-returns-in_err-stage_prepared k =
   let prior = k.loop-key.invariant in
-  let checked = rw prior.0 at k.check_blobs.ensures.io in
+  let item = k.in-Some.field-0 in
+  let step : k.loop-key.key-iterator ≡ item ∷ k.borrow-next.new = grind auto in
+  let pending : k.args.self.new.pending ≡ k.borrow-stage_prepared.new.pending = grind auto in
+  let batch : k.args.self.new.checked ≡ k.borrow-stage_prepared.new.checked = grind auto in
+  let checked = rw (k.in_ok-check_blobs.is, prior.0) at k.check_blobs.ensures.io in
   let failed = rw (k.in_err-stage_prepared.is, prior.0) at k.stage_prepared.ensures.io in
   record { plain = grind auto; io =
-    (joined (joined prior.4 checked.0)
-       (visited k.loop-key.self.pending k.in-Some.field-0.2.id failed.0.0 failed.0.1), tt); }
+    (joined (joined prior.4 checked.0) (visited k.loop-key.self.pending item.2.id failed.0.0 failed.0.1),
+     (item.0, item.1, item.2.id, item.2.bytes, outputs k.borrow-next.new (λ obj. (obj.id, obj.bytes)),
+      k.loop-key.self.pending, k.loop-key.self.checked, k.loop-key.io, rw step at prior.5,
+      inr (k.check_blobs.io, checked.1, inr (k.in_ok-number.field-0, grind auto, rw (pending, batch) failed)))); }
 
 pub tree-impl-Store-stage_buckets-io-loop-key-preserved {𝓁} :
   needs.tree-impl-Store-stage_buckets-io-loop-key-preserved-goal {𝓁}
