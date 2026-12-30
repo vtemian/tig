@@ -64,6 +64,7 @@ make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig test test-sync-errors
 python3 lean-rust/arguments.py "$bin"
 python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-native.sh
+./lean-rust/negative-recovery.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
     FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
 ```
@@ -75,7 +76,11 @@ consume an injected failure intended for the CLI's first write.
 [negative-native.sh](negative-native.sh) removes the merge guard in a
 temporary copy, checks that the dispatch proof fails, and runs an
 intentionally broken binary against the normal lost-receipt test. The
-production binary is left in place.
+production binary is left in place. [negative-recovery.sh](negative-recovery.sh)
+checks that weakening the readability premise and restricting recovery to
+the newest root both break the proofs. It removes a superseded payload
+in a disposable repository and confirms that the mutant reports success
+while the original CLI rejects the damaged store.
 
 See the [Lean verification record](evidence/lean-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the
