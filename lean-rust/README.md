@@ -65,6 +65,7 @@ python3 lean-rust/arguments.py "$bin"
 python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-native.sh
 ./lean-rust/negative-recovery.sh
+./lean-rust/negative-readback.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
     FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
 ```
@@ -81,6 +82,9 @@ checks that weakening the readability premise and restricting recovery to
 the newest root both break the proofs. It removes a superseded payload
 in a disposable repository and confirms that the mutant reports success
 while the original CLI rejects the damaged store.
+[negative-readback.sh](negative-readback.sh) checks the durable file
+assumption and catches a `cat` command that silently reads the latest
+version instead of the requested historical binary payload.
 
 See the [Lean verification record](evidence/lean-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the
