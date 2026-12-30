@@ -12,7 +12,6 @@ out=${TIG_LEAN_OUT:-"$PWD/target/native"}
 mkdir -p "$out"
 export LEAN_PATH="$(realpath "$out")"
 prefix=$(lean --print-prefix)
-lib="$prefix/lib/lean"
 cc=${CC:-cc}
 cargo build --manifest-path host/Cargo.toml --release --locked
 modules=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
@@ -24,8 +23,8 @@ for m in "${modules[@]}"; do
   "$cc" -I"$prefix/include" -fno-strict-aliasing -O2 -c "$out/$m.c" -o "$out/$m.o"
   objects+=("$out/$m.o")
 done
-"$cc" -O2 -I"$prefix/include" host/bridge.c "${objects[@]}" \
-  "$CARGO_TARGET_DIR/release/libtig_host.a" -L"$lib" -Wl,-rpath,"$lib" \
-  -lleanshared -lm -ldl -lpthread -o "$out/tig"
+"$cc" -O2 -I"$prefix/include" -c host/bridge.c -o "$out/bridge.o"
+leanc -Wl,--wrap=initialize_libuv "${objects[@]}" "$out/bridge.o" \
+  "$CARGO_TARGET_DIR/release/libtig_host.a" -o "$out/tig"
 "$out/tig" check-codec
 sha256sum "$out/tig"

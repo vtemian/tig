@@ -21,3 +21,9 @@ lean_obj_res tig_call(uint32_t op, uint32_t fd, b_lean_obj_arg data, lean_obj_ar
     (void)world;
     return tig_linux(op, fd, lean_sarray_cptr(data), lean_sarray_size(data));
 }
+
+// This synchronous CLI never requests libuv I/O. Starting the optional
+// event loop would create a thread and write to a pipe before our first
+// request, making the syscall trace diverge from the CLI contract.
+// Only the statically linked Lean runtime in this binary uses this symbol.
+void __wrap_initialize_libuv(void) {}
