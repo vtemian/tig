@@ -658,7 +658,7 @@ copy falls outside those rules and can pass recovery.
   outputs and snapshot bytes and address. The model also specifies when
   to reject, including deletion of a missing path and missing inputs.
   The implementation prefetches raw buckets, hashes changed paths twice
-  and retains raw inputs during construction. The [updated measurements](MEASUREMENTS.md#patch-and-tree-build)
+  and retains raw inputs during construction. The [verified CLI measurements](MEASUREMENTS.md#verified-cli)
   include these costs.
 * [Bucket validation](proofs/Slots.antt) connects the object checker to
   the decoded path list. Given a two-digit slot and bucket bytes,
@@ -717,7 +717,7 @@ copy falls outside those rules and can pass recovery.
   header, UTF-8 frames, ref and ID syntax, each chained seal, nonempty
   history, footer equality and absence of trailing data. The decoder
   holds all events in memory before interning and checking parentage.
-  The historical benchmark predates this change.
+  The [latest run](MEASUREMENTS.md#verified-cli) includes this reader.
 * [Journal extension](proofs/LogCodec.antt) proves that a successful
   decode supplies a reusable prefix. Appending a valid command and
   replacing the footer decodes to exactly the old events followed by
@@ -1129,8 +1129,8 @@ requires status 2. This was a change to the specification only.
 Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
-The [measured builds](MEASUREMENTS.md)
-precede this reader. The [initial build](evidence/native/verification.txt)
+The [latest measurements](MEASUREMENTS.md#verified-cli) use this
+executable and theorem. The [initial build](evidence/native/verification.txt)
 has a separate negative control that reverses a proposed snapshot check.
 
 `make evidence` checks hashes and revisions in a full Git clone. It
