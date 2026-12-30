@@ -30,7 +30,7 @@ def encodeLog (rs : List Row) := magic ++ encodeRows "" rs
 
 def verifyRow (prior : String) (r : Row) (stamp : String) : Result Unit :=
   if !(r.valid && hexWord 64 stamp) then .error "invalid event"
-  else if stamp != r.seal prior then .error "event stamp mismatch"
+  else if stamp != r.seal prior then .error "event seal mismatch"
   else .ok ()
 
 theorem seal_bound {p r s} (ok : verifyRow p r s = .ok ()) :
@@ -134,5 +134,8 @@ theorem log_extension (rs more : List Row) (p : String) :
         | .ok [_] => true | _ => false)
 #guard (match readLog ((encodeLog [⟨"main","",address (snapshot {})⟩]).dropLast) with
         | .error "truncated field" => true | _ => false)
+
+#guard (match verifyRow "" ⟨"main","",address (snapshot {})⟩ (address []) with
+        | .error "event seal mismatch" => true | _ => false)
 
 end Tig
