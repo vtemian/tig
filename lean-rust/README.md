@@ -47,8 +47,9 @@ contents. Later writes may already have moved the head again. See the
 
 ## How the proofs reach the executable
 
-[build.rs](build.rs) runs [Kernel.lean](Kernel.lean) with warnings treated
-as errors. Lean checks the definitions and proofs, evaluates every Boolean
+[build.rs](build.rs) checks [Core.lean](Core.lean) and runs the
+[emitter](Kernel.lean) with warnings treated as errors.
+Lean checks the definitions and proofs, evaluates every Boolean
 input and prints four exhaustive Rust matches into Cargo's output directory.
 [lib.rs](src/lib.rs) includes that file at compile time. There is no
 checked-in fallback. The generated matches contain 148 rows in total.
@@ -111,7 +112,10 @@ set -eu
 RATTLE=$(realpath "${RATTLE:?set RATTLE to the reference binary}")
 test "$(sha256sum "$RATTLE" | cut -d' ' -f1)" = \
   "$(awk '$2=="kernel" {print $1}' evidence/current/verification.txt)"
-sha256sum -c lean-rust/evidence/sources.sha256
+# Verify the archived comparison against its own source tree.
+archive=$(mktemp -d)
+git archive 134ccee -- Makefile bench.mk lean-rust | tar xf - -C "$archive"
+(cd "$archive" && sha256sum -c lean-rust/evidence/sources.sha256)
 target=x86_64-unknown-linux-musl
 (cd lean-rust && cargo build --locked --release --target "$target")
 rust="$PWD/lean-rust/target/$target/release/tig"

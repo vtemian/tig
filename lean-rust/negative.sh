@@ -8,7 +8,7 @@ test ! -e "$out"
 cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
-cp -R Cargo.toml Cargo.lock build.rs Kernel.lean lean-toolchain src "$work/"
+cp -R Cargo.toml Cargo.lock build.rs Core.lean Kernel.lean lean-toolchain src "$work/"
 # Leave the checked functions intact. Break only the generator's binding
 # of the observed CAS bit, so a stale writer can install a valid child.
 sed -i 's/match decideWrite b\[0\]!/match decideWrite true/' "$work/Kernel.lean"

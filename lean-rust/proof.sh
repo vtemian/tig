@@ -4,5 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out=$(mktemp -d)
 trap 'rm -rf -- "$out"' EXIT
-lean -DwarningAsError=true -o "$out/Kernel.olean" Kernel.lean
-LEAN_PATH="$out" lean -DwarningAsError=true History.lean
+export LEAN_PATH="$out"
+lean -DwarningAsError=true -o "$out/Core.olean" Core.lean
+lean -DwarningAsError=true Kernel.lean
+lean -DwarningAsError=true History.lean

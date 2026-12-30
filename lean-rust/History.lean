@@ -1,4 +1,4 @@
-import Kernel
+import Core
 
 namespace Tig
 
