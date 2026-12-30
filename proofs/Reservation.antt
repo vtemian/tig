@@ -7,10 +7,10 @@ from native.Bool use eqb
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Bool use Bool, cond, true, false
 from std.Option use some, none
-from std.Logic use ◌≢◌
+from std.Logic use ◌≢◌, inl, inr
 from std.Path use ◌≡◌, refl, ◌∙◌
 from Rattle.kernel.specs use Bytes, Entries, Entry, Candidate, Edge, Reserved, Proposed
-from Rattle.kernel.specs use same, find-path, put-entry, address
+from Rattle.kernel.specs use same, find-path, put-entry, address, diagnostic, literal
 from Rattle.kernel.crate.proofs.Recovery use Trace, equal-bytes
 from Rattle.kernel.crate.proofs.Files use Files, view, Fresh, Stable, Extends, probe, reserve
 from Rattle.kernel.crate.proofs.LogCodec use cases, same-self
@@ -24,6 +24,23 @@ from Rattle.kernel.crate.proofs.Authorize use Prepared, done, stage-row, reuse, 
 from Rattle.std.specs.Lemmas.Ordered use lookup-inserted
 from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, list_ties, by_bool
 from Rattle.core.specs.Traits.Cmp use nat_cmp
+
+-- A refused reservation leaves the pending map alone and reports an
+-- object or I/O error, even if a diagnostic write will later fail.
+pub refusal : {fd : ℕ} {a b : Trace} {old new : Entries} {id bytes : Bytes} →
+  (error : Bytes) → Reserved fd old id bytes a b new (Err error) →
+  (new ≡ old) × (diagnostic error ≡ (2, error ++ [ 10 ], 1))
+refusal error (Err _, inl (_, _, bad), (same, err)) =
+  let reason : error ≡ literal "invalid object ID" = grind_qf only (bad, err) in
+  (same, rw reason refl)
+refusal error (Err _, inr (_, inl (_, _, _, bad)), _) = absurd grind_qf
+refusal error (Err _, inr (_, inr (_, Ok _, _, bad)), _) = absurd grind_qf
+refusal error (Err _, inr (_, inr (_, Err _, _, bad)), (same, err)) =
+  let reason : error ≡ literal "missing object" = grind_qf only (bad, err) in
+  (same, rw reason refl)
+refusal _ (Ok none, _, (_, bad)) = absurd grind_qf
+refusal _ (Ok (some _), _, (same, inl (_, reason))) = (same, rw reason refl)
+refusal _ (Ok (some _), _, (same, inr (_, _, reason))) = (same, rw reason refl)
 
 -- A fresh reservation proves physical absence. Reuse does not imply
 -- logical membership. Neither case affects any other filename.

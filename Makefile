@@ -237,8 +237,8 @@ test-lock:
 	  /^close\(/ && index($$0,dir) {printf "C"} \
 	  /^write\([12]</ {printf "W"}' "$$d/trace"; }; \
 	traced; test "$$(order)" = LJCW; printf '%s\n' "$$base" | cmp - "$$d/out"; \
-	preflight_reject() { local code=$$1 reason=$$2; shift 2; cmd=("$$@"); \
-	  printf '{' | traced && exit 1 || test $$? = "$$code"; \
+	patch_input='{'; preflight_reject() { local code=$$1 reason=$$2; shift 2; cmd=("$$@"); \
+	  printf '%s' "$$patch_input" | traced && exit 1 || test $$? = "$$code"; \
 	  test "$$(order)" = LJCW; test ! -s "$$d/out"; printf '%s\n' "$$reason" | cmp - "$$d/err"; \
 	  test "$$(awk -v dir="<$$dir>" '/^openat\(/ && index($$0,dir ",") {++n} END{print n}' "$$d/trace")" = 2; \
 	  if grep -Eq '^(renameat2?|unlinkat|fsync)\(' "$$d/trace"; then exit 1; fi; \
@@ -251,6 +251,19 @@ test-lock:
 	  preflight_reject "$${args[@]}" rm main "$$id" missing; \
 	  preflight_reject "$${args[@]}" merge main "$$id" bad --require bad; \
 	done; preflight_reject 3 conflict rm absent "$$base" missing; \
+	preflight_reject 1 'invalid JSON patch' snapshot main "$$base"; \
+	patch_input='{"x":"data","\u0078":null}'; preflight_reject 1 'duplicate patch key' snapshot main "$$base"; \
+	printf '%s' "$$patch_input" | traced -e inject=write:error=ENOSPC:when=1 && exit 1 || test $$? = 1; \
+	test "$$(order)" = LJCW; grep -q 'ENOSPC .*INJECTED' "$$d/trace"; test ! -s "$$d/err"; \
+	first=$$(printf 'blob\0first' | sha256sum | cut -d' ' -f1); \
+	second=$$(printf 'blob\0second' | sha256sum | cut -d' ' -f1); \
+	third=$$(printf 'blob\0third' | sha256sum | cut -d' ' -f1); \
+	printf damaged >"$$dir/$$second"; \
+	printf '%s' '{"c":"third","a":"first","b":"second"}' | traced && exit 1 || test $$? = 1; \
+	printf 'object digest mismatch\n' | cmp - "$$d/err"; test ! -s "$$d/out"; \
+	test "$$(order)" = LJCW; grep -Fq "\"$$first\"" "$$d/trace"; grep -Fq "\"$$second\"" "$$d/trace"; \
+	if grep -Fq "\"$$third\"" "$$d/trace" || grep -Eq '^(renameat2?|unlinkat|fsync)\(' "$$d/trace"; then exit 1; fi; \
+	test ! -e "$$dir/$$first"; printf damaged | cmp - "$$dir/$$second"; cmp "$$d/prior" "$$dir/journal"; \
 	cmd=(branch main "$$base"); traced && exit 1 || test $$? = 3; \
 	test "$$(order)" = LJCW; test ! -s "$$d/out"; printf 'conflict\n' | cmp - "$$d/err"; \
 	cmp "$$d/prior" "$$dir/journal"; cmd=(head main); \

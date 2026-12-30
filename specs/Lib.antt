@@ -2069,6 +2069,15 @@ pub data StagedBlobs (dir : ℕ) (old : Entries) (prior : List Candidate) (befor
     Proposed dir pending id bytes 1 0 [] batch middle after new checked (Ok answer) →
     StagedBlobs dir old prior before objects rest new checked after
 
+-- The first failed reservation follows a successful prefix, possibly
+-- empty. No later object is proposed and no installation has started.
+abbrev pub FailedBlob : ℕ → Entries → List Candidate → List Exchange → Entries →
+  List Exchange → Entries → List Candidate → Bytes → Type 0
+FailedBlob dir old prior before objects after new checked error =
+  (id bytes : Bytes) × (rest pending : Entries) × (batch : List Candidate) × (middle : List Exchange) ×
+  StagedBlobs dir old prior before objects ((id, bytes) ∷ rest) pending batch middle ×
+  Proposed dir pending id bytes 1 0 [] batch middle after new checked (Err error)
+
 pub data StagedBuckets (dir : ℕ) (old : Entries) (prior : List Candidate) (before : List Exchange)
     (objects : List Output) : List Output → Entries → List Candidate → List Exchange → Type 0 where
   no-buckets : StagedBuckets dir old prior before objects objects old prior before
@@ -2142,9 +2151,12 @@ Patching source dir old prior rows prefix seal name expected work before now =
   Applying table dir old prior rows prefix seal name expected work before now
 
 abbrev pub Applied : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
-  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Applied source dir old prior rows prefix seal name expected work before after answer =
-  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  Bytes → Bytes → Option (Entries × Entries) → Bool → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Applied source dir old prior rows prefix seal name expected work dup before after answer =
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after ×
+   (((work ≡ none) × (after ≡ before) × (error ≡ patch-error dup)) ⊎
+    ((changes objects new : Entries) × (checked : List Candidate) × (work ≡ some (changes, objects)) ×
+     FailedBlob dir old prior before objects after new checked error))) ⊎
   ((changes objects : Entries) × (work ≡ some (changes, objects)) × (middle : List Exchange) ×
    (pending : Entries) × (checked : List Candidate) ×
    StagedBlobs dir old prior before objects [] pending checked middle ×
@@ -2153,10 +2165,10 @@ Applied source dir old prior rows prefix seal name expected work before after an
    Named start.1 prior (blob-ids objects) [] checked)
 
 abbrev pub Patched : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
-  Bytes → Bytes → Option (Entries × Entries) → List Exchange → List Exchange → Result Bytes Bytes → Type 0
-Patched source dir old prior rows prefix seal name expected work before after answer =
+  Bytes → Bytes → Option (Entries × Entries) → Bool → List Exchange → List Exchange → Result Bytes Bytes → Type 0
+Patched source dir old prior rows prefix seal name expected work dup before after answer =
   Prechecked source rows name expected before after answer λ table.
-    Applied table dir old prior rows prefix seal name expected work before after answer
+    Applied table dir old prior rows prefix seal name expected work dup before after answer
 
 abbrev pub genesis : Bytes
 genesis = snapshot [] [] []
@@ -2359,9 +2371,9 @@ Dispatched dir pending batch rows prefix seal names table T.Init _ start end =
 Dispatched dir pending batch rows prefix seal names table (T.Branch name id) _ start end =
   Replied (Committed dir pending (names, table) prefix seal name [] id [] rows batch start end)
 Dispatched dir pending batch rows prefix seal names table (T.Snapshot name expected) payload start end =
-  Replied (Patched (names, table) dir pending batch rows prefix seal name expected (patch-plan payload) start end)
+  Replied (Patched (names, table) dir pending batch rows prefix seal name expected (patch-plan payload) (duplicate payload) start end)
 Dispatched dir pending batch rows prefix seal names table (T.Edit name expected key put) payload start end =
-  Replied (Patched (names, table) dir pending batch rows prefix seal name expected (single-plan key payload put) start end)
+  Replied (Patched (names, table) dir pending batch rows prefix seal name expected (single-plan key payload put) false start end)
 Dispatched dir pending batch rows prefix seal names table (T.Merge name expected incoming guard) _ start end =
   Replied (Merged (names, table) dir pending batch rows prefix seal name expected incoming guard start end)
 Dispatched dir pending _ rows _ _ names table (T.Cat id path) _ start end =

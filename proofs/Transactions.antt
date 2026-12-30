@@ -26,7 +26,7 @@ from Rattle.kernel.crate.proofs.Immutability use Stage, submitted, edit, prepare
 from Rattle.kernel.crate.proofs.Closure use publication
 use Rattle.std.specs.System.Linux as linux
 from std.List use List, [], ◌∷◌
-from std.Bool use true, false
+from std.Bool use Bool, true, false
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, some, none
 from std.Path use ◌≡◌, refl
@@ -160,13 +160,13 @@ edited {events = events} {prior = prior}
 
 pub patched : {dir : ℕ} {before after : Trace} {source : Dictionary} {events : List WireEvent}
     {rows : List Entry} {result : Result Bytes Bytes} →
-  (prefix seal name expected : Bytes) (work : Option (Entries × Entries)) →
+  (prefix seal name expected : Bytes) (work : Option (Entries × Entries)) (dup : Bool) →
   OpenPrefix prefix events seal source rows →
-  Patched source dir [] [] rows prefix seal name expected work before after result →
+  Patched source dir [] [] rows prefix seal name expected work dup before after result →
   Effect dir before after events prefix seal name expected source rows (some result)
-patched _ _ _ _ _ _ (_, _, inl (e, _, same, failed)) = inl ((e, failed), rw same still)
-patched _ _ _ _ _ _ (_, _, inr (_, inl (e, failed, walk))) = inl ((e, failed), walk)
-patched prefix seal name expected _ opened (_, tested, inr (pass,
+patched _ _ _ _ _ _ _ (_, _, inl (e, _, same, failed)) = inl ((e, failed), rw same still)
+patched _ _ _ _ _ _ _ (_, _, inr (_, inl (e, failed, walk, _))) = inl ((e, failed), walk)
+patched prefix seal name expected _ _ opened (_, tested, inr (pass,
     inr (changes, _, _, _, _, batch, staged, _, growth, tried, _))) =
   edited {prior = batch} prefix seal name expected [] [] changes opened (grow-both tested growth)
     (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))

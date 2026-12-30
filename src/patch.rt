@@ -282,7 +282,7 @@ impl Store {
         }
         ensures io {
             specs.Patched (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
-              name.now expected.now (specs.patch-plan data.now)
+              name.now expected.now (specs.patch-plan data.now) (specs.duplicate data.now)
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {
@@ -299,7 +299,7 @@ impl Store {
         }
         ensures io {
             specs.Patched (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
-              name.now expected.now (specs.single-plan key data.now put)
+              name.now expected.now (specs.single-plan key data.now put) false
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {
@@ -322,7 +322,8 @@ impl Store {
                 (specs.blobs objects (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new ×
                 specs.Named self.new.index self.old.checked
                   (specs.blob-ids (specs.blobs objects (λ obj. (obj.id, obj.bytes)))) [] self.new.checked
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedBlob self.old.fd self.old.pending self.old.checked io.old
+                (specs.blobs objects (λ obj. (obj.id, obj.bytes))) io.new self.new.pending self.new.checked e.now
             ]
         }
     {
@@ -340,7 +341,7 @@ impl Store {
         }
         ensures io {
             specs.Applied (self.names, self.index) self.fd self.pending self.checked self.rows self.log self.seal
-              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes))))
+              name.now expected.now (Some (work.0, specs.blobs work.1 (λ obj. (obj.id, obj.bytes)))) false
               io.old io.new (specs.outcome result (λ e. e.now))
         }
     {
