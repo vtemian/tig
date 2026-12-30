@@ -25,6 +25,8 @@ pub mod Preparation
 pub mod Immutability
 pub mod Reachable
 pub mod Readability
+pub mod Record
+pub mod Attach
 pub mod TreeOrigin
 pub mod Query
 pub mod Contents
@@ -95,6 +97,9 @@ use Rattle.kernel.crate.proofs.Recovery as scan-proof
 use Rattle.kernel.crate.proofs.Immutability as store-proof
 use Rattle.kernel.crate.proofs.Reachable as reachable
 use Rattle.kernel.crate.proofs.Readability as io-proof
+use Rattle.kernel.crate.proofs.Record as record-proof
+use Rattle.kernel.crate.proofs.Attach as attach-proof
+from Rattle.kernel.specs use Persisted
 from Rattle.kernel.crate.proofs.Access use decoded-walk
 use Rattle.kernel.crate.proofs.Closure as closure
 use Rattle.kernel.crate.proofs.Transactions as tx
@@ -2511,6 +2516,12 @@ rejected {closed} {end} {status = status} reason err sent shape nonzero =
   | inr bad ↦ grind_qf only (nonzero, bad.0)
   ], wrote)
 
+pub attach-failure : {path : Bytes} {ready closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  (create : Bool) (error : Bytes) → Attached path create ready closed (Err error) → answer ≡ Err error →
+  Delivered (response answer (λ e. e)) closed end status → Rejected error 1 closed end answer status
+attach-failure {path} {ready} {closed} create error failed err sent =
+  rejected error err sent (attach-proof.attached {path = path} {a = ready} {b = closed} create error failed) grind_qf
+
 abbrev pub Decision : Bytes → Bytes → List WireEvent → List Exchange → List Exchange →
   List Exchange → List Exchange → Result Bytes Bytes → ℕ → Type 0
 Decision name expected events loaded done closed end answer status =
@@ -2607,6 +2618,98 @@ unpublished-cat id _ seed replay (inr (_, _, _, _, (i, inr (seen, _)), (next, gr
   let live = recorded-in {id = id} {payload = []} seed replay (next, grow, (i, named, seen)) in
   absurd (grind_qf only (missing, live))
 
+abbrev pub Recording : ℕ → Entries → Bytes → Bytes → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+Recording fd pending log next ready done closed end answer status =
+  Replied (Recorded fd pending log next ready done) answer ×
+  ((Persisted fd pending log ready done none × (answer ≡ Ok (next ++ [ 10 ])) ×
+    Delivered (1, next ++ [ 10 ], 0) closed end status) ⊎
+   ((error : Bytes) × Persisted fd pending log ready done (some error) ×
+    Rejected error 1 closed end answer status))
+
+recording : {fd : ℕ} {pending : Entries} {ready done closed end : Trace}
+    {answer : Result Bytes Bytes} {status : ℕ} →
+  (log next : Bytes) → Replied (Recorded fd pending log next ready done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  Recording fd pending log next ready done closed end answer status
+recording _ next (Ok receipt, (saved, same), line) sent =
+  let ok : _ ≡ Ok (next ++ [ 10 ]) = rw same at line in
+  ((Ok receipt, (saved, same), line), inl (saved, ok, rw ok at sent))
+recording _ _ (Err error, failed, line) sent =
+  ((Err error, failed, line), inr (error, failed,
+    rejected error line sent (record-proof.persisted error failed) grind_qf))
+
+-- Preflight selects the current ID. The editor has also compared the
+-- computed ID with any result guard. Neither check can change when
+-- authorization interns more names in the same process.
+pub edit-check : {fd : ℕ} {built ready : Trace} {events : List WireEvent} {tail seal : Bytes}
+    {original names : List Bytes} {initial table : Index} {rows : List Entry} {code : ℕ}
+    {source : Dictionary} {pending : Entries} {batch : List Candidate} →
+  (name expected next guard : Bytes) → Seeded names table →
+  Replayed events [] [] tail original initial names table rows seal →
+  Preserves (names, table) source → last-id name [] events ≡ expected →
+  ((guard ≡ []) ⊎ (guard ≡ next)) →
+  Authorized fd pending source seal name expected next guard rows batch built ready code →
+  (code ≡ 0) ⊎ (code ≡ 1)
+edit-check {events = events} {rows = rows} {code} name expected next guard seed
+    (_, _, reversed, fields, _, _, _, _) staged current agreed
+    (cmd, _, _, required, later, final, grew, _, named, old, target, _, _, _, _, pin, result) =
+  let growth = grow-both staged grew in
+  let extended : Seeded later final = (growth.1 seed.0, growth.0 [] 0 seed.1, growth.0 (literal "main") 1 seed.2) in
+  let (_, found, complete) = wire-head extended (lift-rows growth.0 fields) name in
+  let tip : head cmd.0 rows ≡ cmd.1 = grind_qf only (current, complete, reversed, named, found, old) in
+  let matches : (required ≡ 0) ⊎ (required ≡ cmd.2) = elim agreed [
+    inl empty ↦ inl (grind_qf only (empty, pin, extended.1))
+  | inr same ↦ inr (grind_qf only (same, pin, target))
+  ] in
+  by_bool (eqb code 1) (λ yes. inr (grind_qf only yes)) λ no. inl (elim matches [
+    inl empty ↦ grind_qf only (empty, tip, no, result)
+  | inr same ↦ grind_qf only (same, tip, no, result)
+  ])
+
+abbrev pub EditCommit : Dictionary → ℕ → Entries → List Entry → List Candidate →
+  Bytes → Bytes → Bytes → Bytes → Bytes → Bytes → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+EditCommit source fd pending rows batch prefix seal name expected next guard built done closed end answer status =
+  ((refname name ≡ false) × (done ≡ built) ×
+   Rejected (literal "invalid ref") 1 closed end answer status) ⊎
+  ((refname name ≡ true) ×
+   ((Walk fd built done ×
+     (((error : Bytes) × Targeted fd pending next [] built done (Err error) ×
+       (answer ≡ Err error) × (status ≢ 0)) ⊎
+      (Authorized fd pending source seal name expected next guard rows batch built done 0 ×
+       Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
+    ((ready : Trace) × Authorized fd pending source seal name expected next guard rows batch built ready 1 ×
+     Recording fd pending (update prefix seal name expected next) next ready done closed end answer status)))
+
+edit-commit : {fd : ℕ} {built done closed end : Trace} {seal : Bytes} {rows : List Entry}
+    {answer : Result Bytes Bytes} {status : ℕ} {source : Dictionary} {pending : Entries} {batch : List Candidate} →
+  (prefix name expected next guard : Bytes) →
+  ((ready : Trace) (code : ℕ) →
+   Authorized fd pending source seal name expected next guard rows batch built ready code →
+   (code ≡ 0) ⊎ (code ≡ 1)) →
+  Replied (Committed fd pending source prefix seal name expected next guard rows batch built done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  EditCommit source fd pending rows batch prefix seal name expected next guard built done closed end answer status
+edit-commit _ _ _ _ _ _ (_, inl (invalid, stop, err), line) sent =
+  inl (invalid, stop, rejected (literal "invalid ref") (grind_qf only (err, line)) sent refl grind_qf)
+edit-commit {pending = pending} _ _ _ next _ _ (_, inr (valid, inl (error, failed, err)), line) sent =
+  inr (valid, inl (target-walk {table = []} {pending = pending} {id = next} (Err error) failed,
+    inl (error, failed, grind_qf only (err, line), elim sent [
+      inl ok ↦ grind_qf only (err, line, ok.0)
+    | inr bad ↦ grind_qf only (err, line, bad.0)
+    ])))
+edit-commit {pending = pending} _ _ _ next _ check
+    (_, inr (valid, inr (code, ready, checked, inl (refused, stop, err))), line) sent =
+  let walk = target-walk {table = checked.5} {pending = pending} {id = next} (Ok checked.1) checked.7 in
+  let bad : code ≡ 0 = elim (check ready code checked) [
+    inl denied ↦ denied
+  | inr ok ↦ absurd (refused ok)
+  ] in
+  inr (valid, inl (rw stop walk, inr (rw stop (rw bad at checked),
+    rejected (literal "invalid publication") (grind_qf only (bad, err, line)) sent refl grind_qf)))
+edit-commit {seal = seal} prefix name expected next _ _
+    (raw, inr (valid, inr (_, ready, checked, inr (ok, stored))), line) sent =
+  inr (valid, inr (ready, rw ok at checked, recording (update prefix seal name expected next) next (raw, stored, line) sent))
+
 -- A second check in the editor cannot contradict the first. On an
 -- intact preflight the editor can only fail during preparation, reject
 -- the computed ID, or attempt to publish that same ID.
@@ -2627,7 +2730,8 @@ EditStage source fd old prior rows prefix seal name expected incoming guard chan
    (next ≡ address (snapshot expected incoming built.8)) × ((guard ≡ []) ⊎ (guard ≡ next)) ×
    (initial : Dictionary) × Preserves source initial ×
    Named initial.1 prior (bucket-ids built.9 ++ [ next ]) [] batch ×
-   Replied (Committed fd pending initial prefix seal name expected next guard rows batch ready done) answer)
+   Replied (Committed fd pending initial prefix seal name expected next guard rows batch ready done) answer ×
+   EditCommit initial fd pending rows batch prefix seal name expected next guard ready done closed end answer status)
 
 edit-stage : {fd : ℕ} {read loaded before done closed end : Trace} {events : List WireEvent}
     {tail seal : Bytes} {original names : List Bytes} {initial table : Index} {rows : List Entry}
@@ -2660,10 +2764,18 @@ edit-stage _ _ _ _ guard _ _ _ _ _
     (λ eq. absurd (grind_qf only (eq, mismatch))),
     (λ eq. absurd (grind_qf only (eq, mismatch, same-bytes next))),
     rejected (literal "conflict") (grind_qf only (err, reason, line)) sent refl grind_qf))
-edit-stage _ _ _ _ guard _ _ _ _ _
-    (raw, inr (ready, pending, batch, next, built, agree, initial, growth, committed, named), line) _ _ _ =
-  inr (ready, pending, batch, next, built, built.18.0, guard-matches guard next agree,
-    initial, growth, named, (raw, committed, line))
+edit-stage {fd} {tail = tail} {seal} {original = original} {initial}
+    prefix name expected _ guard _ _ seed facts grew
+    (raw, inr (ready, pending, batch, next, built, agree, staged, growth, committed, named), line) sent _ current =
+  let agreed = guard-matches guard next agree in
+  inr (ready, pending, batch, next, built, built.18.0, agreed,
+    staged, growth, named, (raw, committed, line),
+    edit-commit {seal = seal} {source = staged} {pending = pending} {batch = batch}
+      prefix name expected next guard (λ _ _ checked.
+        edit-check {fd = fd} {tail = tail} {original = original} {initial = initial}
+          {source = staged} {pending = pending} {batch = batch}
+          name expected next guard seed facts.0 (grow-both grew growth) current agreed checked)
+      (raw, committed, line) sent)
 
 -- All three IDs are published once the merge base has been selected.
 -- Preserve the prior reads when isolating a later failed input.
@@ -3911,7 +4023,7 @@ BranchStage source fd rows events prefix seal name id loaded done closed end ans
        Rejected (literal "invalid publication") 1 closed end answer status))) ⊎
     ((last-id name [] events ≡ []) × (published-in id false events ≡ true) × (ready : Trace) ×
      Authorized fd [] source seal name [] id [] rows [] loaded ready 1 ×
-     Replied (Recorded fd [] (update prefix seal name [] id) id ready done) answer)))
+     Recording fd [] (update prefix seal name [] id) id ready done closed end answer status)))
 
 -- A malformed name is rejected before target lookup. Once the target
 -- has been read, the history alone determines whether recording starts.
@@ -3946,11 +4058,12 @@ branch-stage {events = events} _ name id seed replay
       let stale : code ≡ 2 = grind_qf only (hit, exact) in
       inl ((λ eq. absurd (grind_qf only (hit, eq, same-bytes []))), rw stop (rw stale at checked),
         rejected (literal "conflict") (grind_qf only (stale, err, line)) sent refl grind_qf))))
-branch-stage {events = events} _ name id seed replay
-    (raw, inr (valid, inr (code, ready, checked, inr (ok, stored))), line) _ =
+branch-stage {events = events} {seal = seal} prefix name id seed replay
+    (raw, inr (valid, inr (code, ready, checked, inr (ok, stored))), line) sent =
   let exact = branch-check name id valid seed replay checked in
   inr (valid, inr (equal-bytes (last-id name [] events) [] (grind_qf only (exact, ok)),
-    grind_qf only (exact, ok), ready, rw ok at checked, (raw, stored, line)))
+    grind_qf only (exact, ok), ready, rw ok at checked,
+    recording (update prefix seal name [] id) id (raw, stored, line) sent))
 
 -- A new process need not agree on any numeric name with the winner.
 -- The target check comes first and can still fail on damaged storage.
@@ -4022,3 +4135,68 @@ cli-branch-decision {path} {name} {id} exit =
           ])
       ])
   ]
+
+-- An empty store has a seeded name table but no replayed journal yet.
+-- Both the expected ID and the guard name absence in every extension.
+init-check : {fd : ℕ} {a b : Trace} {pending : Entries} {source : Dictionary} {batch : List Candidate} →
+  (next : Bytes) (code : ℕ) → Seeded source.0 source.1 →
+  Authorized fd pending source [] (literal "main") [] next [] [] batch a b code →
+  (code ≡ 0) ⊎ (code ≡ 1)
+init-check _ code seed (_, _, _, _, _, _, grew, _, _, old, _, _, _, _, _, pin, result) =
+  let missing = grew.0 [] 0 seed.1 in
+  by_bool (eqb code 1) (λ yes. inr (grind_qf only yes))
+    λ no. inl (grind_qf only (old, pin, missing, result, no))
+
+abbrev pub InitStage : Dictionary → ℕ → Trace → Trace → Trace → Trace → Result Bytes Bytes → ℕ → Type 0
+InitStage source fd acquired done closed end answer status =
+  let id = address genesis in
+  ((error : Bytes) × Proposed fd [] id genesis 3 0 [] [] acquired done [] [] (Err error) ×
+   Rejected error 1 closed end answer status) ⊎
+  ((ready : Trace) × (pending : Entries) × (batch : List Candidate) ×
+   Proposed fd [] id genesis 3 0 [] [] acquired ready pending batch (Ok id) ×
+   (staged : Dictionary) × Preserves source staged ×
+   EditCommit staged fd pending [] batch (literal "Tig 1" ++ [ 10 ]) [] (literal "main") [] id []
+     ready done closed end answer status)
+
+init-stage : {fd : ℕ} {acquired done closed end : Trace} {answer : Result Bytes Bytes} {status : ℕ} →
+  (source : Dictionary) → Seeded source.0 source.1 →
+  Replied (Initialized source fd [] [] [] (literal "Tig 1" ++ [ 10 ]) [] acquired done) answer →
+  Delivered (response answer (λ e. e)) closed end status →
+  InitStage source fd acquired done closed end answer status
+init-stage _ _ (_, inl (error, err, _, _, (failed, _)), line) sent =
+  let result = reservation.refusal error failed in
+  inl (error, (rw result.0 at failed, refl),
+    rejected error (grind_qf only (err, line)) sent result.1 grind_qf)
+init-stage source seed (raw, inr (ready, pending, batch, next, proposed, staged, grew, committed), line) sent =
+  let extended = seeded-after {source = source} {final = staged} seed grew in
+  inr (ready, pending, batch, rw proposed.0 at proposed, staged, grew,
+    edit-commit {seal = []} {rows = []} {source = staged} {pending = pending} {batch = batch}
+      (literal "Tig 1" ++ [ 10 ]) (literal "main") [] (address genesis) []
+      (λ _ code checked. init-check {pending = pending} {source = staged} {batch = batch}
+        (address genesis) code extended checked)
+      (raw, rw proposed.0 at committed, line) sent)
+
+pub cli-init-stage : {path : Bytes} {start end : Trace} {status : ℕ} →
+  Exited (T.Repository path T.Init) start end status →
+  (closed : Trace) × (answer : Result Bytes Bytes) ×
+  Delivered (response answer (λ e. e)) closed end status ×
+  (((error : Bytes) × Attached path true start closed (Err error) × Rejected error 1 closed end answer status) ⊎
+   ((fd : ℕ) × (acquired done : Trace) × (result : Result ℕ ℕ) ×
+    Attached path true start acquired (Ok fd) × Answered (closing fd) done closed result ×
+    (names : List Bytes) × (table : Index) × Seeded names table ×
+    InitStage (names, table) fd acquired done closed end answer status))
+cli-init-stage (inl (_, bad)) = absurd grind_qf
+cli-init-stage (inr (inl ((_, bad), _))) = absurd grind_qf
+cli-init-stage {path} (inr (inr (d, c, _, _, closed, answer, (start, same), ran, sent))) =
+  let dir : d ≡ path = grind_qf only same in
+  let request : c ≡ T.Init = grind_qf only same in
+  (closed, answer, sent, elim (rw (dir, request, start) at ran) [
+    inl (error, failed, err) ↦ inl (error, failed, attach-failure {path = path} true error failed err sent)
+  | inr (fd, acquired, done, result, attached, locked, close) ↦
+    inr (elim locked [
+      inl (_, impossible, _) ↦ absurd impossible
+    | inr (_, _, _, _, names, table, opened, dispatch) ↦
+      (fd, acquired, done, result, attached, close, names, table, opened.4, init-stage (names, table) opened.4
+        (rw (opened.0, opened.1, opened.2, opened.3) at dispatch) sent)
+    ])
+  ])

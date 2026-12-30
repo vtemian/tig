@@ -45,7 +45,14 @@ service. Treat a repository as a single trust domain.
 
 A conflict is a rejected operation. Read the new tip and revalidate any new
 candidate. An I/O error, timeout or lost receipt may mean the commit won.
-Reconcile by looking for the expected snapshot ID in that ref's event log
-before retrying. There are no exactly-once request IDs. On suspected damage
-run `recover` and stop writes until the repository validates or a trusted
-backup is restored. Local durability alone provides no disaster recovery.
+Before retrying, read `log REF` in chronological order. For an update
+against T, inspect the entry immediately after T. For a guarded merge,
+check that this entry is M. T alone only identifies the starting point.
+If the proposed result ID is unknown, compare the successor's contents
+with the intended change. History identifies the resulting state but
+cannot tell which caller made an identical update. Tig has no exactly-once
+request IDs.
+
+On suspected damage run `recover` and stop writes until the repository
+validates or a trusted backup is restored. Local durability alone provides
+no disaster recovery.

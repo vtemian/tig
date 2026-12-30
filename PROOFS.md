@@ -64,6 +64,8 @@ copy falls outside those rules and can pass recovery.
 * [The executable guarantee](proofs/Guarantee.antt) equates Rattle's
   generated claim for [main](src/main.rt) to `tig`. It includes the
   `Executing` invariant on calls and `Exited` on normal returns.
+  The generated claim uses `apart_from_reports`, so runtime reports
+  fall outside these CLI observations.
   The equality also requires `may_panic = false` in the generated
   entry claim. This includes CLI helpers, storage and the codec
   self-test. A syscall can block indefinitely.
@@ -941,6 +943,22 @@ copy falls outside those rules and can pass recovery.
   status 3 even on stderr failure and allows only probes in the
   editor. Publication requires an empty guard or equality to that ID.
   A matching guard alone cannot guarantee publication.
+* [Repository setup](proofs/Attach.antt) fails with status 1 for
+  rejected paths, mkdir, open, lock and parent directory errors.
+  `attach-failure` includes the diagnostic write attempt. On every
+  normal return of init, `cli-init-stage` separates this case from
+  a failed genesis reservation and an attempt to publish genesis.
+* [Authorization](proofs/Lib.antt) cannot introduce another stale
+  expectation or guard mismatch after those checks pass. The proof
+  follows the same names as the token table grows. Init starts with
+  both old ID and guard absent. The authorizer can still reject the
+  publication as invalid with status 1. A failure reading the target
+  belongs to a separate case before the authorizer decides.
+* [Recording](proofs/Record.antt) covers object installation and
+  journal replacement for all six writers. `Recording` gives either
+  an attempted receipt for the exact next ID or the failing operation
+  and a status 1 diagnostic. Failed stderr delivery preserves that
+  status. A failed final directory sync leaves the outcome uncertain.
 
 ## Trusted boundary
 
@@ -1012,7 +1030,7 @@ make test
 
 ## Evidence
 
-[Runtime c0b1c74](https://github.com/vtemian/tig/tree/c0b1c74ad26a135db45cd729474e1617351b8986)
+[Runtime 5359430](https://github.com/vtemian/tig/tree/53594305f8431483ab2ca6d321f4dd5209bb49ab)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -1020,7 +1038,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/latecas3` the extraction.
+call tables, `inputs` the build inputs and `out/recording1` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1151,7 +1169,10 @@ A separate single-file edit checks call order and injects
 EIO at six syncs, four renames and the first staging close, one failure
 per invocation. Each failure produces no receipt. Recovery sees the
 new tip after the last directory sync fails. The other cases preserve
-the old journal and allow retry.
+the old journal and allow retry. The fixture repeats all 11 failures
+with stderr on `/dev/full`, checks the failed diagnostic write and
+status 1, and compares the journal bytes. The directory fixture also
+repeats four setup failures with stderr on `/dev/full`.
 
 `make test-stale` loses a put receipt, restores the old contents,
 merges a side branch and loses the merge receipt. It compares all

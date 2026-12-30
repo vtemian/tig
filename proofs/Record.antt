@@ -1,0 +1,66 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Record ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ
+from RattleGenerated.Prelude use Ok, Err
+from std.List use ◌++◌, [], ◌∷◌
+from std.Logic use inl, inr
+from std.Option use some, none
+from std.Path use ◌≡◌, refl
+from Rattle.kernel.specs use Bytes, Entries, diagnostic, literal
+from Rattle.kernel.specs use Flushed, Saved, PreparedFile, Replaced, PublishedJournal, Persisted
+from Rattle.kernel.crate.proofs.Recovery use Trace
+
+-- The recording path cannot generate a usage or conflict response.
+abbrev Ordinary : Bytes → Type 0
+Ordinary error = diagnostic error ≡ (2, error ++ [ 10 ], 1)
+
+flushed : {fd : ℕ} {a b : Trace} {bytes : Bytes} → (error : Bytes) →
+  Flushed fd bytes a b (some error) → Ordinary error
+flushed error (inl (_, _, bad)) =
+  let reason : error ≡ literal "short write" = grind_qf only bad in rw reason refl
+flushed _ (inr (_, _, _, Ok _, _, bad)) = absurd grind_qf
+flushed error (inr (_, _, _, Err _, _, bad)) =
+  let reason : error ≡ literal "file sync failed" = grind_qf only bad in rw reason refl
+
+saved : {fd : ℕ} {a b : Trace} {bytes : Bytes} → (error : Bytes) →
+  Saved fd bytes a b (some error) → Ordinary error
+saved error (inl (_, _, bad)) =
+  let reason : error ≡ literal "cannot stage file" = grind_qf only bad in rw reason refl
+saved _ (inr (_, _, _, none, Ok _, _, _, _, bad)) = absurd grind_qf
+saved error (inr (_, _, _, none, Err _, _, _, _, bad)) =
+  let reason : error ≡ literal "close failed" = grind_qf only bad in rw reason refl
+saved error (inr (_, _, _, some e, _, _, wrote, _, bad)) =
+  let reason : error ≡ e = grind_qf only bad in rw reason (flushed e wrote)
+
+prepared : {fd : ℕ} {a b : Trace} {bytes : Bytes} → (error : Bytes) →
+  PreparedFile fd bytes a b (some error) → Ordinary error
+prepared error (_, _, _, inl (_, _, bad)) =
+  let reason : error ≡ literal "staging cleanup failed" = grind_qf only bad in rw reason refl
+prepared error (_, _, _, inr (_, wrote)) = saved error wrote
+
+replaced : {fd : ℕ} {a b : Trace} {leaf bytes : Bytes} → (error : Bytes) →
+  Replaced fd leaf bytes a b (some error) → Ordinary error
+replaced error (inl (e, failed, bad)) =
+  let reason : error ≡ e = grind_qf only bad in rw reason (prepared e failed)
+replaced _ (inr (_, _, Ok _, _, bad)) = absurd grind_qf
+replaced error (inr (_, _, Err _, _, bad)) =
+  let reason : error ≡ literal "atomic rename failed" = grind_qf only bad in rw reason refl
+
+published : {fd : ℕ} {a b : Trace} {log : Bytes} → (error : Bytes) →
+  PublishedJournal fd log a b (some error) → Ordinary error
+published error (inl (_, _, bad)) =
+  let reason : error ≡ literal "object directory sync failed" = grind_qf only bad in rw reason refl
+published error (inr (_, _, inl (e, failed, bad))) =
+  let reason : error ≡ e = grind_qf only bad in rw reason (replaced e failed)
+published _ (inr (_, _, inr (_, _, Ok _, _, bad))) = absurd grind_qf
+published error (inr (_, _, inr (_, _, Err _, _, bad))) =
+  let reason : error ≡ literal "uncertain commit, inspect history" = grind_qf only bad in rw reason refl
+
+pub persisted : {fd : ℕ} {a b : Trace} {objects : Entries} {log : Bytes} → (error : Bytes) →
+  Persisted fd objects log a b (some error) → diagnostic error ≡ (2, error ++ [ 10 ], 1)
+persisted error (inl (_, _, _, _, _, inl (_, _, bad))) =
+  let reason : error ≡ literal "invalid object ID" = grind_qf only bad in rw reason refl
+persisted error (inl (_, _, _, _, _, inr (e, _, failed, bad))) =
+  let reason : error ≡ e = grind_qf only bad in rw reason (replaced e failed)
+persisted error (inr (_, _, failed)) = published error failed
