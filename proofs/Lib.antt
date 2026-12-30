@@ -2658,6 +2658,28 @@ edit-stage _ _ _ _ guard _ _ _ _ _
   inr (ready, pending, batch, next, built, built.18.0, guard-matches guard next agree,
     initial, growth, named, (raw, committed, line))
 
+-- All three IDs are published once the merge base has been selected.
+-- Preserve the prior reads when isolating a later failed input.
+unreadable-input : {fd : ℕ} {loaded done : Trace} {events : List WireEvent} {table : Index}
+    {rows : List Entry} {x y : ℕ} →
+  (id expected incoming error : Bytes) → SelectedBase table rows events expected incoming x y id →
+  FailedInputs table fd [] rows id expected incoming loaded done error →
+  (disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk → ⊥
+unreadable-input {rows = rows} {x} {y} id _ _ error chosen (source, keep, inl failed) disk closed reads =
+  let i = base x y rows in
+  listing.broken {source = source} {rows = rows} {error = error} disk id
+    (i, keep id i chosen.2.0, chosen.2.1) (closed id chosen.2.2) reads failed
+unreadable-input {rows = rows} {x} _ expected _ error chosen
+    (source, keep, inr (_, _, root, inl failed)) disk closed reads =
+  listing.broken {source = source} {rows = rows} {error = error} disk expected
+    (x, keep expected x chosen.0.0, chosen.0.1) (closed expected chosen.0.2)
+    (io-proof.within reads (tx.manifest root) still) failed
+unreadable-input {rows = rows} {y = y} _ _ incoming error chosen
+    (source, keep, inr (_, _, root, inr (_, _, left, failed))) disk closed reads =
+  listing.broken {source = source} {rows = rows} {error = error} disk incoming
+    (y, keep incoming y chosen.1.0, chosen.1.1) (closed incoming chosen.1.2)
+    (io-proof.within reads (joined (tx.manifest root) (tx.manifest left)) still) failed
+
 -- Classify every normal return after the expected head has matched.
 -- Only the last arm can enter the editor or mutate storage.
 abbrev pub MergeStage : Index → ℕ → List Entry → List WireEvent → Bytes → Bytes → Bytes → Bytes → Bytes →
@@ -2671,7 +2693,8 @@ MergeStage table fd rows events prefix seal name expected incoming guard loaded 
     ((x y : ℕ) × (id : Bytes) × SelectedBase table rows events expected incoming x y id ×
      Walk fd loaded done ×
      (((error : Bytes) × (answer ≡ Err error) × (status ≢ 0) ×
-       FailedInputs table fd [] rows id expected incoming loaded done error) ⊎
+       FailedInputs table fd [] rows id expected incoming loaded done error ×
+       ((disk : FileMap) → reachable.Closed disk events → io-proof.Reads fd loaded done disk → ⊥)) ⊎
       ((ancestor ours : Trace) × (old left right : Entries) ×
        Manifest fd [] rows id loaded ancestor old × Manifest fd [] rows expected ancestor ours left ×
        Manifest fd [] rows incoming ours done right × (merge-plan old left right ≡ none) ×
@@ -2698,7 +2721,8 @@ merge-stage {name = name} {expected} seed facts (_, (_, grew, inl (e, failed, _,
 merge-stage seed facts (_, (_, _, inr (_, inl (_, err, _, inl (invalid, stop, reason)))), line) sent _ _ =
   inl (invalid, stop, rejected (literal "invalid required ID")
     (grind_qf only (reason, err, line)) sent refl grind_qf)
-merge-stage {events = events} {name = name} {expected} {incoming}
+merge-stage {fd} {loaded = loaded} {done} {events = events} {name = name} {expected} {incoming}
+    {table = table} {rows}
     seed facts (_, (_, grew, inr (_, inl (error, err, walk, inr (valid, inl
       (x, y, named, intern, ours, theirs, unavailable))))), line) sent good current =
   let before = grow-both grew intern in
@@ -2709,16 +2733,19 @@ merge-stage {events = events} {name = name} {expected} {incoming}
         rejected (literal "conflict") (grind_qf only (reason, err, line)) sent refl grind_qf)
   | inr (nz, failure) ↦
       let (id, spell, selected) = selected-base seed facts named before expected incoming x y ours theirs nz in
-      inr (inl (x, y, id, selected, walk, inl (error, grind_qf only (err, line),
-        elim sent [
-          inl ok ↦ grind_qf only (err, line, ok.0)
-        | inr bad ↦ grind_qf only (err, line, bad.0)
-        ], elim failure [
+      let failed : FailedInputs table fd [] rows id expected incoming loaded done error =
+        elim failure [
           inl (bad, _) ↦ absurd (grind_qf only (bad, spell))
         | inr (key, ok, (source, keep, broken)) ↦
             let eq : key ≡ id = grind_qf only (ok, spell) in
             (source, keep-both before.0 keep, rw eq at broken)
-        ])))
+        ] in
+      inr (inl (x, y, id, selected, walk, inl (error, grind_qf only (err, line),
+        elim sent [
+          inl ok ↦ grind_qf only (err, line, ok.0)
+        | inr bad ↦ grind_qf only (err, line, bad.0)
+        ], failed, unreadable-input {fd = fd} {loaded = loaded} {done = done} {events = events}
+          {table = table} {rows = rows} {x = x} {y = y} id expected incoming error selected failed)))
   ])
 merge-stage {expected = expected} {incoming}
     seed facts (_, (_, grew, inr (_, inl (error, err, walk, inr (valid, inr
