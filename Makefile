@@ -41,7 +41,7 @@ test-install-order:
 	reject lost "$$(printf '%064d' 0)" 1 'missing object'; \
 	test "$$(t cat "$$tip" f2)" = value; test "$$(t head fork)" = "$$tip"
 
-test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay test-visible
+test-sync-errors: test-install-order test-probe-errors test-lock test-parent test-replay test-prefetch test-visible
 	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
 	t() { $(TIG) -d "$$dir" "$$@"; }; \
 	trace_put() { \
@@ -133,6 +133,29 @@ test-visible:
 	    test "$$(t head "$$ref")" = "$$(cat "$$d/receipt")"; echo "$$op $$fault checked"; \
 	  done; \
 	done
+
+.PHONY: test-prefetch
+test-prefetch:
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; dir="$$d/repo"; \
+	t() { $(TIG) -d "$$dir" "$$@"; }; \
+	base=$$(t init); both=$$(printf '%s' '{"k157":"Y","a/b":"X"}' | t snapshot main "$$base"); \
+	tip=$$(printf Z | t put main "$$both" k7); cp "$$dir/journal" "$$d/prior"; \
+	for key in a/b k157; do test "$$(printf %s "$$key" | sha256sum | cut -c1-2)" = c1; done; \
+	test "$$(printf k7 | sha256sum | cut -c1-2)" = fb; \
+	shared=$$(tail -c 64 "$$dir/$$both"); last=$$(tail -c 64 "$$dir/$$tip"); \
+	test "$$shared" != "$$last"; \
+	missing() { local patch=$$1; shift; \
+	  printf %s "$$patch" | strace -qq -yy -s 256 -e trace=openat,renameat,renameat2,unlinkat,fsync -o "$$d/trace" \
+	    $(TIG) -d "$$dir" snapshot main "$$tip" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf 'missing object\n' | cmp - "$$d/err"; cmp "$$dir/journal" "$$d/prior"; \
+	  awk -F'"' -v dir="<$$dir>" '/^openat\(/ && index($$1,dir) {print $$2} \
+	    /^(renameat2?|unlinkat|fsync)\(/ {print "unexpected write"}' "$$d/trace" >"$$d/files"; \
+	  printf '%s\n' journal "$$base" "$$both" "$$tip" "$$tip" "$$@" | cmp - "$$d/files"; }; \
+	all='{"k7":null,"k157":null,"a/b":null}'; \
+	mv "$$dir/$$shared" "$$d/first"; missing "$$all" "$$shared"; mv "$$d/first" "$$dir/$$shared"; \
+	mv "$$dir/$$last" "$$d/second"; missing "$$all" "$$shared" "$$last"; \
+	missing '{"k157":null,"a/b":null}' "$$shared" "$$last"; mv "$$d/second" "$$dir/$$last"; \
+	cleared=$$(printf %s "$$all" | t snapshot main "$$tip"); test "$$(t ls "$$cleared")" = '{}'; t recover
 
 .PHONY: test-replay
 test-replay:
@@ -740,7 +763,10 @@ evidence:
 	status_rev=$$(sed -n 's/^Conflict status control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$status_rev:proofs/Lib.antt" | sed '/^       FileConflict fd/{n;s/ 3 closed/ 1 closed/;}' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/wrongstatus1/proofs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev and $$status_rev"
+	guard_rev=$$(sed -n 's/^Guard control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$guard_rev:src/tree.rt" | sed '/if !agrees(guard, &next)/s/Err("conflict")/Err("invalid key")/' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/falseguard1/src/tree.rt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev and $$guard_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

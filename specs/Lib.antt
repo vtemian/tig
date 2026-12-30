@@ -2033,14 +2033,24 @@ Looked dir pending rows id path before after answer =
    Root dir pending rows id before middle (Ok (first, second, tree)) ×
    Searched dir pending tree path middle after answer)
 
--- Prefetched data is untrusted. Bind every map insertion to the bytes
--- actually returned by a probe, including hits in the pending overlay.
-pub data Prefetched (dir : ℕ) (pending : Entries) (before : List Exchange) :
-    Entries → List Exchange → Type 0 where
-  empty-cache : Prefetched dir pending before [] before
-  cached-input : {prior : Entries} {middle after : List Exchange} → (id bytes : Bytes) →
-    Prefetched dir pending before prior middle → Fetched dir pending id middle after (Ok bytes) →
-    Prefetched dir pending before (put-entry prior id bytes) after
+-- Visit changes in map order, reading an old bucket once per distinct
+-- address. A skipped read requires an absent slot or a cache hit.
+pub data Prefetched (dir : ℕ) (pending tree changes : Entries) (before : List Exchange) :
+    Entries → Entries → List Exchange → Type 0 where
+  empty-cache : Prefetched dir pending tree changes before changes [] before
+  absent-slot : {rest cache : Entries} {now : List Exchange} → (path value : Bytes) →
+    Prefetched dir pending tree changes before ((path, value) ∷ rest) cache now →
+    find-path (slot path) tree ≡ none →
+    Prefetched dir pending tree changes before rest cache now
+  cache-hit : {rest cache : Entries} {now : List Exchange} → (path value id : Bytes) →
+    Prefetched dir pending tree changes before ((path, value) ∷ rest) cache now →
+    find-path (slot path) tree ≡ some id → ¬ (find-path id cache ≡ none) →
+    Prefetched dir pending tree changes before rest cache now
+  cached-input : {rest prior : Entries} {middle after : List Exchange} → (path value id bytes : Bytes) →
+    Prefetched dir pending tree changes before ((path, value) ∷ rest) prior middle →
+    find-path (slot path) tree ≡ some id → find-path id prior ≡ none →
+    Fetched dir pending id middle after (Ok bytes) →
+    Prefetched dir pending tree changes before rest (put-entry prior id bytes) after
 
 -- Consume exactly the ordered entries of a changed bucket or the final
 -- snapshot. Each bucket child contributes its validated slot to the edges.
@@ -2089,6 +2099,42 @@ pub data StagedBuckets (dir : ℕ) (old : Entries) (prior : List Candidate) (bef
     Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Ok answer) →
     StagedBuckets dir old prior before objects rest new checked after
 
+-- A failed prefetch names an edit and the uncached object at its
+-- original slot. Keep the cache and reads before the failed fetch.
+abbrev pub FailedInput : ℕ → Entries → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+FailedInput dir pending tree changes before after error =
+  (path value id : Bytes) × (rest cache : Entries) × (middle : List Exchange) ×
+  Prefetched dir pending tree changes before ((path, value) ∷ rest) cache middle ×
+  (find-path (slot path) tree ≡ some id) × (find-path id cache ≡ none) ×
+  Fetched dir pending id middle after (Err error)
+
+-- Keep the ordered prefix, including the edges already validated,
+-- and the exact slot or path of the failed child.
+abbrev pub BrokenBlob : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+BrokenBlob dir pending m before after error =
+  (path id : Bytes) × (rest : Entries) × (opened : List Exchange) ×
+  Children false dir pending m before ((path, id) ∷ rest) [] opened ×
+  Decoded dir pending id decode-blob opened after (Err error)
+
+abbrev pub BrokenTree : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
+BrokenTree dir pending tree before after error =
+  (key id : Bytes) × (rest : Entries) × (edges : List Edge) × (opened : List Exchange) ×
+  Children true dir pending tree before ((key, id) ∷ rest) edges opened ×
+  Decoded dir pending id (λ b. validate-bucket b key) opened after (Err error)
+
+-- Blob validation and slot decoding both precede the reservation.
+abbrev pub FailedBucket : ℕ → Entries → List Candidate → List Exchange → List Output →
+  List Exchange → Entries → List Candidate → Bytes → Type 0
+FailedBucket dir old prior before objects after new checked error =
+  (key : Bytes) × (entries : Entries) × (id bytes : Bytes) × (rest : List Output) ×
+  (pending : Entries) × (batch : List Candidate) × (middle : List Exchange) ×
+  StagedBuckets dir old prior before objects ((key, entries, id, bytes) ∷ rest) pending batch middle ×
+  (((new ≡ pending) × (checked ≡ batch) × BrokenBlob dir pending entries middle after error) ⊎
+   ((verified : List Exchange) × Children false dir pending entries middle [] [] verified ×
+    (((new ≡ pending) × (checked ≡ batch) × (after ≡ verified) × (number key ≡ none)) ⊎
+     ((tag : ℕ) × (number key ≡ some tag) ×
+      Proposed dir pending id bytes 2 tag (bucket-edges [] entries) batch verified after new checked (Err error)))))
+
 -- The snapshot's bytes, object ID and edge list are computed from the
 -- same result that assembly produced for the requested changes.
 abbrev pub BuiltEdit : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Entries →
@@ -2098,12 +2144,41 @@ BuiltEdit dir old prior rows expected incoming changes before after pending chec
   (first second : Bytes) × (root inputs tree : Entries) × (out : List Output) ×
   (overlay : Entries) × (batch : List Candidate) × (edges : List Edge) ×
   Root dir old rows expected before loaded (Ok (first, second, root)) ×
-  Prefetched dir old loaded inputs fetched × (assemble root changes inputs ≡ some (tree, out)) ×
+  Prefetched dir old root changes loaded [] inputs fetched × (assemble root changes inputs ≡ some (tree, out)) ×
   StagedBuckets dir old prior fetched out [] overlay batch staged ×
   Children true dir overlay tree staged [] edges verified ×
   let bytes = snapshot expected incoming tree in
   (next ≡ address bytes) ×
   Proposed dir overlay (address bytes) bytes 3 0 edges batch verified after pending checked (Ok next)
+
+-- Once assembly has succeeded, the first failure is at a changed
+-- bucket, a final tree edge, or the reservation of the snapshot itself.
+abbrev pub FailedSubmission : ℕ → Entries → List Candidate → Bytes → Bytes → Entries → List Output →
+  List Exchange → List Exchange → Bytes → Type 0
+FailedSubmission dir old prior expected incoming tree out before after error =
+  (overlay : Entries) × (batch : List Candidate) ×
+  (FailedBucket dir old prior before out after overlay batch error ⊎
+   ((staged : List Exchange) × StagedBuckets dir old prior before out [] overlay batch staged ×
+    (BrokenTree dir overlay tree staged after error ⊎
+     ((verified : List Exchange) × (edges : List Edge) ×
+      Children true dir overlay tree staged [] edges verified ×
+      (new : Entries) × (checked : List Candidate) ×
+      let bytes = snapshot expected incoming tree in
+      Proposed dir overlay (address bytes) bytes 3 0 edges batch verified after new checked (Err error)))))
+
+abbrev pub FailedPreparation : Index → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Entries →
+  List Exchange → List Exchange → Bytes → Type 0
+FailedPreparation table dir old prior rows expected incoming changes before after error =
+  (Root dir old rows expected before after (Err error) ×
+   (Known table rows expected → Decoded dir old expected decode-snapshot before after (Err error))) ⊎
+  ((loaded : List Exchange) × (first second : Bytes) × (root : Entries) ×
+   Root dir old rows expected before loaded (Ok (first, second, root)) ×
+   (FailedInput dir old root changes loaded after error ⊎
+    ((fetched : List Exchange) × (inputs : Entries) ×
+     Prefetched dir old root changes loaded [] inputs fetched ×
+     (((assemble root changes inputs ≡ none) × (after ≡ fetched)) ⊎
+      ((tree : Entries) × (out : List Output) × (assemble root changes inputs ≡ some (tree, out)) ×
+       FailedSubmission dir old prior expected incoming tree out fetched after error)))))
 
 abbrev pub agrees : Bytes → Bytes → Bool
 agrees guard next = cond (same guard []) true (same guard next)
@@ -2118,10 +2193,22 @@ Editing source dir old prior rows prefix seal name expected incoming guard chang
    (initial : Dictionary) × Preserves source initial ×
    Committing dir pending initial prefix seal name expected next guard rows checked middle now)
 
+-- A mismatched required ID is tested against the actual result of
+-- preparation, before any installation or journal replacement.
+abbrev pub GuardMismatch : ℕ → Entries → List Candidate → List Entry → Bytes → Bytes → Bytes → Entries →
+  List Exchange → List Exchange → Bytes → Type 0
+GuardMismatch dir old prior rows expected incoming guard changes before after error =
+  (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
+  BuiltEdit dir old prior rows expected incoming changes before after pending checked next ×
+  (agrees guard next ≡ false) × (error ≡ literal "conflict")
+
 abbrev pub Edited : Dictionary → ℕ → Entries → List Candidate → List Entry → Bytes → Bytes →
   Bytes → Bytes → Bytes → Bytes → Entries → List Exchange → List Exchange → Result Bytes Bytes → Type 0
 Edited source dir old prior rows prefix seal name expected incoming guard changes before after answer =
-  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after) ⊎
+  ((error : Bytes) × (answer ≡ Err error) × Walk dir before after ×
+   Prechecked source rows name expected before after (Err error) λ tested.
+     FailedPreparation tested.1 dir old prior rows expected incoming changes before after error ⊎
+     GuardMismatch dir old prior rows expected incoming guard changes before after error) ⊎
   ((middle : List Exchange) × (pending : Entries) × (checked : List Candidate) × (next : Bytes) ×
    (built : BuiltEdit dir old prior rows expected incoming changes before middle pending checked next) ×
    (agrees guard next ≡ true) ×
@@ -2221,14 +2308,6 @@ Listing dir pending rows id before after first second tree remaining acc =
 abbrev pub Manifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Entries → Type 0
 Manifest dir pending rows id before after entries =
   (first second : Bytes) × (tree : Entries) × Listing dir pending rows id before after first second tree [] entries
-
--- An unsuccessful listing stops at a particular failed read. Record
--- the successful prefix as well as the slot and path of the failure.
-abbrev pub BrokenBlob : ℕ → Entries → Entries → List Exchange → List Exchange → Bytes → Type 0
-BrokenBlob dir pending m before after error =
-  (path id : Bytes) × (rest : Entries) × (opened : List Exchange) ×
-  Children false dir pending m before ((path, id) ∷ rest) [] opened ×
-  Decoded dir pending id decode-blob opened after (Err error)
 
 abbrev pub BrokenManifest : ℕ → Entries → List Entry → Bytes → List Exchange → List Exchange → Bytes → Type 0
 BrokenManifest dir pending rows id before after error =

@@ -4,7 +4,7 @@ mod Links ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ℕ
 from RattleGenerated.Prelude use Ok
 from Rattle.kernel.specs use Bytes, Entries, Candidate, Edge, Output, joined, still, visited
-from Rattle.kernel.specs use Prefetched, empty-cache, cached-input
+from Rattle.kernel.specs use Prefetched, empty-cache, absent-slot, cache-hit, cached-input
 from Rattle.kernel.specs use Children, unvisited, checked-blob, checked-bucket
 from Rattle.kernel.specs use StagedBuckets, no-buckets, next-bucket, bucket
 from Rattle.kernel.specs use decode-blob, decode-bucket, validate-bucket
@@ -27,12 +27,14 @@ Bounded disk = (id raw : Bytes) → disk id ≡ some raw → Fits raw
 
 -- A prefetch binding survives all later object installations, whether
 -- the read found an existing file or a prior pending object.
-pub inputs : {dir : ℕ} {pending : Entries} {before : Trace} {cache : Entries} {after : Trace}
+pub inputs : {dir : ℕ} {pending tree changes : Entries} {before : Trace} {rest cache : Entries} {after : Trace}
     {disk final : Files} →
-  Prefetched dir pending before cache after → Stable dir before after disk →
+  Prefetched dir pending tree changes before rest cache after → Stable dir before after disk →
   Extends (view disk pending) final → All (λ id raw. final id ≡ some raw) cache
 inputs empty-cache _ _ = tt
-inputs {pending = pending} {final = final} (cached-input id raw prior (seen, read, ok)) stable grow =
+inputs (absent-slot _ _ prior _) stable grow = inputs prior stable grow
+inputs (cache-hit _ _ _ prior _ _) stable grow = inputs prior stable grow
+inputs {pending = pending} {final = final} (cached-input _ _ id raw prior _ _ (seen, read, ok)) stable grow =
   let walk = visited pending id seen read in
   let hit = probe pending id (some raw) (between stable (prefetch prior) still)
     (grind_qf only (read, ok)) in

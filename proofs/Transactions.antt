@@ -149,7 +149,7 @@ pub edited : {dir : ℕ} {before start after : Trace} {old : Entries} {source st
   hexword expected 64 ≡ true → Stage dir before start [] old →
   Edited staged dir old prior rows prefix seal name expected incoming guard changes start after result →
   Effect dir before after events prefix seal name expected source rows (some result)
-edited _ _ _ _ _ _ _ _ _ _ stage (inl (e, failed, walk)) = inl ((e, failed), joined stage.0 walk)
+edited _ _ _ _ _ _ _ _ _ _ stage (inl (e, failed, walk, _)) = inl ((e, failed), joined stage.0 walk)
 edited {events = events} {prior = prior}
     prefix seal name expected incoming guard changes opened grew valid stage
     (inr (_, pending, batch, next, tree, _, initial, growth, tried, _)) =

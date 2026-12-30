@@ -487,13 +487,13 @@ impl Store {
         ensures io {
             specs.Walk self.now.fd io.old io.new ×
             elim result [
-              Ok inputs ↦ specs.Prefetched self.now.fd self.now.pending io.old inputs io.new
-            | Err _ ↦ Unit {0}
+              Ok inputs ↦ specs.Prefetched self.now.fd self.now.pending tree.now changes.now io.old [] inputs io.new
+            | Err e ↦ specs.FailedInput self.now.fd self.now.pending tree.now changes.now io.old io.new e.now
             ]
         }
     {
         let mut inputs = Inputs::new();
-        for path in changes.keys() {
+        for (path, _) in changes {
             let Some(id) = tree.get(&slot(path)) else { continue; };
             if inputs.contains_key(id) { continue; }
             inputs.insert(id.clone(), self.fetch(id)?);
@@ -524,7 +524,7 @@ impl Store {
             specs.Walk self.now.fd io.old io.new ×
             elim result [
               Ok edges ↦ specs.Children true self.now.fd self.now.pending tree.now io.old [] edges io.new
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.BrokenTree self.now.fd self.now.pending tree.now io.old io.new e.now
             ]
         }
     {
@@ -552,7 +552,8 @@ impl Store {
                 (specs.outputs out (λ obj. (obj.id, obj.bytes))) [] self.new.pending self.new.checked io.new ×
                 specs.Named self.new.index self.old.checked
                   (specs.bucket-ids (specs.outputs out (λ obj. (obj.id, obj.bytes)))) [] self.new.checked
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedBucket self.old.fd self.old.pending self.old.checked io.old
+                (specs.outputs out (λ obj. (obj.id, obj.bytes))) io.new self.new.pending self.new.checked e.now
             ]
         }
     {
@@ -577,7 +578,8 @@ impl Store {
               Ok next ↦ (built : specs.BuiltEdit self.old.fd self.old.pending self.old.checked self.old.rows
                 expected.now incoming.now changes io.old io.new self.new.pending self.new.checked next) ×
                 specs.Named self.new.index self.old.checked (specs.bucket-ids built.9 ++ [ next ]) [] self.new.checked
-            | Err _ ↦ Unit {0}
+            | Err e ↦ specs.FailedPreparation self.old.index self.old.fd self.old.pending self.old.checked
+                self.old.rows expected.now incoming.now changes io.old io.new e.now
             ]
         }
     {
