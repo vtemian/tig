@@ -1,6 +1,8 @@
 Tig 1 executable Lean with Rust host
-Proof and runtime source a60d813bbd073b657cbb99cfba1f2233e47bf25f
-Tree ddd4051b1869cde78e8f5583c1042206e63aeaaf
+Updated proof, test and runtime source 78b1585a4baa53b1c06ba8d129c8e1482f0b9350
+Tree f807f47ca70d39bfbc4505d921b39d7d92ba01bd
+Original runtime and cross build a60d813bbd073b657cbb99cfba1f2233e47bf25f
+Original tree ddd4051b1869cde78e8f5583c1042206e63aeaaf
 lean-source.sha256 is relative to lean-rust. lean-c.sha256 is relative to target/native.
 The C files are Lean compiler output, separate from the ELF and the Rust decision tables.
 
@@ -23,7 +25,33 @@ Rattle source revision from evidence/current 674f1bbb2ac09cfc598e86b26c9765afb62
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  kernel
 99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 
-Checks and reproducibility
+Fresh recovery and patch proofs, job tig-lean-a81f-2301/recheck, Spark Linux aarch64
+2026-12-30 UTC. Exit 0. Single-thread Lean and Cargo, idle scheduling, no network for Cargo.
+Independent proof.sh and native.sh both passed with warnings as errors. The 59 recorded inputs
+include 19 runtime Lean modules, 24 proof modules, the separate Kernel.lean and build/test inputs.
+The dependency reports include EditCommand.readback, patch_after_restart, recoverable_cuts,
+restart_recovery and Probe.real_recover_iff. Only propext, Classical.choice and Quot.sound appeared.
+All 19 generated C files and the rebuilt ARM64 ELF matched the original hashes. The existing x86-64
+build used the same generated C. No proof module is used as a replacement implementation.
+Current test driver from main 30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
+f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
+The src, specs and proofs trees match 674f1bb. The ARM64 ELF passed arguments.py and
+make -j1 TIG_KERNEL=<absolute ELF> TIG_RUNNER= ENGINES=tig test test-sync-errors.
+The four disposable negative controls passed. SHA-256 of test-only ARM64 ELFs follows.
+af6b3fe80d14f1ec1956dcaa5826de68ce786e3803f11024ecb1dfa2abc59f60  negative-native.sh
+    Dropping the required merge ID breaks both the dispatch proof and the CLI assertion.
+294fe47313c420271383b933cb0981be6adeaf46aeb16f429cac560d91caa64c  negative-recovery.sh
+    Newest-only premises and traversal each fail verification. A missing historical blob
+    is falsely accepted by the mutant. The real CLI reports missing object.
+a712be16b74fbf0d1f3800cdae4befa2d8722714212d637ae54788f5f29a2f29  negative-readback.sh
+    Removing durable retention or allowing a partial batch after the first sync breaks proofs.
+    A cat using main's current tip returns the wrong historical binary bytes.
+c3e31feb217de0680da1e4a13acc4fe0d3b23d921f3ba5aa8258dffd26a2780c  negative-patch.sh
+    Prefixing every blob with NUL before hashing still passes structural recovery.
+    The staging proof and byte comparisons for put and snapshot detect the error.
+
+Original checks and reproducibility
 argv       cargo fmt --check and cargo clippy --locked --offline -- -D warnings for host/Cargo.toml
            raw argv including invalid argv[0], 30000 words and invalid UTF-8 at the end
 candidate  ./native.sh including the complete proof suite with warnings as errors
