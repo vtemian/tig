@@ -456,6 +456,16 @@ test-patch: test-merge
 	b=$$(printf '%s' '{"z":"a\u0000b", "dir/y":"\u03bb", "x":"🌱"}' | t snapshot fork "$$base"); \
 	test "$$a" = "$$b"; printf 'a\0b' > "$$d/expected"; t cat "$$a" z | cmp - "$$d/expected"; \
 	test "$$(t cat "$$a" x)" = 🌱; \
+	cp "$$d/repo/journal" "$$d/prior"; \
+	reject_patch() { \
+	  printf '%s' "$$1" | t snapshot main "$$a" >"$$d/out" 2>"$$d/err" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/out"; printf '%s\n' "$$2" | cmp - "$$d/err"; cmp "$$d/prior" "$$d/repo/journal"; \
+	}; \
+	reject_patch '{"x":null,"y":"","\u0078":null}' 'duplicate patch key'; \
+	reject_patch '{"\uD83C\uDF31":null,"🌱"' 'duplicate patch key'; \
+	reject_patch '{"x":null "x":null}' 'invalid JSON patch'; \
+	reject_patch '{"x":null} {"x":null}' 'invalid JSON patch'; \
+	reject_patch '{"x":null,"\u0078' 'invalid JSON patch'; \
 	for bad in '{"x":"z","\u0078":null}' '{"k":"\udfff"}' '{"k":"\ud800"}' '{"k":"\ud800\u0041"}' \
 	           '{"k":"\u12z4"}' '{"k":"\u1"}' '{"k":"\v"}' '{"k":true}' '{"k":[]}' '{"k":"x",}' '{}!' '{"../bad":"v"}'; do \
 	  printf '%s' "$$bad" | t snapshot main "$$a" && exit 1 || test $$? = 1; \

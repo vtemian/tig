@@ -517,6 +517,34 @@ compile-patch changes objects (pair ∷ rest) = elim pair.1 [
       compile-patch (put-entry changes pair.0 id) (objects ++ [ (id, bytes) ]) rest
 ]
 
+-- The parser checks a repeated decoded key before looking for its
+-- colon or value. Only a comma and a complete member advance the scan.
+abbrev pub repeated-key : Patch → Bytes → Bool
+repeated-key edits input = elim (quoted input) [
+    none ↦ false
+  | some key ↦ has (list_cmp nat_cmp key.0) edits
+]
+
+abbrev pub repeated : Patch → Bytes → Bytes → Bool
+repeated _ _ [] = false
+repeated edits input (_ ∷ budget) =
+  elim (member edits input) [
+    none ↦ repeated-key edits input
+  | some p ↦
+    let close = eat p.1 [ 125 ] in
+    let comma = eat close.1 [ 44 ] in
+    cond close.0 false (cond comma.0 (repeated p.0 (spaces comma.1) budget) false)
+  ]
+
+abbrev pub duplicate : Bytes → Bool
+duplicate bytes =
+  let start = eat (spaces bytes) [ 123 ] in
+  let close = eat (spaces start.1) [ 125 ] in
+  cond start.0 (cond close.0 false (repeated [] close.1 close.1)) false
+
+abbrev pub patch-error : Bool → Bytes
+patch-error duplicate = cond duplicate (literal "duplicate patch key") (literal "invalid JSON patch")
+
 abbrev pub patch-plan : Bytes → Option (Entries × Entries)
 patch-plan bytes = elim (patch bytes) [
     none ↦ none
