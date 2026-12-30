@@ -1,0 +1,63 @@
+Tig 1 executable Lean with Rust host
+Proof and runtime source a60d813bbd073b657cbb99cfba1f2233e47bf25f
+Tree ddd4051b1869cde78e8f5583c1042206e63aeaaf
+lean-source.sha256 is relative to lean-rust. lean-c.sha256 is relative to target/native.
+The C files are Lean compiler output, separate from the ELF and the Rust decision tables.
+
+Build job tig-lean-proof-a81f on Spark, Linux aarch64, LEAN_NUM_THREADS=1, CARGO_BUILD_JOBS=1
+Lean 4.24.0 commit 797c613eb9b6d4ec95db23e3e00af9ac6657f24b
+Rust 1.96.0, libc 0.2.192 (host/Cargo.lock)
+SHA-256
+e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
+2425682b7dd432769e2600eb2b3ea5113a00d37f41a754598f2af2e56e4fa2fe  rustc
+7db170801729d4775347548ed5970b459844fc2f6b20798efb96f444b5b94fc3  cargo
+892f11520d04cdd64ce33f1e40fa56492d9df7135ae7480e22df4970dd236e8e  tig (Linux aarch64)
+cce9a669741a22e807681712712a11597e61d37695847c0229eeb7e133685600  tig (Linux x86_64 GNU)
+159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang (cross)
+99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld (cross)
+b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  lean-4.24.0-linux.tar.zst
+c09c7c646248f14f473f5f7a029af15ee57c3a9f9bc93dfa72d9621938586b82  rust-std-1.96.0-x86_64-unknown-linux-gnu.tar.xz
+
+Reference main f72490202fd3436ee426148829b68b2c9b40cecf
+Rattle source revision from evidence/current 674f1bbb2ac09cfc598e86b26c9765afb62772ba
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  kernel
+99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
+
+Checks and reproducibility
+argv       cargo fmt --check and cargo clippy --locked --offline -- -D warnings for host/Cargo.toml
+           raw argv including invalid argv[0], 30000 words and invalid UTF-8 at the end
+candidate  ./native.sh including the complete proof suite with warnings as errors
+           entry, conflict_exit, no_lost_receipt, audit_all, merge_origin and the other
+           printed dependencies use only propext, Classical.choice and Quot.sound or subsets
+           Initial incremental link used alphabetical object order. The clean build's C and .o
+           files matched, but comparing the two ELF files failed. Re-linking those exact
+           objects in native.sh order reproduced the clean ELF byte for byte.
+verified   Retested the clean ELF above with the README example, closed stdin/stdout,
+           arguments.py and the negative test. The example used the harness variable
+           "root" for a snapshot ID. The harness failed at cd before starting Make.
+finaltests Exit 0 in a fresh job for the following checks on the clean ELF.
+           make -j1 TIG_KERNEL=<absolute ELF> TIG_RUNNER= ENGINES=tig test test-sync-errors
+           using the unmodified Makefile and bench.mk from main f724902
+           SIGKILL, lost receipt, close, diagnostic and final sync cases for init, branch,
+           put, rm, snapshot and merge. Checked injected fsync 1..6 and renameat 1..4.
+parity     python3 parity.py <Rattle via QEMU> <native ARM64 Lean>
+           both directions recovered the exact successor after stdout failed
+           lost receipt, stale retry, guarded merge d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+           equal status, stdout, stderr and repository bytes 36 cases
+           mixed CAS 100 writers, 1 receipt, 99 conflicts
+negative   ./negative-native.sh on the clean ELF
+           dropped --require broke dispatch_guard, control passed, mutant returned a receipt
+           instead of conflict and the same CLI assertion caught it
+af6b3fe80d14f1ec1956dcaa5826de68ce786e3803f11024ecb1dfa2abc59f60  broken (test only)
+scale      runtime 6e447ce72382e49c1564b288c03cd3473a242cef before the argv and self-test updates
+884f47a8333166cfe4f73a014c78835c78d2c30622f059fb0a03950d84eb5340  scale ELF (Linux aarch64)
+           native ARM64 only, make burst refs, FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0
+           fixture 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0
+           100 isolated writes read back, object count 1278 -> 1578
+           independent 1000-branch run, all names recovered, 1278 -> 1278 objects
+           journal 164371 bytes, directory allocation 9592832 -> 9756672 bytes
+crossx     x86-64 ELF linked on Spark using the same generated C, GNU Rust target, Clang and LLD
+           QEMU smoke with SDK glibc passed check-codec, sha256, init, binary put/cat, recover
+
+No native x86-64 measurement for the executable Lean build. The prior Rust results in native.txt
+refer to a different program and an earlier Rattle revision.

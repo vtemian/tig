@@ -77,6 +77,16 @@ temporary copy, checks that the dispatch proof fails, and runs an
 intentionally broken binary against the normal lost-receipt test. The
 production binary is left in place.
 
+See the [Lean verification record](evidence/lean-checks.txt) for the
+tested source, compiler, host, generated C and binary hashes. Verify the
+source manifest from this directory. The generated C comparison uses the
+pinned compiler and its ARM64 build environment.
+
+```sh
+sha256sum -c evidence/lean-source.sha256
+(cd target/native && sha256sum -c ../../evidence/lean-c.sha256)
+```
+
 ## Earlier Rust CLI with generated Lean decisions
 
 The Cargo entry point remains available for comparison. From this
