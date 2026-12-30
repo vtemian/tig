@@ -4415,3 +4415,65 @@ dispatch-cause {events = events} prefix _ _ (T.Merge name expected incoming guar
     | inr (valid, differs, refused) ↦ (rw stop still, refused, inl (stop, valid, differs))
     ]
   ]
+
+-- The entire conflict trace, including the actual startup, lock,
+-- journal, object probes, close attempt and stderr delivery. No
+-- installation or journal publication is possible in either walk.
+abbrev pub Conflict : T.cli-Invocation → Trace → Trace → Type 0
+Conflict (T.Repository path cmd) start end =
+  (is-init cmd ≡ false) × ((mode cmd).0 ≡ true) ×
+  (payload : Bytes) × (fd : ℕ) × (ready acquired read loaded done closed : Trace) ×
+  (result : Result ℕ ℕ) × (events : List WireEvent) × (tail seal prefix : Bytes) ×
+  (rows : List Entry) × (original names : List Bytes) × (initial table : Index) ×
+  Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
+  Attached path false ready acquired (Ok fd) ×
+  JournalRead fd acquired read (Ok (events, tail, prefix)) × Walk fd read loaded ×
+  Seeded names table × Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal ×
+  Dispatched fd [] [] rows prefix seal names table cmd payload loaded done (Err (literal "conflict")) ×
+  Walk fd loaded done × Cause (names, table) fd rows events seal cmd loaded done ×
+  Answered (closing fd) done closed result × Delivered (2, literal "conflict" ++ [ 10 ], 3) closed end 3
+Conflict _ _ _ = ⊥
+
+special-reply : {closed end : Trace} {status : ℕ} →
+  (answer : Result Bytes Bytes) → Delivered (response answer (λ e. e)) closed end status → Special status →
+  (error : Bytes) × (answer ≡ Err error) × (errors.Ordinary error → ⊥)
+special-reply (Ok _) sent special = absurd (no-receipt special sent)
+special-reply (Err error) sent special =
+  (error, refl, λ ordinary. special.1 (rejected error refl sent ordinary grind_qf).1)
+
+early-input : {start end : Trace} {status : ℕ} →
+  (path : Bytes) (cmd : T.cli-Request) (flags : Bool × Bool) → flags.0 ≡ true →
+  Accepted path cmd flags start end (T.Finished status) → status ≡ 1
+early-input _ _ (false, _) bad _ = absurd grind_qf
+early-input _ _ (true, false) _ (_, bad) = absurd grind_qf
+early-input _ _ (true, true) _ (inl (_, _, bad)) = absurd grind_qf
+early-input _ _ (true, true) _ (inr (_, _, _, _, inl wrote, done)) = grind_qf only (wrote.0, done)
+early-input _ _ (true, true) _ (inr (_, _, _, _, inr failed, done)) = grind_qf only (failed.0, done)
+
+repository-conflict : {start end : Trace} {status : ℕ} →
+  (path : Bytes) (cmd : T.cli-Request) → is-init cmd ≡ false → (mode cmd).0 ≡ true →
+  Special status → Exited (T.Repository path cmd) start end status →
+  (status ≡ 3) × Conflict (T.Repository path cmd) start end
+repository-conflict path cmd existing valid special exit =
+  elim (cli-preflight {path = path} {cmd = cmd} existing exit) [
+    inl early ↦ absurd (special.1 (early-input path cmd (mode cmd) valid early))
+  | inr (payload, ready, closed, answer, accepted, sent, store) ↦
+    elim store [
+      inl (error, failed, err) ↦ absurd (special.1 (attach-failure {path = path} false error failed err sent).1)
+    | inr (fd, acquired, done, result, attached, close, locked) ↦
+      elim locked [
+        inl (error, failed, err, _, _) ↦
+          absurd (special.1 (rejected error err sent (load-status error failed) grind_qf).1)
+      | inr (read, loaded, events, tail, seal, prefix, rows, original, names, initial, table,
+          journal, walked, seed, facts, call, _, _, checks) ↦
+        let (error, err, other) = special-reply answer sent special in
+        let (walk, refused, cause) = dispatch-cause {events = events} {tail = tail} {original = original}
+          {initial = initial} prefix payload error cmd existing valid seed facts (rw err at call)
+          (rw err at sent) (rw err at checks) special other in
+        let conflict = err ∙ refused.0 in
+        (refused.1, (existing, valid, payload, fd, ready, acquired, read, loaded, done, closed, result,
+          events, tail, seal, prefix, rows, original, names, initial, table, accepted, attached, journal,
+          walked, seed, facts, rw conflict at call, walk, cause, close, rw refused.1 at refused.2))
+      ]
+    ]
+  ]
