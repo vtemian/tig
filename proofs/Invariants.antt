@@ -16,7 +16,7 @@ from Rattle.kernel.crate.given use tree-apply-given, tree-group-given, tree-buil
 from Rattle.kernel.crate.given use store-decode_journal-given, store-persist-given, store-persist-io-given
 from Rattle.kernel.crate.given use patch-parse-given, patch-plan-given
 from Rattle.kernel.crate.given use patch-impl-Parser-a-spaces-given, patch-impl-Parser-a-string-given
-from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given
+from Rattle.kernel.crate.given use codec-pairs-given, codec-read_pairs-given, codec-count_slots-given
 from Rattle.core.specs.Traits.Iterator.Counted use IsExact
 from Rattle.kernel.crate.given use merge-contains-given, merge-reach-given, merge-below-given,
     merge-select-given, merge-collect-given
@@ -199,6 +199,14 @@ hash-compress = record {
   loop-offset = λ n. n.w ≡ model.schedule n.block.now n.offset;
   loop-step = λ n. (n.w ≡ model.schedule n.block.now 48)
     × (n.s ≡ model.rounds n.initial n.w n.step);
+}
+
+abbrev pub codec-count_slots {𝓁} : codec-count_slots-given {𝓁, _}
+codec-count_slots = record {
+  loop-budget = λ n. (length n.rest.now ≤ length n.budget-iterator) ×
+      (n.count + length n.budget-iterator ≡ length n.bytes.now) ×
+      (model.slot-count n.count n.last.now n.rest.now n.budget-iterator ≡
+       model.slot-count 0 [] n.bytes.now n.bytes.now);
 }
 
 abbrev pub codec-read_pairs {𝓁} : codec-read_pairs-given {𝓁, _}

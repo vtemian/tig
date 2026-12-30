@@ -173,6 +173,16 @@ scan root last entries input (_ ∷ budget) =
 abbrev pub decode-pairs : Bool → Bytes → Option Entries
 decode-pairs root bytes = scan root [] [] bytes bytes
 
+-- The count-only decoder shares the canonical entry predicate with scan.
+abbrev pub slot-count : ℕ → Bytes → Bytes → Bytes → Option ℕ
+slot-count n _ input [] = cond (eqb (length input) 0) (some n) none
+slot-count n last input (_ ∷ budget) =
+  cond (eqb (length input) 0) (some n)
+    (elim (entry true last input) [
+       none ↦ none
+     | some kv ↦ slot-count (n + 1) kv.0 kv.2 budget
+    ])
+
 abbrev pub strip : Bytes → Bytes → Option Bytes
 strip bytes tag =
   let n = length tag in

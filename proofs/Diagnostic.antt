@@ -102,6 +102,11 @@ pub codec-check_root-returns-in_err-snapshot {𝓁} :
 codec-check_root-returns-in_err-snapshot k =
   grind (auto, round-root k.args.key k.args.id k.requires.0 k.requires.1)
 
+pub codec-check_root-returns-then-digest-len {𝓁} :
+  needs.codec-check_root-returns-then-digest-len-goal {𝓁}
+codec-check_root-returns-then-digest-len k =
+  grind (auto, round-root k.args.key k.args.id k.requires.0 k.requires.1)
+
 pub codec-check_root-returns-then-not-same_bytes {𝓁} :
   needs.codec-check_root-returns-then-not-same_bytes-goal {𝓁}
 codec-check_root-returns-then-not-same_bytes k =
@@ -110,6 +115,13 @@ codec-check_root-returns-then-not-same_bytes k =
 pub codec-check_root-returns-then-is_ok-2 {𝓁} :
   needs.codec-check_root-returns-then-is_ok-2-goal {𝓁}
 codec-check_root-returns-then-is_ok-2 k =
+  let field = id-text k.args.id k.requires.1 in
+  let key = slot-text k.args.key k.requires.0 in
+  grind (auto, trailing k.args.id [] k.args.key k.args.id field (grind_qf, refl) key field)
+
+pub codec-check_root-returns-then-is_ok-3 {𝓁} :
+  needs.codec-check_root-returns-then-is_ok-3-goal {𝓁}
+codec-check_root-returns-then-is_ok-3 k =
   let field = id-text k.args.id k.requires.1 in
   let key = slot-text k.args.key k.requires.0 in
   grind (auto, trailing k.args.id [] k.args.key k.args.id field (grind_qf, refl) key field)

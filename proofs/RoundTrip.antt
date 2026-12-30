@@ -2,7 +2,7 @@ from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
 from native.List use length, length-append, take, drop
 from std.List use List, [], ◌∷◌, ◌++◌, append_assoc, append-nil
 from std.Path use ◌≡◌, refl, sym, ap, ◌∙◌
-from std.Option use none, some
+from std.Option use Option, none, some
 from std.Bool use Bool, cond, true, false
 from native.Bool use eqb
 from Rattle.core.specs.Numbers.Bits use little_endian, of_little_endian
@@ -11,7 +11,7 @@ from Rattle.core.specs.Traits.Cmp use list_eq, list_cmp, nat_cmp, Greater, Less
 from Rattle.core.specs.Lemmas.Traits.Cmp use text_total, flipped
 from std.Logic use ◌⊎◌, inl, inr
 from Rattle.kernel.specs use Bytes, Entries, field, prefix, framed, text, strip, decode-blob
-from Rattle.kernel.specs use entry, emit, put-entry, scan, decode-pairs, bucket, snapshot
+from Rattle.kernel.specs use slot-count, entry, emit, put-entry, scan, decode-pairs, bucket, snapshot
 from Rattle.kernel.specs use decode-bucket, decode-snapshot, parents, follows, hexword, path
 from Rattle.kernel.specs use number, fits-slot, validate-bucket
 
@@ -112,6 +112,38 @@ append-pair (x ∷ xs) last kv bound ordered =
   let tail = append-pair xs last kv bound.1 ordered in
   let after = flipped text_total {x = x.0} {y = kv.0} before in
   (rw after (ap (λ rest. x ∷ rest) tail.0), (inr before, tail.1))
+
+-- Counted slots refine the ordinary map decoder on arbitrary bytes.
+-- The strict key order is what rules out overwrites in put-entry.
+slot-cases : {A : Type 0} (p : Option A) {Goal : Type 0} →
+  (p ≡ none → Goal) → ((x : A) → p ≡ some x → Goal) → Goal
+slot-cases none absent _ = absent refl
+slot-cases (some x) _ present = present x refl
+
+slot-order : (input last : Bytes) (kv : Bytes × Bytes × Bytes) →
+  entry true last input ≡ some kv → follows kv.0 last ≡ true
+slot-order input last kv ok =
+  slot-cases (text input) (λ bad. absurd (grind_qf only (ok, bad))) λ key first.
+  slot-cases (text key.1) (λ bad. absurd (grind_qf only (ok, first, bad))) λ value second.
+    grind_qf only (ok, first, second)
+
+count-exact : (last : Bytes) (acc : Entries) (input budget : Bytes) (n : ℕ) →
+  Upper last acc → slot-count (length acc) last input budget ≡ some n →
+  (tree : Entries) × (scan true last acc input budget ≡ some tree) × (length tree ≡ n)
+count-exact last acc input [] n _ ok = (acc, grind_qf only ok, grind_qf only ok)
+count-exact last acc [] (_ ∷ _) n _ ok = (acc, refl, grind_qf only ok)
+count-exact last acc (x ∷ xs) (_ ∷ budget) n bound ok =
+  let input = x ∷ xs in
+  slot-cases (entry true last input) (λ bad. absurd (grind_qf only (ok, bad))) λ kv good.
+    let pair : Bytes × Bytes = (kv.0, kv.1) in
+    let insert = append-pair acc last pair bound (slot-order input last kv good) in
+    let more = count-exact kv.0 (acc ++ [ pair ]) kv.2 budget n insert.1
+      (grind_qf only (ok, good, length-append acc [ pair ])) in
+    (more.0, grind_qf only (good, insert.0, more.1), more.2)
+
+pub counted : (bytes : Bytes) (n : ℕ) → slot-count 0 [] bytes bytes ≡ some n →
+  (tree : Entries) × (decode-pairs true bytes ≡ some tree) × (length tree ≡ n)
+counted bytes n = count-exact [] [] bytes bytes n tt
 
 parsed : (root : Bool) (last : Bytes) (acc entries : Entries) (budget : Bytes) →
   Upper last acc → Valid root last entries → length entries ≤ length budget →
