@@ -1013,5 +1013,14 @@ evidence:
 	  awk -v n=$$n '$$1=="worker" && $$2=="git" && $$3==n && $$4==1{print $$10}' cold.txt | \
 	    cmp - <(awk '$$1=="receipt"{print $$2}' profiles.txt); \
 	done; echo "Verified native drivers, executables, fixtures and 13,200 worker receipts"
+	@cd evidence/bursts; sha256sum --check reference.sha256; \
+	test "$$(tail -1 reference.txt)" = 'exit 0'; test "$$(grep -cx 'oom_kill 0' reference.txt)" = 4; \
+	inputs() { grep -E '^(manifest |revision |tree |driver )|  (kernel|kernel\.theorem|Makefile|bench\.mk)$$' "$$1"; }; \
+	inputs reference.txt | cmp - <(inputs finaltwo.txt); \
+	outputs() { awk '/^(fixture |overlap |interrupted |rejected |restored$$)/{print} \
+	  /^edit /{print $$2,$$3,$$4,$$7} /^refs /{print $$2,$$3,$$7} /^journal_bytes /{print}' "$$@"; }; \
+	outputs reference.txt | cmp - <(outputs ../21ce825/{branches,edits,probe,large}.txt); \
+	awk '/^batch /{if ($$10 != $$9+3*$$3)exit 1; count++} END{if(count!=12)exit 1}' reference.txt; \
+	echo "Verified native ref counts, 444 edit receipts and failure probes"
 
 include bench.mk
