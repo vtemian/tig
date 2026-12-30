@@ -24,7 +24,7 @@ from Rattle.kernel.crate.proofs.Extension use OpenPrefix, Extended, extend
 from Rattle.kernel.crate.proofs.Continuity use Installs, connect
 from Rattle.kernel.crate.proofs.Visibility use Stopped, Visible, report, attempt
 from Rattle.kernel.crate.proofs.Immutability use Stage, submitted, edit, prepare
-from Rattle.kernel.crate.proofs.Closure use publication, previous, Edits
+from Rattle.kernel.crate.proofs.Closure use publication, previous, Edits, ParentPair
 use Rattle.std.specs.System.Linux as linux
 from std.List use List, [], ◌∷◌
 from std.Bool use Bool, true, false
@@ -157,24 +157,24 @@ returned {pending = pending} {batch = batch} {result} {check}
 
 -- The overlay at edit entry contains exactly the staged prefix that
 -- matters to the caller. Keep its extension, as well as both roots.
-abbrev pub EditFacts : ℕ → Trace → Trace → Entries → List WireEvent → Bytes → Bytes → Entries → Meaning
-EditFacts dir before start old events expected guard changes disk final next =
+abbrev pub EditFacts : ℕ → Trace → Trace → Entries → List WireEvent → Bytes → Bytes → Bytes → Entries → Meaning
+EditFacts dir before start old events expected incoming guard changes disk final next =
   (agrees guard next ≡ true) × Stable dir before start disk × Extends (view disk old) final ×
   Extends disk final × graph.Closed disk events × graph.Snapshot disk expected ×
-  graph.Snapshot final next × Edits disk final expected changes next
+  graph.Snapshot final next × Edits disk final expected changes next × ParentPair final next expected incoming
 
 abbrev pub PatchFacts : ℕ → Trace → List WireEvent → Bytes → Option (Entries × Entries) → Meaning
 PatchFacts dir before events expected work disk final next =
   (changes objects : Entries) × (work ≡ some (changes, objects)) × (start : Trace) ×
   (old : Entries) × (batch : List Candidate) × StagedBlobs dir [] [] before objects [] old batch start ×
-  EditFacts dir before start old events expected [] changes disk final next
+  EditFacts dir before start old events expected [] [] changes disk final next
 
 abbrev pub MergeFacts : ℕ → Trace → List WireEvent → Dictionary → List Entry → Bytes → Bytes →
   Option Bytes → Meaning
 MergeFacts dir before events source rows expected incoming guard disk final next =
   (valid-guard guard ≡ true) × (start : Trace) × (changes : Entries) ×
   (tested : Dictionary) × Preserves source tested × Planned tested dir [] rows expected incoming before start changes ×
-  EditFacts dir before start [] events expected (required-id guard) changes disk final next
+  EditFacts dir before start [] events expected incoming (required-id guard) changes disk final next
 
 -- Strengthen the conclusion without choosing another transaction trace.
 pub derive : {dir : ℕ} {before after : Trace} {events : List WireEvent} {source : Dictionary} {rows : List Entry} →
@@ -197,7 +197,7 @@ pub built : {dir : ℕ} {before start end : Trace} {old pending : Entries} {stag
   hexword expected 64 ≡ true → Stage dir before start [] old →
   BuiltEdit dir old prior rows expected incoming changes start end pending batch next → agrees guard next ≡ true →
   Prepared dir before end pending staged events seal name expected next guard rows batch
-    (EditFacts dir before start old events expected guard changes)
+    (EditFacts dir before start old events expected incoming guard changes)
 built {old = old} {events = events} {prior = prior}
     seal name expected incoming next guard changes valid stage tree agreed =
   let build = edit {prior = prior} expected incoming changes next tree in
@@ -220,7 +220,7 @@ built {old = old} {events = events} {prior = prior}
        let latest = event seal name expected next in
        let published = history.0 next (rw (graph.last next false events latest, same-self next) refl) in
        (agreed, prefix, transitive kept (λ id raw hit. saved.1 id ∙ hit), saved.0,
-        closed, closed expected seen, published, history.1)))
+        closed, closed expected seen, published, history.1, history.2)))
 
 pub edited : {dir : ℕ} {before start after : Trace} {old : Entries} {source staged : Dictionary}
     {events : List WireEvent} {rows : List Entry} {prior : List Candidate} {result : Result Bytes Bytes} →
@@ -229,14 +229,14 @@ pub edited : {dir : ℕ} {before start after : Trace} {old : Entries} {source st
   hexword expected 64 ≡ true → Stage dir before start [] old →
   Edited staged dir old prior rows prefix seal name expected incoming guard changes start after result →
   Showing dir before after events prefix seal name expected source rows (some result)
-    (EditFacts dir before start old events expected guard changes)
+    (EditFacts dir before start old events expected incoming guard changes)
 edited _ _ _ _ _ _ _ _ _ _ stage (inl (e, failed, walk, _)) = (inl ((e, failed), joined stage.0 walk), tt)
 edited {dir} {before} {start} {old = old} {events = events} {prior = prior}
     prefix seal name expected incoming guard changes opened grew valid stage
     (inr (_, pending, batch, next, tree, agreed, initial, growth, tried, _)) =
   let proposal = built {staged = initial} {events = events} {prior = prior}
     seal name expected incoming next guard changes valid stage tree agreed in
-  returned {pending = pending} {batch = batch} {check = EditFacts dir before start old events expected guard changes}
+  returned {pending = pending} {batch = batch} {check = EditFacts dir before start old events expected incoming guard changes}
     prefix seal name expected next guard opened (grow-both grew growth) proposal (grind_qf only valid) tried
 
 pub patched : {dir : ℕ} {before after : Trace} {source : Dictionary} {events : List WireEvent}
@@ -252,7 +252,7 @@ patched {dir} {before} {events = events} {result = result}
     prefix seal name expected work _ opened (_, tested, inr (pass,
     inr (changes, objects, plan, start, old, batch, staged, _, growth, tried, _))) =
   derive prefix seal name expected (some result)
-    (EditFacts dir before start old events expected [] changes) (PatchFacts dir before events expected work)
+    (EditFacts dir before start old events expected [] [] changes) (PatchFacts dir before events expected work)
     (λ _ _ _ facts. (changes, objects, plan, start, old, batch, staged, facts))
     (edited {prior = batch} prefix seal name expected [] [] changes opened (grow-both tested growth)
     (by_bool (hexword expected 64) (λ good. good) (λ bad. absurd (grind_qf only (pass, bad))))
@@ -288,7 +288,7 @@ merged {dir} {before} {source = source} {events} {rows} {result}
     prefix seal name expected incoming guard opened (table, tested, inr (pass,
     inr (valid, start, changes, plan, _, growth, tried))) =
   derive prefix seal name expected (some result)
-    (EditFacts dir before start [] events expected (required-id guard) changes)
+    (EditFacts dir before start [] events expected incoming (required-id guard) changes)
     (MergeFacts dir before events source rows expected incoming guard)
     (λ _ _ _ facts. (valid, start, changes, table, tested, plan, facts))
     (edited {prior = []} prefix seal name expected incoming (required-id guard) changes
@@ -309,28 +309,34 @@ branching {events = events} seal name id published =
     (result.0, result.2, λ closed. graph.branch {events = events} (event seal name [] id)
      closed result.0 (published ready approval))), λ _ _ _ _ _. refl))
 
+abbrev pub Initial : Meaning
+Initial _ final next = graph.Object final next genesis × ParentPair final next [] []
+
 pub creating : {dir : ℕ} {before built : Trace} {pending : Entries}
     {source : Dictionary} {batch : List Candidate} →
   Proposed dir [] (address genesis) genesis 3 0 [] [] before built pending batch (Ok (address genesis)) →
-  Prepared dir before built pending source [] [] (literal "main") [] (address genesis) [] [] batch
-    (λ _ _ next. next ≡ address genesis)
+  Prepared dir before built pending source [] [] (literal "main") [] (address genesis) [] [] batch Initial
 creating prepared =
   let id = address genesis in
   let stage = propose {kind = 3} {tag = 0} {edges = []} {prior = []} id genesis id prepared in
-  (stage.0, λ _ _ approval files _. ((λ image stable honors _.
+  (stage.0, λ _ _ approval files _.
     let proof = submitted {table = approval.5} {target = approval.1} id genesis stage approval.7 files in
-    let result = proof.0 image stable honors in
-    (result.0, result.2, λ _. graph.initialized (event [] (literal "main") [] id)
-      refl (rw (proof.1 _ stable) at result.2))), λ _ _ _ _ _. refl))
+    ((λ image stable honors _.
+      let result = proof.0 image stable honors in
+      (result.0, result.2, λ _. graph.initialized (event [] (literal "main") [] id)
+        refl (rw (proof.1 _ stable) at result.2))),
+     λ image stable honors _ _.
+       let hit = rw (proof.1 _ stable) at (proof.0 image stable honors).2 in
+       ((hit, refl), ([], (hit, refl), refl))))
 
 pub initialized : {dir : ℕ} {before after : Trace} {source : Dictionary} {result : Result Bytes Bytes} →
   OpenPrefix header [] [] source [] →
   Initialized source dir [] [] [] header [] before after result →
-  Showing dir before after [] header [] (literal "main") [] source [] (some result) (λ _ _ next. next ≡ address genesis)
+  Showing dir before after [] header [] (literal "main") [] source [] (some result) Initial
 initialized _ (inl (e, failed, _, _, stopped)) =
   (inl ((e, failed), proposed-walk {kind = 3} {tag = 0} {edges = []} {prior = []} (Err e) stopped), tt)
 initialized opened (inr (_, pending, batch, _, proposal, initial, growth, tried)) =
-  returned {pending = pending} {batch = batch} {check = λ _ _ next. next ≡ address genesis}
+  returned {pending = pending} {batch = batch} {check = Initial}
     header [] (literal "main") [] (address genesis) []
     opened growth (creating {source = initial} (rw proposal.0 at proposal)) refl
     (rw proposal.0 at tried)

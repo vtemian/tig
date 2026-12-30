@@ -116,14 +116,25 @@ Edits disk final expected changes next =
   (q : Bytes) → (v : Option Bytes) × (lookup-id disk expected q ≡ some v) ×
     (lookup-id final next q ≡ some (effect q v changes))
 
+-- Store the encoded snapshot at its actual address, including both
+-- parent fields. Extending the image cannot change this observation.
+abbrev pub ParentPair : Files → Bytes → Bytes → Bytes → Type 0
+ParentPair disk id first second =
+  (tree : Entries) × Object disk id (snapshot first second tree) ×
+  (decode-snapshot (snapshot first second tree) ≡ some (first, second, tree))
+
+pub keep-pair : {disk final : Files} {id first second : Bytes} →
+  Extends disk final → ParentPair disk id first second → ParentPair final id first second
+keep-pair {id = id} grow (tree, (hit, digest), parsed) = (tree, (grow id _ hit, digest), parsed)
+
 abbrev pub InstalledEdit : {fd : ℕ} {pending : Entries} {start end : Trace} →
-  Trace → List WireEvent → Bytes → Bytes → Bytes → Entries → Bytes →
+  Trace → List WireEvent → Bytes → Bytes → Bytes → Bytes → Entries → Bytes →
   Installed fd pending start [] end → Type 0
-InstalledEdit {fd} {start = start} {end} before events seal name expected changes next files =
+InstalledEdit {fd} {start = start} {end} before events seal name expected incoming changes next files =
   (image : Trace → Files) → Stable fd before start (image start) → Honors image files →
   Bounded (image end) → Closed (image start) events →
   Closed (image end) (events ++ [ event seal name expected next ]) ×
-  Edits (image start) (image end) expected changes next
+  Edits (image start) (image end) expected changes next × ParentPair (image end) next expected incoming
 
 pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : List Entry}
     {before staged built start end : Trace} {pending : Entries} {batch : List Candidate}
@@ -135,7 +146,7 @@ pub publication : {fd : ℕ} {old : Entries} {prior : List Candidate} {rows : Li
   (read : Targeted fd pending next table built start (Ok target)) →
   (files : Installed fd pending start [] end) →
   Submitted before next (snapshot expected incoming tree.8) read.0 read.1 read.2 read.3 files →
-  InstalledEdit before events seal name expected changes next files
+  InstalledEdit before events seal name expected incoming changes next files
 publication {prior = prior} {start = start} {end} {table = table} {target}
     events seal name expected incoming changes next valid tip earlier tree read files stored
     image stable honors bounded closed =
@@ -160,6 +171,7 @@ publication {prior = prior} {start = start} {end} {table = table} {target}
   let source = by-id (image start) expected old.2 tree.4 tree.5 tree.6 old.3 old.4 in
   let receipt = by-id (image end) next read.0 expected incoming tree.8
     (exact.2, exact.3) added.5 in
-  (graph, λ q.
+  (graph, (λ q.
     let (v, before, after) = children.2 q in
-    (v, source q ∙ before, receipt q ∙ after))
+    (v, source q ∙ before, receipt q ∙ after)),
+   (tree.8, rw eq at added.4, rw eq at added.5))

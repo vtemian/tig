@@ -36,7 +36,12 @@ objects computes the exact ref map, even if it assigns different numbers
 to the IDs. The same conditions determine the manifest from `ls`,
 the latest ID from `head` and the full ref history from `log`.
 These reads reject unpublished snapshots and unknown refs with
-status 1. Output can still fail. After a successful plan, a mismatch
+status 1. Output can still fail.
+
+After an acknowledged edit, retrying its superseded ID on the same
+ref conflicts even if later edits restore the original files. This
+holds once the retry finishes startup, locks the store and reads
+the intact journal and objects. After a successful plan, a mismatch
 between the required and computed merge IDs stops publication and
 returns status 3, even if stderr fails. Some preparation errors still
 lack exact diagnostic proofs. Actual device durability remains an assumption.
