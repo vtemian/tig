@@ -7,7 +7,7 @@ namespace Tig
 def Event.row (e : Event) : Row := ⟨e.name,e.expected.getD "",e.next⟩
 def journalBytes (j : Journal) := encodeLog (j.reverse.map Event.row)
 
-private theorem empty_expected {s : String} (h : s.isEmpty = true) : s = "" := by
+theorem empty_expected {s : String} (h : s.isEmpty = true) : s = "" := by
   have zero := congrArg String.Pos.byteIdx (beq_iff_eq.mp h : s.endPos = 0)
   change s.utf8ByteSize = 0 at zero
   rcases s with ⟨_ | ⟨c,cs⟩⟩
@@ -56,9 +56,9 @@ theorem Recoverable.restart {f g j} (cert : Recoverable f j) (keep : Extends f g
   have disk : OnDisk g v := ⟨_,file,read,ground⟩
   exact ⟨v,rfl,disk,recover_iff.mpr ⟨v,disk,closed,rfl⟩⟩
 
--- Ready comes from the actual successful planner. Grounded is supplied
--- by fresh open (vacuous for init). The remaining assumptions are codec
--- bounds for rows including the appended one.
+-- This certificate records the properties needed by the induction,
+-- including the grammar, seal checks and UTF-8 round trips of every row.
+-- It does not record an execution trace of a planner.
 def Admitted (f : Probe.Files) (p : Proposal) :=
   Ready f p.prior p ∧ Grounded f p.prior.rows ∧ Fits "" ∧
     Encodable "" (p.nextView.rows.map Prod.fst)

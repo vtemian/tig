@@ -92,6 +92,14 @@ theorem StoredBucket.closed {f b id tag items}
   rw [(bucket_inverse decode).1] at decode
   exact ⟨items,raw,decode,ne,fun p mem => ⟨slots p mem,all p mem⟩⟩
 
+theorem prepare_name {f v b r g p} (ok : Probe.inspect f (prepare v b r g) = .ok p) :
+    validRef p.row.name = true := by
+  rw [(prepare_link ok).2.1]
+  unfold prepare at ok
+  split at ok
+  · contradiction
+  · next valid => simpa using valid
+
 -- The certificate refers to the new encoded root, not just the input
 -- manifests. Its prior root may have been published on any branch.
 theorem edit_closed {f v name expected incoming g batch changes p}
@@ -99,7 +107,7 @@ theorem edit_closed {f v name expected incoming g batch changes p}
     (ok : Probe.inspect f (View.edit v name expected incoming g batch changes) = .ok p)
     (inj : Function.Injective utf8) (limit : BoundedObjects (overlay f p.batch)) :
     TreeBacked (overlay f p.batch) p.row.next ∧ batch ⊆ p.batch ∧
-      Authenticated (overlay f p.batch) p.row.next p.target := by
+      Authenticated (overlay f p.batch) p.row.next p.target ∧ validRef p.row.name = true := by
   unfold View.edit at ok
   obtain ⟨s,root,h⟩ := Probe.sequence ok
   unfold View.root at root
@@ -128,7 +136,7 @@ theorem edit_closed {f v name expected incoming g batch changes p}
     have keep := final.grows more
     have same := snapshot_equal inj ((snapshot_link read).1.unique disk)
       ((snapshot_link read).1.flush.size limit)
-    refine ⟨⟨p.target,flush_snapshot read,?_⟩,sub.trans more,flush_snapshot read⟩
+    refine ⟨⟨p.target,flush_snapshot read,?_⟩,sub.trans more,flush_snapshot read,by rw [← row]; exact prepare_name h⟩
     rw [same]
     intro edge mem
     obtain ⟨items,childRead⟩ := each_bucket (tree := sortedByKey tree) (b := b) checked edge mem

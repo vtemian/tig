@@ -18,6 +18,7 @@ structure Ready (f : Probe.Files) (v : View) (p : Proposal) : Prop where
   fresh : Fresh f p.batch
   target : Authenticated (overlay f p.batch) p.row.next p.target
   tree : TreeBacked (overlay f p.batch) p.row.next
+  name : validRef p.row.name = true
 
 theorem init_ready {f p} (ok : Probe.inspect f init = .ok p)
     (inj : Function.Injective utf8) (limit : BoundedObjects (overlay f p.batch)) :
@@ -30,7 +31,7 @@ theorem init_ready {f p} (ok : Probe.inspect f init = .ok p)
   have auth : Authenticated (overlay f p.batch) p.row.next p.target := by
     rw [batch,row]
     exact flush_snapshot read
-  refine ⟨prior,batch.symm ▸ fresh,auth,p.target,auth,?_⟩
+  refine ⟨prior,batch.symm ▸ fresh,auth,⟨p.target,auth,?_⟩,prepare_name h⟩
   rw [eq]
   simp
 
@@ -46,6 +47,7 @@ theorem fork_ready {f v name id p} (closed : ClosedLog f (View.log v)) (existsLo
   · rw [batch]; exact .empty _
   · rw [row,batch]; exact flush_snapshot read
   · rw [row,batch]; exact closed.published seenID
+  · exact prepare_name ok
 
 theorem edit_ready {f v name expected incoming g batch changes p}
     (closed : ClosedLog f (View.log v)) (fresh : Fresh f batch)
@@ -58,9 +60,9 @@ theorem edit_ready {f v name expected incoming g batch changes p}
     · exact absent
     rw [published_only v expected (Bool.eq_false_iff.mpr absent)] at root
     contradiction
-  obtain ⟨tree,_,auth⟩ := edit_closed fresh (closed.published pub) ok inj limit
+  obtain ⟨tree,_,auth,valid⟩ := edit_closed fresh (closed.published pub) ok inj limit
   obtain ⟨good,prior,_⟩ := edit_fresh fresh ok
-  exact ⟨prior,good,auth,tree⟩
+  exact ⟨prior,good,auth,tree,valid⟩
 
 theorem patch_ready {f v name expected parse p} (closed : ClosedLog f (View.log v))
     (ok : Probe.inspect f (View.patch v name expected parse) = .ok p)
