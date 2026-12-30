@@ -97,8 +97,12 @@ test-visible:
 	  strace -qq -yy -s 256 -e trace=fsync,close,write,renameat,renameat2 -o "$$d/trace" "$$@" \
 	    $(TIG) -d "$$dir" "$${args[@]}" <"$$d/input"; \
 	}; \
+	absent() { \
+	  t cat "$$actual" "$$1" >"$$d/read" 2>"$$d/error" && exit 1 || test $$? = 1; \
+	  test ! -s "$$d/read"; printf 'unknown key\n' | cmp - "$$d/error"; \
+	}; \
 	for op in init branch put rm snapshot merge; do \
-	  args=("$$op" main "$$tip"); printf data >"$$d/input"; ref=main; \
+	  args=("$$op" main "$$tip"); printf 'data\0bytes\n' >"$$d/input"; ref=main; \
 	  case $$op in \
 	    init) args=(init);; \
 	    branch) ref=other; args=(branch "$$ref" "$$old");; \
@@ -112,9 +116,12 @@ test-visible:
 	  sync=$$(awk '/^fsync\(/ {n++} END {print n}' "$$d/trace"); \
 	  close=$$(awk -v path="<$$dir>" '/^close\(/ {n++; if (index($$0,path)) last=n} END {print last}' "$$d/trace"); \
 	  test "$$sync" -ge 2; test "$$close" -gt 0; \
-	  for fault in sync diagnostic receipt close; do \
+	  for fault in sync diagnostic receipt close kill; do \
 	    reset_case "$$fault"; \
 	    case $$fault in \
+	      kill) \
+	        traced -e "inject=fsync:signal=SIGKILL:when=$$sync" >"$$d/out" 2>"$$d/error" && exit 1 || test $$? = 137; \
+	        test ! -s "$$d/out"; grep -q 'killed by SIGKILL' "$$d/trace";; \
 	      sync|diagnostic) \
 	        err="$$d/error"; if test "$$fault" = diagnostic; then err=/dev/full; fi; \
 	        traced -e "inject=fsync:error=EIO:when=$$sync" >"$$d/out" 2>"$$err" && exit 1 || test $$? = 1; \
@@ -130,7 +137,17 @@ test-visible:
 	        test ! -s "$$d/error"; cmp "$$d/out" "$$d/receipt";; \
 	    esac; \
 	    cmp "$$control/journal" "$$dir/journal"; t recover | cmp - "$$d/refs"; \
-	    test "$$(t head "$$ref")" = "$$(cat "$$d/receipt")"; echo "$$op $$fault checked"; \
+	    actual=$$(t head "$$ref"); test "$$actual" = "$$(cat "$$d/receipt")"; \
+	    case $$op in \
+	      init) test "$$actual" = "$$root"; absent k;; \
+	      branch) test "$$actual" = "$$old"; t cat "$$actual" k | cmp - <(printf start); absent a;; \
+	      put) t cat "$$actual" k | cmp - "$$d/input";; \
+	      rm) absent k;; \
+	      snapshot) absent k; t cat "$$actual" add | cmp - <(printf value);; \
+	      merge) t cat "$$actual" k | cmp - <(printf start); t cat "$$actual" b | cmp - <(printf side);; \
+	    esac; \
+	    if test "$$op" != init && test "$$op" != branch; then t cat "$$actual" a | cmp - <(printf ours); fi; \
+	    echo "$$op $$fault checked"; \
 	  done; \
 	done
 
@@ -797,7 +814,10 @@ evidence:
 	branch_rev=$$(sed -n 's/^Branch control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
 	git show "$$branch_rev:proofs/Lib.antt" | sed '/^pub branch-taken :/,/^branch-taken _ _ valid/s/Rejected (literal "conflict") 3/Rejected (literal "conflict") 1/' | \
 	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/wrongbranch1/proofs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
-	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev and $$branch_rev"
+	patch_rev=$$(sed -n 's/^Patch control at \([0-9a-f]*\).*/\1/p' "$$p/verification.txt"); \
+	git show "$$patch_rev:proofs/Lib.antt" | sed '/^VisiblePatch expected parsed disk final next =/,/^visible-patch :/s/Readback final next q (payloads.update q prior edits)/Readback final next q prior/' | \
+	  sha256sum | cut -d' ' -f1 | cmp - <(grep '  out/skipedit1/proofs/Lib.antt$$' "$$p/verification.txt" | cut -d' ' -f1); \
+	echo "Verified source hashes at $$rev and control inputs at $$neg, $$root, $$ambiguous, $$graph, $$sync_rev, $$merge_rev, $$status_rev, $$guard_rev, $$branch_rev and $$patch_rev"
 	@cd evidence/native; sha256sum --check proof.sha256 runs.sha256
 	@export LC_ALL=C; p=evidence/native; rev=$$(sed -n 's/^revision //p' "$$p/verification.txt"); \
 	test "$$(git rev-parse "$$rev^{tree}")" = "$$(sed -n 's/^tree //p' "$$p/verification.txt")"; \

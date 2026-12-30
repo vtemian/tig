@@ -407,6 +407,22 @@ copy falls outside those rules and can pass recovery.
   even if sync and output have yet to run. The proof ends the locked
   interval before close and allows another process to publish while
   this caller writes its response.
+* Both writer proofs now attach [`OnPublish`](proofs/Transactions.antt)
+  to the very same `Effect` that determines the crash transition. It
+  imposes no postcondition on contents before a successful journal
+  rename. At rename, under the file, size and prior closure assumptions,
+  [`Consequence`](proofs/Lib.antt) identifies the genesis ID for init
+  and the supplied ID for branch. `VisiblePatch` relates the exact
+  stdin patch or single edit to the payload or absence at every path,
+  including untouched paths. `VisibleMerge` proves that any required
+  ID matches, the selected base is the unique maximal common ancestor
+  and each payload follows the three-way rule. None requires a receipt.
+* `visible-restart` identifies the live version from `Barriers.advance`
+  with this updated journal and installed files. With stable replay
+  reads, selecting this version on restart establishes `Retained`
+  for subsequent modeled histories. Together with `Readback` this
+  supplies the premises of `cli-cat-after`. Before the final sync the
+  other restart choice may still discard this publication.
 * After a successful rename, `after-rename` distinguishes failed sync
   from failed receipt delivery. Failed sync gives status 1 and attempts
   to write `uncertain commit, inspect history` to stderr. After successful
@@ -978,7 +994,7 @@ make test
 
 ## Evidence
 
-[Runtime e655801](https://github.com/vtemian/tig/tree/e65580186ea7520d03f8b2e9c791bbf07f3e866c)
+[Runtime 44d61fd](https://github.com/vtemian/tig/tree/44d61fdb25f4b0425f82bbb4737069df64bf75a4)
 has [source hashes](evidence/current/sources.sha256), [commands](evidence/current/commands.txt)
 and [compiler, logic, executable and theorem hashes](evidence/current/verification.txt).
 The recorded run used Linux ARM64 with the x86-64 compiler and
@@ -986,7 +1002,7 @@ executable under QEMU. Prefix each recorded command with
 `QEMU_CPU=max qemu-x86_64-static` to run it in this setup. The compiler
 and library inputs were cached. There was no clean bootstrap. In the
 commands `rt` denotes the pinned Rattle directory, `calls` generated
-call tables, `inputs` the build inputs and `out/raceproof2` the extraction.
+call tables, `inputs` the build inputs and `out/livepublish2` the extraction.
 The theorem used three threads and `--untracked` in a fresh directory.
 Verdict used one thread and `--no-fallback`.
 No foreign functions, additional axioms, holes or unproved modules were
@@ -1014,7 +1030,9 @@ subslice bounds obligation. A ninth control changed the result-ID
 mismatch diagnostic from `conflict` to `invalid key`. AnTT rejected
 the guard return proof in `Preparation.antt`. A tenth control required
 status 1 for a losing branch creator. AnTT rejected `branch-taken`
-because the checked conflict status is 3.
+because the checked conflict status is 3. An eleventh control
+required every path to retain its old payload after a visible patch.
+AnTT rejected `visible-patch` where the proof reads the edited result.
 Auxiliary proofs can share the same theorem
 and binary hashes across revisions. Use the source hashes and commands
 to identify the exact proof statements checked.
@@ -1115,13 +1133,15 @@ per invocation. Each failure produces no receipt. Recovery sees the
 new tip after the last directory sync fails. The other cases preserve
 the old journal and allow retry.
 
-`make test-visible` runs four cases for each of the six writer commands.
+`make test-visible` runs five cases for each of the six writer commands.
 It fails the final directory sync, repeats that failure with stderr on
-`/dev/full`, loses the receipt on stdout and injects a repository close
-error. Each of the 24 runs checks the expected status and output, then
-compares the visible journal byte for byte, the recovered ref map and
-the written ref against a successful control. The repository close
-error is currently ignored. Under QEMU these are host syscall
+`/dev/full`, loses the receipt on stdout, injects a repository close
+error and kills the writer at the final sync. Each of the 30 runs
+checks termination and output, then compares the visible journal byte
+for byte, the recovered ref map and the written ref against a successful
+control. Fresh processes also check path contents, including binary
+data, deletions, independent edits and both sides of a merge.
+The repository close error is currently ignored. Under QEMU these are host syscall
 injections. They do not model torn sectors, real power loss or every
 possible error. Skipping a close via injection can also leave its file
 descriptor open until exit.

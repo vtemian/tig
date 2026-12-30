@@ -2963,12 +2963,102 @@ prior-audit : (fd : ℕ) (create : Bool) (acquired loaded : Trace)
 prior-audit _ true _ _ _ _ _ source disk _ = rw source.1 (empty-admits disk)
 prior-audit _ false _ _ _ _ _ source disk stable = source.3 disk stable
 
-abbrev pub Returned : ℕ → Bool → Trace → Trace → Trace → List Entry → Bytes → Bytes →
+-- These assertions have no premise about a reply or the final sync.
+-- A surviving publication determines the contents at every path.
+abbrev pub VisiblePatch : Bytes → Option Patch → tx.Meaning
+VisiblePatch expected parsed disk final next =
+  (edits : Patch) × (parsed ≡ some edits) ×
+  ((q : Bytes) → (prior : Option Bytes) × (contents.read-file disk expected q ≡ some prior) ×
+    Readback final next q (payloads.update q prior edits))
+
+visible-patch : {fd : ℕ} {loaded : Trace} {events : List WireEvent} →
+  (expected : Bytes) (parsed : Option Patch) (disk final : FileMap) (next : Bytes) →
+  tx.PatchFacts fd loaded events expected (payloads.work parsed) disk final next →
+  VisiblePatch expected parsed disk final next
+visible-patch expected parsed disk final next
+    (delta, objects, plan, _, _, _, staged, (_, stable, saved, grow, _, root, published, edits)) =
+  let (patch, input, compiled) = payloads.unpack parsed delta objects plan in
+  let stored = payloads.staged {final = final} staged stable (empty-files disk) saved tt in
+  (patch, input, λ q.
+    let (prior, before, after) = payloads.result disk final expected next patch delta objects compiled
+      root grow stored edits q in
+    let (value, reads) = readback final next q published in
+    let exact : value ≡ payloads.update q prior patch = grind_qf only (reads.0, after) in
+    (prior, before, rw exact at reads))
+
+abbrev pub VisibleMerge : Index → List Entry → List WireEvent → Bytes → Bytes → Option Bytes → tx.Meaning
+VisibleMerge table rows events expected incoming guard _ final next =
+  ((guard ≡ none) ⊎ (guard ≡ some next)) × (x y : ℕ) × (ancestor : Bytes) ×
+  SelectedBase table rows events expected incoming x y ancestor ×
+  three.Outcome final ancestor expected incoming next × MergeReadback final ancestor expected incoming next
+
+visible-merge : {events : List WireEvent} {tail seal : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} {fd : ℕ} {read loaded : Trace} →
+  (expected incoming : Bytes) (guard : Option Bytes) →
+  Seeded names table → Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  (disk final : FileMap) (next : Bytes) →
+  tx.MergeFacts fd loaded events (names, table) rows expected incoming guard disk final next →
+  VisibleMerge table rows events expected incoming guard disk final next
+visible-merge {events} expected incoming guard seed facts disk final next
+    (valid, _, _, tested, growth, plan, (agreed, stable, _, grow, closed, _, published, edits)) =
+  let inputs = plan-inputs seed facts (tested, growth, plan) in
+  let outcome = three.installed inputs.2 expected incoming next inputs.13 inputs.14 inputs.15
+    inputs.16 inputs.17 stable grow edits in
+  let kept = reachable.preserved {events = events} closed grow in
+  (matched guard next valid (guard-matches (required-id guard) next agreed),
+   inputs.0, inputs.1, inputs.2, (inputs.9, inputs.10, inputs.11, inputs.12), outcome,
+   merge-readback final inputs.2 expected incoming next
+     (kept inputs.2 inputs.11.2) (kept expected inputs.9.2) (kept incoming inputs.10.2) published outcome)
+
+abbrev pub Consequence : Index → List Entry → List WireEvent → T.cli-Request → Bytes → tx.Meaning
+Consequence _ _ _ T.Init _ = λ _ _ next. next ≡ address genesis
+Consequence _ _ _ (T.Branch _ id) _ = λ _ _ next. next ≡ id
+Consequence _ _ _ (T.Snapshot _ expected) payload = VisiblePatch expected (patch payload)
+Consequence _ _ _ (T.Edit _ expected key put) payload = VisiblePatch expected (some [ (key, content put payload) ])
+Consequence table rows events (T.Merge _ expected incoming guard) _ =
+  VisibleMerge table rows events expected incoming guard
+Consequence _ _ _ _ _ = λ _ _ _. ⊥
+
+abbrev ChangeFacts : ℕ → Trace → Dictionary → List Entry → List WireEvent → T.cli-Request → Bytes → tx.Meaning
+ChangeFacts fd loaded _ _ events (T.Snapshot _ expected) payload =
+  tx.PatchFacts fd loaded events expected (patch-plan payload)
+ChangeFacts fd loaded _ _ events (T.Edit _ expected key put) payload =
+  tx.PatchFacts fd loaded events expected (single-plan key payload put)
+ChangeFacts fd loaded source rows events (T.Merge _ expected incoming guard) _ =
+  tx.MergeFacts fd loaded events source rows expected incoming guard
+ChangeFacts _ _ _ _ _ _ _ = λ _ _ _. ⊥
+
+conclude : {events : List WireEvent} {tail : Bytes} {rows : List Entry}
+    {original names : List Bytes} {initial table : Index} {fd : ℕ} {read loaded done : Trace}
+    {cmd : T.cli-Request} {name expected : Bytes} →
+  (prefix seal payload : Bytes) (reply : tx.Reply) → Changing name expected cmd →
+  Seeded names table → Reconstructed fd [] read loaded events [] [] tail original initial names table rows seal →
+  tx.Showing fd loaded done events prefix seal name expected (names, table) rows reply
+    (ChangeFacts fd loaded (names, table) rows events cmd payload) →
+  tx.Showing fd loaded done events prefix seal name expected (names, table) rows reply
+    (Consequence table rows events cmd payload)
+conclude {events} {fd = fd} {loaded = loaded} {name = name} {expected} prefix seal payload reply patch-ref _ _ =
+  tx.derive prefix seal name expected reply (tx.PatchFacts fd loaded events expected (patch-plan payload))
+    (VisiblePatch expected (patch payload))
+    (visible-patch {fd = fd} {loaded = loaded} {events = events} expected (patch payload))
+conclude {events} {fd = fd} {loaded = loaded} {name = name} {expected}
+    prefix seal payload reply (change-path key put) _ _ =
+  let parsed = some [ (key, content put payload) ] in
+  tx.derive prefix seal name expected reply (tx.PatchFacts fd loaded events expected (single-plan key payload put))
+    (VisiblePatch expected parsed) (visible-patch {fd = fd} {loaded = loaded} {events = events} expected parsed)
+conclude {events} {rows = rows} {names = names} {table = table} {fd} {loaded = loaded} {name = name} {expected}
+    prefix seal _ reply (merge-ref incoming guard) seed facts =
+  tx.derive prefix seal name expected reply
+    (tx.MergeFacts fd loaded events (names, table) rows expected incoming guard)
+    (VisibleMerge table rows events expected incoming guard) (visible-merge expected incoming guard seed facts)
+
+abbrev pub Returned : ℕ → Bool → T.cli-Request → Bytes → Trace → Trace → Trace → List Entry → Bytes → Bytes →
   Dictionary → Bytes → Bytes → Result Bytes Bytes → Type 0
-Returned fd create acquired loaded done rows prefix seal source name expected answer =
+Returned fd create cmd payload acquired loaded done rows prefix seal source name expected answer =
   (events : List WireEvent) × (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
   Source fd create acquired loaded events prefix seal × OpenPrefix prefix events seal source rows ×
-  tx.Effect fd loaded done events prefix seal name expected source rows (some raw)
+  tx.Showing fd loaded done events prefix seal name expected source rows (some raw)
+    (Consequence source.1 rows events cmd payload)
 
 -- Existing edit commands share the same journal and dispatch boundary.
 finish-change : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ} {loaded done : Trace}
@@ -2977,7 +3067,8 @@ finish-change : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
   Changing name expected cmd → OpenPrefix prefix events seal (names, table) rows →
   Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer →
   (raw : Result Bytes Bytes) × (answer ≡ lined raw) ×
-  tx.Effect fd loaded done events prefix seal name expected (names, table) rows (some raw)
+  tx.Showing fd loaded done events prefix seal name expected (names, table) rows (some raw)
+    (ChangeFacts fd loaded (names, table) rows events cmd payload)
 finish-change {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref opened (raw, tried, line) =
   (raw, line, tx.patched prefix seal name expected (patch-plan payload) (duplicate payload) opened tried)
 finish-change {name = name} {expected} {payload} {seal = seal} {prefix}
@@ -2993,7 +3084,7 @@ pub write-dispatched : {cmd : T.cli-Request} {name expected payload : Bytes} {fd
   Writer cmd name expected →
   Opened fd (is-init cmd) acquired loaded (Ok (rows, seal, prefix, names, table)) →
   Dispatched fd [] [] rows prefix seal names table cmd payload loaded done answer →
-  Returned fd (is-init cmd) acquired loaded done rows prefix seal (names, table) name expected answer
+  Returned fd (is-init cmd) cmd payload acquired loaded done rows prefix seal (names, table) name expected answer
 write-dispatched starts opened (raw, tried, line) =
   let fresh = empty-prefix opened.4 in
   let action = tx.initialized fresh (rw (opened.1, opened.2, opened.3) at tried) in
@@ -3005,8 +3096,8 @@ write-dispatched {seal = seal} {prefix} {names} {table}
   let stage = tx.branching {source = (names, table)} {events = events} seal name id
     (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
   (events, raw, line, (read, rw (seal-agrees seed facts.0) journal, walk, cache-admits seed facts), opened,
-   tx.returned {pending = []} {batch = []} prefix seal name [] id [] opened
-     ((λ _ _ h. h), λ h. h) stage refl tried)
+   tx.returned {pending = []} {batch = []} {check = λ _ _ next. next ≡ id}
+     prefix seal name [] id [] opened ((λ _ _ h. h), λ h. h) stage refl tried)
 write-dispatched {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
   let ordinary = existing change in
   let (read, events, tail, journal, walk, _, _, _, seed, original, initial, _, facts) = rw ordinary at opened in
@@ -3015,35 +3106,36 @@ write-dispatched {payload = payload} {fd} {seal = seal} {prefix} (changes change
     change ready dispatched in
   (events, raw, line, rw ordinary (read, rw (seal-agrees {tail = tail} {original = original}
      {initial = initial} seed facts.0) journal, walk,
-     cache-admits {tail = tail} {original = original} {initial = initial} seed facts), ready, effect)
+     cache-admits {tail = tail} {original = original} {initial = initial} seed facts), ready,
+   conclude {tail = tail} {original = original} {initial = initial} prefix seal payload (some raw) change seed facts effect)
 
-abbrev pub UnderLockResult : ℕ → T.cli-Request → Bytes → Bytes → Trace → Trace →
+abbrev pub UnderLockResult : ℕ → T.cli-Request → Bytes → Bytes → Bytes → Trace → Trace →
   Result Bytes Bytes → Type 0
-UnderLockResult fd cmd name expected acquired done answer =
+UnderLockResult fd cmd payload name expected acquired done answer =
   ((error : Bytes) × Opened fd (is-init cmd) acquired done (Err error) × (answer ≡ Err error)) ⊎
   ((loaded : Trace) × (rows : List Entry) × (seal prefix : Bytes) × (names : List Bytes) × (table : Index) ×
-   Returned fd (is-init cmd) acquired loaded done rows prefix seal (names, table) name expected answer)
+   Returned fd (is-init cmd) cmd payload acquired loaded done rows prefix seal (names, table) name expected answer)
 
 pub write-locked : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
     {acquired done : Trace} {answer : Result Bytes Bytes} →
   Writer cmd name expected → Locked fd cmd payload acquired done answer →
-  UnderLockResult fd cmd name expected acquired done answer
+  UnderLockResult fd cmd payload name expected acquired done answer
 write-locked _ (inl failed) = inl failed
 write-locked {payload = payload} {fd} writer (inr (loaded, rows, seal, prefix, names, table, opened, dispatch)) =
   inr (loaded, rows, seal, prefix, names, table, write-dispatched {payload = payload} {fd = fd}
     {rows = rows} {seal = seal} {prefix = prefix} {names = names} {table = table} writer opened dispatch)
 
-abbrev pub WriterResult : Bytes → T.cli-Request → Bytes → Bytes → Trace → Trace → Result Bytes Bytes → Type 0
-WriterResult path cmd name expected ready closed answer =
+abbrev pub WriterResult : Bytes → T.cli-Request → Bytes → Bytes → Bytes → Trace → Trace → Result Bytes Bytes → Type 0
+WriterResult path cmd payload name expected ready closed answer =
   ((error : Bytes) × Attached path (is-init cmd) ready closed (Err error) × (answer ≡ Err error)) ⊎
   ((fd : ℕ) × (acquired done : Trace) × (status : Result ℕ ℕ) ×
-   Attached path (is-init cmd) ready acquired (Ok fd) × UnderLockResult fd cmd name expected acquired done answer ×
+   Attached path (is-init cmd) ready acquired (Ok fd) × UnderLockResult fd cmd payload name expected acquired done answer ×
    Answered (closing fd) done closed status)
 
 pub write-ran : {path : Bytes} {cmd : T.cli-Request} {name expected payload : Bytes}
     {ready closed : Trace} {answer : Result Bytes Bytes} →
   Writer cmd name expected → Ran path cmd payload ready closed answer →
-  WriterResult path cmd name expected ready closed answer
+  WriterResult path cmd payload name expected ready closed answer
 write-ran _ (inl failed) = inl failed
 write-ran {payload = payload} writer (inr (fd, acquired, done, status, attached, locked, close)) =
   inr (fd, acquired, done, status, attached, write-locked {payload = payload} writer locked, close)
@@ -3056,7 +3148,7 @@ pub cli-write : {path : Bytes} {cmd : T.cli-Request} {name expected : Bytes}
   Started (T.Repository path cmd) start end (T.Finished status) ⊎
   ((payload : Bytes) × (ready closed : Trace) × (answer : Result Bytes Bytes) ×
    Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
-   WriterResult path cmd name expected ready closed answer ×
+   WriterResult path cmd payload name expected ready closed answer ×
    Delivered (response answer (λ e. e)) closed end status)
 cli-write _ (inl early) = inl early
 cli-write {path} {cmd} _ (inr (inl (test, _))) =
@@ -3097,19 +3189,21 @@ after-rename {answer = answer} id (Ok n, call, reply) line sent =
 
 -- The same effect before the method returns. In particular, reply
 -- absence does not distinguish an untouched journal from a visible one.
-abbrev pub Pending : ℕ → Bool → Trace → Trace → Trace → List Entry → Bytes → Bytes →
+abbrev pub Pending : ℕ → Bool → T.cli-Request → Bytes → Trace → Trace → Trace → List Entry → Bytes → Bytes →
   Dictionary → Bytes → Bytes → Type 0
-Pending fd create acquired loaded now rows prefix seal source name expected =
+Pending fd create cmd payload acquired loaded now rows prefix seal source name expected =
   (events : List WireEvent) × Source fd create acquired loaded events prefix seal ×
   OpenPrefix prefix events seal source rows ×
-  tx.Effect fd loaded now events prefix seal name expected source rows none
+  tx.Showing fd loaded now events prefix seal name expected source rows none
+    (Consequence source.1 rows events cmd payload)
 
 changing : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ} {loaded now : Trace}
     {events : List WireEvent} {rows : List Entry} {seal prefix : Bytes}
     {names : List Bytes} {table : Index} →
   Changing name expected cmd → OpenPrefix prefix events seal (names, table) rows →
   Dispatching fd [] [] rows prefix seal names table cmd payload loaded now →
-  tx.Effect fd loaded now events prefix seal name expected (names, table) rows none
+  tx.Showing fd loaded now events prefix seal name expected (names, table) rows none
+    (ChangeFacts fd loaded (names, table) rows events cmd payload)
 changing {name = name} {expected} {payload} {seal = seal} {prefix} patch-ref =
   flight.patching prefix seal name expected (patch-plan payload)
 changing {name = name} {expected} {payload} {seal = seal} {prefix} (change-path key put) =
@@ -3123,7 +3217,7 @@ pub write-dispatching : {cmd : T.cli-Request} {name expected payload : Bytes} {f
   Writer cmd name expected →
   Opened fd (is-init cmd) acquired loaded (Ok (rows, seal, prefix, names, table)) →
   Dispatching fd [] [] rows prefix seal names table cmd payload loaded now →
-  Pending fd (is-init cmd) acquired loaded now rows prefix seal (names, table) name expected
+  Pending fd (is-init cmd) cmd payload acquired loaded now rows prefix seal (names, table) name expected
 write-dispatching starts opened tried =
   let fresh = empty-prefix opened.4 in
   let action = flight.initializing fresh (rw (opened.1, opened.2, opened.3) at tried) in
@@ -3135,8 +3229,8 @@ write-dispatching {seal = seal} {prefix} {names} {table}
   let stage = tx.branching {source = (names, table)} {events = events} seal name id
     (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
   (events, (read, rw (seal-agrees seed facts.0) journal, walk, cache-admits seed facts), opened,
-   flight.committing {pending = []} {batch = []} prefix seal name [] id [] opened
-     ((λ _ _ h. h), λ h. h) stage refl tried)
+   flight.committing {pending = []} {batch = []} {check = λ _ _ next. next ≡ id}
+     prefix seal name [] id [] opened ((λ _ _ h. h), λ h. h) stage refl tried)
 write-dispatching {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
   let ordinary = existing change in
   let (read, events, tail, journal, walk, _, _, _, seed, original, initial, _, facts) = rw ordinary at opened in
@@ -3145,18 +3239,19 @@ write-dispatching {payload = payload} {fd} {seal = seal} {prefix} (changes chang
     change ready dispatched in
   (events, rw ordinary (read, rw (seal-agrees {tail = tail} {original = original}
      {initial = initial} seed facts.0) journal, walk,
-     cache-admits {tail = tail} {original = original} {initial = initial} seed facts), ready, effect)
+     cache-admits {tail = tail} {original = original} {initial = initial} seed facts), ready,
+   conclude {tail = tail} {original = original} {initial = initial} prefix seal payload none change seed facts effect)
 
-abbrev pub WhileLocked : ℕ → T.cli-Request → Bytes → Bytes → Trace → Trace → Type 0
-WhileLocked fd cmd name expected acquired now =
+abbrev pub WhileLocked : ℕ → T.cli-Request → Bytes → Bytes → Bytes → Trace → Trace → Type 0
+WhileLocked fd cmd payload name expected acquired now =
   ((is-init cmd ≡ false) × StartingStore fd acquired now) ⊎
   ((loaded : Trace) × (rows : List Entry) × (seal prefix : Bytes) × (names : List Bytes) × (table : Index) ×
-   Pending fd (is-init cmd) acquired loaded now rows prefix seal (names, table) name expected)
+   Pending fd (is-init cmd) cmd payload acquired loaded now rows prefix seal (names, table) name expected)
 
 while-locked : {cmd : T.cli-Request} {name expected payload : Bytes} {fd : ℕ}
     {acquired now : Trace} →
   Writer cmd name expected → UnderLock fd cmd payload acquired now →
-  WhileLocked fd cmd name expected acquired now
+  WhileLocked fd cmd payload name expected acquired now
 while-locked _ (inl loading) = inl loading
 while-locked {payload = payload} {fd} writer (inr (loaded, rows, seal, prefix, names, table, opened, dispatch)) =
   inr (loaded, rows, seal, prefix, names, table, write-dispatching {payload = payload} {fd = fd}
@@ -3164,18 +3259,18 @@ while-locked {payload = payload} {fd} writer (inr (loaded, rows, seal, prefix, n
 
 -- The close exchange can release the lock. Keep the end of the
 -- operation separate from the trace of the subsequent CLI response.
-abbrev pub RunningWriter : Bytes → T.cli-Request → Bytes → Bytes → Trace → Trace → Type 0
-RunningWriter path cmd name expected ready now =
+abbrev pub RunningWriter : Bytes → T.cli-Request → Bytes → Bytes → Bytes → Trace → Trace → Type 0
+RunningWriter path cmd payload name expected ready now =
   Attaching path (is-init cmd) ready now ⊎
   ((fd : ℕ) × (acquired : Trace) × Attached path (is-init cmd) ready acquired (Ok fd) ×
-   (WhileLocked fd cmd name expected acquired now ⊎
-    ((done : Trace) × (answer : Result Bytes Bytes) × UnderLockResult fd cmd name expected acquired done answer ×
+   (WhileLocked fd cmd payload name expected acquired now ⊎
+    ((done : Trace) × (answer : Result Bytes Bytes) × UnderLockResult fd cmd payload name expected acquired done answer ×
      linux.Appends (closing fd) done now)))
 
 write-running : {path : Bytes} {cmd : T.cli-Request} {name expected payload : Bytes}
     {ready now : Trace} →
   Writer cmd name expected → Running path cmd payload ready now →
-  RunningWriter path cmd name expected ready now
+  RunningWriter path cmd payload name expected ready now
 write-running _ (inl attaching) = inl attaching
 write-running {payload = payload} writer (inr (fd, acquired, attached, inl running)) =
   inr (fd, acquired, attached, inl (while-locked {payload = payload} writer running))
@@ -3186,8 +3281,8 @@ pub cli-writing : {path : Bytes} {cmd : T.cli-Request} {name expected : Bytes} {
   Writer cmd name expected → Executing (T.Repository path cmd) start now →
   Starting (T.Repository path cmd) start now ⊎
   ((payload : Bytes) × (ready : Trace) × Started (T.Repository path cmd) start ready (T.Ready path cmd payload) ×
-   (RunningWriter path cmd name expected ready now ⊎
-    ((closed : Trace) × (answer : Result Bytes Bytes) × WriterResult path cmd name expected ready closed answer ×
+   (RunningWriter path cmd payload name expected ready now ⊎
+    ((closed : Trace) × (answer : Result Bytes Bytes) × WriterResult path cmd payload name expected ready closed answer ×
      Writing (response answer (λ e. e)) closed now)))
 cli-writing _ (inl early) = inl early
 cli-writing {path} {cmd} writer (inr (d, c, payload, ready, accepted, action)) =
@@ -3205,30 +3300,77 @@ cli-writing {path} {cmd} writer (inr (d, c, payload, ready, accepted, action)) =
 
 -- Continue a history with the journal actually loaded under lock.
 -- Extra files from earlier attempts need not be part of the bound.
-pub pending-step : {fd : ℕ} {acquired loaded now : Trace} {rows : List Entry} {source : Dictionary} →
+pub pending-step : {cmd : T.cli-Request} {payload : Bytes} {fd : ℕ} {acquired loaded now : Trace}
+    {rows : List Entry} {source : Dictionary} →
   (prefix seal name expected : Bytes) (image : Trace → FileMap) (start : power.Version) (s : power.State) →
-  (call : Pending fd false acquired loaded now rows prefix seal source name expected) →
+  (call : Pending fd false cmd payload acquired loaded now rows prefix seal source name expected) →
   power.Run start s → call.1.1.0 ≡ s.1.0 → ExtendsFiles s.1.1 (image loaded) →
-  barriers.Compatible prefix seal name expected none image call.3 →
-  let t = barriers.advance prefix seal name expected none image s call.3 in
+  barriers.Compatible prefix seal name expected none image call.3.0 →
+  let t = barriers.advance prefix seal name expected none image s call.3.0 in
   power.Run start t × ExtendsFiles t.1.1 (image now)
 pending-step prefix seal name expected image start s call past read prior conditions =
-  let step = barriers.transition prefix seal name expected none image s call.3
+  let step = barriers.transition prefix seal name expected none image s call.3.0
     (rw read at call.1.1.2) prior conditions in
   (power.more past step.0, step.1)
 
-pub returned-step : {fd : ℕ} {acquired loaded done : Trace} {rows : List Entry} {source : Dictionary}
+pub returned-step : {cmd : T.cli-Request} {payload : Bytes} {fd : ℕ} {acquired loaded done : Trace}
+    {rows : List Entry} {source : Dictionary}
     {answer : Result Bytes Bytes} →
   (prefix seal name expected : Bytes) (image : Trace → FileMap) (start : power.Version) (s : power.State) →
-  (call : Returned fd false acquired loaded done rows prefix seal source name expected answer) →
+  (call : Returned fd false cmd payload acquired loaded done rows prefix seal source name expected answer) →
   power.Run start s → call.3.1.0 ≡ s.1.0 → ExtendsFiles s.1.1 (image loaded) →
-  barriers.Compatible prefix seal name expected (some call.1) image call.5 →
-  let t = barriers.advance prefix seal name expected (some call.1) image s call.5 in
+  barriers.Compatible prefix seal name expected (some call.1) image call.5.0 →
+  let t = barriers.advance prefix seal name expected (some call.1) image s call.5.0 in
   power.Run start t × ExtendsFiles t.1.1 (image done)
 returned-step prefix seal name expected image start s call past read prior conditions =
-  let step = barriers.transition prefix seal name expected (some call.1) image s call.5
+  let step = barriers.transition prefix seal name expected (some call.1) image s call.5.0
     (rw read at call.3.1.2) prior conditions in
   (power.more past step.0, step.1)
+
+-- When restart selects the live version, subsequent histories start
+-- at that exact journal and installed image. Before the final sync
+-- the other restart choice may still discard this publication.
+abbrev pub AfterRename : {fd : ℕ} {acquired loaded done : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} (prefix seal name expected : Bytes) (reply : tx.Reply)
+    (create : Bool) → Source fd create acquired loaded events prefix seal →
+  tx.Meaning → (Trace → FileMap) → power.Version →
+  tx.Effect fd loaded done events prefix seal name expected source rows reply → Type 0
+AfterRename _ _ _ _ _ _ _ _ _ _ (inl _) = Unit
+AfterRename _ _ _ _ _ _ _ _ _ _ (inr (_, _, _, _, inl _)) = Unit
+AfterRename {fd} {acquired} {loaded} {events = events} prefix seal name expected _ create read check image live
+    (inr (_, ready, _, _, inr (next, mid, _, _, _, _, _, _, _, _))) =
+  (live ≡ (update prefix seal name expected next, image mid)) ×
+  (reachable.Closed (image ready) events → check (image ready) (image mid) next ×
+    (ReplayReads fd create acquired loaded events prefix seal read (image ready) →
+     Retained (image mid) (update prefix seal name expected next) next))
+
+live-version : (old new : power.Version) (sync : Bool) → (power.replaced old new sync).1 ≡ new
+live-version _ _ true = refl
+live-version _ _ false = refl
+
+-- Use the very same effect and image as pending-step or returned-step.
+-- Retained then supplies both later versions to cli-cat-after.
+pub visible-restart : {fd : ℕ} {acquired loaded done : Trace} {events : List WireEvent}
+    {source : Dictionary} {rows : List Entry} →
+  (prefix seal name expected : Bytes) (reply : tx.Reply) (create : Bool)
+  (read : Source fd create acquired loaded events prefix seal)
+  (check : tx.Meaning) (image : Trace → FileMap) (s : power.State)
+  (call : tx.Showing fd loaded done events prefix seal name expected source rows reply check) →
+  barriers.Compatible prefix seal name expected reply image call.0 →
+  let t = barriers.advance prefix seal name expected reply image s call.0 in
+  AfterRename prefix seal name expected reply create read check image t.1 call.0
+visible-restart _ _ _ _ _ _ _ _ _ _ (inl _, _) _ = tt
+visible-restart _ _ _ _ _ _ _ _ _ _ (inr (_, _, _, _, inl _), _) _ = tt
+visible-restart {fd} {acquired} {loaded} {events = events} {source} {rows}
+    prefix seal name expected reply create read _ image s
+    (inr (_, ready, _, _, inr (next, mid, _, final, row, _, _, response, written, installs)), proof)
+    (_, stable, (honors, small, _)) =
+  (live-version (s.1.0, image mid) (update prefix seal name expected next, image mid)
+     (barriers.confirmed next reply response),
+   λ closed. (proof image stable honors small closed, λ replay.
+     retained {source = source} {final = final} {rows = rows} {row = row}
+       prefix events seal name expected next written (installs image stable honors small) closed
+       (prior-audit fd create acquired loaded events prefix seal read (image ready) replay)))
 
 -- The durable point is the last directory sync, before close and
 -- receipt output. Later calls can already run when the bytes arrive.
@@ -3302,7 +3444,7 @@ cli-durable {path} {cmd} {name} {expected} writer success =
     inl (_, _, bad) ↦ absurd grind_qf
   | inr (fd, acquired, done, status, attached, locked, close) ↦ elim locked [
       inl (_, _, bad) ↦ absurd grind_qf
-    | inr (loaded, rows, seal, prefix, names, table, (events, raw, line, read, opened, effect)) ↦
+    | inr (loaded, rows, seal, prefix, names, table, (events, raw, line, read, opened, (effect, _))) ↦
       let (id, success, exact) = receipt-id raw bytes line in
       let action = rw success at effect in
       (payload, id, fd, ready, acquired, loaded, done, events, prefix, seal, (names, table), rows,

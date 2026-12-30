@@ -1,9 +1,9 @@
-revision e65580186ea7520d03f8b2e9c791bbf07f3e866c
-tree f4469c9a51a494a5bd71212d8908514a85bb6f8b
+revision 44d61fdb25f4b0425f82bbb4737069df64bf75a4
+tree 368013f5ea275a7214a3f44016185309f04aeeda
 rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
 host Linux aarch64, x86_64 compiler and executable under QEMU_CPU=max
 theorem + verdict exit 0
-Wed Dec 30 06:34:37 UTC 2026
+Wed Dec 30 07:37:35 UTC 2026
 99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  inputs/rattle
 594b7a278027d0b69d339ed250c1ccbd0c09dc88aaf6ab6019e3d89fc8e5963f  inputs/bazel/logic.hashes
@@ -117,3 +117,15 @@ error: expected type `Rejected (literal "conflict") 1 closed end answer status`,
      |
 3747 | branch-taken _ _ _ _ (inr (_, inl (walk, inr (inl (_, _, conflict))))) _ _ _ = (walk, conflict)
      |                                                                                       ^^^^^^^^
+
+Patch control at 44d61fdb25f4b0425f82bbb4737069df64bf75a4. In proofs/Lib.antt change the readback in VisiblePatch to return the prior payload for every path.
+Focused theorem diagnostic with --trial --no-callees --only codec-path. No artifact emitted.
+edbe4210c6779220ba0737ce81c406c1d1ea0588f1af1b4c502112c7b388f680  out/skipedit1/proofs/Lib.antt
+diagnostic exit 1
+error: computed as far as they go, the two types differ only where one has `(payloads.result disk final expected next (payloads.unpack parsed delta objects plan).0 delta objects (payloads.unpack parsed delta objects plan).2 root grow (payloads.staged staged stable (empty-files disk) saved record {}) edits q).0`
+    --> out/skipedit1/proofs/Lib.antt:2987:21
+     |
+2987 |     (prior, before, rw exact at reads))
+     |                     ^^^^^^^^^^^^^^^^^
+      (expected) and the other has `payloads.update q (payloads.result disk final expected next (payloads.unpack parsed delta objects pl…[139 bytes]…{}) edits q).0 (payloads.unpack parsed delta objects plan).0`
+      (found), in 3 places
