@@ -1,6 +1,7 @@
 //! Linux transport for Lean. No repository state or decisions live here.
 use std::ffi::{c_void, CString};
 use std::os::unix::ffi::OsStringExt;
+use std::sync::OnceLock;
 
 unsafe extern "C" {
     fn tig_reply(error: u32, value: u32, bytes: *const u8, len: usize) -> *mut c_void;
@@ -58,9 +59,13 @@ fn write_all(fd: i32, data: &[u8]) -> Reply {
 /// access them through Rust's I/O types. File names live through the syscall.
 unsafe fn request(op: u32, raw: u32, data: &[u8]) -> Reply {
     if op == 11 {
-        return std::env::args_os()
-            .nth(raw as usize)
-            .map(|s| (0, s.into_vec()))
+        // args_os materializes the entire process argument list. Take one
+        // snapshot, then serve each raw word once to Lean, including argv[0].
+        static ARGV: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+        return ARGV
+            .get_or_init(|| std::env::args_os().map(OsStringExt::into_vec).collect())
+            .get(raw as usize)
+            .map(|s| (0, s.clone()))
             .ok_or((libc::ENOENT, 0));
     }
     let fd = if op == 3 && raw == u32::MAX {
@@ -69,9 +74,10 @@ unsafe fn request(op: u32, raw: u32, data: &[u8]) -> Reply {
         raw as i32
     };
     let flags = libc::O_CLOEXEC | libc::O_NOCTTY;
-    let name; // Keep any allocation alive until after errno is captured.
-              // SAFETY: names are NUL-terminated, openat is given a mode on creation,
-              // and only the caller's explicitly surrendered descriptor is closed.
+    // Keep any allocation alive until after errno is captured.
+    let name;
+    // SAFETY: names are NUL-terminated, openat is given a mode on creation,
+    // and only the caller's explicitly surrendered descriptor is closed.
     let result = unsafe {
         match op {
             0 => return read_all(fd),
