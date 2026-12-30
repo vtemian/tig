@@ -152,7 +152,8 @@ from Rattle.kernel.crate.proofs.OutputIo use publish-order, genesis-order, Journ
 from Rattle.std.specs.System.Io use Exchange, WritesOn, bytes_out
 from Rattle.kernel.specs use Attached, JournalRead, Walk, Answered, closing, Exited, Loaded, journal-file
 from Rattle.kernel.specs use Started, Dispatched, is-init
-from Rattle.kernel.specs use mode, Opened, Delivered, response, lined
+from Rattle.kernel.specs use mode, Opened, Delivered, response, lined, invocation, help
+from Rattle.kernel.crate.proofs.Diagnostic use cli-codec
 from Rattle.kernel.crate.proofs.Dispatch use repository-success, accepted-case
 use Rattle.kernel.types as T
 
@@ -4443,12 +4444,14 @@ special-reply (Err error) sent special =
 
 early-input : {start end : Trace} {status : ℕ} →
   (path : Bytes) (cmd : T.cli-Request) (flags : Bool × Bool) → flags.0 ≡ true →
-  Accepted path cmd flags start end (T.Finished status) → status ≡ 1
+  Accepted path cmd flags start end (T.Finished status) →
+  (status ≡ 1) × (before : Trace) × Delivered (2, literal "input error" ++ [ 10 ], 1) before end 1
 early-input _ _ (false, _) bad _ = absurd grind_qf
 early-input _ _ (true, false) _ (_, bad) = absurd grind_qf
 early-input _ _ (true, true) _ (inl (_, _, bad)) = absurd grind_qf
-early-input _ _ (true, true) _ (inr (_, _, _, _, inl wrote, done)) = grind_qf only (wrote.0, done)
-early-input _ _ (true, true) _ (inr (_, _, _, _, inr failed, done)) = grind_qf only (failed.0, done)
+early-input _ _ (true, true) _ (inr (_, before, code, _, sent, done)) =
+  let one : code ≡ 1 = elim sent [ inl wrote ↦ wrote.0 | inr failed ↦ failed.0 ] in
+  (grind_qf only (one, done), before, rw one at sent)
 
 repository-conflict : {start end : Trace} {status : ℕ} →
   (path : Bytes) (cmd : T.cli-Request) → is-init cmd ≡ false → (mode cmd).0 ≡ true →
@@ -4456,7 +4459,7 @@ repository-conflict : {start end : Trace} {status : ℕ} →
   (status ≡ 3) × Conflict (T.Repository path cmd) start end
 repository-conflict path cmd existing valid special exit =
   elim (cli-preflight {path = path} {cmd = cmd} existing exit) [
-    inl early ↦ absurd (special.1 (early-input path cmd (mode cmd) valid early))
+    inl early ↦ absurd (special.1 (early-input path cmd (mode cmd) valid early).0)
   | inr (payload, ready, closed, answer, accepted, sent, store) ↦
     elim store [
       inl (error, failed, err) ↦ absurd (special.1 (attach-failure {path = path} false error failed err sent).1)
@@ -4477,3 +4480,123 @@ repository-conflict path cmd existing valid special exit =
       ]
     ]
   ]
+
+-- Classify all normal returns. In particular a failed stdout write
+-- has a prefix witness and does not imply a failed transaction.
+abbrev pub Success : T.cli-Invocation → Trace → Trace → Type 0
+Success inv start end =
+  ((inv ≡ T.CheckCodec) × (end ≡ start)) ⊎
+  ((bytes : Bytes) × (before : Trace) × WritesOn 1 bytes before end [] ×
+   (bytes_out 1 end ≡ bytes_out 1 before ++ bytes))
+
+abbrev pub Failure : T.cli-Invocation → Trace → Trace → Type 0
+Failure inv start end =
+  ((inv ≡ T.Sha256) × (e : ℕ) × Consumed 0 start end (Err e)) ⊎
+  ((error : Bytes) × (before : Trace) × errors.Ordinary error × Delivered (2, error ++ [ 10 ], 1) before end 1) ⊎
+  ((bytes : Bytes) × (before : Trace) × (e : ℕ) × GivesUp 1 bytes before end e ×
+   (left : Bytes) × WritesOn 1 bytes before end left ×
+   (bytes_out 1 end ++ left ≡ bytes_out 1 before ++ bytes))
+
+abbrev pub Syntax : T.cli-Invocation → Trace → Trace → Type 0
+Syntax inv start end =
+  ((inv ≡ T.EncodingError) × (end ≡ start)) ⊎
+  ((path : Bytes) × (inv ≡ T.Repository path T.Invalid) ×
+   Delivered (2, literal "usage" ++ [ 10 ], 2) start end 2)
+
+abbrev pub Outcome : T.cli-Invocation → Trace → Trace → ℕ → Type 0
+Outcome inv start end status =
+  ((status ≡ 0) × Success inv start end) ⊎ ((status ≡ 1) × Failure inv start end) ⊎
+  ((status ≡ 2) × Syntax inv start end) ⊎ ((status ≡ 3) × Conflict inv start end)
+
+stdout : {inv : T.cli-Invocation} {start before end : Trace} {status : ℕ} →
+  (bytes : Bytes) → Delivered (1, bytes, 0) before end status → Outcome inv start end status
+stdout {before = before} bytes (inl (ok, wrote, out)) = inl (ok, inr (bytes, before, wrote, out))
+stdout {before = before} bytes (inr (bad, e, stopped, left, wrote, out)) =
+  inr (inl (bad, inr (inr (bytes, before, e, stopped, left, wrote, out))))
+
+-- Split an ordinary error from the remaining conflict case.
+reported : {inv : T.cli-Invocation} {start before end : Trace} {status : ℕ} →
+  (answer : Result Bytes Bytes) → Delivered (response answer (λ e. e)) before end status →
+  (Special status → (status ≡ 3) × Conflict inv start end) → Outcome inv start end status
+reported (Ok bytes) sent _ = stdout bytes sent
+reported {before = before} {status = status} (Err error) sent other =
+  by_bool (eqb status 1)
+    (λ one.
+      let code : status ≡ 1 = grind_qf only one in
+      let ordinary : errors.Ordinary error = elim sent [
+        inl wrote ↦ grind_qf only (code, wrote.0)
+      | inr failed ↦ grind_qf only (code, failed.0)
+      ] in
+      let wrote = (rejected error refl sent ordinary grind_qf).2 in
+      inr (inl (code, inr (inl (error, before, ordinary, rw code at wrote)))))
+    (λ different. inr (inr (inr (other (elim sent [
+        inl wrote ↦ grind_qf only wrote.0
+      | inr failed ↦ grind_qf only failed.0
+      ], grind_qf only different)))))
+
+request-kind : (cmd : T.cli-Request) → (cmd ≡ T.Invalid) ⊎
+  (((mode cmd).0 ≡ true) × ((cmd ≡ T.Init) ⊎ (is-init cmd ≡ false)))
+request-kind T.Invalid = inl refl
+request-kind T.Init = inr (refl, inl refl)
+request-kind T.Recover = inr (refl, inr refl)
+request-kind (T.Head _) = inr (refl, inr refl)
+request-kind (T.Log _) = inr (refl, inr refl)
+request-kind (T.List _) = inr (refl, inr refl)
+request-kind (T.Branch _ _) = inr (refl, inr refl)
+request-kind (T.Cat _ _) = inr (refl, inr refl)
+request-kind (T.Snapshot _ _) = inr (refl, inr refl)
+request-kind (T.Edit _ _ _ _) = inr (refl, inr refl)
+request-kind (T.Merge _ _ _ _) = inr (refl, inr refl)
+
+usage-exit : {start end : Trace} {status : ℕ} →
+  (path : Bytes) → Exited (T.Repository path T.Invalid) start end status →
+  Outcome (T.Repository path T.Invalid) start end status
+usage-exit path (inl (code, sent, done)) =
+  let two : code ≡ 2 = elim sent [ inl wrote ↦ wrote.0 | inr failed ↦ failed.0 ] in
+  inr (inr (inl (grind_qf only (two, done), inr (path, refl, rw two at sent))))
+usage-exit _ (inr (inl ((_, _, bad), _))) = absurd grind_qf
+usage-exit _ (inr (inr (_, _, _, _, _, _, (_, _, bad), _, _))) = absurd grind_qf
+
+pub cli-outcome : {start end : Trace} {status : ℕ} →
+  (inv : T.cli-Invocation) → Exited inv start end status → Outcome inv start end status
+cli-outcome T.CheckCodec exit =
+  let (ok, silent) = cli-codec exit in inl (ok, inl (refl, silent))
+cli-outcome T.EncodingError (inl (silent, done)) =
+  inr (inr (inl (grind_qf only done, inl (refl, silent))))
+cli-outcome T.EncodingError (inr (inl ((_, bad), _))) = absurd grind_qf
+cli-outcome T.EncodingError (inr (inr (_, _, _, _, _, _, (_, bad), _, _))) = absurd grind_qf
+cli-outcome {status = status} T.Help (inl (code, sent, done)) =
+  let same : code ≡ status = grind_qf only done in stdout help (rw same at sent)
+cli-outcome T.Help (inr (inl ((_, _, bad), _))) = absurd grind_qf
+cli-outcome T.Help (inr (inr (_, _, _, _, _, _, (_, _, bad), _, _))) = absurd grind_qf
+cli-outcome T.Sha256 (inl (_, inl (e, failed, one), done)) =
+  inr (inl (grind_qf only (done, one), inl (refl, e, failed)))
+cli-outcome {status = status} T.Sha256 (inl (code, inr (payload, _, _, sent), done)) =
+  let same : code ≡ status = grind_qf only done in stdout (address payload ++ [ 10 ]) (rw same at sent)
+cli-outcome T.Sha256 (inr (inl ((_, _, bad), _))) = absurd grind_qf
+cli-outcome T.Sha256 (inr (inr (_, _, _, _, _, _, (_, _, bad), _, _))) = absurd grind_qf
+cli-outcome {start} {end} {status} (T.Repository path cmd) exit =
+  elim (request-kind cmd) [
+    inl invalid ↦ rw invalid (usage-exit path (rw invalid at exit))
+  | inr (valid, kind) ↦
+    let conflict : Special status → (status ≡ 3) × Conflict (T.Repository path cmd) start end =
+      λ special. elim kind [
+        inl init ↦ absurd (no-init {path = path} special (rw init at exit))
+      | inr existing ↦ repository-conflict path cmd existing valid special exit
+      ] in
+    elim exit [
+      inl early ↦
+        let (one, before, sent) = early-input path cmd (mode cmd) valid early in
+        inr (inl (one, inr (inl (literal "input error", before, refl, sent))))
+    | inr (inl (test, _)) ↦ elim (accepted-case path cmd (mode cmd) T.Diagnostic test) [
+        inl (_, _, bad) ↦ absurd grind_qf
+      | inr (_, bad) ↦ absurd grind_qf
+      ]
+    | inr (inr (_, _, _, _, _, answer, _, _, sent)) ↦ reported answer sent conflict
+    ]
+  ]
+
+-- Specialize to the exact argument vector of Guarantee.checked.
+pub argv-outcome : {end : Trace} {status : ℕ} →
+  (argv : List Bytes) → Exited (invocation argv) [] end status → Outcome (invocation argv) [] end status
+argv-outcome argv = cli-outcome (invocation argv)
