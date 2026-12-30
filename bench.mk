@@ -126,3 +126,66 @@ faults: test-retry
 	done; \
 	mv "$$d/t.save" "$$tfile"; mv "$$d/g.save" "$$gfile"; \
 	t recover; g fsck --full --no-progress; echo restored
+
+# One isolated branch per client. Arm every worker before a single release.
+# Times are microseconds from release, including scheduling and lock waits.
+WORKERS ?= 100
+.PHONY: burst test-burst
+test-burst:
+	@$(MAKE) --no-print-directory burst WORKERS=4 FILES=8 BYTES=128 PROFILE=0
+
+burst:
+	@export LC_ALL=C; $(fixture); \
+	n=$(WORKERS); test "$$n" -gt 0; test "$$n" -le $(FILES); test "$$n" -le 1000; \
+	test -n "$$EPOCHREALTIME"; g config index.threads 1; g config maintenance.auto false; \
+	mkdir "$$d/data"; mkfifo "$$d/armed" "$$d/start"; exec 8<>"$$d/armed" 9<>"$$d/start"; \
+	for ((i=1;i<=n;i++)); do printf 'worker%s' "$$i" >"$$d/data/$$i"; done; \
+	for engine in $(ENGINES); do \
+	  case $$engine in tig|git) ;; *) exit 2;; esac; \
+	  dir="$$d/$$engine"; out="$$dir-results"; mkdir "$$out"; \
+	  before=$$(disk "$$dir"); initial=$$(objects); start=$$(now); \
+	  for ((i=1;i<=n;i++)); do \
+	    if test "$$engine" = tig; then test "$$(t branch "r$$i" "$$tid")" = "$$tid"; \
+	    else g worktree add -q -b "r$$i" "$$dir-w$$i" "$$gid"; fi; \
+	  done; \
+	  setup=$$(( ($$(now) - start) / 1000 )); test "$$(objects)" = "$$initial"; \
+	  space() { if test "$$engine" = tig; then disk "$$dir"; \
+	    else du -sc -B1 "$$dir" "$$dir"-w* | tail -1 | cut -f1; fi; }; \
+	  ready=$$(space); echo setup "$$engine" "$$n" "$$setup" "$$before" "$$ready" "$$initial"; \
+	  for ((i=1;i<=n;i++)); do ( \
+	    meter=(/usr/bin/time -q -f '%M %U %S' -o "$$out/rss$$i"); \
+	    printf x >&8; IFS= read -rt 180 -N 1 <&9; exec 8>&- 9>&-; \
+	    began=$$EPOCHREALTIME; \
+	    if test "$$engine" = tig; then \
+	      "$${meter[@]}" $(TIG) -d "$$dir" put "r$$i" "$$tid" "f$$i" <"$$d/data/$$i" >"$$out/id$$i"; \
+	    else \
+	      printf 'worker%s' "$$i" >"$$dir-w$$i/f$$i"; \
+	      "$${meter[@]}" git -C "$$dir-w$$i" commit -qm "worker$$i" -- "f$$i"; \
+	    fi; \
+	    finished=$$EPOCHREALTIME; echo "$${began/./}" "$${finished/./}" >"$$out/time$$i"; \
+	  ) & pid[i]=$$!; done; \
+	  IFS= read -rt 120 -N "$$n" armed <&8; test "$${#armed}" = "$$n"; \
+	  mark=$$EPOCHREALTIME; mark=$${mark/./}; printf '%*s' "$$n" '' >&9; \
+	  failed=0; for ((i=1;i<=n;i++)); do wait "$${pid[i]}" || failed=1; done; test $$failed = 0; \
+	  after=$$(space); final=$$(objects); test "$$final" = "$$((initial+3*n))"; \
+	  if test "$$engine" = tig; then t recover >"$$out/refs"; test "$$(t head main)" = "$$tid"; \
+	  else g fsck --full --no-progress; test "$$(g rev-parse HEAD)" = "$$gid"; fi; \
+	  last=0; first=0; latest=0; \
+	  for ((i=1;i<=n;i++)); do \
+	    read -r began finished <"$$out/time$$i"; test "$$began" -ge "$$mark"; test "$$finished" -gt "$$began"; \
+	    if ((finished > last)); then last=$$finished; fi; \
+	    if ((first == 0 || finished < first)); then first=$$finished; fi; \
+	    if ((began > latest)); then latest=$$began; fi; \
+	    if test "$$engine" = tig; then \
+	      read -r result <"$$out/id$$i"; grep -Fq "\"r$$i\":\"$$result\"" "$$out/refs"; \
+	      t cat "$$result" "f$$i" | cmp - "$$d/data/$$i"; \
+	    else \
+	      result=$$(g rev-parse "r$$i"); test "$$(g rev-parse "$$result^")" = "$$gid"; \
+	      g show "$$result:f$$i" | cmp - "$$d/data/$$i"; \
+	    fi; \
+	    read -r rss user sys <"$$out/rss$$i"; \
+	    echo worker "$$engine" "$$n" "$$i" "$$((began-mark))" "$$((finished-mark))" "$$rss" "$$user" "$$sys" "$$result"; \
+	  done; \
+	  echo burst "$$engine" "$$n" "$$((last-mark))" "$$((latest-mark))" "$$((first-mark))" "$$after" "$$final"; \
+	  if test "$$engine" = git; then for ((i=1;i<=n;i++)); do g worktree remove "$$dir-w$$i"; done; fi; \
+	done

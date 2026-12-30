@@ -12,7 +12,7 @@ build:
 	$(BAZEL) build $(BAZEL_FLAGS) //:kernel
 
 .PHONY: test
-test: test-directory test-reserve test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
+test: test-burst test-directory test-reserve test-races test-arguments test-input test-journal-open test-short-stage test-cleanup
 	$(TIG) --help
 
 TIG_KERNEL ?= ./tig
