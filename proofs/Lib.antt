@@ -2998,15 +2998,15 @@ write-dispatched starts opened (raw, tried, line) =
   let fresh = empty-prefix opened.4 in
   let action = tx.initialized fresh (rw (opened.1, opened.2, opened.3) at tried) in
   ([], raw, line, (opened.0, refl, opened.3, opened.2), rw (opened.1, opened.2, opened.3) fresh,
-   rw (opened.1, opened.2, opened.3) action)
+   rw (opened.1, opened.2, opened.3) action.0)
 write-dispatched {seal = seal} {prefix} {names} {table}
     (branches name id) (read, events, _, journal, walk, _, _, _, seed, _, _, _, facts) (raw, tried, line) =
   let opened = open-prefix journal seed facts.0 in
   let stage = tx.branching {source = (names, table)} {events = events} seal name id
     (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
   (events, raw, line, (read, rw (seal-agrees seed facts.0) journal, walk, cache-admits seed facts), opened,
-   tx.returned {pending = []} {batch = []} prefix seal name [] id [] opened
-     ((λ _ _ h. h), λ h. h) stage refl tried)
+   (tx.returned {pending = []} {batch = []} {check = λ _ _ next. next ≡ id}
+     prefix seal name [] id [] opened ((λ _ _ h. h), λ h. h) stage refl tried).0)
 write-dispatched {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
   let ordinary = existing change in
   let (read, events, tail, journal, walk, _, _, _, seed, original, initial, _, facts) = rw ordinary at opened in
@@ -3128,15 +3128,15 @@ write-dispatching starts opened tried =
   let fresh = empty-prefix opened.4 in
   let action = flight.initializing fresh (rw (opened.1, opened.2, opened.3) at tried) in
   ([], (opened.0, refl, opened.3, opened.2), rw (opened.1, opened.2, opened.3) fresh,
-   rw (opened.1, opened.2, opened.3) action)
+   rw (opened.1, opened.2, opened.3) action.0)
 write-dispatching {seal = seal} {prefix} {names} {table}
     (branches name id) (read, events, _, journal, walk, _, _, _, seed, _, _, _, facts) tried =
   let opened = open-prefix journal seed facts.0 in
   let stage = tx.branching {source = (names, table)} {events = events} seal name id
     (λ _ approval. (branch-source {name = name} {id = id} seed facts approval).1) in
   (events, (read, rw (seal-agrees seed facts.0) journal, walk, cache-admits seed facts), opened,
-   flight.committing {pending = []} {batch = []} prefix seal name [] id [] opened
-     ((λ _ _ h. h), λ h. h) stage refl tried)
+   (flight.committing {pending = []} {batch = []} {check = λ _ _ next. next ≡ id}
+     prefix seal name [] id [] opened ((λ _ _ h. h), λ h. h) stage refl tried).0)
 write-dispatching {payload = payload} {fd} {seal = seal} {prefix} (changes change) opened dispatched =
   let ordinary = existing change in
   let (read, events, tail, journal, walk, _, _, _, seed, original, initial, _, facts) = rw ordinary at opened in

@@ -22,19 +22,19 @@ from std.Path use ◌≡◌, refl
 -- A trace ending in the target probe has made no changes. Once
 -- authorization succeeds, split on the actual journal rename exchange.
 pub committing : {dir : ℕ} {before built now : Trace} {pending : Entries} {source staged : Dictionary}
-    {events : List WireEvent} {rows : List Entry} {batch : List Candidate} →
+    {events : List WireEvent} {rows : List Entry} {batch : List Candidate} {check : tx.Meaning} →
   (prefix seal name expected next guard : Bytes) →
   OpenPrefix prefix events seal source rows → Preserves source staged →
-  tx.Prepared dir before built pending staged events seal name expected next guard rows batch →
+  tx.Prepared dir before built pending staged events seal name expected next guard rows batch check →
   ExpectedId expected →
   Committing dir pending staged prefix seal name expected next guard rows batch built now →
-  tx.Effect dir before now events prefix seal name expected source rows none
+  tx.Showing dir before now events prefix seal name expected source rows none check
 committing {built = built} _ _ _ _ next _ _ _ proposal _ (_, inl read) =
-  inl (built, proposal.0.0, next, read.0, read.2)
-committing {pending = pending} {batch = batch}
+  (inl (built, proposal.0.0, next, read.0, read.2), tt)
+committing {pending = pending} {batch = batch} {check}
     prefix seal name expected next guard opened grew proposal syntax
     (valid, inr (_, approval, writing)) =
-  tx.authorized-effect {pending = pending} {batch = batch} {reply = none}
+  tx.authorized-effect {pending = pending} {batch = batch} {reply = none} {check = check}
     prefix seal name expected next guard opened grew proposal valid syntax approval
     (elim (interrupted writing) [
       inl stopped ↦ inl (tt, stopped)
@@ -55,8 +55,8 @@ editing {events = events} {prior = prior}
     (inr (_, pending, batch, next, tree, _, initial, growth, tried)) =
   let proposal = tx.built {staged = initial} {events = events} {prior = prior}
     seal name expected incoming next guard changes valid stage tree in
-  committing {pending = pending} {batch = batch} prefix seal name expected next guard
-    opened (grow-both grew growth) proposal (grind_qf only valid) tried
+  (committing {pending = pending} {batch = batch} {check = λ _ _ _. Unit} prefix seal name expected next guard
+    opened (grow-both grew growth) proposal (grind_qf only valid) tried).0
 
 pub patching : {dir : ℕ} {before now : Trace} {source : Dictionary} {events : List WireEvent}
     {rows : List Entry} →
@@ -88,9 +88,10 @@ merging prefix seal name expected incoming guard opened (_, tested, pass,
 pub initializing : {dir : ℕ} {before now : Trace} {source : Dictionary} →
   OpenPrefix header [] [] source [] →
   Initializing source dir [] [] [] header [] before now →
-  tx.Effect dir before now [] header [] (literal "main") [] source [] none
-initializing {before = before} _ (inl read) = inl (before, still, address genesis, read.0, read.2)
+  tx.Showing dir before now [] header [] (literal "main") [] source [] none (λ _ _ next. next ≡ address genesis)
+initializing {before = before} _ (inl read) = (inl (before, still, address genesis, read.0, read.2), tt)
 initializing opened (inr (_, pending, batch, _, proposal, initial, growth, tried)) =
-  committing {pending = pending} {batch = batch} header [] (literal "main") [] (address genesis) []
+  committing {pending = pending} {batch = batch} {check = λ _ _ next. next ≡ address genesis}
+    header [] (literal "main") [] (address genesis) []
     opened growth (tx.creating {source = initial} (rw proposal.0 at proposal)) refl
     (rw proposal.0 at tried)
