@@ -35,6 +35,7 @@ pub mod Payloads
 pub mod Continuity
 pub mod Parents
 pub mod Renaming
+pub mod Correspondence
 pub mod Projection
 pub mod Namespace
 pub mod Layers
