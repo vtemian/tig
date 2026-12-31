@@ -114,7 +114,8 @@ interpreter's result in `main`. Both the root proof and a malformed CLI
 invocation detect the substituted success status.
 [negative-numbered.sh](negative-numbered.sh) inverts the required ID
 comparison in the numeric model. The equivalence to the string-based
-publication decision must fail.
+publication decision must fail. A second mutation assigns an incorrect
+slot to a newly interned name and breaks the lookup proof.
 
 See the [Lean verification record](evidence/lto-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the

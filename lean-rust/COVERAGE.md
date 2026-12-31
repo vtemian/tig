@@ -99,12 +99,21 @@ constructs such assignments using the proven UTF-8 injection.
   The [negative control](negative-numbered.sh) inverts the guard test in
   the numeric model and requires the decision proof to fail.
 
+[Intern](Intern.lean) builds a finite dictionary seeded with empty
+bytes and main. `interned` covers both hits and insertion at the next
+slot. `Dictionary.opened` takes a successful `openView`, extends any
+seeded dictionary with the symbols of the recovered rows and derives
+the numeric audit. `assigned` proves that every such symbol has a
+forward and reverse lookup inside the finite table. `entries_kept`
+preserves the full list of numbered rows under subsequent extensions.
+The second mutation in the negative control shifts an insertion by one.
+
 The projection constructs well-framed rows with the computed seal,
 sequence, previous cursor, snapshot kind and actual tree width. Wire
-rejection is checked separately. This theorem concerns the typed
-representation after decoding. It assumes faithful assignments and
-uses unbounded numbers. It does not derive these premises from Rattle's
-finite interning tables, or verify the transcription by running AnTT.
+rejection is checked separately. The dictionary models lookup by its
+results. It uses mathematical naturals and does not model allocation,
+search order in a particular map, machine overflow or the binary layout.
+The transcribed definitions are reviewed against AnTT by hand.
 
 ## Packed representation and replay
 
@@ -256,8 +265,9 @@ checked correspondence between every AnTT statement and a Lean theorem.
 The implementation uses strings in place of Rattle's session-local
 indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
-The numeric comparison above leaves the construction and extension of
-session indexes open. Generated call obligations also remain open. In particular, Rattle's
+The dictionary proof covers the symbols of decoded snapshot rows.
+The full indexing of blob and bucket edges and the generated call
+obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.

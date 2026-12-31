@@ -10,12 +10,14 @@ Prefix proofs     2383e58d89397cf21a548f3c79657b59acbdb9f7
 Prefix tree       5c9ceda3157ca9b5b5701b032da1b9db249f33d8
 Numbered proofs   cc5229973f0c7c2a744e69d29821907b396df16f
 Numbered tree     1d9a5e2eac22ab5495f147336b0a026c6c510ad7
+Dictionary proof  e917988bdbaf5410b1dd36806ee689e555876c0c
+Dictionary tree   74eed4ddc4004070aea1374d86dc30e9c263e2a1
 
 Spark ARM64, one idle-priority core. v12 built native.sh with 28 runtime
 and 68 proof modules, checked the axiom lists against the Rattle index
 and emitted the earlier kernel.rs independently. The build, reference
 Makefile tests, seven negative controls and cross-link all exited 0.
-The manifest covers all 98 Lean sources. It includes the pinned x86
+The manifest covers all 99 Lean sources. It includes the pinned x86
 driver from f5c2238. The only additional changes to the manifest at
 2383e58 are Root.lean, the axiom reports in modules.sh and reference.map.
 The executable inputs, compiler flags, C files and binaries are unchanged.
@@ -34,7 +36,13 @@ index checked for 62 reference modules and 136 linked statements
 axiom lists checked for 267 Lean declarations
 caught the inverted numeric guard in decision_exact
 
-42daae3a623369fcb2ce9dffed5b7e3ec58031458f40616de0daa2e3f25707d8  lto-source.sha256
+e917988 added Intern.lean and updated the same proof checks.
+The dictionary is constructed from a successful open in the proof.
+index checked for 62 reference modules and 145 linked statements
+axiom lists checked for 276 Lean declarations
+caught the incorrect slot in the forward and reverse lookup proof
+
+1485797c431b03b498449457a3a56def1fb7fbdd7e3211e9eda41c7af95b993a  lto-source.sha256
 9355b802ff2d722dbc0ef188dd10e6e9311c6bb5020f592a41ab35489ebb9987  lto-c.sha256
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  generated kernel.rs
 04943be6d61bb4dcd543f14ed81391f624c81608067e5c93cb322427715a19ae  sorted Rattle proof manifest
