@@ -1,0 +1,73 @@
+2026-12-31T09:25:24+00:00
+Linux 6.8.0-60-generic x86_64
+model name	: AMD Ryzen 5 3600 6-Core Processor
+git version 2.43.0
+GNU Make 4.3
+strace -- version 6.8
+glibc 2.39
+30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+227c363b907428b02348cc20f0574e79278ac1ae
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+lean-rust/replay.py: OK
+lean-rust/evidence/lean-native-burst.txt: OK
+cpu.max 100000 100000
+cpu.weight 1
+io.weight default 1
+memory.max 5368709120
+memory.swap.max 0
+pids.max 650
+ 19
+idle
+pid 3519604's current affinity list: 4,5
+tmpfs
+image 0 2 16770 20778 7a8f9ebc87f54fa6ea765675adf1253d0c0bc768bbd2606bbaad2d66bd950f4b
+cpu_us 0 head rattle 899.0 846 962 868 930
+cpu_us 0 head lean 9957.0 10859 9957 9831 9957
+cpu_us 0 sha256 rattle 420.5 372 438 417 424
+cpu_us 0 sha256 lean 5365.0 5320 5410 5579 5214
+image 25 27 22436 539603 c573587df1debbf704a2066dfce086c9657c58e8a8add7751b1c0ffc5de9d784
+cpu_us 25 head rattle 5910.5 5885 5955 5813 5936
+cpu_us 25 head lean 89125.5 90449 88990 88634 89261
+cpu_us 25 sha256 rattle 4323.5 4265 4382 4247 4404
+cpu_us 25 sha256 lean 48213.5 48001 48506 48072 48355
+image 50 52 28111 1058428 7fc42f76e29dd5991129b64b92ddba2e9039a253d2c85fc32efc734f0a0a07e7
+cpu_us 50 head rattle 11031.0 10762 11242 11113 10949
+cpu_us 50 head lean 168580.5 168990 168171 169744 167118
+cpu_us 50 sha256 rattle 8172.0 8094 8149 10346 8195
+cpu_us 50 sha256 lean 93749.0 93740 93758 92558 94368
+image 75 77 33786 1577253 1db5ff17f967865615557abeb5f5c7835ec4a6380b2a38bc6c0962acb157afc9
+cpu_us 75 head rattle 15881.5 15809 16165 15806 15954
+cpu_us 75 head lean 249146.0 248195 247647 251102 250097
+cpu_us 75 sha256 rattle 11777.5 11890 11665 11567 24549
+cpu_us 75 sha256 lean 138057.5 137765 136873 138350 141850
+image 100 102 39462 2096078 457cd4528e078e1e8713f339ae0581d2e8cc56995d97e60a872db6dac77732f0
+cpu_us 100 head rattle 20949.5 21419 21070 20700 20829
+cpu_us 100 head lean 332691.5 332634 333551 332573 332749
+cpu_us 100 sha256 rattle 16562.5 16568 16557 17151 15719
+cpu_us 100 sha256 lean 185923.0 189631 184396 183474 187450
+verified all receipts and frozen probes
+2026-12-31T09:25:32+00:00
+cpu.stat
+usage_usec 7887945
+user_usec 7126364
+system_usec 761580
+core_sched.force_idle_usec 0
+nr_periods 79
+nr_throttled 35
+throttled_usec 72854
+nr_bursts 0
+burst_usec 0
+memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+memory.peak
+151257088
+pids.peak
+3

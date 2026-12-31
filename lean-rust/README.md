@@ -123,6 +123,10 @@ and reading every receipt's data fall outside the timed interval. The
 object count rose from 1,278 to 1,578 each time. [Raw samples](evidence/lean-native-burst.txt)
 include release-relative times in microseconds, memory, CPU and worker IDs.
 
+[CPU diagnosis and reproduction](REPLAY.md) separates replay, hashing
+and snapshot decoding. On the same native x86-64 host, after 100 edits,
+a read-only `head` used 332.7 ms of CPU in Lean and 20.9 ms in Rattle.
+
 ### Creating 1,000 virtual branches
 
 Both engines recovered all 1,000 names and kept the object count at
