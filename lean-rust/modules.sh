@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted)
 
 check_proofs() {
     local out=$1 m
@@ -32,6 +32,9 @@ import Reply
 import SameRestart
 import Rejection
 import Cut
+import Interrupted
+#print axioms Tig.AtInstall.steps
+#print axioms Tig.Command.interrupted
 #print axioms Tig.Script.Partial.bind_cases
 #print axioms Tig.Script.Partial.extension
 #print axioms Tig.Probe.partial_reads
