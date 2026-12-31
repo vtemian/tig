@@ -1,5 +1,6 @@
 import Merge
 import Transaction
+import Stream
 
 namespace Tig
 
@@ -105,7 +106,7 @@ def choose : List String → Script UInt32
   | ["sha256"] => do
     let input ← Script.call .read 0
     if input.errno != 0 then return 1
-    report (.ok (idLine (address input.bytes)))
+    report (.ok (idLine (Packed.addressBytes input.raw)))
   | "-d"::dir::cmd | "--database"::dir::cmd => dispatch dir cmd >>= report
   | words => dispatch "tig.db" words >>= report
 

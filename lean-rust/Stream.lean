@@ -1,0 +1,80 @@
+import Span
+
+namespace Tig.Packed
+open SHA
+
+private def blockAt (a : ByteArray) (i : Nat) (full : i+64 ≤ a.size) (s : State) :=
+  compressWith s fun j => (a.get (i+j.val) (by omega)).toUInt32
+
+theorem block_exact (a : ByteArray) (i : Nat) (full : i+64 ≤ a.size) (s : State) :
+    blockAt a i full s = compress s ((suffix a i).take 64) := by
+  unfold blockAt compress
+  apply congrArg (compressWith s)
+  funext j
+  have within : i + j.val < (unpack a).length := by rw [length]; omega
+  simp only [suffix, List.getElem?_toArray,List.getElem?_take,j.isLt,
+    ↓reduceIte,List.getElem?_drop,List.getElem?_eq_getElem within,Option.getD_some]
+  cases a
+  rfl
+
+private def padding (n : Nat) : Bytes :=
+  let bits := n.toUInt64 * 8
+  ([128] : Bytes) ++ List.replicate ((119 - n % 64) % 64) (0 : UInt8) ++
+    bigEndian (bits >>> 32).toUInt32 ++ bigEndian bits.toUInt32
+
+private theorem leftover (a : ByteArray) (i : Nat) (le : i ≤ a.size) :
+    unpack (a.extract i a.size) = suffix a i := by
+  cases a with
+  | mk data =>
+    simp [unpack,suffix,ByteArray.extract,ByteArray.copySlice,ByteArray.empty,
+      ByteArray.emptyWithCapacity,ByteArray.size] at le ⊢
+    exact List.take_of_length_le (by simp)
+
+-- Serial processing in the original order. Only the last partial
+-- block and padding ever need list storage.
+private def feed (a : ByteArray) (i : Nat) (s : State) : State :=
+  if full : i+64 ≤ a.size then
+    feed a (i+64) (blockAt a i full s)
+  else
+    (blocks compress s (unpack (a.extract i a.size) ++ padding a.size)).1
+termination_by a.size - i
+decreasing_by omega
+
+private theorem feed_exact (a : ByteArray) (i : Nat) (s : State) (le : i ≤ a.size) :
+    feed a i s = (blocks compress s (suffix a i ++ padding a.size)).1 := by
+  rw [feed]
+  split
+  · next full =>
+    have enough : 64 ≤ (suffix a i).length := by rw [suffix,List.length_drop,length]; omega
+    rw [blocks]
+    have eq : ((suffix a i ++ padding a.size).take 64).length = 64 := by
+      rw [List.take_append_of_le_length enough,List.length_take]
+      omega
+    rw [dif_pos eq,List.take_append_of_le_length enough,List.drop_append_of_le_length enough,
+        feed_exact a (i+64) _ full,block_exact]
+    simp only [suffix,List.drop_drop]
+  · rw [leftover a i le]
+termination_by a.size - i
+decreasing_by omega
+
+def digest (a : ByteArray) := serialize (feed a 0 iv)
+
+theorem digest_exact (a : ByteArray) : digest a = SHA.digest (unpack a) := by
+  rw [digest,feed_exact _ _ _ (Nat.zero_le _)]
+  simp [SHA.digest,pad,padding,suffix]
+
+def addressOf (a : ByteArray) := String.mk ((digest a).flatMap byteHex)
+
+theorem address_exact (a : ByteArray) : addressOf a = address (unpack a) := by
+  rw [addressOf,digest_exact,address]
+
+-- Callers can reason by reduction to the list specification.
+def addressBytes (a : ByteArray) := address (unpack a)
+
+@[csimp] theorem compiled_address : addressBytes = addressOf :=
+  funext fun a => (address_exact a).symm
+
+#guard addressOf (pack (List.replicate 64 0)) ==
+  "f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b"
+
+end Tig.Packed
