@@ -22,7 +22,7 @@ Failures | recovery_failure Audit.failed_slots failed_build patch_stage merge_st
 Files | Fresh.grows keep_old Renames.installed_objects | Exact bytes of existing objects
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
 Graph | Probe.real_audit_iff audit_all | Graph rooted at the journal
-Guarantee | main_wiring main_checked entry program_codes program_cut | No compiler-level UB or panic theorem
+Guarantee | main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries

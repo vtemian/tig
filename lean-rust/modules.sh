@@ -87,6 +87,8 @@ import Projection
 #print axioms Tig.main_wiring
 #print axioms Tig.argv_outcome
 #print axioms Tig.main_checked
+#print axioms Tig.argv_cut
+#print axioms Tig.main_executing
 #print axioms Tig.failed_reservation
 #print axioms Tig.failed_patch
 #print axioms Tig.failed_scan
