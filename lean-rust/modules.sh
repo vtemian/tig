@@ -1,5 +1,5 @@
 # Sourced by the native build and the independent proof check.
-runtime=(Blocks Digest Wire Objects Core History Journal Platform Span Stream Template Probe Publish JsonOutput
+runtime=(Blocks Digest Wire Platform Span Stream Objects Core History Journal Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
   Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff)
@@ -71,6 +71,8 @@ import Stream
 #print axioms Tig.Packed.digest_exact
 #print axioms Tig.Packed.address_exact
 #print axioms Tig.Packed.compiled_address
+#print axioms Tig.Packed.compiled_list
+#print axioms Tig.Packed.compiled_slot
 #print axioms Tig.Packed.decode_exact
 #print axioms Tig.Packed.matched
 #print axioms Tig.Renames.partial_objects

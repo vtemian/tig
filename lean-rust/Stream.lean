@@ -105,6 +105,21 @@ def addressBytes (a : ByteArray) := address (unpack a)
 @[csimp] theorem compiled_address : addressBytes = addressOf :=
   funext fun a => (address_exact a).symm
 
+-- Lists produced by the encoders still need one packing pass. Hash the
+-- full blocks there too, including object staging and journal seals.
+def addressList (xs : Bytes) := addressOf (pack xs)
+
+@[csimp] theorem compiled_list : address = addressList := by
+  funext xs
+  rw [addressList,address_exact,unpack_pack]
+
+def slotOf (key : String) := String.mk (byteHex ((digest key.toUTF8).headD 0))
+
+@[csimp] theorem compiled_slot : slot = slotOf := by
+  funext key
+  rw [slotOf,digest_exact]
+  rfl
+
 #guard addressOf (pack (List.replicate 64 0)) ==
   "f5a5fd42d16a20302798ef6ed309979b43003d2320d9f0e8ea9831a92759fb4b"
 

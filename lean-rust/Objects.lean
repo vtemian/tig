@@ -1,4 +1,4 @@
-import Wire
+import Stream
 
 namespace Tig
 
