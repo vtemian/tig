@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode)
 
 check_proofs() {
     local out=$1 m
@@ -11,7 +11,13 @@ check_proofs() {
         <(printf '%s\n' *.lean | LC_ALL=C sort)
     for m in "${proofs[@]}"; do
         echo "checking $m"
-        lean -DwarningAsError=true -o "$out/$m.olean" "$m.lean"
+        # Only the standard-library loop proof uses Lean 4.24 module
+        # imports. Its public result is imported by ordinary proof files.
+        if [[ $m == StringLoop ]]; then
+            lean -Dexperimental.module=true -DwarningAsError=true -o "$out/$m.olean" "$m.lean"
+        else
+            lean -DwarningAsError=true -o "$out/$m.olean" "$m.lean"
+        fi
     done
     cat > "$out/Dependencies.lean" <<'EOF'
 import Guarantee
@@ -45,6 +51,15 @@ import Usage
 import References
 import Flatten
 import Encoding
+import StringLoop
+import Unicode
+#print axioms Tig.decoded_utf8
+#print axioms Tig.utf8_injective
+#print axioms Tig.short_strings
+#print axioms Tig.names_consistent
+#print axioms Tig.Prepared.certified
+#print axioms Tig.Encoding.ofBytes
+#print axioms Tig.Encoding.overlong
 #print axioms Tig.Encoding.character
 #print axioms Tig.ordered_pairs
 #print axioms Tig.listing_shape
