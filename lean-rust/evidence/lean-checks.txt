@@ -114,3 +114,18 @@ refs6      00:14:22 to 00:16:36 UTC. Both forward trials ended after all recover
            Overall exit 143. Use only the first two completed trials. Earlier interrupted attempts
            are not included. No failed or partially timed trial contributes a completion time.
 29563f1d878c06b74d49ed4da7d0d1e1993f46c66bcfb8701e40bbbc0d5053c2  lean-native-refs.txt
+refs8      02:35:43 to 02:38:02 UTC, exit 0. Reverse pair in a later capacity window after
+           another attempt stopped before finishing a trial. Same host, files, cgroup limits
+           and CLI driver. The pinned script's preamble and trial function were used directly
+           to run only the remaining order, after verifying the compare-lean.sh SHA-256.
+
+           bash -euc '
+               source <(sed -n "/^case /q;p" "$0")
+               trial lean refs
+               trial rattle refs
+               echo "reverse pair matched"
+           ' ./lean-rust/compare-lean.sh
+
+           Both digests of the canonical result records matched both completed refs6 digests.
+           All 4 runs recovered 1000 names, 1278 objects unchanged, +163840 allocated bytes.
+22c25c9558f45e94c1feac564455c7d325bcbf4b0ca5c024cedfdab4ca13ec8c  lean-native-reverse.txt

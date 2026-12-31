@@ -125,16 +125,22 @@ include release-relative times in microseconds, memory, CPU and worker IDs.
 
 ### Creating 1,000 virtual branches
 
-In the [completed forward pair](evidence/lean-native-refs.txt), 1,000
-sequential `branch` calls took **29.510 s in Rattle and 63.160 s in Lean**.
-Each branch named the same 4 MiB snapshot. Both runs recovered all
-1,000 names, kept the object count at 1,278 and grew the directory by
-163,840 bytes (160 KiB). The journal ended at 164,371 bytes. Branches
-shared the existing objects.
+Both engines recovered all 1,000 names and kept the object count at
+1,278. The branches shared one 4 MiB snapshot. Each directory grew by
+163,840 bytes (160 KiB), with a final journal size of 164,371 bytes.
+The ratio of mean elapsed times for the sequential calls was 2.02.
 
-This is one completed observation per engine. The third trial in the log
-was interrupted when another native job started. It has no completion time
-and is excluded. No reverse-order branch result is claimed.
+| Native trial order | Rattle (s) | Lean (s) |
+| --- | ---: | ---: |
+| [Rattle first](evidence/lean-native-refs.txt) | 29.510 | 63.160 |
+| [Lean first](evidence/lean-native-reverse.txt) | 32.998 | 63.401 |
+
+The two pairs ran in separate capacity windows on the same host. The
+first log includes the start of a third trial interrupted by a competing
+job. We excluded all partial trials and ran the reverse pair separately
+with the same pinned driver and limits. Both pairs produced the same
+fixture, object count and journal length. Recovery and checking all
+branch names happened after timing.
 
 ### Environment and limits
 
