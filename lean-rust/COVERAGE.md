@@ -58,6 +58,15 @@ assumes a consistent host argument vector of fewer than 2³² words.
 An invalid word, including the executable name, forces status 2 with
 argument requests only. Otherwise the proof identifies the decoded
 words, dispatch, repository execution, delivery and every command prefix.
+`argv_cut` covers an arbitrary interruption, without a returning IO
+action. Until the first non-argument request there are only argument
+replies. Once any other request is present, all raw words have been
+validated and the command prefix belongs to the decoded invocation.
+The proof uses an extension of the prefix to invert dispatch. Only the
+observed prefix has to satisfy `Argv`. The process need never resume.
+`main_executing` connects this to every prefix of the entry point's
+returning trace.
+
 The witnesses are existential and erased. They cannot attest to an
 observed Linux execution. A seventh [negative control](negative-root.sh)
 keeps the interpreter intact but discards its result in `main`.

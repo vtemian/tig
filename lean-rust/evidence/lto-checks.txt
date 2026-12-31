@@ -6,17 +6,26 @@ Runtime + proofs  4e22ec4ee5e6c2abde389e12520c51a52109910a
 Build tree        c6d48c5e9d63aa31ffd530906c6ae30e194e1fce
 Comparison driver f5c2238d2e9a4ae74533db01915cd4084c2fed34
 Driver tree       6743dfaaa5609491fe5617482499289f6ea1a0a9
+Prefix proofs     2383e58d89397cf21a548f3c79657b59acbdb9f7
+Prefix tree       5c9ceda3157ca9b5b5701b032da1b9db249f33d8
 
 Spark ARM64, one idle-priority core. v12 built native.sh with 28 runtime
 and 68 proof modules, checked the axiom lists against the Rattle index
 and emitted the earlier kernel.rs independently. The build, reference
 Makefile tests, seven negative controls and cross-link all exited 0.
-The manifest covers all 97 Lean sources. It uses the later pinned
-compare-lean.sh from the actual x86 trial. That script is the only file
-that changed between the two recorded trees. The generated Rust table
-is separate from the executable Lean CLI.
+The manifest covers all 97 Lean sources. It includes the pinned x86
+driver from f5c2238. The only additional changes to the manifest at
+2383e58 are Root.lean, the axiom reports in modules.sh and reference.map.
+The executable inputs, compiler flags, C files and binaries are unchanged.
+The generated Rust table is separate from the executable Lean CLI.
 
-f43c26d771b955833e9a04a21c6e6a1bdfe8d4a2c4b61eef859dd421fe0e02d1  lto-source.sha256
+The prefix proof check rechecked Root, Progress, the axiom reports and
+the negative-root test. The additional statements argv_cut and
+main_executing depend only on propext, Classical.choice and Quot.sound.
+index checked for 62 reference modules and 128 linked statements
+axiom lists checked for 258 Lean declarations
+
+8b99ccb684c4218d7a717da3dbf026587e21f0d05f9d69262a8e8309d0ddfa5f  lto-source.sha256
 9355b802ff2d722dbc0ef188dd10e6e9311c6bb5020f592a41ab35489ebb9987  lto-c.sha256
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  generated kernel.rs
 04943be6d61bb4dcd543f14ed81391f624c81608067e5c93cb322427715a19ae  sorted Rattle proof manifest
