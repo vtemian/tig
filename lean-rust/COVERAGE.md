@@ -17,7 +17,7 @@ equivalence theorem. In particular, proof counts do not measure coverage.
 | Rattle source | Lean definitions and host |
 | --- | --- |
 | main.rt, cli.rt | [Main](Main.lean) for arguments, commands, stdin, response and exit codes. [JsonOutput](JsonOutput.lean) for exact JSON output. |
-| input.rt, directory.rt | [Platform](Platform.lean), [Probe](Probe.lean), [Transaction](Transaction.lean) issue requests. [Rust](host/src/lib.rs) and [C](host/bridge.c) implement their ABI and Linux effects. |
+| input.rt, directory.rt | [Platform](Platform.lean), [Probe](Probe.lean), [Transaction](Transaction.lean) issue requests. [Transfers](Transfers.lean) and [Transport](Transport.lean) drive short I/O and retries. [Rust](host/src/lib.rs) and [C](host/bridge.c) implement their ABI and Linux effects. |
 | hash.rt | [Blocks](Blocks.lean), [Digest](Digest.lean) implement compression, padding, serialization, hex and slot selection. |
 | codec.rt, patch.rt | [Wire](Wire.lean), [Objects](Objects.lean), [Patch](Patch.lean) decode frames, tagged objects and JSON patches. |
 | store.rt, staging.rt | [Journal](Journal.lean), [Ledger](Ledger.lean), [Core](Core.lean), [Probe](Probe.lean), [Publish](Publish.lean) authenticate, plan and install writes. |
@@ -26,13 +26,16 @@ equivalence theorem. In particular, proof counts do not measure coverage.
 ## Proof correspondence
 
 The left column indexes the 62 modules in the reference `proofs/` directory.
-Related obligations are grouped by their role. A row is a pointer to the
+[reference.map](reference.map) names individual Lean statements and
+[reference.py](reference.py) verifies their presence in the axiom reports
+from a clean proof run, the exact Rattle proof file inventory and the
+digest of its contents. Related obligations are grouped by their role. A row is a pointer to the
 specific Lean statements, with scope limits alongside them. It does not
 give each group a blanket verdict.
 
 | Reference modules | Checked Lean statements and limits |
 | --- | --- |
-| Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Program](Program.lean) connects the full argv trace, four possible exit codes, conflicts and interrupted writes. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. [Diagnostic](Diagnostic.lean) proves unconditional silent success of `check-codec`. |
+| Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Root](Root.lean) connects the actual entry point to raw argv, exit and delivery. [Program](Program.lean) covers all four exit codes, conflicts and interrupted writes. [Progress](Progress.lean) covers partial transfers. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. [Diagnostic](Diagnostic.lean) proves unconditional silent success of `check-codec`. |
 | Failures, Record | [Cause](Cause.lean) derives the cause of status 3. [Usage](Usage.lean) distinguishes invalid commands from operational errors. [Attempt](Attempt.lean) separates a failed open, read or close from a successful probe. See [Failure and conflict](#failure-and-conflict). |
 | Hash, Invariants, Slots | `blocks_stream`, `SHA.aligned`, `SHA.streaming`, `SHA.width`, `address_length`, `slot_prefix` give the block/byte relation, alignment, widths and key prefix. The SHA constants and compression equations are reviewed and tested against external vectors. No formal FIPS equivalence or collision-resistance claim. |
 | RoundTrip, Rejection, LogCodec, Seals | [Canonical](Canonical.lean), [CanonicalObjects](CanonicalObjects.lean) and [CanonicalLog](CanonicalLog.lean) reconstruct accepted bytes. [Rejection](Rejection.lean) excludes every proper prefix of a singleton bucket, duplicate or decreasing pairs, a missing first parent and a trailing zero on a singleton root. Forward round trips require the stated framing and ordering predicates. `patch_error` and `duplicate_first` bound JSON diagnostics. |
@@ -45,6 +48,40 @@ give each group a blanket verdict.
 | Ancestry, ThreeWay | [Parents](Parents.lean) derives both-parent order, `base_exact` and `base_refused` from a successful open. [ThreeWay](ThreeWay.lean) connects the actual three inputs and resulting edits to the merged payload at every path. Success still requires the operations to complete. |
 | Extension, Renaming, Correspondence, Restart, Continuity | `log_extension` and `Proposal.preceding` preserve the framed prefix. [Durability](Durability.lean) models the durable and visible journals separately. `continuous` covers arbitrary finite cuts and either restart outcome, including a later writer syncing a previously visible journal. |
 | Durability, Barriers, Reopen, Visibility, Transactions, InFlight | [Cut](Cut.lean), [Interrupted](Interrupted.lean) and [InFlight](InFlight.lean) identify the actual stopped installation. `no_lost_receipt` and [Retry](Retry.lean) preserve acknowledged history. [Restart](Restart.lean) tracks durable objects. |
+
+## From main to the host
+
+[Root](Root.lean) proves `main_wiring` by definitional equality.
+`main_checked` inverts a returning Lean IO action and obtains a trace
+of the same program, its status and transfer witnesses. `argv_outcome`
+assumes a consistent host argument vector of fewer than 2³² words.
+An invalid word, including the executable name, forces status 2 with
+argument requests only. Otherwise the proof identifies the decoded
+words, dispatch, repository execution, delivery and every command prefix.
+The witnesses are existential and erased. They cannot attest to an
+observed Linux execution. A seventh [negative control](negative-root.sh)
+keeps the interpreter intact but discards its result in `main`.
+
+[Progress](Progress.lean) connects those witnesses to each read and write.
+`Between.buffered` accounts for the bytes buffered after any finite run
+of short reads and interrupts. `Between.remaining` proves that accepted
+bytes followed by the next write buffer equal the original request,
+with an exact count. Neither requires that the transfer ever finishes.
+The terminal cases in [Transfers](Transfers.lean) allow a failed write
+after a prefix. A successful write requires the complete payload.
+
+## Packed representation and replay
+
+The optimized readers and encoders are Lean definitions. Equality
+theorems marked `csimp` authorize compiler substitutions. For instance,
+`Packed.compiled_open` identifies the same probe, including every possible
+read reply. [LogReader](LogReader.lean) verifies framed records and the
+footer, falling back to the original parser on a miss to preserve errors.
+[Template](Template.lean) checks a parent header and spans of ordered
+pairs against the actual bytes. `decode_exact` holds for any hint,
+including a different lineage. [Stream](Stream.lean) checks all complete
+blocks up to the first difference before resuming SHA-256. `cached_exact`
+and `digest_exact` relate this to the list model for all inputs.
 
 ## Strings and diagnostics
 
@@ -89,6 +126,14 @@ completed installation and permits further admitted sessions, even if
 the old bytes reappear. Both show exactly where the CLI returns 3 or an
 earlier input, attachment or file I/O failure returns 1.
 
+[Failure](Failure.lean) tracks failures at the first unreadable
+uncached target, rejected replay event or damaged node of a historical
+graph. [Stages](Stages.lean) locates a failed edit or merge in the actual
+preparation stages. It preserves successful prefixes of the relevant
+folds and treats rebuilding a bucket set as one stage.
+[BranchRace](BranchRace.lean) includes a later competing creation with
+the same branch name, even if the competitor chose the same target.
+
 `Command.finished` covers every returning repository invocation, including
 an unsuccessful final sync and a lost stdout after a complete installation.
 `program_cut` covers interruptions between host replies, including before
@@ -128,7 +173,12 @@ graph on the durable object set after any finite modeled sequence of
 admitted cuts and restarts. `restart_recovery` derives a fresh open and
 the recovery answer once the host supplies either selected journal
 encoding and the durable objects. The induction consumes certificates
-for later proposals. It does not record every writer's syscall trace.
+for later proposals. [Handoff](Handoff.lean) derives the next open from a writer's
+locked execution and the live version selected by its interruption.
+[Renames](Renames.lean) identifies the object prefix actually installed
+in order. [Projection](Projection.lean) replays each ref independently,
+including the selected history after a crash. These results still use
+the stated storage model for the effects of completed host requests.
 
 ## Readback after restart
 
@@ -149,6 +199,13 @@ opened view after any finite sequence of admitted later sessions.
   from that same restarted store. At each path, the four optional byte
   values satisfy `mergeData`. Missing files and empty payloads differ.
 
+[Assembly](Assembly.lean) handles the last effect on repeated internal
+keys. [Listed](Listed.lean) relates the complete listing to readable
+payloads and handles differing payloads in conflicts. [Visible](Visible.lean)
+also covers reading every path after journal rename, including a restart
+that selects that version even if the last directory sync failed.
+The earlier durable journal can still be selected before that sync.
+
 Each `Readback` includes the planner answer and `Reports`, which relates
 a subsequent CLI trace to that answer when the reads are stable.
 The writer premise is the result of `finish` before stdout. The reader
@@ -161,9 +218,14 @@ delivered all of it.
 The table covers all 62 reference module names. It is not a mechanically
 checked correspondence between every AnTT statement and a Lean theorem.
 The implementation uses strings in place of Rattle's session-local
-indexes. Its traces model one host request per complete buffer operation.
-Rattle obligations about index renaming and individual host I/O steps
-therefore have different boundaries here.
+indexes. The outer trace groups a transfer into one request with
+a separate finite sequence of replies for short I/O and interrupts.
+There is no translation of Rattle's session index lemmas or of every
+generated call obligation into Lean. In particular, Rattle's
+`Guarantee.checked` identifies the compiler-generated root claim,
+including its panic clause. `main_checked` is a source theorem about
+successful returns of the IO action, including nonzero CLI statuses.
+It cannot prove that the linked machine code never panics.
 
 The proofs use the actual Lean parser and planner. They do not establish
 independent JSON grammar conformance or compare every nested diagnostic
@@ -177,7 +239,7 @@ files and host replies would require a cross-language refinement proof.
   interpreter returns a value with an erased witness of a legal trace.
   The witness does not independently record or verify actual syscalls.
 * The host is trusted for buffer and descriptor safety, argument bytes,
-  errno, interrupted and partial I/O, and the correctness of its C ABI.
+  errno, initialized read bytes, reported write counts and the C ABI.
   The Lean compiler and runtime, Rust compiler, linker and libraries are
   also trusted. There is no whole-binary proof of freedom from undefined
   behavior or panics at these boundaries.
@@ -193,4 +255,5 @@ files and host replies would require a cross-language refinement proof.
   inventory and prints dependencies of the principal theorems. The
   [negative controls](README.md#check-the-executable-and-its-proofs)
   exercise guard enforcement, historical recovery, crash assumptions,
-  ID selection, payload integrity and retention of untouched siblings.
+  ID selection, payload integrity, retention of untouched siblings,
+  rejection of a truncated journal and the exit code selected by main.
