@@ -111,7 +111,7 @@ inductive Matches {α β} (rel : α → β → Prop) : List α → List β → P
   | nil : Matches rel [] []
   | cons {a b xs ys} : rel a b → Matches rel xs ys → Matches rel (a::xs) (b::ys)
 
-local instance : LawfulMonad Probe := LawfulMonad.mk' Probe
+def probeLaws : LawfulMonad Probe := LawfulMonad.mk' Probe
   (by
     intro α x
     induction x with
@@ -125,6 +125,8 @@ local instance : LawfulMonad Probe := LawfulMonad.mk' Probe
     induction x with
     | done | fail => rfl
     | read key next ih => exact congrArg (Probe.read key) (funext ih))
+
+attribute [local instance] probeLaws
 
 theorem listing {v : View} {f root out}
     (h : Probe.inspect f (v.entries root) = .ok out) :
