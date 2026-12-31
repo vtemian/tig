@@ -1,0 +1,65 @@
+// Diagnostic executable only. Account for nested calls exclusively, so
+// address() inside a journal operation is charged once. This CLI is synchronous.
+#include <lean/lean.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+
+enum phase { other, address, readLog, encodeLog, replay, readSnapshot, readBucket, host, phases };
+static const char *names[] = {"other", "address", "readLog", "encodeLog", "replay",
+                              "readSnapshot", "readBucket", "host"};
+static uint64_t counts[phases], elapsed[phases], last;
+static enum phase current;
+
+static uint64_t now(void) {
+    struct timespec t;
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t)) abort();
+    return (uint64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+static enum phase change(enum phase next) {
+    uint64_t t = now();
+    enum phase old = current;
+    elapsed[old] += t - last;
+    current = next;
+    last = t;
+    return old;
+}
+
+#define MEASURE(key, call) do { \
+    enum phase previous = change(key); \
+    counts[key]++; \
+    __typeof__(call) value = (call); \
+    change(previous); \
+    return value; \
+} while (0)
+
+typedef lean_object *obj;
+#define WRAP_ONE(key, type) \
+    extern type __real_l_Tig_##key(obj); \
+    type __wrap_l_Tig_##key(obj a) { MEASURE(key, __real_l_Tig_##key(a)); }
+
+WRAP_ONE(address, obj)
+WRAP_ONE(readLog, obj)
+WRAP_ONE(encodeLog, obj)
+WRAP_ONE(replay, uint8_t)
+WRAP_ONE(readSnapshot, obj)
+
+extern obj __real_l_Tig_readBucket(obj, obj);
+obj __wrap_l_Tig_readBucket(obj data, obj tag) {
+    MEASURE(readBucket, __real_l_Tig_readBucket(data, tag));
+}
+
+extern obj __real_tig_call(uint32_t, uint32_t, obj, obj);
+obj __wrap_tig_call(uint32_t op, uint32_t fd, obj data, obj world) {
+    MEASURE(host, __real_tig_call(op, fd, data, world));
+}
+
+__attribute__((destructor)) static void report_cpu(void) {
+    change(other);
+    fprintf(stderr, "cpu_ns %" PRIu64, last);
+    for (int i = 0; i < phases; i++)
+        fprintf(stderr, " %s=%" PRIu64 "/%" PRIu64, names[i], counts[i], elapsed[i]);
+    fputc('\n', stderr);
+}
