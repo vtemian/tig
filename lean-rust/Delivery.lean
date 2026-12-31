@@ -39,7 +39,7 @@ inductive Execution (c : Command) (path : String) : Trace → Result Bytes → P
     Execution c path [(⟨.read,0,[]⟩,r)] (.error "input error")
   | attach {data input ops e} : c.Input data input →
     Script.Runs (repository path c.create (fun _ => c.plan data)) ops (.error e) →
-    AccessError e → Execution c path (input ++ ops) (.error e)
+    Denied path c.create ops e → Execution c path (input ++ ops) (.error e)
   | locked {data input dir opening lock parent before rest closed action answer} :
     c.Input data input → directoryPath path → OpenedDir path c.create dir opening → Reply.errno lock = 0 →
     (if c.create then Script.Runs (syncParent dir) parent true else parent = []) →

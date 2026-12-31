@@ -40,7 +40,7 @@ theorem command_reports {f c expected} (names : Probe.Names f)
   | attach input call early =>
     simp [Command.Input,noInput] at input
     obtain ⟨rfl,rfl⟩ := input
-    exact .inl ⟨_,_,_,rfl,early,call,reported⟩
+    exact .inl ⟨_,_,_,rfl,early.reason,call,reported⟩
   | locked input _ opened lock sync probe _ finish done =>
     simp [Command.Input,noInput] at input
     obtain ⟨rfl,rfl⟩ := input

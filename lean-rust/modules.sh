@@ -66,6 +66,8 @@ import Cut
 #print axioms Tig.Command.completed
 #print axioms Tig.Command.rejected
 #print axioms Tig.access_exit
+#print axioms Tig.Denied.reason
+#print axioms Tig.Denied.safe
 #print axioms Tig.access
 #print axioms Tig.repository_success
 #print axioms Tig.repository_conflict

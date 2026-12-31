@@ -22,6 +22,53 @@ theorem access_exit {s} (early : AccessError s) : status s = 1 := by
   simp only [AccessError,List.mem_cons,List.not_mem_nil,or_false] at early
   rcases early with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
+inductive Made (path : String) : Bool → Trace → Prop where
+  | old : Made path false []
+  | new (r : Reply) : r.errno = 0 → Made path true [(⟨.mkdir,0,utf8 path⟩,r)]
+
+inductive Denied (path : String) : Bool → Trace → String → Prop where
+  | invalid {create} : ¬ directoryPath path → Denied path create [] "invalid repository path"
+  | mkdir (m : Reply) : directoryPath path → m.errno ≠ 0 →
+    Denied path true [(⟨.mkdir,0,utf8 path⟩,m)] "cannot create new repository"
+  | directory {create pre} (r : Reply) : directoryPath path → Made path create pre → r.errno ≠ 0 →
+    Denied path create (pre ++ [(⟨.directory,0xffffffff,utf8 path⟩,r)])
+      (if r.errno == 20 then "expected a Tig 1 directory" else "cannot open repository")
+  | lock {create dir ops} (r closed : Reply) : directoryPath path → OpenedDir path create dir ops →
+    r.errno ≠ 0 → Denied path create (ops ++ [(⟨.lock,dir,[]⟩,r),(⟨.close,dir,[]⟩,closed)])
+      "cannot acquire repository lock"
+  | parent {dir ops sync} (r closed : Reply) : directoryPath path → OpenedDir path true dir ops →
+    r.errno = 0 → Script.Runs (syncParent dir) sync false →
+    Denied path true (ops ++ ([(⟨.lock,dir,[]⟩,r)] ++ sync ++ [(⟨.close,dir,[]⟩,closed)]))
+      "parent directory sync failed"
+
+theorem sync_safe {dir sync ok} (run : Script.Runs (syncParent dir) sync ok) : NoInstall sync := by
+  suffices safe : SafeExit (syncParent dir) ok from safe run
+  simp only [syncParent,pure_step]
+  apply safe_call (by simp)
+  intro parent
+  split
+  · exact safe_done
+  · apply safe_call (by simp)
+    intro synced
+    apply safe_call (by simp)
+    exact fun _ => safe_done
+
+theorem OpenedDir.safe {path create dir ops} (h : OpenedDir path create dir ops) : NoInstall ops := by
+  cases h <;> simp [NoInstall]
+
+theorem Denied.reason {path create t e} (h : Denied path create t e) : AccessError e := by
+  cases h <;> simp [AccessError]
+  split <;> simp_all
+
+theorem Denied.safe {path create t e} (h : Denied path create t e) : NoInstall t := by
+  cases h with
+  | invalid | mkdir => simp [NoInstall]
+  | directory _ _ made _ => cases made <;> simp [NoInstall]
+  | lock _ _ _ opened _ => exact no_install_append opened.safe (by simp [NoInstall])
+  | parent _ _ _ opened _ sync =>
+    exact no_install_append opened.safe (no_install_append
+      (no_install_append (by simp [NoInstall]) (sync_safe sync)) (by simp [NoInstall]))
+
 def Entered (path : String) (create : Bool) (plan : Unit → Probe Plan) (t : Trace)
     (answer : Result Bytes) :=
   directoryPath path ∧ ∃ dir opening lock parent before rest closed action,
@@ -33,7 +80,7 @@ def Entered (path : String) (create : Bool) (plan : Unit → Probe Plan) (t : Tr
 private theorem after_open {path create plan t answer opening dir}
     (valid : directoryPath path) (opened : OpenedDir path create dir opening)
     (run : Script.Runs (withDirectory dir create plan) t answer) :
-    (∃ e, answer = .error e ∧ AccessError e) ∨ Entered path create plan (opening ++ t) answer := by
+    (∃ e, answer = .error e ∧ Denied path create (opening ++ t) e) ∨ Entered path create plan (opening ++ t) answer := by
   obtain ⟨before,closed,lockedRun,rfl⟩ := released run
   have reached {lock : Reply} {parent exchanges}
       (ok : lock.errno = 0)
@@ -47,47 +94,83 @@ private theorem after_open {path create plan t answer opening dir}
   cases create <;> simp only [locked,Bool.false_eq_true,↓reduceIte,pure_step] at lockedRun
   · obtain ⟨r,_,xs,rfl,call,h⟩ := Script.bind_runs _ _ lockedRun
     split at h
-    · cases h; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+    · next refused =>
+      cases h
+      rw [Script.call_runs call]
+      exact .inl ⟨_,rfl,.lock r closed valid opened (by simpa using refused)⟩
     · next good =>
       exact .inr (reached (lock := r) (by simpa using good) (parent := []) rfl
         (by rw [Script.call_runs call]; rfl) h)
   · obtain ⟨r,_,xs,rfl,call,h⟩ := Script.bind_runs _ _ lockedRun
     split at h
-    · cases h; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+    · next refused =>
+      cases h
+      rw [Script.call_runs call]
+      exact .inl ⟨_,rfl,.lock r closed valid opened (by simpa using refused)⟩
     · next good =>
       obtain ⟨synced,parent,rest,rfl,sync,done⟩ := Script.bind_runs _ _ h
       cases synced
-      · cases done; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+      · cases done
+        rw [Script.call_runs call,List.append_nil parent]
+        exact .inl ⟨_,rfl,.parent r closed valid opened (by simpa using good) sync⟩
       · exact .inr (reached (lock := r) (by simpa using good) (parent := parent) sync
           (by simp [Script.call_runs call]) done)
 
 theorem access {path create plan t answer}
     (run : Script.Runs (repository path create plan) t answer) :
-    (∃ e, answer = .error e ∧ AccessError e) ∨ Entered path create plan t answer := by
+    (∃ e, answer = .error e ∧ Denied path create t e) ∨ Entered path create plan t answer := by
   cases create <;> simp only [repository,Bool.false_eq_true,↓reduceIte,pure_step] at run <;> split at run
-  · cases run; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+  · next invalid =>
+    cases run
+    exact .inl ⟨_,rfl,.invalid (by simp [directoryPath] at *; grind)⟩
   · next valid =>
     obtain ⟨dir,_,tail,rfl,call,h⟩ := Script.bind_runs _ _ run
     rw [Script.call_runs call]
     split at h
-    · cases h; exact .inl ⟨_,rfl,by simp [AccessError]⟩
-    · split at h
-      · cases h; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+    · next failed =>
+      cases h
+      have denied := Denied.directory dir (by simpa [directoryPath] using valid : directoryPath path)
+        .old (by rw [eq_of_beq failed]; decide)
+      rw [if_pos failed] at denied
+      exact .inl ⟨_,rfl,denied⟩
+    · next not20 =>
+      split at h
+      · next failed =>
+        cases h
+        have denied := Denied.directory dir (by simpa [directoryPath] using valid : directoryPath path)
+          .old (by simpa using failed)
+        rw [if_neg not20] at denied
+        exact .inl ⟨_,rfl,denied⟩
       · next good =>
         exact after_open (by simpa [directoryPath] using valid) (.old dir (by simpa using good)) h
-  · cases run; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+  · next invalid =>
+    cases run
+    exact .inl ⟨_,rfl,.invalid (by simp [directoryPath] at *; grind)⟩
   · next valid =>
     obtain ⟨m,_,_,rfl,made,h⟩ := Script.bind_runs _ _ run
     rw [Script.call_runs made]
     split at h
-    · cases h; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+    · next failed =>
+      cases h
+      exact .inl ⟨_,rfl,.mkdir m (by simpa [directoryPath] using valid) (by simpa using failed)⟩
     · next created =>
       obtain ⟨dir,_,tail,rfl,call,last⟩ := Script.bind_runs _ _ h
       rw [Script.call_runs call]
       split at last
-      · cases last; exact .inl ⟨_,rfl,by simp [AccessError]⟩
-      · split at last
-        · cases last; exact .inl ⟨_,rfl,by simp [AccessError]⟩
+      · next failed =>
+        cases last
+        have denied := Denied.directory dir (by simpa [directoryPath] using valid : directoryPath path)
+          (.new m (by simpa using created)) (by rw [eq_of_beq failed]; decide)
+        rw [if_pos failed] at denied
+        exact .inl ⟨_,rfl,denied⟩
+      · next not20 =>
+        split at last
+        · next failed =>
+          cases last
+          have denied := Denied.directory dir (by simpa [directoryPath] using valid : directoryPath path)
+            (.new m (by simpa using created)) (by simpa using failed)
+          rw [if_neg not20] at denied
+          exact .inl ⟨_,rfl,denied⟩
         · next good =>
           rw [← List.append_assoc]
           exact after_open (by simpa [directoryPath] using valid)
@@ -117,7 +200,7 @@ theorem repository_conflict {path create plan t}
       ∃ opening closed, t = opening ++ before ++ [(⟨.close,dir,[]⟩,closed)] := by
   refine ⟨repository_safe run,?_⟩
   rcases access run with ⟨e,eq,bad⟩ | ⟨_,dir,o,l,s,a,b,c,x,_,_,_,eq,read,last⟩
-  · cases eq; exact False.elim (by simp [AccessError] at bad)
+  · cases eq; exact False.elim (by have := bad.reason; simp [AccessError] at this)
   · cases x with
     | error =>
       cases last
