@@ -123,6 +123,7 @@ import Projection
 #print axioms Tig.Packed.block_exact
 #print axioms Tig.Packed.cached_exact
 #print axioms Tig.Packed.rootAddress_exact
+#print axioms Tig.Packed.print_exact
 #print axioms Tig.Packed.digest_exact
 #print axioms Tig.Packed.address_exact
 #print axioms Tig.Packed.compiled_address

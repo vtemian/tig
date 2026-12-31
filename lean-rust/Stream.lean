@@ -130,10 +130,39 @@ theorem digest_exact (a : ByteArray) : digest a = SHA.digest (unpack a) := by
   rw [digest,feed_exact _ _ _ (Nat.zero_le _)]
   simp [SHA.digest,pad,padding,suffix]
 
-def addressOf (a : ByteArray) := String.mk ((digest a).flatMap byteHex)
+-- Emit the eight words directly into the string. The byte-list encoder
+-- stays the specification, including leading zeroes and byte order.
+@[inline] private def putByte (out : String) (b : UInt8) :=
+  (out.push (hexDigit (b >>> 4))).push (hexDigit (b &&& 15))
+
+private def putWord (out : String) (w : UInt32) : String :=
+  let out := putByte out (w >>> 24).toUInt8
+  let out := putByte out (w >>> 16).toUInt8
+  let out := putByte out (w >>> 8).toUInt8
+  putByte out w.toUInt8
+
+private theorem putWord_exact (out : String) (w : UInt32) :
+    (putWord out w).data = out.data ++ (bigEndian w).flatMap byteHex := by
+  simp [putWord,putByte,byteHex,bigEndian]
+
+def printState (s : State) : String :=
+  let out := putWord (putWord "" s.a) s.b
+  let out := putWord (putWord out s.c) s.d
+  let out := putWord (putWord out s.e) s.f
+  putWord (putWord out s.g) s.h
+
+theorem print_exact (s : State) :
+    printState s = String.mk ((serialize s).flatMap byteHex) := by
+  apply String.ext
+  simp only [printState,putWord_exact,serialize,List.flatMap_cons,List.flatMap_nil,
+    List.flatMap_append,List.append_nil,List.append_assoc]
+  rfl
+
+def addressOf (a : ByteArray) := printState (feed a 0 iv)
 
 theorem address_exact (a : ByteArray) : addressOf a = address (unpack a) := by
-  rw [addressOf,digest_exact,address]
+  rw [addressOf,print_exact,address,← digest_exact]
+  rfl
 
 -- Each cached state is indexed by the state before its block. Reuse
 -- requires exact equality of every complete block starting at offset 0.
@@ -187,7 +216,7 @@ private theorem resumed (a : ByteArray) (i : Nat) (s : State) (cache : Prefix s)
     · rfl
 
 def cachedAddress (a : ByteArray) (cache : Prefix iv) :=
-  String.mk ((serialize (resume a 0 iv cache)).flatMap byteHex)
+  printState (resume a 0 iv cache)
 
 theorem cached_exact (a : ByteArray) (cache : Prefix iv) :
     cachedAddress a cache = addressOf a := by
@@ -217,7 +246,7 @@ def addressList (xs : Bytes) := addressOf (pack xs)
 
 -- The slot uses just the leading byte of the first big-endian word.
 def slotOf (key : String) :=
-  String.mk (byteHex (((feed key.toUTF8 0 iv).a >>> 24).toUInt8))
+  putByte "" (((feed key.toUTF8 0 iv).a >>> 24).toUInt8)
 
 @[csimp] theorem compiled_slot : slot = slotOf := by
   funext key
