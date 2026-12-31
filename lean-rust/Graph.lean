@@ -1,5 +1,6 @@
 import Std.Data.TreeSet
 import Ledger
+import Segments
 
 namespace Tig
 
@@ -13,6 +14,40 @@ def View.root (v : View) (key : String) : Probe Snapshot :=
 
 def child (batch : Batch) (tag key : String) : Probe Entries := do
   .lift (readBucket (← loadObject batch key) tag)
+
+namespace Packed
+
+-- Decode authenticated bucket bytes in place. A staged object already
+-- has list storage, so preserve the original decision there.
+def group (batch : Batch) (tag key : String) : Probe Entries :=
+  if !hexWord 64 key then .fail "invalid object ID"
+  else match batch.lookup key with
+    | some data => do
+      let bytes ← Probe.lift (verified key data)
+      .lift (readBucket bytes tag)
+    | none => .read key fun
+      | none => .fail "missing object"
+      | some a =>
+        if addressBytes a = key then .lift (bucketAt a tag)
+        else .fail "object digest mismatch"
+
+@[csimp] theorem compiled_child : child = group := by
+  funext batch tag key
+  unfold group child loadObject fetch probeFile
+  split
+  · rfl
+  · cases b : batch.lookup key with
+    | some data => rfl
+    | none =>
+      apply congrArg (Probe.read key)
+      funext reply
+      cases reply with
+      | none => rfl
+      | some a =>
+        by_cases good : address (unpack a) = key <;>
+          simp [addressBytes,bucketAt_exact,good,Probe.thenDo,verified,Probe.lift,Pure.pure]
+
+end Packed
 
 def payload (batch : Batch) (id : String) : Probe Bytes := do
   .lift (strip "blob" (← loadObject batch id))

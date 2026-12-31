@@ -24,11 +24,11 @@ private theorem pull_exact (a : ByteArray) (xs : Bytes) (n : Nat) :
         cases a; simp [unpack,ByteArray.push]
       simp [pull,ih,step]
 
-private def same (a b : ByteArray) : Bool :=
+def same (a b : ByteArray) : Bool :=
   if a.size == b.size && matchesAt a 0 b then true
   else decide (a = b)
 
-private theorem same_exact (a b : ByteArray) :
+theorem same_exact (a b : ByteArray) :
     same a b = decide (unpack a = unpack b) := by
   unfold same
   split
