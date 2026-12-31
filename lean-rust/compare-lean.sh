@@ -10,13 +10,18 @@ cd "$(dirname "$0")/.."
 test "$(uname -sm)" = "Linux x86_64"
 test -d "${TMPDIR:?use a private directory on local disk}"
 test -x bin/lean && test -x bin/rattle
-sha256sum -c - <<'PINS'
+case "${TIG_PAIR:-packed}" in
+    original) lean_sha=cce9a669741a22e807681712712a11597e61d37695847c0229eeb7e133685600 ;;
+    packed) lean_sha=3a72b26388dde2e6fa9d9b0ab2946e7e9d5dbbb908e2c97a26c57eb13547b5e8 ;;
+    *) echo 'choose TIG_PAIR=original or packed' >&2; exit 2 ;;
+esac
+sha256sum -c - <<PINS
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
-cce9a669741a22e807681712712a11597e61d37695847c0229eeb7e133685600  bin/lean
+$lean_sha  bin/lean
 74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
 f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
 PINS
-sha256sum bin/{rattle,lean} Makefile bench.mk lean-rust/{arguments.py,parity.py,compare-lean.sh}
+sha256sum bin/{rattle,lean} Makefile bench.mk lean-rust/{arguments.py,digest.py,parity.py,compare-lean.sh}
 for file in bin/{rattle,lean}; do
     readelf -h "$file" | grep 'Machine:.*X86-64'
 done
@@ -72,6 +77,7 @@ case "${1:-}" in
             driver "$engine" test test-sync-errors
         done
         python3 lean-rust/arguments.py "$PWD/bin/lean"
+        python3 lean-rust/digest.py "$PWD/bin/lean"
         python3 lean-rust/parity.py "$PWD/bin/rattle" "$PWD/bin/lean"
         record
         echo "native checks passed"
