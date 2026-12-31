@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Flip the guarded comparison in the numeric port only.
+set -euo pipefail
+cd "$(dirname "$0")"
+export LEAN_PATH="$(realpath "${TIG_LEAN_OUT:-target/native}")"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+lean -DwarningAsError=true Numbered.lean
+sed 's/required != r.next then 3/required == r.next then 3/' Numbered.lean > "$work/Bad.lean"
+grep -Fq 'required == r.next then 3' "$work/Bad.lean"
+if (cd "$work" && lean Bad.lean > proof.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/proof.log"
+grep -Fq 'guardEq' "$work/proof.log"
+echo 'caught the inverted numeric guard in decision_exact'
