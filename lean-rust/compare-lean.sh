@@ -10,10 +10,11 @@ cd "$(dirname "$0")/.."
 test "$(uname -sm)" = "Linux x86_64"
 test -d "${TMPDIR:?use a private directory on local disk}"
 test -x bin/lean && test -x bin/rattle
-case "${TIG_PAIR:-packed}" in
+case "${TIG_PAIR:-release}" in
     original) lean_sha=cce9a669741a22e807681712712a11597e61d37695847c0229eeb7e133685600 ;;
     packed) lean_sha=3a72b26388dde2e6fa9d9b0ab2946e7e9d5dbbb908e2c97a26c57eb13547b5e8 ;;
-    *) echo 'choose TIG_PAIR=original or packed' >&2; exit 2 ;;
+    release) lean_sha=b42c857783dc8329c62b5f67a7ed8fc9c926a00db46be91896f88bb5b5ed6e19 ;;
+    *) echo 'choose TIG_PAIR=original, packed or release' >&2; exit 2 ;;
 esac
 sha256sum -c - <<PINS
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
