@@ -63,6 +63,11 @@ WRAP_TWO(hexWord, uint8_t)
 
 // Attribute compiler substitutions to the same phase as the source
 // definition. Calls inside one compilation unit need not be wrapped.
+extern obj __real_l_Tig_Packed_logAt(obj);
+obj __wrap_l_Tig_Packed_logAt(obj data) {
+    MEASURE(readLog, __real_l_Tig_Packed_logAt(data));
+}
+
 extern obj __real_l_Tig_Packed_logBytes(obj);
 obj __wrap_l_Tig_Packed_logBytes(obj rows) {
     MEASURE(encodeLog, __real_l_Tig_Packed_logBytes(rows));

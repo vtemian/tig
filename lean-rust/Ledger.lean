@@ -3,6 +3,7 @@ import History
 import JsonOutput
 import Stream
 import Template
+import LogReader
 
 namespace Tig
 
@@ -88,6 +89,29 @@ def openView : Probe View := do
   let bound ← attachRows [] rs
   if h : replay (events bound) = true then return ⟨bound,h⟩
   else .fail "journal rejected"
+
+namespace Packed
+
+def inspectLog : Probe View :=
+  .read "journal" fun
+    | none => .fail "missing journal"
+    | some a => do
+      let rs ← Probe.lift (logAt a)
+      let bound ← attachRows [] rs
+      if h : replay (events bound) = true then return ⟨bound,h⟩
+      else .fail "journal rejected"
+
+@[csimp] theorem compiled_open : openView = inspectLog := by
+  unfold openView inspectLog
+  apply congrArg (Probe.read "journal")
+  funext reply
+  cases reply with
+  | none => rfl
+  | some a =>
+    simp only [logAt_exact]
+    rfl
+
+end Packed
 
 def View.current (v : View) (name : String) : Probe String :=
   match head name v.log with

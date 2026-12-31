@@ -1,5 +1,5 @@
 # Sourced by the native build and the independent proof check.
-runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal Template Probe Publish JsonOutput
+runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
   Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible)
@@ -69,8 +69,11 @@ import Transfers
 import Transport
 import Visible
 import Segments
+import LogReader
 import Listed
 import Projection
+#print axioms Tig.Packed.logAt_exact
+#print axioms Tig.Packed.compiled_open
 #print axioms Tig.Prepared.consequence
 #print axioms Tig.visible_restart
 #print axioms Tig.Packed.compiled_snapshot
