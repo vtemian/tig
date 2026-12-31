@@ -99,26 +99,31 @@ theorem Command.produced {f c data action}
 
 theorem Command.response {c : Command} {args path t}
     (which : route args = some (path,c.words)) (run : Script.Runs (choose args) t 0) :
-    ∃ data input dir initial before rest closed bytes out,
+    ∃ data input dir opening lock parent before rest closed action bytes out,
       c.Input data input ∧ Reply.errno out = 0 ∧
-      t = input ++ initial ++ before ++ rest ++ [(⟨.close,dir,[]⟩,closed),(⟨.write,1,bytes⟩,out)] ∧
+      OpenedDir path c.create dir opening ∧ Reply.errno lock = 0 ∧
+      (if c.create then Script.Runs (syncParent dir) parent true else parent = []) ∧
+      t = input ++ opening ++ [(⟨.lock,dir,[]⟩,lock)] ++ parent ++ before ++ rest ++
+        [(⟨.close,dir,[]⟩,closed),(⟨.write,1,bytes⟩,out)] ∧
+      Script.Runs ((c.plan data).run dir) before (.ok action) ∧
+      Script.Runs (finish dir (.ok action)) rest (.ok bytes) ∧
       Probe.ReadOnly before ∧ ∀ f, Probe.Names f → Probe.Reads dir f before →
-        (rest = [] ∧ ∃ v, OnDisk f v ∧ Answered f v c bytes) ∨
-          ∃ p v fd, Prepared f data p c v ∧ bytes = idLine p.row.next ∧
+        (action = .answer bytes ∧ rest = [] ∧ ∃ v, OnDisk f v ∧ Answered f v c bytes) ∨
+          ∃ p v fd, action = .publish p ∧ Prepared f data p c v ∧ bytes = idLine p.row.next ∧
             Script.Runs (finish dir (.ok (.publish p))) rest (.ok bytes) ∧
             Step.Completed dir 0 (Step.program p.batch p.bytes) rest fd := by
-  obtain ⟨_,data,input,dir,o,l,s,a,b,cl,action,bytes,out,stdin,_,_,_,eq,sent,read,done⟩ :=
+  obtain ⟨_,data,input,dir,o,l,s,a,b,cl,action,bytes,out,stdin,opened,lock,sync,eq,sent,read,done⟩ :=
     completed which run
-  refine ⟨data,input,dir,o ++ [(⟨.lock,dir,[]⟩,l)] ++ s,a,b,cl,bytes,out,stdin,sent,
-    by simp [eq,List.append_assoc],Probe.readonly _ _ read,?_⟩
+  refine ⟨data,input,dir,o,l,s,a,b,cl,action,bytes,out,stdin,sent,opened,lock,sync,eq,
+    read,done,Probe.readonly _ _ read,?_⟩
   intro f names stable
   have result := produced (Probe.reads_refine _ names read stable)
   cases action with
-  | answer => cases done; exact .inl ⟨rfl,result⟩
+  | answer => cases done; exact .inl ⟨rfl,rfl,result⟩
   | publish p =>
     obtain ⟨v,prepared⟩ := result
     obtain ⟨line,fd,proof⟩ := receipt_trace done
-    exact .inr ⟨p,v,fd,prepared,line,done,proof⟩
+    exact .inr ⟨p,v,fd,rfl,prepared,line,done,proof⟩
 
 -- One bridge for every writer form, using only the actual command
 -- evidence from response and the stated storage and framing conditions.
