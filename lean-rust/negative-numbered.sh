@@ -12,3 +12,12 @@ if (cd "$work" && lean Bad.lean > proof.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/proof.log"
 grep -Fq 'guardEq' "$work/proof.log"
 echo 'caught the inverted numeric guard in decision_exact'
+
+# Assign the next unused token one past the slot actually appended.
+lean -DwarningAsError=true Intern.lean
+sed 's/then some a.names.length else/then some (a.names.length + 1) else/' Intern.lean > "$work/BadIndex.lean"
+grep -Fq 'then some (a.names.length + 1) else' "$work/BadIndex.lean"
+if (cd "$work" && lean BadIndex.lean > index.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/index.log"
+grep -Fq 'miss : a.lookup key = none' "$work/index.log"
+echo 'caught the incorrect slot in the forward and reverse lookup proof'
