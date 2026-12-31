@@ -1,0 +1,63 @@
+# Rattle module | Lean statements checked by name | scope of this link
+Access | first_bad failed_attach load_failure | Stable file map, no numeric index
+Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
+Assembly | rebuilt_last assembled | Repeated internal keys
+Attach | access Denied.reason Denied.safe | Script requests with trusted host
+Authorize | Prepared.certified Ready.admitted | Fresh batch and opened or blank starting view
+Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
+Batch | staged_values patch_ready | Patch preparation
+BatchKeys | rebuilt_last rebuilt_values | Last value for each path
+BucketBatch | fold_effect fold_closed | Folded bucket writes
+Closure | edit_closed Ready.recover | Closed input graph and size bound
+Contents | listed_payload listing_closed | Optional bytes, including empty values
+Continuity | FileSessions.next_open post_crash | Finite admitted sessions
+Correspondence | replay_checked visible_restart | Names are strings across sessions
+Crash | no_lost_receipt post_crash | Receipt, retained event and first-parent chain
+Diagnostic | labels_valid codec_ok cli_codec | Executable self-test
+Disk | Probe.real_recover_iff recoverable_cuts | Stable reads, closed objects and restart model
+Dispatch | Command.dispatch_exact repository_success program_conflict | Returning argv and command traces
+Durability | recoverable_cuts no_lost_receipt | Durable and live journals modeled separately
+Extension | Runs.framed_prefix journal_projection | Wire prefix, no numeric index growth
+Failures | recovery_failure Audit.failed_slots Command.cause | Recovery and conflict causes, incomplete staging diagnostics
+Files | Fresh.grows keep_old Renames.installed_objects | Exact bytes of existing objects
+Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
+Graph | Probe.real_audit_iff audit_all | Graph rooted at the journal
+Guarantee | entry program_codes program_cut | No compiler-level UB or panic theorem
+Hash | Packed.block_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
+Immutability | keep_old reopened_noABA | Existing files and superseded IDs
+InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
+InputIo | Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
+Invariants | Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
+Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
+Layers | listing_closed edit_closed | Names are strings, no interned table
+Lib | refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas
+Links | edit_origin merge_origin | Authenticated links and proposed parents
+LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
+Namespace | utf8_injective names_consistent | Strings in place of session-local IDs
+OutputIo | Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
+Parents | decoded_parents parents_earlier | Published parent order
+PathEffects | EditCommand.every_path patch_readback | Every path after an edit
+Payloads | staged_values patch_query | Actual bytes of staged blobs
+Preparation | edit_origin edit_refused patch_ready | Success and conflicts, incomplete per-stage failure witnesses
+Projection | refinement replay_checked | Ref-specific CAS replay
+Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable reads
+Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation
+Readability | Probe.real_audit_iff failed_audit | Complete stable reads
+Realize | listing_closed edit_closed | Typed objects, no numeric reindexing
+Record | Ready.row_valid Renames.installed_objects | Row identity and object publication
+Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exact recovered names and restart
+Rejection | truncated trailing unordered missing_first | Stated malformed encodings
+Renaming | FileSessions.next_open replay_checked | String names, no cross-session renumbering
+Reopen | Ready.reopened reopened_noABA | Fresh reads and immutable history
+Reservation | keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
+Restart | restart_recovery post_crash | Both crash selections
+Retention | patch_retains patch_readback | Untouched paths in changed buckets
+RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
+Seals | decoded_rows Packed.compiled_seal | Seal bytes and replay
+Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
+Storage | flush_snapshot bucket_equal snapshot_equal | Installation and encoding bounds
+ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
+Transactions | Command.finished Prepared.certified | Real proposal and output trace
+TreeBatch | edit_effect edit_closed | Rebuilt tree
+TreeOrigin | edit_origin assembled | Parent and rebuilt tree
+Visibility | visible_restart uncertain_visible | Visible version before final sync
