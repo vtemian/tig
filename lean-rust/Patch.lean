@@ -133,4 +133,12 @@ private def patchTest (xs : Bytes) : String ⊕ Patch :=
   r#"{"x":null,}"#, r#"{"x":null "x":null}"#, "{}!"].all
   (fun s => patchTest (utf8 s) == .inl "invalid JSON patch")
 
+-- Proof-only names for the private parser loop. Keep case analysis and
+-- any generated match helpers in PatchErrors, outside the CLI.
+namespace Patch.Spec
+noncomputable abbrev loop := members
+noncomputable abbrev finish := finishObject
+noncomputable abbrev skip := spaces
+end Patch.Spec
+
 end Tig
