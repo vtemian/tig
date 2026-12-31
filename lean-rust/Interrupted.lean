@@ -20,7 +20,7 @@ theorem Probe.ReadOnly.safe {before} (h : Probe.ReadOnly before) : NoInstall bef
   simp at good ⊢
   grind
 
-private theorem split_front {t a b : Trace} (pre : t <+: a ++ b) :
+theorem split_front {t a b : Trace} (pre : t <+: a ++ b) :
     t <+: a ∨ ∃ u, t = a ++ u ∧ u <+: b := by
   induction a generalizing t with
   | nil => exact .inr ⟨t,rfl,pre⟩
@@ -46,18 +46,22 @@ theorem AtInstall.steps {dir p t} (h : AtInstall dir p t) :
   · exact ⟨_,_,rfl,partial_install run.partialRun,
       (no_install_append (by simp [NoInstall]) sent.safe).front pre⟩
 
--- Applies even when the process stops before its first reply. In the
--- second case every exchange before the installation belongs to this
--- command's input, successful attachment and complete locked planner.
-theorem Command.interrupted {c : Command} {args path t}
-    (which : route args = some (path,c.words)) (cut : Script.Partial (choose args) t) :
+def CommandCut (c : Command) (path : String) (t : Trace) :=
     NoInstall t ∨ ∃ data input dir opening lock parent before p during,
       c.Input data input ∧ directoryPath path ∧ OpenedDir path c.create dir opening ∧
       Reply.errno lock = 0 ∧
       (if c.create then Script.Runs (syncParent dir) parent true else parent = []) ∧
       t = input ++ opening ++ [(⟨.lock,dir,[]⟩,lock)] ++ parent ++ before ++ during ∧
       Script.Runs ((c.plan data).run dir) before (.ok (.publish p)) ∧
-      Probe.ReadOnly before ∧ AtInstall dir p during := by
+      Probe.ReadOnly before ∧ AtInstall dir p during
+
+-- Applies even when the process stops before its first reply. In the
+-- second case every exchange before the installation belongs to this
+-- command's input, successful attachment and complete locked planner.
+theorem Command.interrupted {c : Command} {args path t}
+    (which : route args = some (path,c.words)) (cut : Script.Partial (choose args) t) :
+    CommandCut c path t := by
+  unfold CommandCut
   obtain ⟨suffix,code,run⟩ := cut.extension
   obtain ⟨ops,out,answer,eq,exec,sent⟩ := finished which run
   have pre : t <+: ops ++ out := ⟨suffix,eq⟩

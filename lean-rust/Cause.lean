@@ -103,10 +103,7 @@ theorem Command.cause {f c data}
     exact ⟨v,open_iff.mp read,merge_cause read (publish_error h)⟩
   | _ => exact False.elim ((Routine.queries _ _ trivial f).noConflict bad)
 
--- File I/O failures are admissible in the premise. A genuine conflict
--- rules them out on the planner trace, even if stderr itself failed.
-theorem Command.conflict_cause {c : Command} {args path t}
-    (which : route args = some (path,c.words)) (run : Script.Runs (choose args) t 3) :
+def ConflictTrace (c : Command) (path : String) (t : Trace) :=
     NoInstall t ∧ directoryPath path ∧
     ∃ data input dir opening lock parent before closed out,
       c.Input data input ∧ OpenedDir path c.create dir opening ∧ Reply.errno lock = 0 ∧
@@ -115,7 +112,14 @@ theorem Command.conflict_cause {c : Command} {args path t}
       t = input ++ opening ++ [(⟨.lock,dir,[]⟩,lock)] ++ parent ++ before ++ [(⟨.close,dir,[]⟩,closed),
         (⟨.write,2,line (utf8 "conflict")⟩,out)] ∧
       ∀ f, Probe.Names f → Probe.Attempt dir f before →
-        Probe.Reads dir f before ∧ c.create = false ∧ parent = [] ∧ ∃ v, OnDisk f v ∧ Cause f v c := by
+        Probe.Reads dir f before ∧ c.create = false ∧ parent = [] ∧ ∃ v, OnDisk f v ∧ Cause f v c
+
+-- File I/O failures are admissible in the premise. A genuine conflict
+-- rules them out on the planner trace, even if stderr itself failed.
+theorem Command.conflict_cause {c : Command} {args path t}
+    (which : route args = some (path,c.words)) (run : Script.Runs (choose args) t 3) :
+    ConflictTrace c path t := by
+  unfold ConflictTrace
   obtain ⟨_,out,cmd,safe,rfl⟩ := routed_three which run
   rcases supplied cmd with ⟨_,bad,_⟩ | ⟨data,input,ops,stdin,rfl,db⟩
   · exact False.elim ((by decide : "conflict" ≠ "input error") (Except.error.inj bad))
