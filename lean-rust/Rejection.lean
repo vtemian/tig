@@ -31,12 +31,6 @@ private theorem extend_text {xs tail s} (ok : text xs = .ok (s,tail)) (more : By
   obtain ⟨bound,decode⟩ := decoded_fits ok
   rw [text_inverse ok,List.append_assoc,text_exact _ _ bound decode]
 
-theorem result_step {α β} {x : Result α} {k : α → Result β} {b}
-    (h : (x >>= k) = .ok b) : ∃ a, x = .ok a ∧ k a = .ok b := by
-  cases x with
-  | error => contradiction
-  | ok a => exact ⟨a,rfl,h⟩
-
 private theorem decoded_pair {data tag items} (ok : readBucket data tag = .ok items) :
     ∃ body k v rest tail, data = tagged "bucket" body ∧
       text body = .ok (k,rest) ∧ text rest = .ok (v,tail) := by

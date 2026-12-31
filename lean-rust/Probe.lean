@@ -7,7 +7,7 @@ namespace Tig
 inductive Probe (α : Type) where
   | done (a : α)
   | fail (reason : String)
-  | read (key : String) (next : Option Bytes → Probe α)
+  | read (key : String) (next : Option ByteArray → Probe α)
 
 namespace Probe
 variable {α β : Type}
@@ -26,7 +26,7 @@ def lift : Result α → Probe α
   | .ok a => done a
   | .error e => fail e
 
-def get (key : String) : Probe (Option Bytes) := .read key done
+def get (key : String) : Probe (Option Bytes) := .read key (done ∘ Option.map unpack)
 
 def missing (key : String) := if key == "journal" then "missing journal" else "missing object"
 
@@ -42,7 +42,7 @@ def run (dir : UInt32) (p : Probe α) : Script (Result α) :=
       let r ← Script.call .read f.value
       let closed ← Script.call .close f.value
       if r.errno != 0 || closed.errno != 0 then return .error (missing key)
-      else run dir (next (some r.bytes))
+      else run dir (next (some r.raw))
 
 abbrev Files := String → Option Bytes
 
@@ -50,16 +50,18 @@ def inspect (files : Files) (p : Probe α) : Result α :=
   match p with
   | .done x => .ok x
   | .fail e => .error e
-  | .read key next => inspect files (next (files key))
+  | .read key next => inspect files (next ((files key).map pack))
 
 @[simp] theorem inspect_bind (f : Files) (p : Probe α) (k : α → Probe β) :
     inspect f (p >>= k) = (inspect f p >>= fun a => inspect f (k a)) := by
   induction p with
   | done | fail => rfl
-  | read key next ih => exact ih (f key)
+  | read key next ih => exact ih ((f key).map pack)
 
 @[simp] theorem inspect_get (f : Files) (key : String) :
-    inspect f (get key) = .ok (f key) := rfl
+    inspect f (get key) = .ok (f key) := by
+  rw [get,inspect]
+  cases f key <;> simp [inspect]
 
 @[simp] theorem inspect_pure (f : Files) (a : α) : inspect f (pure a) = .ok a := rfl
 @[simp] theorem inspect_fail (f : Files) (e : String) :

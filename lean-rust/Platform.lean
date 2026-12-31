@@ -15,8 +15,20 @@ structure Request where
 structure Reply where
   errno : UInt32
   value : UInt32
-  bytes : Bytes
-  deriving Repr
+  raw : ByteArray
+
+-- Retain the host's packed reply. Consumers choose when to materialize
+-- a list. The file model still talks about the exact sequence of bytes.
+def pack (xs : Bytes) : ByteArray := ⟨xs.toArray⟩
+def unpack (buf : ByteArray) : Bytes := buf.data.toList
+def Reply.bytes (r : Reply) := unpack r.raw
+
+@[simp] theorem unpack_pack (xs : Bytes) : unpack (pack xs) = xs := by
+  simp [unpack,pack]
+
+@[simp] theorem pack_unpack (buf : ByteArray) : pack (unpack buf) = buf := by
+  cases buf
+  simp [unpack,pack]
 
 abbrev Trace := List (Request × Reply)
 
@@ -72,7 +84,7 @@ def execute (p : Script α) : IO { a : α // ∃ t, Runs p t a } :=
   | .done a => pure ⟨a, [], .done a⟩
   | .ask req k => do
     let (error, value, bytes) ← host req.op.ctorIdx.toUInt32 req.fd ⟨req.bytes.toArray⟩
-    let r : Reply := ⟨error,value,bytes.data.toList⟩
+    let r : Reply := ⟨error,value,bytes⟩
     let result ← execute (k r)
     return ⟨result.val, by
       obtain ⟨t, h⟩ := result.property

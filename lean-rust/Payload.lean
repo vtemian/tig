@@ -35,7 +35,7 @@ theorem staged_values {f edits b after changes} (fresh : Fresh f b)
         exact (final.grows sub).backed obj.flush
       · exact (ih new rest kv old).imp_left (List.mem_cons_of_mem _)
 
-private theorem unpack {α β} {x : Result α} {k : α → Result β} {z}
+theorem result_step {α β} {x : Result α} {k : α → Result β} {z}
     (ok : (x >>= k) = .ok z) : ∃ a, x = .ok a ∧ k a = .ok z := by
   cases x with
   | error => contradiction
@@ -48,8 +48,8 @@ private theorem mapped {α β} {f : α → Result β} {xs ys} {a}
   | nil => contradiction
   | cons x tail ih =>
     rw [List.mapM_cons] at ok
-    obtain ⟨y,one,rest⟩ := unpack ok
-    obtain ⟨bs,more,done⟩ := unpack rest
+    obtain ⟨y,one,rest⟩ := result_step ok
+    obtain ⟨bs,more,done⟩ := result_step rest
     cases done
     rcases List.mem_cons.mp mem with rfl | inside
     · exact ⟨y,.head _,one⟩
@@ -62,8 +62,8 @@ private theorem source {α β} {f : α → Result β} {xs ys} {b}
   | nil => cases ok; contradiction
   | cons x tail ih =>
     rw [List.mapM_cons] at ok
-    obtain ⟨y,one,rest⟩ := unpack ok
-    obtain ⟨bs,more,done⟩ := unpack rest
+    obtain ⟨y,one,rest⟩ := result_step ok
+    obtain ⟨bs,more,done⟩ := result_step rest
     cases done
     rcases List.mem_cons.mp mem with rfl | inside
     · exact ⟨x,.head _,one⟩
@@ -87,20 +87,20 @@ theorem rebuilt_values {tree inputs changes dirty path id}
   split at ok
   · contradiction
   · simp only [pure_bind] at ok
-    obtain ⟨originals,read,done⟩ := unpack ok
+    obtain ⟨originals,read,done⟩ := result_step ok
     constructor
     · have tag : slot path ∈ unique (changes.map fun e => slot e.1) :=
         Audit.retained (List.mem_map.mpr ⟨(path,id),mem,rfl⟩)
       obtain ⟨part,inside,decode⟩ := mapped read tag
-      obtain ⟨_,_,eq⟩ := unpack decode
+      obtain ⟨_,_,eq⟩ := result_step decode
       cases eq
       obtain ⟨p,h,applied⟩ := mapped done inside
-      obtain ⟨_,_,eq⟩ := unpack applied
+      obtain ⟨_,_,eq⟩ := result_step applied
       cases eq
       exact List.mem_map.mpr ⟨_,h,rfl⟩
     · intro part inside same
       obtain ⟨base,_,applyOK⟩ := source done inside
-      obtain ⟨entries,applied,eq⟩ := unpack applyOK
+      obtain ⟨entries,applied,eq⟩ := result_step applyOK
       cases eq
       let edits := changes.filter fun e => slot e.1 == base.1
       have subset : edits.Sublist changes := List.filter_sublist
@@ -128,13 +128,13 @@ theorem rebuilt_retains {tree inputs changes dirty path id}
   split at ok
   · contradiction
   · simp only [pure_bind] at ok
-    obtain ⟨originals,read,done⟩ := unpack ok
+    obtain ⟨originals,read,done⟩ := result_step ok
     intro part inside same
     obtain ⟨base,member,applyOK⟩ := source done inside
-    obtain ⟨entries,applied,eq⟩ := unpack applyOK
+    obtain ⟨entries,applied,eq⟩ := result_step applyOK
     cases eq
     obtain ⟨tag,_,found⟩ := source read member
-    obtain ⟨items,orig,eq⟩ := unpack found
+    obtain ⟨items,orig,eq⟩ := result_step found
     cases eq
     change slot path = tag at same
     subst tag

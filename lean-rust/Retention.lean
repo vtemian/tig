@@ -14,7 +14,9 @@ private theorem fetched {f b id bytes} (ok : Probe.inspect f (fetch b id) = .ok 
     · contradiction
     · apply Except.ok.inj (ε := String)
       unfold overlay
-      cases e : b.lookup id <;> rw [e] at h <;> exact h
+      cases e : b.lookup id <;> rw [e] at h
+      · exact (Probe.inspect_get f id).symm.trans h
+      · exact h
 
 private def Cached (f : Probe.Files) (b inputs : Batch) :=
   ∀ kv ∈ inputs, overlay f b kv.1 = some kv.2

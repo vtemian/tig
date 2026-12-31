@@ -26,7 +26,7 @@ theorem Script.Partial.extension {α} {p : Script α} {t} (cut : Partial p t) :
   | ask q f ih =>
     cases cut with
     | stop =>
-      let r : Reply := ⟨1,0,[]⟩
+      let r : Reply := ⟨1,0,ByteArray.empty⟩
       obtain ⟨suffix,a,h⟩ := ih r (.stop _)
       exact ⟨(q,r)::suffix,a,.ask h⟩
     | next h =>

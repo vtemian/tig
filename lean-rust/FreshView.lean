@@ -57,7 +57,8 @@ theorem open_iff {f v} : Probe.inspect f openView = .ok v ↔ OnDisk f v := by
       obtain ⟨same,good⟩ := attach_exact (by simp [Supported]) attach
       split at done
       · cases done
-        exact ⟨bytes,Option.some.inj (congrArg Except.toOption get),same.symm ▸ decode,good⟩
+        rw [Probe.inspect_get] at get
+        exact ⟨bytes,Except.ok.inj get,same.symm ▸ decode,good⟩
       · contradiction
   · rintro ⟨bytes,get,decode,good⟩
     unfold openView

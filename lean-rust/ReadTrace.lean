@@ -38,7 +38,7 @@ theorem reads_refine {α} (plan : Probe α) {dir t result files}
         simp [enoent] at h
         exact ih _ h tail
       | present disk opened read closed tail =>
-        rw [names _ _ eq, disk]
+        rw [names _ _ eq, disk,Reply.bytes,Option.map_some,pack_unpack]
         simp [opened] at h
         cases h with
         | ask h =>
