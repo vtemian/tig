@@ -135,6 +135,72 @@ def addressOf (a : ByteArray) := String.mk ((digest a).flatMap byteHex)
 theorem address_exact (a : ByteArray) : addressOf a = address (unpack a) := by
   rw [addressOf,digest_exact,address]
 
+-- Each cached state is indexed by the state before its block. Reuse
+-- requires exact equality of every complete block starting at offset 0.
+-- A miss resumes the ordinary reader at the first differing block.
+inductive Prefix : State → Type where
+  | stop {s} : Prefix s
+  | more {s} (chunk : ByteArray) (width : chunk.size = 64) (after : State)
+      (step : after = compress s (unpack chunk)) (rest : Prefix after) : Prefix s
+
+private def preparePrefix (a : ByteArray) (i : Nat) (s : State) : Prefix s :=
+  if i+64 ≤ a.size then
+    let chunk := a.extract i (i+64)
+    if width : chunk.size = 64 then
+      let after := blockAt chunk 0 (by omega) s
+      .more chunk width after (by
+        unfold after
+        rw [block_exact,suffix,List.drop_zero,List.take_of_length_le (by rw [length,width]; exact Nat.le_refl _)])
+        (preparePrefix a (i+64) after)
+    else .stop
+  else .stop
+termination_by a.size - i
+decreasing_by omega
+
+def prefixOf (a : ByteArray) := preparePrefix a 0 iv
+
+private def resume (a : ByteArray) (i : Nat) (s : State) : Prefix s → State
+  | .stop => feed a i s
+  | .more chunk _ after _ rest =>
+    if matchesAt a i chunk then resume a (i+64) after rest
+    else feed a i s
+
+private theorem resumed (a : ByteArray) (i : Nat) (s : State) (cache : Prefix s) :
+    resume a i s cache = feed a i s := by
+  induction cache generalizing i with
+  | stop => rfl
+  | @more s chunk width after step rest ih =>
+    rw [resume]
+    split
+    · next hit =>
+      have bytes := matched hit
+      have full : i+64 ≤ a.size := by
+        unfold matchesAt at hit
+        split at hit
+        · omega
+        · contradiction
+      have exactBlock : blockAt a i full s = after := by
+        have len : (unpack chunk).length = 64 := (length chunk).trans width
+        rw [block_exact,bytes,List.take_left' len,step]
+      rw [ih]
+      conv => rhs; rw [feed,dif_pos full,exactBlock]
+    · rfl
+
+def cachedAddress (a : ByteArray) (cache : Prefix iv) :=
+  String.mk ((serialize (resume a 0 iv cache)).flatMap byteHex)
+
+theorem cached_exact (a : ByteArray) (cache : Prefix iv) :
+    cachedAddress a cache = addressOf a := by
+  rw [cachedAddress,resumed]
+  rfl
+
+#guard show Bool from Id.run do
+  let base := List.replicate 192 (42 : UInt8)
+  let hint := prefixOf (pack base)
+  return [base,base.take 63,base.take 64,base ++ [1],base.set 0 11,base.set 63 12,
+      base.set 64 13,base.set 130 14].all fun xs =>
+    cachedAddress (pack xs) hint == address xs
+
 -- Callers can reason by reduction to the list specification.
 def addressBytes (a : ByteArray) := address (unpack a)
 

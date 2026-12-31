@@ -39,7 +39,7 @@ def root (hint : Option Template) (key : String) : Probe Snapshot :=
   else .read key fun
     | none => .fail "missing object"
     | some a =>
-      if addressBytes a = key then .lift (decode a hint)
+      if rootAddress a hint = key then .lift (decode a hint)
       else .fail "object digest mismatch"
 
 theorem root_exact (hint : Option Template) (key : String) :
@@ -53,7 +53,7 @@ theorem root_exact (hint : Option Template) (key : String) :
     | none => rfl
     | some a =>
       by_cases good : address (unpack a) = key <;>
-        simp [addressBytes,decode_exact,good,Probe.thenDo,verified,Probe.lift,Pure.pure]
+        simp [rootAddress_exact,decode_exact,good,Probe.thenDo,verified,Probe.lift,Pure.pure]
 
 -- Planner reads outside the replay cache must still authenticate the
 -- file on each access. Staged snapshots take precedence over disk.
@@ -82,19 +82,19 @@ def loadRoot (batch : Batch) (key : String) : Probe Snapshot :=
       rfl
 
 -- Keep one nonempty parent template, independent of history length.
--- Different lineages and malformed inputs retain the original decoder.
-private def remember (hint : Option Template) (id : String) (s : Snapshot) :=
-  if hint.isSome || s.tree.isEmpty then hint else template id s.tree
+-- Defer construction until another distinct target actually needs it.
+private def remember (hint : Option (Thunk (Option Template))) (id : String) (s : Snapshot) :=
+  if hint.isSome || s.tree.isEmpty then hint else some (Thunk.mk fun _ => template id s.tree)
 
-def rows (hint : Option Template) (cache : Index) : List Row → Probe (List BoundRow)
+def rows (hint : Option (Thunk (Option Template))) (cache : Index) : List Row → Probe (List BoundRow)
   | [] => .done []
   | r :: rs => do
     let s ← match cache.lookup r.next with
       | some s => pure s
-      | none => root hint r.next
+      | none => root (hint.bind Thunk.get) r.next
     return (r,s) :: (← rows (remember hint r.next s) ((r.next,s)::cache) rs)
 
-theorem rows_exact (hint : Option Template) (cache : Index) (rs : List Row) :
+theorem rows_exact (hint : Option (Thunk (Option Template))) (cache : Index) (rs : List Row) :
     rows hint cache rs = attachRows cache rs := by
   induction rs generalizing hint cache with
   | nil => rfl

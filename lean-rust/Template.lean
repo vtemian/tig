@@ -28,6 +28,7 @@ structure Template where
   parent : String
   header : ByteArray
   cells : List Cell
+  blocks : Prefix SHA.iv
   canonical : unpack header = snapshot ⟨parent,"",[]⟩
   fields : Fits parent ∧ Fits ""
   shape : parentsOK parent "" = true
@@ -36,9 +37,20 @@ def template (id : String) (tree : Entries) : Option Template :=
   if h : parentsOK id "" = true then
     if f : Fits id ∧ Fits "" then
       (tree.mapM cell).map fun entries =>
-        ⟨id,pack (snapshot ⟨id,"",[]⟩),entries,unpack_pack _,f,h⟩
+        let header := pack (snapshot ⟨id,"",[]⟩)
+        let bytes := entries.foldl (fun a c => a ++ c.wire) header
+        ⟨id,header,entries,prefixOf bytes,unpack_pack _,f,h⟩
     else none
   else none
+
+def rootAddress (a : ByteArray) (hint : Option Template) :=
+  match hint with
+  | none => addressOf a
+  | some t => cachedAddress a t.blocks
+
+theorem rootAddress_exact (a : ByteArray) (hint : Option Template) :
+    rootAddress a hint = address (unpack a) := by
+  cases hint <;> simp [rootAddress,cached_exact,address_exact]
 
 -- Only a changed slot needs decoding. This guess has no authority.
 -- It is accepted only after matching its canonical frame at the cursor.

@@ -23,7 +23,7 @@ Files | Fresh.grows keep_old Renames.installed_objects | Exact bytes of existing
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
 Graph | Probe.real_audit_iff audit_all | Graph rooted at the journal
 Guarantee | entry program_codes program_cut | No compiler-level UB or panic theorem
-Hash | Packed.block_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
+Hash | Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
 InputIo | Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux

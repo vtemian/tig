@@ -61,6 +61,11 @@ WRAP_TWO(Packed_decode, obj)
 WRAP_TWO(Packed_bucketAt, obj)
 WRAP_TWO(hexWord, uint8_t)
 
+extern obj __real_l_Tig_Packed_cachedAddress(obj, obj);
+obj __wrap_l_Tig_Packed_cachedAddress(obj data, obj cache) {
+    MEASURE(Packed_addressOf, __real_l_Tig_Packed_cachedAddress(data, cache));
+}
+
 // Attribute compiler substitutions to the same phase as the source
 // definition. Calls inside one compilation unit need not be wrapped.
 extern obj __real_l_Tig_Packed_logAt(obj);
