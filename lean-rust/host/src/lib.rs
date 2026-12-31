@@ -1,4 +1,5 @@
 //! Linux transport for Lean. No repository state or decisions live here.
+use std::cell::RefCell;
 use std::ffi::{c_void, CString};
 use std::os::unix::ffi::OsStringExt;
 use std::sync::OnceLock;
@@ -16,15 +17,29 @@ fn errno() -> i32 {
         .unwrap_or(libc::EIO)
 }
 
-fn read_once(fd: i32) -> Reply {
-    let mut buf = vec![0u8; 4096];
-    // SAFETY: the entire buffer is writable during this synchronous call.
-    let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
-    if n < 0 {
-        return Err((errno(), 0));
+fn read_once(fd: i32) -> *mut c_void {
+    // The syscall initializes a prefix. Copy just that prefix into Lean
+    // while holding the buffer, including on a positive short read.
+    thread_local! {
+        static BUFFER: RefCell<[u8; 32768]> = const { RefCell::new([0; 32768]) };
     }
-    buf.truncate(n as usize);
-    Ok((n as u32, buf))
+    let result = BUFFER.try_with(|buffer| {
+        let mut buf = buffer.try_borrow_mut().ok()?;
+        // SAFETY: the live exclusive borrow covers the whole request.
+        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+        if n < 0 {
+            // SAFETY: no bytes are supplied on an error.
+            return Some(unsafe { tig_reply(errno() as u32, 0, std::ptr::null(), 0) });
+        }
+        let bytes = buf.get(..n as usize)?;
+        // SAFETY: tig_reply copies the prefix synchronously into a fresh array.
+        Some(unsafe { tig_reply(0, n as u32, bytes.as_ptr(), bytes.len()) })
+    });
+    match result {
+        Ok(Some(reply)) => reply,
+        // SAFETY: no bytes are supplied if thread storage is unavailable.
+        _ => unsafe { tig_reply(libc::EIO as u32, 0, std::ptr::null(), 0) },
+    }
 }
 
 fn write_once(fd: i32, data: &[u8]) -> Reply {
@@ -63,7 +78,6 @@ unsafe fn request(op: u32, raw: u32, data: &[u8]) -> Reply {
     // and only the caller's explicitly surrendered descriptor is closed.
     let result = unsafe {
         match op {
-            0 => return read_once(fd),
             1 => return write_once(fd, data),
             4 => libc::flock(fd, libc::LOCK_EX),
             8 => libc::fsync(fd),
@@ -101,6 +115,9 @@ unsafe fn request(op: u32, raw: u32, data: &[u8]) -> Reply {
 /// tig_reply must copy the returned bytes synchronously and never unwind.
 #[no_mangle]
 pub unsafe extern "C" fn tig_linux(op: u32, fd: u32, input: *const u8, len: usize) -> *mut c_void {
+    if op == 0 {
+        return read_once(fd as i32);
+    }
     // SAFETY: the ABI guarantees the slice lifetime and descriptor ownership.
     let result = if len == 0 {
         unsafe { request(op, fd, &[]) }

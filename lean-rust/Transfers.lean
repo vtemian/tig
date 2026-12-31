@@ -19,21 +19,30 @@ inductive Runs {α} (m : Machine α) : α → Calls → Reply → Prop where
   | more {s r next tail result} : m.step s r = .more next → Runs m next tail result →
       Runs m s ((m.request s,r)::tail) result
 
+-- Most files fit in one reply. Reuse it until a second chunk arrives.
+private def accumulate (acc chunk : ByteArray) :=
+  if acc.size = 0 then chunk else acc ++ chunk
+
 def input : Machine ByteArray where
   request _ := ByteArray.empty
   step acc r :=
     if r.errno = 4 then .more acc
     else if r.errno ≠ 0 then .done ⟨r.errno,0,ByteArray.empty⟩
     else if r.raw.size = 0 then .done ⟨0,0,acc⟩
-    else .more (acc ++ r.raw)
+    else .more (accumulate acc r.raw)
 
 def bytesIn (calls : Calls) : Bytes :=
   calls.flatMap fun (_,r) => if r.errno = 0 then r.bytes else []
 
-private theorem added (a b : ByteArray) : unpack (a ++ b) = unpack a ++ unpack b := by
-  change unpack (ByteArray.append a b) = _
-  cases a; cases b
-  simp [unpack,ByteArray.append,ByteArray.copySlice,ByteArray.size]
+private theorem added (a b : ByteArray) : unpack (accumulate a b) = unpack a ++ unpack b := by
+  unfold accumulate
+  split
+  · next empty =>
+    have nil := List.eq_nil_of_length_eq_zero ((Packed.length a).trans empty)
+    rw [nil,List.nil_append]
+  · change unpack (ByteArray.append a b) = _
+    cases a; cases b
+    simp [unpack,ByteArray.append,ByteArray.copySlice,ByteArray.size]
 
 theorem received {acc calls result} (trace : Runs input acc calls result)
     (ok : result.errno = 0) : result.bytes = unpack acc ++ bytesIn calls := by

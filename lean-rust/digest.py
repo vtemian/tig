@@ -11,7 +11,7 @@ def main():
     binary = Path(sys.argv[1]).resolve()
     rng = random.Random(20261231)
     lengths = [blocks * 64 + tail
-               for blocks in (0, 1, 2, 63, 64, 255)
+               for blocks in (0, 1, 2, 63, 64, 255, 511, 512)
                for tail in (0, 1, 54, 55, 56, 57, 63)]
     lengths += [20_753, 1_048_576]
     for length in lengths:
