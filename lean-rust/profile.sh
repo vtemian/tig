@@ -11,7 +11,8 @@ trap 'rm -rf -- "$work"' EXIT
 objects=()
 for m in "${runtime[@]}"; do objects+=("$out/$m.o"); done
 flags=(-Wl,--wrap=initialize_libuv -Wl,--wrap=tig_call)
-for m in address readLog encodeLog replay readSnapshot readBucket; do
+for m in address readLog encodeLog replay readSnapshot readBucket \
+    Packed_addressOf Packed_addressList Packed_slotOf Packed_decode Packed_bucketAt pack unpack hexWord; do
     flags+=("-Wl,--wrap=l_Tig_$m")
 done
 "${CC:-cc}" -I"$(lean --print-prefix)/include" -O2 -Wall -Werror -c profile.c -o "$work/profile.o"

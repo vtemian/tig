@@ -6,9 +6,11 @@
 #include <stdlib.h>
 #include <time.h>
 
-enum phase { other, address, readLog, encodeLog, replay, readSnapshot, readBucket, host, phases };
+enum phase { other, address, readLog, encodeLog, replay, readSnapshot, readBucket, host,
+             Packed_addressOf, Packed_addressList, Packed_slotOf, Packed_decode, Packed_bucketAt, pack, unpack, hexWord, phases };
 static const char *names[] = {"other", "address", "readLog", "encodeLog", "replay",
-                              "readSnapshot", "readBucket", "host"};
+                              "readSnapshot", "readBucket", "host",
+                              "Packed_addressOf", "Packed_addressList", "Packed_slotOf", "Packed_decode", "Packed_bucketAt", "pack", "unpack", "hexWord"};
 static uint64_t counts[phases], elapsed[phases], last;
 static enum phase current;
 
@@ -45,6 +47,19 @@ WRAP_ONE(readLog, obj)
 WRAP_ONE(encodeLog, obj)
 WRAP_ONE(replay, uint8_t)
 WRAP_ONE(readSnapshot, obj)
+WRAP_ONE(Packed_addressOf, obj)
+WRAP_ONE(Packed_addressList, obj)
+WRAP_ONE(Packed_slotOf, obj)
+WRAP_ONE(pack, obj)
+WRAP_ONE(unpack, obj)
+
+#define WRAP_TWO(key, type) \
+    extern type __real_l_Tig_##key(obj, obj); \
+    type __wrap_l_Tig_##key(obj a, obj b) { MEASURE(key, __real_l_Tig_##key(a, b)); }
+
+WRAP_TWO(Packed_decode, obj)
+WRAP_TWO(Packed_bucketAt, obj)
+WRAP_TWO(hexWord, uint8_t)
 
 extern obj __real_l_Tig_readBucket(obj, obj);
 obj __wrap_l_Tig_readBucket(obj data, obj tag) {
