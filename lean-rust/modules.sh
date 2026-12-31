@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Fields Objects Core History Journal Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed)
 
 check_proofs() {
     local out=$1 m
@@ -66,7 +66,11 @@ import Stream
 import Fields
 import Transfers
 import Transport
+import Listed
 import Projection
+#print axioms Tig.listing_closed
+#print axioms Tig.stored_conflict
+#print axioms Tig.merge_compared
 #print axioms Tig.refinement
 #print axioms Tig.replay_checked
 #print axioms Tig.post_crash
