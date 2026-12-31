@@ -24,7 +24,7 @@ cp Guard.lean "$work/"
     fi
     grep -Eq 'rfl|definitionally equal' proof.log
     head -6 proof.log
-    "${CC:-cc}" -I"$(lean --print-prefix)/include" -fno-strict-aliasing -O2 -c Main.c
+    "${CC:-cc}" -I"$(lean --print-prefix)/include" "${generated_c_flags[@]}" -c Main.c
     objects=()
     for module in "${runtime[@]}"; do
         if test "$module" != Main; then objects+=("$original/$module.o"); fi

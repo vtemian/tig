@@ -21,7 +21,7 @@ cp Merge.lean Main.lean Payload.lean "$work/"
     cd "$work"
     for m in Edit Merge Main; do
         lean -DwarningAsError=true -o "$m.olean" -c "$m.c" "$m.lean"
-        "${CC:-cc}" -I"$(lean --print-prefix)/include" -fno-strict-aliasing -O2 -c "$m.c"
+        "${CC:-cc}" -I"$(lean --print-prefix)/include" "${generated_c_flags[@]}" -c "$m.c"
     done
     for m in Reservation Links Audit Readability FreshView Readback Materialize Closure Publication Restart Admission; do
         cp "$OLDPWD/$m.lean" .

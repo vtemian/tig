@@ -19,7 +19,7 @@ objects=()
 for m in "${runtime[@]}"; do
   echo "checking $m"
   lean -DwarningAsError=true -o "$out/$m.olean" -c "$out/$m.c" "$m.lean"
-  "$cc" -I"$prefix/include" -fno-strict-aliasing -O2 -c "$out/$m.c" -o "$out/$m.o"
+  "$cc" -I"$prefix/include" "${generated_c_flags[@]}" -c "$out/$m.c" -o "$out/$m.o"
   objects+=("$out/$m.o")
 done
 "$cc" -O2 -I"$prefix/include" -c host/bridge.c -o "$out/bridge.o"

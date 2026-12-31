@@ -1,4 +1,7 @@
 # Sourced by the native build and the independent proof check.
+# Use the release options from Lean 4.24 share/lean/lean.mk for generated
+# C, including the test-only mutants. Leave host code and test assertions alone.
+generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation

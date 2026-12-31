@@ -24,7 +24,7 @@ grep -Fq '| none => .ok []' "$work/LogReader.lean"
     sed -i '/^theorem logAt_exact/,$d' LogReader.lean
     echo 'end Tig.Packed' >> LogReader.lean
     lean -DwarningAsError=true -c LogReader.c LogReader.lean
-    "${CC:-cc}" -I"$(lean --print-prefix)/include" -fno-strict-aliasing -O2 -c LogReader.c
+    "${CC:-cc}" -I"$(lean --print-prefix)/include" "${generated_c_flags[@]}" -c LogReader.c
     objects=()
     for m in "${runtime[@]}"; do
         if test "$m" != LogReader; then objects+=("$original/$m.o"); fi

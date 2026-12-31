@@ -39,7 +39,7 @@ cp Audit.lean Main.lean "$work/"
     grep -Eq 'List.mem_map_of_mem|List.take|take 1' audit.log
     echo "caught truncated traversal in the proof"
     lean -DwarningAsError=true -o Main.olean -c Main.c Main.lean
-    "${CC:-cc}" -I"$(lean --print-prefix)/include" -fno-strict-aliasing -O2 -c Graph.c Main.c
+    "${CC:-cc}" -I"$(lean --print-prefix)/include" "${generated_c_flags[@]}" -c Graph.c Main.c
     objects=()
     for module in "${runtime[@]}"; do
         case "$module" in
