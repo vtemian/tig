@@ -76,6 +76,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-retention.sh
 ./lean-rust/negative-log.sh
 ./lean-rust/negative-root.sh
+./lean-rust/negative-numbered.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
     FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
 ```
@@ -111,6 +112,9 @@ It checks the proof failure and a false successful recovery when the
 footer is truncated. [negative-root.sh](negative-root.sh) drops the
 interpreter's result in `main`. Both the root proof and a malformed CLI
 invocation detect the substituted success status.
+[negative-numbered.sh](negative-numbered.sh) inverts the required ID
+comparison in the numeric model. The equivalence to the string-based
+publication decision must fail.
 
 See the [Lean verification record](evidence/lto-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the

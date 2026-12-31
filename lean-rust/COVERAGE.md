@@ -40,7 +40,7 @@ give each group a blanket verdict.
 | Hash, Invariants, Slots | `blocks_stream`, `SHA.aligned`, `SHA.streaming`, `SHA.width`, `address_length`, `slot_prefix` give the block/byte relation, alignment, widths and key prefix. The SHA constants and compression equations are reviewed and tested against external vectors. No formal FIPS equivalence or collision-resistance claim. |
 | RoundTrip, Rejection, LogCodec, Seals | [Canonical](Canonical.lean), [CanonicalObjects](CanonicalObjects.lean) and [CanonicalLog](CanonicalLog.lean) reconstruct accepted bytes. [Rejection](Rejection.lean) excludes every proper prefix of a singleton bucket, duplicate or decreasing pairs, a missing first parent and a trailing zero on a singleton root. Forward round trips require the stated framing and ordering predicates. `patch_error` and `duplicate_first` bound JSON diagnostics. |
 | Storage, Authorize, Journal, Disk, Crash, Lib | `authorized`, `accepted`, `parent`, `Proposal.replayable`, `Proposal.other`, `Proposal.guarded` bind proposals to accepted histories, CAS, parents and guards. [History](History.lean) orders prior publications. [Reopen](Reopen.lean) derives immutability on fresh replay. `reopened_noABA` uses that result for stale retries. The physical storage model is conditional. |
-| Access, Parents, Projection, Namespace, Layers, Realize | [ReadTrace](ReadTrace.lean) relates successful locked reads to the pure file model. `attach_exact` and `opened` tie each decoded row and target to the same files. Lean uses full names throughout, with no cross-session numeric identifiers to renumber. |
+| Access, Parents, Projection, Namespace, Layers, Realize | [ReadTrace](ReadTrace.lean) relates successful locked reads to the pure file model. `attach_exact` and `opened` tie each decoded row and target to the same files. [Numbered](Numbered.lean) connects the string implementation to numeric observations and renaming after decoding. |
 | Graph, Recovery, Readability, Reachable | [Audit](Audit.lean) and [Readability](Readability.lean) prove both directions of `Probe.real_audit_iff`. [FreshView](FreshView.lean) extends this through `openView`, including cache hits. [Reply](Reply.lean) connects recovery to reporting. [References](References.lean) proves that the recovered entries are strictly ordered and contain exactly the latest heads. See [Fresh recovery](#fresh-recovery). |
 | Files, Immutability, Reservation, BatchKeys, Batch, BucketBatch, TreeBatch | [Reservation](Reservation.lean) proves `reserved`, `keep_old`, `batch_fresh` and freshness for each writer. Existing contents survive any subset of the batch. [Materialize](Materialize.lean) proves `Fresh.grows` for nested subsets even under reordering, and `flush_snapshot` authenticates a staged target after installation. `bucket_equal` and `snapshot_equal` use injectivity of UTF-8 and objects shorter than 2⁶⁴ bytes. `fork_shared` gives an empty object batch. `absent_only` requires ENOENT on open. |
 | Links, Closure, TreeOrigin, Assembly | [Links](Links.lean) proves `snapshot_link`, `bucket_link`, `prepare_link`, `edit_origin` and `checked_blobs`. Accepted roots encode the requested ordered parents and tree bytes under the explicit string bounds. [Closure](Closure.lean) covers dirty and retained buckets. [Publication](Publication.lean) covers init, fork, patch and merge. |
@@ -78,6 +78,33 @@ bytes followed by the next write buffer equal the original request,
 with an exact count. Neither requires that the transfer ever finishes.
 The terminal cases in [Transfers](Transfers.lean) allow a failed write
 after a prefix. A successful write requires the complete payload.
+
+## Numeric decisions and renaming
+
+[Numbered](Numbered.lean) transcribes the numeric tests in
+[the reference specification](../specs/Lib.antt#L1516) from `successor`
+through `audit`. Each index assigns distinct positive natural numbers to
+strings, with 1 for main and 0 reserved for absence. `exampleIndex`
+constructs such assignments using the proven UTF-8 injection.
+
+* `latest_exact` and `published_exact` relate the numeric observations
+  to the executable `head` and `seen`. `parentage_exact` checks the
+  initial event, branch creation and both parents.
+* `decision_exact` distinguishes malformed, accepted, stale and wrong
+  required results, including the ordering of the two conflict checks.
+  `verdict` maps both conflict tags to the actual Lean `check` verdict.
+  `proposal` projects a real `Proposal` and proves numeric acceptance.
+* `audit_exact` covers arbitrary lists of bound rows. `renamed` recovers
+  the same ref lookup in two independent numberings of the same view.
+  The [negative control](negative-numbered.sh) inverts the guard test in
+  the numeric model and requires the decision proof to fail.
+
+The projection constructs well-framed rows with the computed seal,
+sequence, previous cursor, snapshot kind and actual tree width. Wire
+rejection is checked separately. This theorem concerns the typed
+representation after decoding. It assumes faithful assignments and
+uses unbounded numbers. It does not derive these premises from Rattle's
+finite interning tables, or verify the transcription by running AnTT.
 
 ## Packed representation and replay
 
@@ -229,8 +256,8 @@ checked correspondence between every AnTT statement and a Lean theorem.
 The implementation uses strings in place of Rattle's session-local
 indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
-There is no translation of Rattle's session index lemmas or of every
-generated call obligation into Lean. In particular, Rattle's
+The numeric comparison above leaves the construction and extension of
+session indexes open. Generated call obligations also remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.
@@ -265,4 +292,5 @@ files and host replies would require a cross-language refinement proof.
   [negative controls](README.md#check-the-executable-and-its-proofs)
   exercise guard enforcement, historical recovery, crash assumptions,
   ID selection, payload integrity, retention of untouched siblings,
-  rejection of a truncated journal and the exit code selected by main.
+  rejection of a truncated journal, the exit code selected by main and
+  the numeric decision for a required merge result.
