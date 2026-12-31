@@ -61,13 +61,49 @@ private theorem leftover (a : ByteArray) (i : Nat) (le : i ≤ a.size) :
       ByteArray.emptyWithCapacity,ByteArray.size] at le ⊢
     exact List.take_of_length_le (by simp)
 
--- Serial processing in the original order. Only the last partial
--- block and padding ever need list storage.
+-- Use the same proved block reader for the final one or two blocks.
+-- A short path typically reaches this point with no complete block.
+private def finishBlocks (a : ByteArray) (i : Nat) (s : State) : State :=
+  if full : i+64 ≤ a.size then
+    finishBlocks a (i+64) (blockAt a i full s)
+  else s
+termination_by a.size - i
+decreasing_by omega
+
+private theorem finish_exact (a : ByteArray) (i : Nat) (s : State) :
+    finishBlocks a i s = (blocks compress s (suffix a i)).1 := by
+  rw [finishBlocks,blocks]
+  have len : ((suffix a i).take 64).length = min 64 (a.size-i) := by
+    simp [suffix]
+  split
+  · next full =>
+    rw [dif_pos (by omega),finish_exact,block_exact]
+    simp only [suffix,List.drop_drop]
+  · rw [dif_neg (by omega)]
+termination_by a.size - i
+decreasing_by omega
+
+private def complete (tail : ByteArray) (n : Nat) : ByteArray :=
+  let bits := n.toUInt64 * 8
+  let zeros : ByteArray := ⟨Array.replicate ((119 - n % 64) % 64) 0⟩
+  tail.push 128 ++ zeros ++ pack (bigEndian (bits >>> 32).toUInt32 ++ bigEndian bits.toUInt32)
+
+private theorem complete_exact (a : ByteArray) (n : Nat) :
+    unpack (complete a n) = unpack a ++ padding n := by
+  have added (x y : ByteArray) : unpack (x ++ y) = unpack x ++ unpack y := by
+    change unpack (ByteArray.append x y) = _
+    cases x; cases y
+    simp [unpack,ByteArray.append,ByteArray.copySlice,ByteArray.size]
+  unfold complete
+  simp only [added,unpack_pack]
+  cases a
+  simp [unpack,ByteArray.push,padding]
+
 private def feed (a : ByteArray) (i : Nat) (s : State) : State :=
   if full : i+64 ≤ a.size then
     feed a (i+64) (blockAt a i full s)
   else
-    (blocks compress s (unpack (a.extract i a.size) ++ padding a.size)).1
+    finishBlocks (complete (a.extract i a.size) a.size) 0 s
 termination_by a.size - i
 decreasing_by omega
 
@@ -84,7 +120,7 @@ private theorem feed_exact (a : ByteArray) (i : Nat) (s : State) (le : i ≤ a.s
     rw [dif_pos eq,List.take_append_of_le_length enough,List.drop_append_of_le_length enough,
         feed_exact a (i+64) _ full,block_exact]
     simp only [suffix,List.drop_drop]
-  · rw [leftover a i le]
+  · rw [finish_exact,suffix,List.drop_zero,complete_exact,leftover a i le]
 termination_by a.size - i
 decreasing_by omega
 
@@ -113,11 +149,14 @@ def addressList (xs : Bytes) := addressOf (pack xs)
   funext xs
   rw [addressList,address_exact,unpack_pack]
 
-def slotOf (key : String) := String.mk (byteHex ((digest key.toUTF8).headD 0))
+-- The slot uses just the leading byte of the first big-endian word.
+def slotOf (key : String) :=
+  String.mk (byteHex (((feed key.toUTF8 0 iv).a >>> 24).toUInt8))
 
 @[csimp] theorem compiled_slot : slot = slotOf := by
   funext key
-  rw [slotOf,digest_exact]
+  change _ = String.mk (byteHex ((digest key.toUTF8).headD 0))
+  rw [digest_exact]
   rfl
 
 #guard addressOf (pack (List.replicate 64 0)) ==
