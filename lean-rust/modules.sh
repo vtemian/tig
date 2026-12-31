@@ -77,6 +77,8 @@ import Segments
 import LogReader
 import Listed
 import Projection
+#print axioms Tig.compiled_pack
+#print axioms Tig.compiled_unpack
 #print axioms Tig.main_wiring
 #print axioms Tig.argv_outcome
 #print axioms Tig.main_checked

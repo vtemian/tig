@@ -26,7 +26,7 @@ Guarantee | main_wiring main_checked entry program_codes program_cut | No compil
 Hash | Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
-InputIo | Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
+InputIo | compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
 Invariants | Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | listing_closed edit_closed | Names are strings, no interned table
@@ -34,7 +34,7 @@ Lib | refinement post_crash stored_conflict visible_restart | Selected end-to-en
 Links | edit_origin merge_origin | Authenticated links and proposed parents
 LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
 Namespace | utf8_injective names_consistent | Strings in place of session-local IDs
-OutputIo | Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
+OutputIo | compiled_pack Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
 Parents | decoded_parents parents_earlier | Published parent order
 PathEffects | EditCommand.every_path patch_readback | Every path after an edit
 Payloads | staged_values patch_query | Actual bytes of staged blobs

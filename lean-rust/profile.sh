@@ -12,7 +12,7 @@ objects=()
 for m in "${runtime[@]}"; do objects+=("$out/$m.o"); done
 flags=(-Wl,--wrap=initialize_libuv -Wl,--wrap=tig_call)
 for m in address readLog encodeLog replay readSnapshot readBucket \
-    Packed_addressOf Packed_addressList Packed_slotOf Packed_decode Packed_bucketAt pack unpack hexWord Packed_cachedAddress Packed_hex Packed_logAt Packed_logBytes; do
+    Packed_addressOf Packed_addressList Packed_slotOf Packed_decode Packed_bucketAt pack unpack packBytes unpackBytes hexWord Packed_cachedAddress Packed_hex Packed_logAt Packed_logBytes; do
     flags+=("-Wl,--wrap=l_Tig_$m")
 done
 "${CC:-cc}" -I"$(lean --print-prefix)/include" -O2 -Wall -Werror -c profile.c -o "$work/profile.o"

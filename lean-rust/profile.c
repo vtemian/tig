@@ -53,6 +53,16 @@ WRAP_ONE(Packed_slotOf, obj)
 WRAP_ONE(pack, obj)
 WRAP_ONE(unpack, obj)
 
+extern obj __real_l_Tig_packBytes(obj);
+obj __wrap_l_Tig_packBytes(obj data) {
+    MEASURE(pack, __real_l_Tig_packBytes(data));
+}
+
+extern obj __real_l_Tig_unpackBytes(obj);
+obj __wrap_l_Tig_unpackBytes(obj data) {
+    MEASURE(unpack, __real_l_Tig_unpackBytes(data));
+}
+
 #define WRAP_TWO(key, type) \
     extern type __real_l_Tig_##key(obj, obj); \
     type __wrap_l_Tig_##key(obj a, obj b) { MEASURE(key, __real_l_Tig_##key(a, b)); }

@@ -30,6 +30,87 @@ def Reply.bytes (r : Reply) := unpack r.raw
   cases buf
   simp [unpack,pack]
 
+-- Avoid boxing every byte in a temporary Array between the wire model
+-- and the host buffer. Both loops are tail recursive and preserve order.
+private def pushAll (a : ByteArray) : Bytes → ByteArray
+  | [] => a
+  | b::bs => pushAll (a.push b) bs
+
+private theorem pushAll_exact (a : ByteArray) (bs : Bytes) :
+    unpack (pushAll a bs) = unpack a ++ bs := by
+  induction bs generalizing a with
+  | nil => simp [pushAll]
+  | cons b bs ih =>
+    rw [pushAll,ih]
+    cases a
+    simp [ByteArray.push,unpack]
+
+def packBytes (bs : Bytes) := pushAll ByteArray.empty bs
+
+@[csimp] theorem compiled_pack : pack = packBytes := by
+  funext bs
+  have eq : unpack (packBytes bs) = bs := by
+    rw [packBytes,pushAll_exact]
+    rfl
+  exact (congrArg pack eq).symm.trans (pack_unpack _)
+
+private theorem previous (i : USize) (pos : 0 < i) :
+    (i-1).toNat + 1 = i.toNat := by
+  have h := USize.lt_iff_toNat_lt.mp pos
+  have one : (1 : USize).toNat = 1 := USize.toNat_ofNat_of_lt_32 (by decide)
+  rw [USize.toNat_zero] at h
+  rw [USize.toNat_sub_of_le i 1 (by rw [USize.le_iff_toNat_le,one]; omega),one]
+  omega
+
+private def collectBytes (a : ByteArray) (i : USize) (bound : i.toNat ≤ a.size)
+    (tail : Bytes) : Bytes :=
+  if pos : 0 < i then
+    have step := previous i pos
+    collectBytes a (i-1) (by omega) (a.uget (i-1) (by omega) :: tail)
+  else tail
+termination_by i.toNat
+decreasing_by omega
+
+private theorem collected (a : ByteArray) (i : USize) (bound : i.toNat ≤ a.size)
+    (tail : Bytes) : collectBytes a i bound tail = (unpack a).take i.toNat ++ tail := by
+  rw [collectBytes]
+  split
+  · next pos =>
+    have step := previous i pos
+    have n : (i-1).toNat < (unpack a).length := by
+      have size : (unpack a).length = a.size := by cases a; simp [unpack,ByteArray.size]
+      omega
+    rw [collected,← step,List.take_succ_eq_append_getElem n,List.append_assoc]
+    cases a
+    rfl
+  · next zero =>
+    have eq : i = 0 := by
+      apply USize.toNat_inj.mp
+      rw [USize.lt_iff_toNat_lt,USize.toNat_zero] at zero
+      rw [USize.toNat_zero]
+      omega
+    simp [eq]
+termination_by i.toNat
+decreasing_by omega
+
+def unpackBytes (a : ByteArray) : Bytes :=
+  if fit : a.size < USize.size then
+    collectBytes a (USize.ofNat a.size) (Nat.le_of_eq (USize.toNat_ofNat_of_lt' fit)) []
+  else a.data.toList
+
+@[csimp] theorem compiled_unpack : unpack = unpackBytes := by
+  funext a
+  unfold unpackBytes
+  split
+  · next fit =>
+    rw [collected,USize.toNat_ofNat_of_lt' fit,List.append_nil]
+    rw [List.take_of_length_le (by cases a; simp [unpack,ByteArray.size])]
+  · rfl
+
+#guard show Bool from Id.run do
+  let bytes := List.range 513 |>.map Nat.toUInt8
+  return unpackBytes (packBytes bytes) == bytes && unpackBytes (packBytes []) == []
+
 abbrev Trace := List (Request × Reply)
 
 -- A continuation describes all possible normal returns of one host request.
