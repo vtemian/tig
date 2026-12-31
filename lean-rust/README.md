@@ -17,7 +17,8 @@ the [same storage assumptions](../DESIGN.md).
 Use Linux, Lean 4.24.0 including `leanc`, a C compiler and Rust 1.96.0
 with Cargo. The host uses the version of libc pinned in
 [host/Cargo.lock](host/Cargo.lock). The build checks proofs before linking
-the CLI. Run `bash proof.sh` to check the Lean files independently.
+the CLI. It compiles generated C with the release options in Lean's
+`lean.mk` and disables strict aliasing for those translation units. Run `bash proof.sh` to check the Lean files independently.
 The script enables Lean 4.24 module imports for the standard-library loop
 proof in [StringLoop](StringLoop.lean). This flag only affects that proof
 file. The CLI continues to use the standard UTF-8 implementation.
@@ -65,17 +66,23 @@ set -eu
 bin="$PWD/lean-rust/target/native/tig"
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig test test-sync-errors
 python3 lean-rust/arguments.py "$bin"
+python3 lean-rust/digest.py "$bin"
+./lean-rust/transfers.sh
 python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-native.sh
 ./lean-rust/negative-recovery.sh
 ./lean-rust/negative-readback.sh
 ./lean-rust/negative-patch.sh
 ./lean-rust/negative-retention.sh
+./lean-rust/negative-log.sh
+./lean-rust/negative-root.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
     FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
 ```
 
-[Main.lean](Main.lean) calls the interpreter in [Platform.lean](Platform.lean).
+[Main.lean](Main.lean) calls the interpreter in [Transport.lean](Transport.lean).
+[transfers.sh](transfers.sh) injects interrupts, short reads and writes,
+a zero write, terminal errors and a partial receipt after publication.
 The native build links the Linux host and static Lean runtime with the
 unused libuv initializer disabled. Otherwise its startup pipe write can
 consume an injected failure intended for the CLI's first write.
@@ -99,15 +106,42 @@ a dirty bucket while keeping its validation. Recovery and the new write
 succeed. The retention proof fails and `cat` detects a missing sibling at
 the new ID. The old ID still returns the sibling's bytes.
 
-See the [Lean verification record](evidence/lean-checks.txt) for the
+[negative-log.sh](negative-log.sh) breaks the packed reader's fallback.
+It checks the proof failure and a false successful recovery when the
+footer is truncated. [negative-root.sh](negative-root.sh) drops the
+interpreter's result in `main`. Both the root proof and a malformed CLI
+invocation detect the substituted success status.
+
+See the [Lean verification record](evidence/lto-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the
 source manifest from this directory. The generated C comparison uses the
 pinned compiler and its ARM64 build environment.
 
 ```sh
-sha256sum -c evidence/lean-source.sha256
-(cd target/native && sha256sum -c ../../evidence/lean-c.sha256)
+sha256sum -c evidence/lto-source.sha256
+(cd target/native && sha256sum -c ../../evidence/lto-c.sha256)
+bash proof.sh > target/checked.log
+python3 reference.py target/checked.log ..
 ```
+
+The index checks names and dependencies against the pinned Rattle
+proof files. The [coverage map](COVERAGE.md) details the statement
+boundaries. The [earlier verification record](evidence/lean-checks.txt)
+and its manifests belong to the historical implementation.
+
+### Cross-link from Linux ARM64
+
+After `./native.sh`, use [cross-linux.sh](cross-linux.sh) to build the
+measured x86-64 version. Use the same clang and LLD 19 from the Lean
+toolchain, a cached copy of the locked libc dependency and extracted
+SDKs matching the [recorded hashes](evidence/lto-checks.txt). Point
+`TIG_X86_LEAN` to the Lean directory containing `include` and `lib`.
+Point `TIG_X86_STD` to the Rust target root containing `lib/rustlib`.
+Set `TIG_X86_WORK` to a new directory on the build host. Run
+`./cross-linux.sh` from `lean-rust/`. The script uses offline Cargo
+and optimizes the generated C at link time. It exports the executable
+`tig` alongside input, object and binary SHA-256 manifests.
+Run that binary on native x86-64 Linux.
 
 ## Native x86-64 comparison with executable Lean
 
