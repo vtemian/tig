@@ -202,6 +202,12 @@ tmpfs before the direct ID encoder. They exclude writes and disk syncs.
 
 ### Creating 1,000 virtual branches
 
+With the [direct ID encoder](evidence/direct-refs.txt), the same
+two binaries used in the final 100-writer series took **29.317 s in Rattle
+and 37.696 s in Lean** on average. Creating branches sequentially took
+28.58% longer in Lean. Window times in order were 29.168 s (Rattle),
+36.379 and 39.014 s (Lean), then 29.466 s (Rattle).
+
 The [packed reader run](evidence/packed-refs.txt) took 29.101 and
 29.518 seconds in Rattle, 42.295 and 41.829 seconds in Lean. The ratio
 of means was 1.435. This comparison predates the release flags, grouped
