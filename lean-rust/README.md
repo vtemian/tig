@@ -67,6 +67,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-recovery.sh
 ./lean-rust/negative-readback.sh
 ./lean-rust/negative-patch.sh
+./lean-rust/negative-retention.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
     FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0 burst refs
 ```
@@ -90,6 +91,10 @@ historical binary payload.
 [negative-patch.sh](negative-patch.sh) adds a spurious byte before hashing
 each payload in a test build. The store passes recovery, but the staging
 proof and exact `put` and `snapshot` readback checks reject the change.
+[negative-retention.sh](negative-retention.sh) drops prior entries from
+a dirty bucket while keeping its validation. Recovery and the new write
+succeed. The retention proof fails and `cat` detects a missing sibling at
+the new ID. The old ID still returns the sibling's bytes.
 
 See the [Lean verification record](evidence/lean-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the

@@ -9,8 +9,8 @@ The reference is [Tig at 30bfc70](https://github.com/vtemian/tig/tree/30bfc7067b
 Its `src`, `proofs` and `specs` trees match the recorded Rattle build at `674f1bb`.
 All 11 source modules have corresponding executable behavior. That is a
 different claim from proving equivalence to every reference contract.
-The proofs below concern the Lean implementation. No checker has compared
-the two languages' semantics universally.
+The proofs below concern the Lean implementation. There is no general cross-language
+equivalence theorem. In particular, proof counts do not measure coverage.
 
 ## Executable code
 
@@ -32,19 +32,54 @@ give each group a blanket verdict.
 
 | Reference modules | Checked Lean statements and limits |
 | --- | --- |
-| Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Guarantee](Guarantee.lean) proves `entry` for every normal `Script.Runs program` trace, including argv validation, command dispatch, delivery and conflict safety. `after_close` locates the last directory close before reporting. `broken_stdout` allows status 1 after successful publication. Host requests for reading or writing a buffer are single trace events. |
-| Failures, Record | [Exit](Exit.lean) proves `conflict_exit` for arbitrary replies, even stderr failure. There is no create, unlink or rename in a status 3 trace. [Guard](Guard.lean) binds the CLI flag to the approved result. The full phase-by-phase explanation of every rejected request, including every diagnostic precedence rule, remains open. |
+| Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Program](Program.lean) connects the full argv trace, four possible exit codes, conflicts and interrupted writes. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. The silent `check-codec` success currently has an executable check, plus proofs of its decoder rules. |
+| Failures, Record | [Cause](Cause.lean) derives the cause of status 3. [Usage](Usage.lean) distinguishes invalid commands from operational errors. [Attempt](Attempt.lean) separates a failed open, read or close from a successful probe. See [Failure and conflict](#failure-and-conflict). |
 | Hash, Invariants, Slots | `blocks_stream`, `SHA.aligned`, `SHA.streaming`, `SHA.width`, `address_length`, `slot_prefix` give the block/byte relation, alignment, widths and key prefix. The SHA constants and compression equations are reviewed and tested against external vectors. No formal FIPS equivalence or collision-resistance claim. |
-| RoundTrip, Rejection, LogCodec, Seals | [Canonical](Canonical.lean), [CanonicalObjects](CanonicalObjects.lean), [CanonicalLog](CanonicalLog.lean) prove byte-exact reconstruction on acceptance. `seal_bound` checks each stamp. `log_canonical` requires a nonempty log. Forward round trips assume the stated `Fits`, `Ordered` and `Encodable` predicates. JSON proofs cover duplicate precedence and ordering, with parsing details exercised by tests. |
+| RoundTrip, Rejection, LogCodec, Seals | [Canonical](Canonical.lean), [CanonicalObjects](CanonicalObjects.lean) and [CanonicalLog](CanonicalLog.lean) reconstruct accepted bytes. [Rejection](Rejection.lean) excludes every proper prefix of a singleton bucket, duplicate or decreasing pairs, a missing first parent and a trailing zero on a singleton root. Forward round trips require the stated framing and ordering predicates. `patch_error` and `duplicate_first` bound JSON diagnostics. |
 | Storage, Authorize, Journal, Disk, Crash, Lib | `authorized`, `accepted`, `parent`, `Proposal.replayable`, `Proposal.other`, `Proposal.guarded` bind proposals to accepted histories, CAS, parents and guards. [History](History.lean) orders prior publications. [Reopen](Reopen.lean) derives immutability on fresh replay. `reopened_noABA` uses that result for stale retries. The physical storage model is conditional. |
 | Access, Parents, Projection, Namespace, Layers, Realize | [ReadTrace](ReadTrace.lean) relates successful locked reads to the pure file model. `attach_exact` and `opened` tie each decoded row and target to the same files. Lean uses full names throughout, with no cross-session numeric identifiers to renumber. |
-| Graph, Recovery, Readability, Reachable | [Audit](Audit.lean) and [Readability](Readability.lean) prove both directions of `Probe.real_audit_iff`. [FreshView](FreshView.lean) extends this through `openView`, including cache hits. See [Fresh recovery](#fresh-recovery). A complete characterization of failed scan prefixes remains open. |
+| Graph, Recovery, Readability, Reachable | [Audit](Audit.lean) and [Readability](Readability.lean) prove both directions of `Probe.real_audit_iff`. [FreshView](FreshView.lean) extends this through `openView`, including cache hits. [Reply](Reply.lean) connects recovery to reporting. See [Fresh recovery](#fresh-recovery). |
 | Files, Immutability, Reservation, BatchKeys, Batch, BucketBatch, TreeBatch | [Reservation](Reservation.lean) proves `reserved`, `keep_old`, `batch_fresh` and freshness for each writer. Existing contents survive any subset of the batch. [Materialize](Materialize.lean) proves `Fresh.grows` for nested subsets even under reordering, and `flush_snapshot` authenticates a staged target after installation. `bucket_equal` and `snapshot_equal` use injectivity of UTF-8 and objects shorter than 2⁶⁴ bytes. `fork_shared` gives an empty object batch. `absent_only` requires ENOENT on open. |
 | Links, Closure, TreeOrigin, Assembly | [Links](Links.lean) proves `snapshot_link`, `bucket_link`, `prepare_link`, `edit_origin` and `checked_blobs`. Accepted roots encode the requested ordered parents and tree bytes under the explicit string bounds. [Closure](Closure.lean) covers dirty and retained buckets. [Publication](Publication.lean) covers init, fork, patch and merge. |
-| Preparation, Retention, PathEffects, Query, Payloads, Contents, Flatten | `patch_stale` rejects before parsing. `set_effect` and `all_effects` prove changes, deletion and retention at the bucket layer. `cat_bytes` follows a published root through the exact bucket to raw data. `listing` relates sorted output to every authenticated bucket and payload. See [Patch readback](#patch-readback) for freshly opened stores. |
-| Ancestry, ThreeWay | `walk_sound`, `walk_exact`, `maximal_exact`, `sole_base` characterize accepted merge bases under the executable closure check. `plan_conflict` proves both directions of per-path divergence. `plan_effect` and `merge_origin` connect all three actual input manifests to the exact edit plan. No universal merge-success theorem. |
+| Preparation, Retention, PathEffects, Query, Payloads, Contents, Flatten | [Retention](Retention.lean) preserves previous entries even in a dirty bucket. [EveryPath](EveryPath.lean) covers arbitrary paths. [Manifest](Manifest.lean) relates listing membership, lookup and payloads to their authenticated sources. See [Readback after restart](#readback-after-restart). |
+| Ancestry, ThreeWay | [Parents](Parents.lean) derives both-parent order, `base_exact` and `base_refused` from a successful open. [ThreeWay](ThreeWay.lean) connects the actual three inputs and resulting edits to the merged payload at every path. Success still requires the operations to complete. |
 | Extension, Renaming, Correspondence, Restart, Continuity | `log_extension` and `Proposal.preceding` preserve the framed prefix. [Durability](Durability.lean) models the durable and visible journals separately. `continuous` covers arbitrary finite cuts and either restart outcome, including a later writer syncing a previously visible journal. |
-| Durability, Barriers, Reopen, Visibility, Transactions, InFlight | `Step.acknowledged`, `Step.interrupted`, `Step.barriers`, `classify`, `transact_ok` and `no_lost_receipt` connect installation traces, cuts and successful replies to retention and a first-parent chain. [Restart](Restart.lean) extends this to the durable object set. |
+| Durability, Barriers, Reopen, Visibility, Transactions, InFlight | [Cut](Cut.lean), [Interrupted](Interrupted.lean) and [InFlight](InFlight.lean) identify the actual stopped installation. `no_lost_receipt` and [Retry](Retry.lean) preserve acknowledged history. [Restart](Restart.lean) tracks durable objects. |
+
+## Failure and conflict
+
+For any returning trace of `program`, `program_conflict` proves that status
+3 means there was no create, unlink or rename request. It extracts the
+validated argv, command, input, directory, lock, planner trace, close and
+stderr request. The stderr write need not succeed.
+
+With consistent filenames and reads through the first failed operation
+(`Probe.Names` and `Probe.Attempt`), this trace must have finished all
+planner reads. The reopened view and a specific reason follow from it.
+
+* A branch name already exists after successful loading of its proposed target.
+* An edit or merge used a valid expected ID that differs from the current
+  head, including a missing ref.
+* The merge has an unpublished endpoint or lacks a unique maximal common ancestor.
+* Some path differs on both sides from the base and the two results disagree.
+* The required ID differs from the staged result. `WrongCandidate` keeps
+  the root, prefetch, rebuild, bucket fold, validation and actual encoded ID.
+
+In the other direction, `wrong_guard_refused` starts with a successful
+unguarded plan on the same files. `Ready.stale_commands` starts with a
+completed installation and permits further admitted sessions, even if
+the old bytes reappear. Both show exactly where the CLI returns 3 or an
+earlier input, attachment or file I/O failure returns 1.
+
+`Command.finished` covers every returning repository invocation, including
+an unsuccessful final sync and a lost stdout after a complete installation.
+`program_cut` covers interruptions between host replies, including before
+the first one. When a file installation occurs, `CommandCut` locates the
+locked read and the actual proposal. `Prepared.cut` identifies the observed
+successful step prefix and optional failure and cleanup. `Ready.in_flight`
+relates this prefix to a modeled storage cut. `uncertain_visible` puts a
+failed final directory sync after the journal rename. The old durable
+version may still be selected on restart.
 
 ## Fresh recovery
 
@@ -77,27 +112,40 @@ the recovery answer once the host supplies either selected journal
 encoding and the durable objects. The induction consumes certificates
 for later proposals. It does not record every writer's syscall trace.
 
-## Patch readback
+## Readback after restart
 
-[PatchCLI](PatchCLI.lean) links the executable `put`, `rm` and `snapshot`
-dispatch to `EditCommand.readback`. For a successful internal writer
-result, every touched path queried at the returned ID after later
-modeled sessions yields the exact decoded bytes or `unknown key` on
-deletion. No earlier successful `cat` is required.
+[Responses](Responses.lean) traces status 0 to a delivered answer or
+the exact writer receipt. `Prepared.certificate` turns evidence about
+the actual plan into readiness, admission and a recoverable publication
+under the storage and encoding hypotheses. [Reply](Reply.lean) also
+covers errors opening the store and failure to deliver output.
 
-* [Payload](Payload.lean) tracks binary data through staging and checks
-  distinct keys in the rebuilt buckets, including shared slots.
-* [Placement](Placement.lean) proves `edit_effect` through the save fold,
-  removal of empty buckets, sorting and the final authenticated snapshot.
-* [FirstRead](FirstRead.lean) proves `patch_after_restart` under the
-  recovery and codec assumptions above. `acknowledged_readback` also
-  preserves previously readable bytes for other admitted publication types.
+[SameRestart](SameRestart.lean) fixes one file map and one freshly
+opened view after any finite sequence of admitted later sessions.
 
-The writer result is the success of `finish` before stdout. The later
-result is the `cat` plan's answer, also before stdout. Reads must be
-stable. JSON semantics come from the executable `parsePatch`. Independent
-JSON conformance, a general proof for untouched paths across the entire
-CLI and delivery of bytes to the caller remain outside this theorem.
+* `patch_readback` covers every path after `put`, `rm` or `snapshot`.
+  Touched paths give the supplied bytes or absence. An untouched path
+  has the same answer at the parent and result IDs. This includes an
+  empty patch and neighboring paths that share the changed bucket.
+* `merge_readback` reads the unique base, both parents and the result
+  from that same restarted store. At each path, the four optional byte
+  values satisfy `mergeData`. Missing files and empty payloads differ.
+
+Each `Readback` includes the planner answer and `Reports`, which relates
+a subsequent CLI trace to that answer when the reads are stable.
+The writer premise is the result of `finish` before stdout. The reader
+may fail to attach or deliver its answer. Theorems about bytes refer to
+the data submitted for output, without assuming that a failing write
+delivered all of it.
+
+## Remaining proof work
+
+The current obligations include strict ordering and uniqueness of every
+flattened listing, the ordering and latest value of each recovered ref,
+and a proof of unconditional silent success of `check-codec`. More generally,
+error proofs use the actual parser and planner. They do not compare every
+nested diagnostic precedence rule to an independent Rattle specification.
+There is no independent JSON grammar conformance proof.
 
 ## Trust and verification
 
@@ -121,4 +169,4 @@ CLI and delivery of bytes to the caller remain outside this theorem.
   inventory and prints dependencies of the principal theorems. The
   [negative controls](README.md#check-the-executable-and-its-proofs)
   exercise guard enforcement, historical recovery, crash assumptions,
-  ID selection and payload integrity.
+  ID selection, payload integrity and retention of untouched siblings.
