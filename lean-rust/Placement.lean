@@ -102,21 +102,25 @@ private theorem sorted_lookup {tree : Entries} (valid : Checked true "" (sortedB
     exact List.lookup_eq_none_iff.mpr fun p mem =>
       List.lookup_eq_none_iff.mp hit p (List.mem_mergeSort.mp mem)
 
-theorem edit_effect {f v name expected incoming g batch changes p path value}
+theorem edit_from_slots {f v name expected incoming g batch changes p path value}
     (fresh : Fresh f batch) (parent : TreeBacked f expected)
     (ok : Probe.inspect f (View.edit v name expected incoming g batch changes) = .ok p)
     (inj : Function.Injective utf8) (limit : BoundedObjects (overlay f p.batch))
-    (uniqueKeys : (changes.map Prod.fst).Nodup) (mem : (path,value) ∈ changes) :
+    (slots : ∀ s inputs dirty, Probe.inspect f (v.root expected) = .ok s →
+      Probe.inspect f (changes.foldlM (prefetch s.tree batch) []) = .ok inputs →
+      rebuild s.tree inputs changes = .ok dirty →
+      (∀ part ∈ dirty, slot path = part.1 → Effect part.2 path value) ∧
+        (slot path ∉ dirty.map Prod.fst → Located (overlay f batch) s.tree path value)) :
     Located (overlay f p.batch) p.target.tree path value := by
   unfold View.edit at ok
   obtain ⟨s,root,h⟩ := Probe.sequence ok
   have start := staged_parent fresh parent root
-  obtain ⟨_,_,h⟩ := Probe.sequence h
+  obtain ⟨inputs,pre,h⟩ := Probe.sequence h
   obtain ⟨dirty,rebuilt,h⟩ := Probe.sequence h
   rw [Probe.inspect_lift] at rebuilt
-  obtain ⟨touched,all⟩ := rebuilt_values uniqueKeys mem rebuilt
+  obtain ⟨all,prior⟩ := slots s inputs dirty root pre rebuilt
   obtain ⟨⟨tree,b⟩,fold,h⟩ := Probe.sequence h
-  have placed := fold_effect start fold all (fun no => False.elim (no touched))
+  have placed := fold_effect start fold all prior
   obtain ⟨_,_,h⟩ := Probe.sequence h
   obtain ⟨⟨key,result⟩,put,h⟩ := Probe.sequence h
   dsimp only at h
@@ -129,5 +133,16 @@ theorem edit_effect {f v name expected incoming g batch changes p path value}
     have same := snapshot_equal inj (obj.unique disk) (obj.flush.size limit)
     rw [same] at checked ⊢
     exact placed.move (final.grows more) (sorted_lookup checked _)
+
+theorem edit_effect {f v name expected incoming g batch changes p path value}
+    (fresh : Fresh f batch) (parent : TreeBacked f expected)
+    (ok : Probe.inspect f (View.edit v name expected incoming g batch changes) = .ok p)
+    (inj : Function.Injective utf8) (limit : BoundedObjects (overlay f p.batch))
+    (uniqueKeys : (changes.map Prod.fst).Nodup) (mem : (path,value) ∈ changes) :
+    Located (overlay f p.batch) p.target.tree path value := by
+  apply edit_from_slots fresh parent ok inj limit
+  intro s inputs dirty _ _ rebuilt
+  obtain ⟨touched,all⟩ := rebuilt_values uniqueKeys mem rebuilt
+  exact ⟨all,fun no => False.elim (no touched)⟩
 
 end Tig

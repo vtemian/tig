@@ -57,7 +57,7 @@ private theorem mapped {α β} {f : α → Result β} {xs ys} {a}
       exact ⟨b,List.mem_cons_of_mem _ h,e⟩
 
 private theorem source {α β} {f : α → Result β} {xs ys} {b}
-    (ok : List.mapM f xs = .ok ys) (mem : b ∈ ys) : ∃ a, f a = .ok b := by
+    (ok : List.mapM f xs = .ok ys) (mem : b ∈ ys) : ∃ a ∈ xs, f a = .ok b := by
   induction xs generalizing ys with
   | nil => cases ok; contradiction
   | cons x tail ih =>
@@ -66,8 +66,9 @@ private theorem source {α β} {f : α → Result β} {xs ys} {b}
     obtain ⟨bs,more,done⟩ := unpack rest
     cases done
     rcases List.mem_cons.mp mem with rfl | inside
-    · exact ⟨x,one⟩
-    · exact ih more inside
+    · exact ⟨x,.head _,one⟩
+    · obtain ⟨a,mem,h⟩ := ih more inside
+      exact ⟨a,List.mem_cons_of_mem _ mem,h⟩
 
 def Effect (items : Entries) (path : String) : Option String → Prop
   | some id => (path,id) ∈ items
@@ -98,7 +99,7 @@ theorem rebuilt_values {tree inputs changes dirty path id}
       cases eq
       exact List.mem_map.mpr ⟨_,h,rfl⟩
     · intro part inside same
-      obtain ⟨base,applyOK⟩ := source done inside
+      obtain ⟨base,_,applyOK⟩ := source done inside
       obtain ⟨entries,applied,eq⟩ := unpack applyOK
       cases eq
       let edits := changes.filter fun e => slot e.1 == base.1
@@ -115,5 +116,41 @@ theorem rebuilt_values {tree inputs changes dirty path id}
       | none =>
         intro item found
         exact bne_iff_ne.mp (List.lookup_eq_none_iff.mp effect item (List.mem_mergeSort.mp found))
+
+-- The reconstruction reads the old slot before applying only its own edits.
+-- If no edit names path, sorting cannot change its value or its absence.
+theorem rebuilt_retains {tree inputs changes dirty path id}
+    (untouched : path ∉ List.map Prod.fst changes)
+    (prior : ∀ items, original tree inputs (slot path) = .ok items → items.lookup path = id)
+    (ok : rebuild tree inputs changes = .ok dirty) :
+    ∀ part ∈ dirty, slot path = part.1 → Effect part.2 path id := by
+  unfold rebuild at ok
+  split at ok
+  · contradiction
+  · simp only [pure_bind] at ok
+    obtain ⟨originals,read,done⟩ := unpack ok
+    intro part inside same
+    obtain ⟨base,member,applyOK⟩ := source done inside
+    obtain ⟨entries,applied,eq⟩ := unpack applyOK
+    cases eq
+    obtain ⟨tag,_,found⟩ := source read member
+    obtain ⟨items,orig,eq⟩ := unpack found
+    cases eq
+    change slot path = tag at same
+    subst tag
+    let edits := changes.filter fun e => slot e.1 == slot path
+    have absent : edits.reverse.lookup path = none := by
+      apply List.lookup_eq_none_iff.mpr
+      intro kv mem
+      exact bne_iff_ne.mpr fun eq => untouched
+        (List.mem_map.mpr ⟨kv,(List.mem_filter.mp (List.mem_reverse.mp mem)).1,eq.symm⟩)
+    have effect : entries.lookup path = id := by
+      rw [all_effects applied,absent]
+      exact prior items orig
+    cases id with
+    | some key => exact List.mem_mergeSort.mpr (lookup_member effect)
+    | none =>
+      intro item mem
+      exact bne_iff_ne.mp (List.lookup_eq_none_iff.mp effect item (List.mem_mergeSort.mp mem))
 
 end Tig
