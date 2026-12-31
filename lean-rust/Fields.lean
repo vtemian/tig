@@ -1,4 +1,5 @@
 import Stream
+import Hex
 
 namespace Tig.Packed
 
