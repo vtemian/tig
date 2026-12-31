@@ -1,3 +1,4 @@
+import Std.Data.TreeMap.Lemmas
 import Objects
 
 namespace Tig
