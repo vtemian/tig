@@ -1,6 +1,6 @@
 Tig 1 executable Lean with Rust host
-Updated proof, test and runtime source 78b1585a4baa53b1c06ba8d129c8e1482f0b9350
-Tree f807f47ca70d39bfbc4505d921b39d7d92ba01bd
+Verified proof, test and runtime source e46487e826162cad31845602b0c56d6cc30d40e4
+Tree 85c21f9b3d285897d4fcd06fb5193d2cf8da2bfa
 Original runtime and cross build a60d813bbd073b657cbb99cfba1f2233e47bf25f
 Original tree ddd4051b1869cde78e8f5583c1042206e63aeaaf
 lean-source.sha256 is relative to lean-rust. lean-c.sha256 is relative to target/native.
@@ -25,7 +25,37 @@ Rattle source revision from evidence/current 674f1bbb2ac09cfc598e86b26c9765afb62
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  kernel
 99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
 
-Fresh recovery and patch proofs, job tig-lean-a81f-2301/recheck, Spark Linux aarch64
+Current proof check, job tig-lean-a81f-1021/seal2, Spark Linux aarch64
+2026-12-31 UTC. Exit 0. Single CPU at idle priority after capacity admission.
+bash proof.sh started from an empty output directory. The inventory includes 19 Lean runtime
+files, 57 proof modules and Kernel.lean. All passed with warnings as errors. Of 98 manifest
+inputs, the other 21 cover the host, toolchain pin, scripts, tests and profiling harness.
+StringLoop.lean alone uses -Dexperimental.module=true for imports from Init.Data.String.Extra.
+The 188 dependency reports mention only propext, Classical.choice and Quot.sound.
+Examples include program_conflict, program_cut, Command.usage, Ready.stale_commands,
+Prepared.certified, merge_readback, patch_readback, listing_shape, recover_latest and cli_codec.
+The runtime source, host and CLI test inputs matched the build below. The proof inventory
+and build-time proof check in modules.sh changed. All 19 generated C files, the ARM64
+ELF and its silent check-codec invocation were rechecked against that build.
+
+Native build and tests, job tig-lean-a81f-1021/final, Spark Linux aarch64
+Source dabca378d9a91ab9852070f8947a3000e2b6d422
+Tree d733038a9985af39182a50fc7a2de409c9b5c022
+2026-12-31 UTC. Exit 0. Fresh proof.sh and native.sh, offline Cargo, single CPU at idle priority.
+The C and ARM64 ELF hashes matched the original builds. The updated Patch.lean contains
+proof aliases for the private parser. It still generates the original Patch.c.
+arguments.py and make -j1 TIG_KERNEL=<absolute ELF> TIG_RUNNER= ENGINES=tig test test-sync-errors
+passed using the unmodified Makefile and bench.mk from 30bfc70 below. All five disposable
+negative controls passed. The first four test ELF hashes matched the previous run below.
+6dccf2f3ff4ac4aa8942ff5d0fbb507a32718bf26c8d385f7a3401612430e0eb  negative-retention.sh
+    Dropping the untouched f40 entry during a shared-slot f21 edit passes recovery.
+    The parent_lookup proof fails and the unchanged cat reader detects the missing sibling.
+The x86-64 ELF was not rebuilt for these proof additions. The pinned earlier build used
+the same generated C and host. See ../REPLAY.md for the native CPU investigation.
+
+Earlier recovery and patch proofs, job tig-lean-a81f-2301/recheck, Spark Linux aarch64
+Source 78b1585a4baa53b1c06ba8d129c8e1482f0b9350
+Tree f807f47ca70d39bfbc4505d921b39d7d92ba01bd
 2026-12-30 UTC. Exit 0. Single-thread Lean and Cargo, idle scheduling, no network for Cargo.
 Independent proof.sh and native.sh both passed with warnings as errors. The 59 recorded inputs
 include 19 runtime Lean modules, 24 proof modules, the separate Kernel.lean and build/test inputs.
