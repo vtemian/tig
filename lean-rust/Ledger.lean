@@ -55,6 +55,32 @@ theorem root_exact (hint : Option Template) (key : String) :
       by_cases good : address (unpack a) = key <;>
         simp [addressBytes,decode_exact,good,Probe.thenDo,verified,Probe.lift,Pure.pure]
 
+-- Planner reads outside the replay cache must still authenticate the
+-- file on each access. Staged snapshots take precedence over disk.
+def loadRoot (batch : Batch) (key : String) : Probe Snapshot :=
+  if !hexWord 64 key then .fail "invalid object ID"
+  else match batch.lookup key with
+    | none => root none key
+    | some data => do
+      let bytes ← Probe.lift (verified key data)
+      .lift (decode (pack bytes) none)
+
+@[csimp] theorem compiled_load : loadSnapshot = loadRoot := by
+  funext batch key
+  unfold loadRoot loadSnapshot loadObject fetch probeFile
+  split
+  · rfl
+  · next valid =>
+    cases found : batch.lookup key with
+    | none =>
+      rw [root_exact]
+      unfold loadSnapshot loadObject fetch probeFile
+      rw [if_neg valid]
+      rfl
+    | some data =>
+      simp only [decode_exact,unpack_pack]
+      rfl
+
 -- Keep one nonempty parent template, independent of history length.
 -- Different lineages and malformed inputs retain the original decoder.
 private def remember (hint : Option Template) (id : String) (s : Snapshot) :=

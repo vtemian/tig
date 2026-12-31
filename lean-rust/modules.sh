@@ -72,6 +72,7 @@ import Segments
 import LogReader
 import Listed
 import Projection
+#print axioms Tig.Packed.compiled_load
 #print axioms Tig.Packed.logAt_exact
 #print axioms Tig.Packed.compiled_open
 #print axioms Tig.Prepared.consequence

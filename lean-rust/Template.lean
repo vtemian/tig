@@ -1,4 +1,4 @@
-import Objects
+import Segments
 import Span
 
 namespace Tig.Packed
@@ -94,8 +94,28 @@ private def tryChild (a : ByteArray) (t : Template) :
         exact snapshot_exact _ t.fields.1 t.fields.2 t.shape valid⟩
   else none
 
+-- The first snapshot of a lineage has no template. Validate its
+-- parents and every slot using the same short-field cursor as buckets.
+private def trySnapshot (a : ByteArray) :
+    Option { s : Snapshot // readSnapshot (unpack a) = .ok s } := do
+  let header := pack (tagged "snapshot" [])
+  if h : matchesAt a 0 header then
+    let x ← segment a header.size
+    let y ← segment a x.next
+    if ok : parentsOK x.value y.value then
+      let ⟨es,wire,order⟩ ← entriesAt a true "" y.next (a.size+1)
+      some ⟨⟨x.value,y.value,es⟩,by
+        have bytes := matched h
+        rw [Nat.zero_add,x.wire,y.wire,wire] at bytes
+        have eq : unpack a = snapshot ⟨x.value,y.value,es⟩ := by
+          simpa [suffix,header,snapshot,tagged] using bytes
+        rw [eq]
+        exact snapshot_exact _ x.fits y.fits ok order⟩
+    else none
+  else none
+
 def decode (a : ByteArray) (hint : Option Template) : Result Snapshot :=
-  match hint.bind (tryChild a) with
+  match (hint.bind (tryChild a)).orElse (fun _ => trySnapshot a) with
   | some s => .ok s.val
   | none => readSnapshot (unpack a)
 
@@ -116,6 +136,9 @@ theorem decode_exact (a : ByteArray) (hint : Option Template) :
   return match template id base with
   | none => false
   | some t =>
+    ((trySnapshot (pack wire)).map Subtype.val == some child) &&
+    (trySnapshot (pack wire.dropLast)).isNone &&
+    (trySnapshot (pack (wire ++ [0]))).isNone &&
     ((tryChild (pack wire) t).map Subtype.val == some child) &&
     (tryChild (pack (wire ++ [0])) t).isNone &&
     (tryChild (pack (wire.dropLast)) t).isNone &&
