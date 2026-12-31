@@ -31,7 +31,7 @@ private theorem extend_text {xs tail s} (ok : text xs = .ok (s,tail)) (more : By
   obtain ⟨bound,decode⟩ := decoded_fits ok
   rw [text_inverse ok,List.append_assoc,text_exact _ _ bound decode]
 
-private theorem result_step {α β} {x : Result α} {k : α → Result β} {b}
+theorem result_step {α β} {x : Result α} {k : α → Result β} {b}
     (h : (x >>= k) = .ok b) : ∃ a, x = .ok a ∧ k a = .ok b := by
   cases x with
   | error => contradiction
