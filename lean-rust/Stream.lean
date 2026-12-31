@@ -3,19 +3,50 @@ import Span
 namespace Tig.Packed
 open SHA
 
+private theorem index (i : USize) (j : Fin 64) (fit : i.toNat+64 ≤ USize.size) :
+    (i + USize.ofNat j.val).toNat = i.toNat + j.val := by
+  rw [USize.toNat_add,USize.toNat_ofNat_of_lt_32 (by omega)]
+  exact Nat.mod_eq_of_lt (by change _ < USize.size; omega)
+
+-- Keep shift counts and word offsets immediate. Only enter the unboxed
+-- loop for a block whose last byte fits in the native index type.
+set_option compiler.extract_closed false in
+private def nativeBlock (a : ByteArray) (i : USize) (s : State)
+    (full : i.toNat+64 ≤ a.size) (fit : i.toNat+64 ≤ USize.size) :=
+  compressWith s fun j =>
+    (a.uget (i + USize.ofNat j.val) (by rw [index i j fit]; omega)).toUInt32
+
+private theorem native_exact (a : ByteArray) (i : USize) (s : State)
+    (full : i.toNat+64 ≤ a.size) (fit : i.toNat+64 ≤ USize.size) :
+    nativeBlock a i s full fit = compressWith s fun j =>
+      (a.get (i.toNat+j.val) (by omega)).toUInt32 := by
+  apply congrArg (compressWith s)
+  funext j
+  change (a.get (i + USize.ofNat j.val).toNat (by rw [index i j fit]; omega)).toUInt32 = _
+  simp only [index i j fit]
+
 private def blockAt (a : ByteArray) (i : Nat) (full : i+64 ≤ a.size) (s : State) :=
-  compressWith s fun j => (a.get (i+j.val) (by omega)).toUInt32
+  if fit : i+64 ≤ USize.size then
+    have eq := USize.toNat_ofNat_of_lt' (n := i) (by omega)
+    nativeBlock a (USize.ofNat i) s (by rwa [eq]) (by rwa [eq])
+  else compress s ((suffix a i).take 64)
 
 theorem block_exact (a : ByteArray) (i : Nat) (full : i+64 ≤ a.size) (s : State) :
     blockAt a i full s = compress s ((suffix a i).take 64) := by
-  unfold blockAt compress
-  apply congrArg (compressWith s)
-  funext j
-  have within : i + j.val < (unpack a).length := by rw [length]; omega
-  simp only [suffix, List.getElem?_toArray,List.getElem?_take,j.isLt,
-    ↓reduceIte,List.getElem?_drop,List.getElem?_eq_getElem within,Option.getD_some]
-  cases a
-  rfl
+  unfold blockAt
+  split
+  case isFalse => rfl
+  next fit =>
+    rw [native_exact]
+    unfold compress
+    apply congrArg (compressWith s)
+    funext j
+    have within : i + j.val < (unpack a).length := by rw [length]; omega
+    simp only [suffix, List.getElem?_toArray,List.getElem?_take,j.isLt,
+      ↓reduceIte,List.getElem?_drop,List.getElem?_eq_getElem within,Option.getD_some,
+      USize.toNat_ofNat_of_lt' (n := i) (by omega)]
+    cases a
+    rfl
 
 private def padding (n : Nat) : Bytes :=
   let bits := n.toUInt64 * 8
