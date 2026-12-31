@@ -43,6 +43,7 @@ theorem merge_origin {v : View} {name expected incoming g f p}
       Probe.inspect f (v.entries shared) = .ok b ∧
       Probe.inspect f (v.entries expected) = .ok x ∧
       Probe.inspect f (v.entries incoming) = .ok y ∧
+      plan b x y = .ok edits ∧
       (∀ k, decision b x y k = some ((edits.reverse.lookup k).getD (x.lookup k))) ∧
       Probe.inspect f (v.edit name expected incoming g [] edits) = .ok p := by
   unfold View.mergeInto at ok
@@ -63,6 +64,6 @@ theorem merge_origin {v : View} {name expected incoming g f p}
     obtain ⟨y,yread,h⟩ := Probe.sequence h
     obtain ⟨edits,plan,edit⟩ := Probe.sequence h
     rw [Probe.inspect_lift] at base plan
-    exact ⟨matched,shared,b,x,y,edits,sole_base base,bread,xread,yread,plan_effect plan,edit⟩
+    exact ⟨matched,shared,b,x,y,edits,sole_base base,bread,xread,yread,plan,plan_effect plan,edit⟩
 
 end Tig
