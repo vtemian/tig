@@ -1,6 +1,8 @@
 import Publish
 import History
 import JsonOutput
+import Stream
+import Template
 
 namespace Tig
 
@@ -26,6 +28,59 @@ def attachRows (cache : Index) : List Row → Probe (List BoundRow)
       | some s => pure s
       | none => loadSnapshot [] r.next
     return (r,s) :: (← attachRows ((r.next,s)::cache) rs)
+
+namespace Packed
+
+-- Same probe, including every failure and the order of the checks.
+-- No data from a hint is trusted in place of a digest comparison.
+def root (hint : Option Template) (key : String) : Probe Snapshot :=
+  if !hexWord 64 key then .fail "invalid object ID"
+  else .read key fun
+    | none => .fail "missing object"
+    | some a =>
+      if addressBytes a = key then .lift (decode a hint)
+      else .fail "object digest mismatch"
+
+theorem root_exact (hint : Option Template) (key : String) :
+    root hint key = loadSnapshot [] key := by
+  unfold root loadSnapshot loadObject fetch probeFile
+  split
+  · rfl
+  · apply congrArg (Probe.read key)
+    funext reply
+    cases reply with
+    | none => rfl
+    | some a =>
+      by_cases good : address (unpack a) = key <;>
+        simp [addressBytes,decode_exact,good,Probe.thenDo,verified,Probe.lift,Pure.pure]
+
+-- Keep one nonempty parent template, independent of history length.
+-- Different lineages and malformed inputs retain the original decoder.
+private def remember (hint : Option Template) (id : String) (s : Snapshot) :=
+  if hint.isSome || s.tree.isEmpty then hint else template id s.tree
+
+def rows (hint : Option Template) (cache : Index) : List Row → Probe (List BoundRow)
+  | [] => .done []
+  | r :: rs => do
+    let s ← match cache.lookup r.next with
+      | some s => pure s
+      | none => root hint r.next
+    return (r,s) :: (← rows (remember hint r.next s) ((r.next,s)::cache) rs)
+
+theorem rows_exact (hint : Option Template) (cache : Index) (rs : List Row) :
+    rows hint cache rs = attachRows cache rs := by
+  induction rs generalizing hint cache with
+  | nil => rfl
+  | cons r rs ih =>
+    rw [rows,attachRows]
+    cases hit : cache.lookup r.next <;> simp only [root_exact,ih]
+
+def replayRows := rows none
+
+@[csimp] theorem compiled_rows : attachRows = replayRows :=
+  funext fun cache => funext fun rs => (rows_exact none cache rs).symm
+
+end Packed
 
 def openView : Probe View := do
   let some data ← Probe.get "journal" | .fail "missing journal"

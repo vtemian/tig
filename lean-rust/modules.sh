@@ -62,6 +62,8 @@ import Renames
 import Span
 import Template
 import Stream
+#print axioms Tig.Packed.root_exact
+#print axioms Tig.Packed.compiled_rows
 #print axioms Tig.Packed.block_exact
 #print axioms Tig.Packed.digest_exact
 #print axioms Tig.Packed.address_exact
