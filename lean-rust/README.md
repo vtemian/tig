@@ -18,6 +18,9 @@ Use Linux, Lean 4.24.0 including `leanc`, a C compiler and Rust 1.96.0
 with Cargo. The host uses the version of libc pinned in
 [host/Cargo.lock](host/Cargo.lock). The build checks proofs before linking
 the CLI. Run `bash proof.sh` to check the Lean files independently.
+The script enables Lean 4.24 module imports for the standard-library loop
+proof in [StringLoop](StringLoop.lean). This flag only affects that proof
+file. The CLI continues to use the standard UTF-8 implementation.
 
 ```sh
 set -eu

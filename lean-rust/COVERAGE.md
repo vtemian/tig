@@ -32,19 +32,37 @@ give each group a blanket verdict.
 
 | Reference modules | Checked Lean statements and limits |
 | --- | --- |
-| Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Program](Program.lean) connects the full argv trace, four possible exit codes, conflicts and interrupted writes. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. The silent `check-codec` success currently has an executable check, plus proofs of its decoder rules. |
+| Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Program](Program.lean) connects the full argv trace, four possible exit codes, conflicts and interrupted writes. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. [Diagnostic](Diagnostic.lean) proves unconditional silent success of `check-codec`. |
 | Failures, Record | [Cause](Cause.lean) derives the cause of status 3. [Usage](Usage.lean) distinguishes invalid commands from operational errors. [Attempt](Attempt.lean) separates a failed open, read or close from a successful probe. See [Failure and conflict](#failure-and-conflict). |
 | Hash, Invariants, Slots | `blocks_stream`, `SHA.aligned`, `SHA.streaming`, `SHA.width`, `address_length`, `slot_prefix` give the block/byte relation, alignment, widths and key prefix. The SHA constants and compression equations are reviewed and tested against external vectors. No formal FIPS equivalence or collision-resistance claim. |
 | RoundTrip, Rejection, LogCodec, Seals | [Canonical](Canonical.lean), [CanonicalObjects](CanonicalObjects.lean) and [CanonicalLog](CanonicalLog.lean) reconstruct accepted bytes. [Rejection](Rejection.lean) excludes every proper prefix of a singleton bucket, duplicate or decreasing pairs, a missing first parent and a trailing zero on a singleton root. Forward round trips require the stated framing and ordering predicates. `patch_error` and `duplicate_first` bound JSON diagnostics. |
 | Storage, Authorize, Journal, Disk, Crash, Lib | `authorized`, `accepted`, `parent`, `Proposal.replayable`, `Proposal.other`, `Proposal.guarded` bind proposals to accepted histories, CAS, parents and guards. [History](History.lean) orders prior publications. [Reopen](Reopen.lean) derives immutability on fresh replay. `reopened_noABA` uses that result for stale retries. The physical storage model is conditional. |
 | Access, Parents, Projection, Namespace, Layers, Realize | [ReadTrace](ReadTrace.lean) relates successful locked reads to the pure file model. `attach_exact` and `opened` tie each decoded row and target to the same files. Lean uses full names throughout, with no cross-session numeric identifiers to renumber. |
-| Graph, Recovery, Readability, Reachable | [Audit](Audit.lean) and [Readability](Readability.lean) prove both directions of `Probe.real_audit_iff`. [FreshView](FreshView.lean) extends this through `openView`, including cache hits. [Reply](Reply.lean) connects recovery to reporting. See [Fresh recovery](#fresh-recovery). |
+| Graph, Recovery, Readability, Reachable | [Audit](Audit.lean) and [Readability](Readability.lean) prove both directions of `Probe.real_audit_iff`. [FreshView](FreshView.lean) extends this through `openView`, including cache hits. [Reply](Reply.lean) connects recovery to reporting. [References](References.lean) proves that the recovered entries are strictly ordered and contain exactly the latest heads. See [Fresh recovery](#fresh-recovery). |
 | Files, Immutability, Reservation, BatchKeys, Batch, BucketBatch, TreeBatch | [Reservation](Reservation.lean) proves `reserved`, `keep_old`, `batch_fresh` and freshness for each writer. Existing contents survive any subset of the batch. [Materialize](Materialize.lean) proves `Fresh.grows` for nested subsets even under reordering, and `flush_snapshot` authenticates a staged target after installation. `bucket_equal` and `snapshot_equal` use injectivity of UTF-8 and objects shorter than 2⁶⁴ bytes. `fork_shared` gives an empty object batch. `absent_only` requires ENOENT on open. |
 | Links, Closure, TreeOrigin, Assembly | [Links](Links.lean) proves `snapshot_link`, `bucket_link`, `prepare_link`, `edit_origin` and `checked_blobs`. Accepted roots encode the requested ordered parents and tree bytes under the explicit string bounds. [Closure](Closure.lean) covers dirty and retained buckets. [Publication](Publication.lean) covers init, fork, patch and merge. |
-| Preparation, Retention, PathEffects, Query, Payloads, Contents, Flatten | [Retention](Retention.lean) preserves previous entries even in a dirty bucket. [EveryPath](EveryPath.lean) covers arbitrary paths. [Manifest](Manifest.lean) relates listing membership, lookup and payloads to their authenticated sources. See [Readback after restart](#readback-after-restart). |
+| Preparation, Retention, PathEffects, Query, Payloads, Contents, Flatten | [Retention](Retention.lean) preserves previous entries even in a dirty bucket. [EveryPath](EveryPath.lean) covers arbitrary paths. [Manifest](Manifest.lean) relates listing membership, lookup and payloads to their authenticated sources. [Flatten](Flatten.lean) proves strict order, unique paths, valid paths and IDs, and field bounds on success. See [Readback after restart](#readback-after-restart). |
 | Ancestry, ThreeWay | [Parents](Parents.lean) derives both-parent order, `base_exact` and `base_refused` from a successful open. [ThreeWay](ThreeWay.lean) connects the actual three inputs and resulting edits to the merged payload at every path. Success still requires the operations to complete. |
 | Extension, Renaming, Correspondence, Restart, Continuity | `log_extension` and `Proposal.preceding` preserve the framed prefix. [Durability](Durability.lean) models the durable and visible journals separately. `continuous` covers arbitrary finite cuts and either restart outcome, including a later writer syncing a previously visible journal. |
 | Durability, Barriers, Reopen, Visibility, Transactions, InFlight | [Cut](Cut.lean), [Interrupted](Interrupted.lean) and [InFlight](InFlight.lean) identify the actual stopped installation. `no_lost_receipt` and [Retry](Retry.lean) preserve acknowledged history. [Restart](Restart.lean) tracks durable objects. |
+
+## Strings and diagnostics
+
+[Encoding](Encoding.lean) proves that decoding any encoded Unicode scalar
+at its starting offset returns that scalar, for arbitrary surrounding bytes.
+[StringLoop](StringLoop.lean) uses Lean 4.24's module imports to examine
+the private validation and decoding loops. [Unicode](Unicode.lean) proves
+`decoded_utf8`, `utf8_injective`, `short_strings` and `names_consistent`.
+These discharge the corresponding premises of the storage proofs.
+`Prepared.certified` needs the actual prepared command, a closed prior
+graph and the object size bound. External implementations of standard
+library functions still fall under the compiler and runtime assumptions.
+
+[CodecCases](CodecCases.lean) checks the malformed byte sequences, object
+tags, framing, and sample bucket and snapshot used in `codecCheck`.
+[Diagnostic](Diagnostic.lean) proves `labels_valid` and `codec_ok` on
+the actual definitions. `cli_codec` then proves exit 0 and an empty trace
+for the selected command. No native decision procedure is used.
 
 ## Failure and conflict
 
@@ -138,14 +156,20 @@ may fail to attach or deliver its answer. Theorems about bytes refer to
 the data submitted for output, without assuming that a failing write
 delivered all of it.
 
-## Remaining proof work
+## Limits of the comparison
 
-The current obligations include strict ordering and uniqueness of every
-flattened listing, the ordering and latest value of each recovered ref,
-and a proof of unconditional silent success of `check-codec`. More generally,
-error proofs use the actual parser and planner. They do not compare every
-nested diagnostic precedence rule to an independent Rattle specification.
-There is no independent JSON grammar conformance proof.
+The table covers all 62 reference module names. It is not a mechanically
+checked correspondence between every AnTT statement and a Lean theorem.
+The implementation uses strings in place of Rattle's session-local
+indexes. Its traces model one host request per complete buffer operation.
+Rattle obligations about index renaming and individual host I/O steps
+therefore have different boundaries here.
+
+The proofs use the actual Lean parser and planner. They do not establish
+independent JSON grammar conformance or compare every nested diagnostic
+precedence rule to Rattle. Differential tests compare concrete invocations
+and repositories. Extending those observations to all possible inputs,
+files and host replies would require a cross-language refinement proof.
 
 ## Trust and verification
 
