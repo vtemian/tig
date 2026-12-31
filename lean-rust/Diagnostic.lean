@@ -18,7 +18,7 @@ private theorem path_valid : validPath "a/λ" = true := by
 
 -- Use the symbolic ID theorems instead of evaluating a digest in the
 -- prover or trusting a native decision procedure.
-theorem codec_ok : codecCheck = .ok () := by
+theorem codec_ok : codecCheck () = .ok () := by
   let data := tagged "blob" [0,255,17]
   let id := address data
   let key := "a/λ"

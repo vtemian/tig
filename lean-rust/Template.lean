@@ -107,20 +107,18 @@ theorem decode_exact (a : ByteArray) (hint : Option Template) :
   · next s _ => exact s.property.symm
   · rfl
 
-private def checkChild : Bool :=
+#guard show Bool from Id.run do
   let id := address []
   let alt := address [1]
   let base := [("00",id),("31",alt),("ff",id)]
   let child : Snapshot := ⟨id,"",[("00",id),("31",id),("ff",id)]⟩
   let wire := snapshot child
-  match template id base with
+  return match template id base with
   | none => false
   | some t =>
     ((tryChild (pack wire) t).map Subtype.val == some child) &&
     (tryChild (pack (wire ++ [0])) t).isNone &&
     (tryChild (pack (wire.dropLast)) t).isNone &&
     (tryChild (pack (snapshot ⟨id,"",base.reverse⟩)) t).isNone
-
-#guard checkChild
 
 end Tig.Packed

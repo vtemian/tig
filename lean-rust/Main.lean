@@ -50,7 +50,9 @@ def labelsOK : Bool :=
   hexWord 2 "0f" && !hexWord 2 "0F" && !hexWord 64 "00" &&
   !hexWord 64 (repeatChar 64 '/') && !hexWord 64 (repeatChar 64 'g')
 
-def codecCheck : Result Unit := do
+-- Keep the diagnostic out of the global initializers of every other command.
+set_option compiler.extract_closed false in
+@[noinline] def codecCheck (_ : Unit) : Result Unit := do
   if !labelsOK then throw "invalid identifier check"
   if (text (field [0xc0,0x80])).isOk then throw "accepted overlong UTF-8"
   if (splitField (List.replicate 8 255)).isOk then throw "invalid length"
@@ -100,9 +102,10 @@ def dispatch (path : String) (cmd : List String) : Script (Result Bytes) :=
     update (·.mergeInto name id other (some guardID))
   | _ => .done (.error "usage")
 
+set_option compiler.extract_closed false in
 def choose : List String → Script UInt32
   | [] | ["-h"] | ["--help"] => report (.ok help)
-  | ["check-codec"] => .done (if codecCheck.isOk then 0 else 1)
+  | ["check-codec"] => .done (if (codecCheck ()).isOk then 0 else 1)
   | ["sha256"] => do
     let input ← Script.call .read 0
     if input.errno != 0 then return 1
@@ -122,7 +125,7 @@ def arguments (index : UInt32) (acc : List String) : Nat → Script UInt32
 
 def program := arguments 0 [] (2^32)
 
-#guard codecCheck.isOk
+#guard (codecCheck ()).isOk
 #guard status "conflict" == 3 && status "usage" == 2 && status "missing journal" == 1
 
 end Tig

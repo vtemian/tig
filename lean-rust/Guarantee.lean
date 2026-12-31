@@ -87,7 +87,7 @@ theorem routed_three {words path cmd t} (selected : route words = some (path,cmd
 inductive Outcome (words : List String) : Trace → UInt32 → Prop where
   | help {t code} : words ∈ [[],["--help"],["-h"]] →
     Delivered (.ok Tig.help) t code → Outcome words t code
-  | codec : words = ["check-codec"] → Outcome words [] (if codecCheck.isOk then 0 else 1)
+  | codec : words = ["check-codec"] → Outcome words [] (if (codecCheck ()).isOk then 0 else 1)
   | input {r} : words = ["sha256"] → Reply.errno r ≠ 0 →
     Outcome words [(⟨.read,0,[]⟩,r)] 1
   | checksum {r t code} : words = ["sha256"] → Reply.errno r = 0 →
