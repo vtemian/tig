@@ -243,7 +243,7 @@ set -eu
 work=$(mktemp -d)
 mkdir "$work/bin" "$work/scratch"
 git archive 30bfc7067be2d1b6d45ea345d2cfe26ef1548252 Makefile bench.mk | tar xf - -C "$work"
-git archive f5c2238d2e9a4ae74533db01915cd4084c2fed34 lean-rust/compare-lean.sh \
+git archive eb7a922d81fe9b3b4e1a525749ee3383f2222c3e lean-rust/compare-lean.sh \
   lean-rust/arguments.py lean-rust/digest.py lean-rust/parity.py | tar xf - -C "$work"
 install -m 500 "${RATTLE:?}" "$work/bin/rattle"
 install -m 500 "${LEAN_TIG:?}" "$work/bin/lean"
@@ -252,6 +252,13 @@ export TMPDIR="$work/scratch"
 "$work/lean-rust/compare-lean.sh" burst
 "$work/lean-rust/compare-lean.sh" refs
 ```
+
+On a shared host, `compare-lean.sh burst 1` runs the first trial only.
+Run windows 1, 2, 3 and 4 in order under identical limits. The same
+option works for `refs`. Each window uses the unchanged Make target
+and independently verifies the fixture, receipt and object counts
+against the digest of the complete reference run. Keep every window
+and its exit status. Only a complete series supports the comparison.
 
 ## Earlier Rust CLI with generated Lean decisions
 
