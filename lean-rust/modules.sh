@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages)
 
 check_proofs() {
     local out=$1 m
@@ -67,11 +67,19 @@ import Fields
 import Hex
 import Transfers
 import Transport
+import Stages
 import Visible
 import Segments
 import LogReader
 import Listed
 import Projection
+#print axioms Tig.failed_reservation
+#print axioms Tig.failed_patch
+#print axioms Tig.failed_scan
+#print axioms Tig.failed_edit
+#print axioms Tig.patch_stage
+#print axioms Tig.merge_stage
+#print axioms Tig.failed_build
 #print axioms Tig.Packed.compiled_load
 #print axioms Tig.Packed.logAt_exact
 #print axioms Tig.Packed.compiled_open

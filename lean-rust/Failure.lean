@@ -17,7 +17,7 @@ theorem first_bad {j} (h : replay j = false) : BadRow j := by
     · obtain ⟨later,row,rest,eq,valid,wrong⟩ := ih (Bool.eq_false_iff.mpr prior)
       exact ⟨e::later,row,rest,congrArg (List.cons e) eq,valid,wrong⟩
 
-private theorem stopped {α β} {f e} {p : Probe α} {k : α → Probe β}
+theorem stopped {α β} {f e} {p : Probe α} {k : α → Probe β}
     (bad : Probe.inspect f (p >>= k) = .error e) :
     Probe.inspect f p = .error e ∨
       ∃ a, Probe.inspect f p = .ok a ∧ Probe.inspect f (k a) = .error e := by
@@ -84,11 +84,11 @@ theorem load_failure {f e} (bad : Probe.inspect f openView = .error e) : Unloade
 namespace Audit
 
 -- Every saved visited set comes from the actual successful prefix.
-def Reached {α} (f : Probe.Files) (step : Visited → α → Probe Visited)
-    (start : Visited) (xs : List α) (x : α) (state : Visited) :=
+def Reached {α σ} (f : Probe.Files) (step : σ → α → Probe σ)
+    (start : σ) (xs : List α) (x : α) (state : σ) :=
   ∃ before more, xs = before ++ x :: more ∧ Probe.inspect f (before.foldlM step start) = .ok state
 
-private theorem at_failure {α} {f e start} {step : Visited → α → Probe Visited} {xs : List α}
+theorem at_failure {α σ} {f e start} {step : σ → α → Probe σ} {xs : List α}
     (bad : Probe.inspect f (xs.foldlM step start) = .error e) :
     ∃ x state, Reached f step start xs x state ∧ Probe.inspect f (step state x) = .error e := by
   induction xs generalizing start with
