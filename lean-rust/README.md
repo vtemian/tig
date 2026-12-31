@@ -149,48 +149,66 @@ Run that binary on native x86-64 Linux.
 
 ## Native x86-64 comparison with executable Lean
 
-In two runs per engine, **100 synchronized edits took 7.87–7.99 seconds
-in Rattle and 28.23–28.26 seconds in Lean with the Rust host**. The ratio
-of mean completion times was 3.56. Both engines produced identical
-snapshot IDs for all 100 edits in every run.
+The timed workload starts 100 CLI writers on a common signal. Each
+edits a different file on its own branch of the same freshly built
+1,024 × 4,096-byte fixture. We compare the mean time until **all 100
+edits complete**. The first and fourth trials use Rattle. The middle
+two use the indicated Lean executable with the Rust host.
 
-| Engine in trial order | Branch setup (s) | Median (s) | p95 (s) | Last completion (s) |
+| Paired trials with all receipts | Rattle mean (s) | Lean mean (s) | Lean / Rattle |
+| --- | ---: | ---: | ---: |
+| [Original](evidence/lean-native-burst.txt) | 7.930 | 28.242 | 3.562 |
+| [Packed reader](evidence/packed-burst.txt) | 7.628 | 9.102 | 1.193 |
+| [Release flags](evidence/release-burst.txt) | 7.618 | 7.926 | 1.040 |
+
+The last complete comparison used release flags at `9bc5bf0`. Lean took
+4.04% longer on average. These trials do not establish parity. The later
+link-time optimized and direct ID builds have separate binary hashes.
+Attempts to time them stopped when competing work or resource pressure
+appeared. We exclude interrupted series in full. The
+[direct ID build](evidence/lto-checks.txt) passed the native correctness
+and fault tests.
+
+| Release flags in trial order | Setup (s) | p50 (s) | p95 (s) | Last completion (s) |
 | --- | ---: | ---: | ---: | ---: |
-| Rattle | 2.702 | 3.410 | 7.508 | 7.992 |
-| Lean | 4.184 | 10.353 | 26.087 | 28.227 |
-| Lean | 4.180 | 10.125 | 26.066 | 28.258 |
-| Rattle | 2.571 | 3.363 | 7.395 | 7.868 |
+| Rattle | 2.829 | 3.394 | 7.157 | 7.636 |
+| Lean | 3.094 | 3.986 | 7.698 | 8.138 |
+| Lean | 3.109 | 3.733 | 7.275 | 7.714 |
+| Rattle | 2.655 | 3.399 | 7.167 | 7.600 |
 
-Each trial used a fresh 1,024 × 4,096-byte fixture and a distinct branch
-and file per writer. Completion times start at the common release of the
-100 armed workers. They include process startup, waiting for the lock,
-replay and publication. Setup, recovery, checking that main stayed put
-and reading every receipt's data fall outside the timed interval. The
-object count rose from 1,278 to 1,578 each time. [Raw samples](evidence/lean-native-burst.txt)
-include release-relative times in microseconds, memory, CPU and worker IDs.
+Process startup, waiting for the lock, replay, object writes, journal
+publication and syncs are inside the timed interval. Setup, recovery,
+verifying main stayed put and reading each receipt's data are outside it.
+Each completed run produced the same 100 ordered snapshot IDs and grew
+from 1,278 to 1,578 objects. The logs include release-relative worker
+times in microseconds, memory observations and process CPU samples.
+Percentiles use the 50th and 95th sorted completion times.
 
-[CPU diagnosis and reproduction](REPLAY.md) separates replay, hashing
-and snapshot decoding. On the same native x86-64 host, after 100 edits,
-a read-only `head` used 332.7 ms of CPU in Lean and 20.9 ms in Rattle.
+[CPU measurements](REPLAY.md) identify repeated authentication and
+snapshot decoding under the lock as the main original costs. With 100
+prior edits, median `head` CPU dropped from 332.692 ms to 14.478 ms in
+the build with grouped snapshot reads and link-time optimization.
+Rattle used 21.146 ms in the latter run. These read-only probes ran on
+tmpfs before the direct ID encoder. They exclude writes and disk syncs.
 
 ### Creating 1,000 virtual branches
 
-Both engines recovered all 1,000 names and kept the object count at
-1,278. The branches shared one 4 MiB snapshot. Each directory grew by
-163,840 bytes (160 KiB), with a final journal size of 164,371 bytes.
-The ratio of mean elapsed times for the sequential calls was 2.02.
+The [packed reader run](evidence/packed-refs.txt) took 29.101 and
+29.518 seconds in Rattle, 42.295 and 41.829 seconds in Lean. The ratio
+of means was 1.435. This comparison predates the release flags, grouped
+snapshot reads, link-time optimization and direct ID encoder.
 
-| Native trial order | Rattle (s) | Lean (s) |
-| --- | ---: | ---: |
-| [Rattle first](evidence/lean-native-refs.txt) | 29.510 | 63.160 |
-| [Lean first](evidence/lean-native-reverse.txt) | 32.998 | 63.401 |
+Both engines recovered every name. Object count stayed at 1,278. The
+branches shared one 4 MiB snapshot, each directory grew by 163,840
+bytes (160 KiB), and the journal reached 164,371 bytes. The measurements
+include 1,000 sequential CLI calls. Recovery and checking all names ran
+after timing.
 
-The two pairs ran in separate capacity windows on the same host. The
-first log includes the start of a third trial interrupted by a competing
-job. We excluded all partial trials and ran the reverse pair separately
-with the same pinned driver and limits. Both pairs produced the same
-fixture, object count and journal length. Recovery and checking all
-branch names happened after timing.
+The [original pair](evidence/lean-native-refs.txt) and
+[reverse pair](evidence/lean-native-reverse.txt) took 29.51–33.00 s
+for Rattle and 63.16–63.40 s for the original Lean binary. Those pairs
+ran in separate windows. The first log also shows the start of an
+interrupted trial, excluded from the comparison.
 
 ### Environment and limits
 
@@ -198,8 +216,8 @@ These are short paired observations on a shared Ryzen 5 3600 running Linux.
 All trials had affinity to CPUs 4 and 5, one CPU of quota, 5 GiB RAM,
 no swap for the job, nice 19, idle I/O, CPU and I/O weights of 1 and
 a 650-task limit. Other services continued to run. The records include
-system load, pressure and cgroup throttling. The results describe these
-two specific binaries and this workload. They are separate from older
+system load, pressure and cgroup throttling. Each result describes its
+pinned pair of binaries and this workload. They are separate from older
 emulated runs, native Git comparisons and the earlier Rust CLI below.
 
 ### Reproduce the pinned comparison
@@ -207,22 +225,25 @@ emulated runs, native Git comparisons and the earlier Rust CLI below.
 Use an available x86-64 Linux host with Bash 5, GNU Make, GNU time,
 Git, Python 3, strace and util-linux. The driver requires a local disk
 with at least 14 GiB free. Use the two Linux x86-64 artifacts whose
-hashes are in the [verification record](evidence/lean-checks.txt).
+hashes are in the [verification record](evidence/lto-checks.txt).
 The Lean binary was cross-linked from the verified C on ARM64. A local
 rebuild with other tooling may produce a different hash, in which case
 the pinned comparison refuses to run.
 
 From the checkout root, provide absolute executable paths in `RATTLE`
 and `LEAN_TIG`. Use the same resource limits for each invocation.
-The reference Makefile is taken from main to include its extra fault tests.
+Use the driver from main for the reference fault tests. The default pair
+uses the direct ID encoder. To reproduce an older row, set `TIG_PAIR` to
+`original`, `packed`, `release` or `lto` and supply the matching ELF pinned
+in [compare-lean.sh](compare-lean.sh).
 
 ```sh
 set -eu
 work=$(mktemp -d)
 mkdir "$work/bin" "$work/scratch"
 git archive 30bfc7067be2d1b6d45ea345d2cfe26ef1548252 Makefile bench.mk | tar xf - -C "$work"
-git archive ea44028a06f5008edb6323cca38c6c1dfcac4be4 lean-rust/compare-lean.sh \
-  lean-rust/arguments.py lean-rust/parity.py | tar xf - -C "$work"
+git archive f5c2238d2e9a4ae74533db01915cd4084c2fed34 lean-rust/compare-lean.sh \
+  lean-rust/arguments.py lean-rust/digest.py lean-rust/parity.py | tar xf - -C "$work"
 install -m 500 "${RATTLE:?}" "$work/bin/rattle"
 install -m 500 "${LEAN_TIG:?}" "$work/bin/lean"
 export TMPDIR="$work/scratch"
