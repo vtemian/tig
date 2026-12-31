@@ -123,6 +123,21 @@ and reading every receipt's data fall outside the timed interval. The
 object count rose from 1,278 to 1,578 each time. [Raw samples](evidence/lean-native-burst.txt)
 include release-relative times in microseconds, memory, CPU and worker IDs.
 
+### Creating 1,000 virtual branches
+
+In the [completed forward pair](evidence/lean-native-refs.txt), 1,000
+sequential `branch` calls took **29.510 s in Rattle and 63.160 s in Lean**.
+Each branch named the same 4 MiB snapshot. Both runs recovered all
+1,000 names, kept the object count at 1,278 and grew the directory by
+163,840 bytes (160 KiB). The journal ended at 164,371 bytes. Branches
+shared the existing objects.
+
+This is one completed observation per engine. The third trial in the log
+was interrupted when another native job started. It has no completion time
+and is excluded. No reverse-order branch result is claimed.
+
+### Environment and limits
+
 These are short paired observations on a shared Ryzen 5 3600 running Linux.
 All trials had affinity to CPUs 4 and 5, one CPU of quota, 5 GiB RAM,
 no swap for the job, nice 19, idle I/O, CPU and I/O weights of 1 and

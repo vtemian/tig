@@ -105,3 +105,12 @@ burst2     22:05:56 to 22:10:08 UTC, exit 0. A previous admission check stopped 
            Release-relative worker times, setup and completion use microseconds.
            Rattle, Lean, Lean, Rattle. All four canonical worker and fixture records matched.
 c023f0665f7e53d2d83d9610a2239a08ae4735246799b44e3f4f84815ce48a10  lean-native-burst.txt
+
+Native branch pair, same host, binaries, driver and limits, 2026-12-31 UTC
+refs6      00:14:22 to 00:16:36 UTC. Both forward trials ended after all recovery and ID checks.
+           The driver compared the canonical records before emitting the second end marker.
+           Times for refs are nanoseconds. Both trials added 163840 bytes with no object growth.
+           The job was stopped at 00:17:55 UTC during the third trial when a native worker started.
+           Overall exit 143. Use only the first two completed trials. Earlier interrupted attempts
+           are not included. No failed or partially timed trial contributes a completion time.
+29563f1d878c06b74d49ed4da7d0d1e1993f46c66bcfb8701e40bbbc0d5053c2  lean-native-refs.txt
