@@ -67,7 +67,15 @@ trial() {
          /^setup / || /^refs / {print $3,$7}
          /^burst / {print $3,$8}' "$d/log" > "$d/ids"
     if test -f "$d/first"; then cmp "$d/first" "$d/ids"; else cp "$d/ids" "$d/first"; fi
-    sha256sum < "$d/ids"
+    # Every window must independently match the full receipts previously
+    # established by the reference binary. See evidence/packed-{burst,refs}.txt.
+    local expected
+    case "$target" in
+        burst) expected=3dc3e8f884e90029a22a357629cee8d22cdd630131471876694375b2f1eadb06 ;;
+        refs) expected=d7971001d349ab6f1efba45d7171d0fbe85f490d5a82b4d8d7abaa89f22fe54c ;;
+    esac
+    sha256sum < "$d/ids" | tee "$d/receipt"
+    grep -Fxq "$expected  -" "$d/receipt"
     record
     echo end "$engine" "$target"
 }
@@ -86,8 +94,17 @@ case "${1:-}" in
         echo "native checks passed"
         ;;
     burst|refs)
-        for engine in rattle lean lean rattle; do trial "$engine" "$1"; done
-        echo "paired $1 results match"
+        order=(rattle lean lean rattle)
+        if (( $# == 1 )); then
+            for engine in "${order[@]}"; do trial "$engine" "$1"; done
+            echo "paired $1 results match"
+        elif (( $# == 2 )) && [[ $2 =~ ^[1-4]$ ]]; then
+            trial "${order[$2-1]}" "$1"
+            echo "window $2 of 4 for $1 matches reference"
+        else
+            echo "use window 1, 2, 3 or 4 in order" >&2
+            exit 2
+        fi
         ;;
-    *) echo "usage: $0 checks|burst|refs" >&2; exit 2 ;;
+    *) echo "usage: $0 checks|burst|refs [window]" >&2; exit 2 ;;
 esac
