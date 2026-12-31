@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight)
 
 check_proofs() {
     local out=$1 m
@@ -21,6 +21,12 @@ import EveryPath
 import Manifest
 import ThreeWay
 import Parents
+import InFlight
+#print axioms Tig.Script.Runs.front
+#print axioms Tig.Step.in_flight
+#print axioms Tig.Ready.in_flight
+#print axioms Tig.visible_image
+#print axioms Tig.uncertain_visible
 #print axioms Tig.decoded_parents
 #print axioms Tig.parents_earlier
 #print axioms Tig.opened_walk
