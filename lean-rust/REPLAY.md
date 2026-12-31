@@ -3,7 +3,7 @@
 ## After optimizing the Lean reader
 
 [Native x86-64 probes](evidence/lto-replay.txt) used the
-[verified binaries](evidence/lto-checks.txt) on the same host class and
+[verified binaries at 6609aad](https://github.com/vtemian/tig/blob/6609aad/lean-rust/evidence/lto-checks.txt) on the same host class and
 limits described below. Each row is the median CPU time in milliseconds
 of four independent processes per command, alternating the two binaries
 on the same immutable image. The fixture was on a private tmpfs. The
@@ -125,6 +125,7 @@ reader keeps the tree semantics and shares validated groups within an open.
 ## Reproduce
 
 Use the [pinned x86-64 binaries](compare-lean.sh) for the first command.
+The probe above used `TIG_PAIR=lto`, before the direct ID encoder.
 Use revision `586f8756` for the historical probe and matching wrappers.
 For the ARM run use the Makefile and bench.mk from `30bfc70`, build with
 `native.sh`, then run the remaining commands from `lean-rust/`. The profile

@@ -2,24 +2,22 @@ Tig executable Lean and Rust host, SHA-256 throughout
 Job tig-lean-a81f-fast-1926, 2026-12-31 UTC
 
 Rattle main       30bfc7067be2d1b6d45ea345d2cfe26ef1548252
-Runtime build     7114109b7e38f9922e5c2e577da474cddbef2af4
-Build tree        f7469f302f563db888a7328dbb4fb73c383564bf
-Comparison driver e47793e2f51f844944b3ad08573b0a9c136d306b
-Driver tree       f328232e473e620ab359c67663720f18a8b4f2bd
-Proof check       1a481b640e4a89454db3c40b6213e36245c74b15
-Proof tree        db0167ab40039229de214696f7d7b4f23b726720
+Runtime + proofs  4e22ec4ee5e6c2abde389e12520c51a52109910a
+Build tree        c6d48c5e9d63aa31ffd530906c6ae30e194e1fce
+Comparison driver f5c2238d2e9a4ae74533db01915cd4084c2fed34
+Driver tree       6743dfaaa5609491fe5617482499289f6ea1a0a9
 
-Spark ARM64, one idle-priority core. v10 built native.sh with 28 runtime
-and 67 proof modules. v11 ran proof.sh in an empty directory, adding
-Progress.lean and its dependency reports. It checked the same runtime,
-host and generated C hashes. The other changes were proof registration,
-the correspondence map and the pinned comparator. Both exited 0.
-The manifest covers all 97 Lean sources including the earlier Kernel.lean
-emitter. Its generated Rust table is separate from the executable Lean CLI.
+Spark ARM64, one idle-priority core. v12 built native.sh with 28 runtime
+and 68 proof modules, checked the axiom lists against the Rattle index
+and emitted the earlier kernel.rs independently. The build, reference
+Makefile tests, seven negative controls and cross-link all exited 0.
+The manifest covers all 97 Lean sources. It uses the later pinned
+compare-lean.sh from the actual x86 trial. That script is the only file
+that changed between the two recorded trees. The generated Rust table
+is separate from the executable Lean CLI.
 
-a5d3082bab3d318e6808157837ab322c9b69a1fe0d86f4c159f15a12f8edc7ad  lto-source.sha256
-d3b80d6b8ece001e65f7c1c66bfb74a587b377c9c35ee41145f5774463720aea  lto-c.sha256
-7743a3d11b057e068277660d4cfdf392eb1deb8407857be020c2b2c9cee0cab9  proof.sh stdout
+f43c26d771b955833e9a04a21c6e6a1bdfe8d4a2c4b61eef859dd421fe0e02d1  lto-source.sha256
+9355b802ff2d722dbc0ef188dd10e6e9311c6bb5020f592a41ab35489ebb9987  lto-c.sha256
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  generated kernel.rs
 04943be6d61bb4dcd543f14ed81391f624c81608067e5c93cb322427715a19ae  sorted Rattle proof manifest
 
@@ -32,67 +30,66 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 7db170801729d4775347548ed5970b459844fc2f6b20798efb96f444b5b94fc3  cargo
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
-567b18b7ba2475a4dafed7de2348467a29e7e0067138fb519b2c1f8aa3a3c5bc  ARM64 tig
+b587de9fadad02e5b8312a4873e350b96c8ba1d284d24a7fed72c6c26a8d491c  ARM64 tig
 
 cross-linux.sh used the same generated C, compared file by file.
 b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  lean-4.24.0-linux.tar.zst
 c09c7c646248f14f473f5f7a029af15ee57c3a9f9bc93dfa72d9621938586b82  rust-std-1.96.0-x86_64-unknown-linux-gnu.tar.xz
-064967165f482c4b126ce8b1264b2433ed1592b8ed86d8a7c0668309505c2804  inputs.sha256
-f597d54d397e26b279dc46ccd8ee8195c60cf9741b3445d077016253a274e708  objects.sha256
+baaedff20ad9eea21fb74d2c7e6313dc2bb5dbc6f2f5360e5717d805726d15d8  inputs.sha256
+90e703c0646a841a14b1ef101b2672111d31303cbe6d9be9805d8c8aba8aeca0  objects.sha256
 ca2dfaae05eadfffb38b83f0b9dba72345e9333efa77ceb304f69b1fd72c77dc  x86-64 libtig_host.a
 
 Spark excerpts, including the seven disposable test-only ARM64 mutants
 short transfers, retries, terminal failures and lost receipt checked
 native smoke passed
+index checked for 62 reference modules and 126 linked statements
+axiom lists checked for 256 Lean declarations
 current main checks passed
 negative-native
-81b2b298ffa9041c7baeffdb12bef0c7888403e5966a6f9784e4d0cd574a3357  broken
+5a261f184f307ffe4d2f729c517b6d26a3f201a3bfd64efe6101e8e93595d67f  broken
 caught missing guard at both proof and CLI boundaries
 negative-recovery
 caught weakened readability hypothesis
 caught truncated traversal in the proof
-ff35526a0ca28064796c6c8739382fe109358164fd40784f6ba46d3973f2e41e  broken
+702d366c18d72a8fea69d304754f5a8c03ceda48d6deda6a78c6aa6eaf2e6296  broken
 caught false recovery of a missing historical blob at the CLI
 negative-readback
 caught removal of durable object retention
 caught incomplete installation after the directory barrier
-5143ff02a00c855226a33f57e81b6d820f884c426dafc0d65c579895cd8007eb  broken
+aab70ac2b72963651933cd81fc277279fa4d8850738c9e66d31ae9d9fb375bd6  broken
 caught substitution of the current tip for a historical snapshot in proof and CLI
 negative-patch
 caught the altered blob in staged_values
-ac21ea59f9d0c722e807711933937cee2432c96ebeebdf6c8474c0f73c264f1c  broken
+425d47f1b8a4b532099fe8753947e785c79f4ff2198bb4aad56baa4fcac1d8a4  broken
 caught changed put and snapshot payloads despite successful recovery
 negative-retention
-019868840bb15ed41a37e3ee221e313949c62070b4ee071d2d5aa86d199bb4ae  broken
+91200737b7592b78d6564b0ce952a85f6311be61508e818d22b142fd79a71d3f  broken
 caught a lost sibling despite successful recovery
 negative-log
-a77190168076baf2ef0035f3f1281e3b340284b1f702de3a26afbcf81dafd8f1  broken
+ce75fd80cac28a9cbeb73f5053bba479f24ea6484b0005c790b7b01ab24ccdcc  broken
 caught false empty recovery in the packed-reader proof and executable
 negative-root
-c8d9520be9488ba2a44a5c985ac86044e192f252a696805e79c55bfdc5e1556d  broken
+a93fe3861eec062e5300baff0f4b45ca84eca25521423febb9a42bad6ce1f3ac  broken
 caught a discarded interpreter exit status in the root proof and CLI
 all negative checks passed
-index checked for 62 reference modules and 125 linked statements
-axiom lists checked for 255 Lean declarations
-all proofs verified
 The index checks names and dependencies. See COVERAGE.md for assumptions.
 
-Bastion x86-64, checks10 exited 0. Both engines ran the reference
+Bastion x86-64, checks12b exited 0. Both engines ran the reference
 make test test-sync-errors. Paths below refer to the measurement directory.
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
-3a6583a805d39458208bc8e14df0a80c7ba891530d012c11395ca393e0ded7ec  bin/lean
+317337569d681dc1792fa9ba1051afcb8ee698091a7f8cb4696ee52bc4c251a1  bin/lean
 74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
 f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
 7e7be150f3db87802cb3e23f63074b8601778723c37dfca6dd37d8c6723b8f2c  lean-rust/arguments.py
 a6a0654d2eda738fa4429bb6fd9804aa1ebad6928f1527af7b311b7203ad6419  lean-rust/digest.py
 9e8e42cfe7433a235778e0fdcac6d5999b23a1e2b7f0cf07ce8ee15680fcb9c7  lean-rust/parity.py
 d0ac51f8907d98faaa9cc4f68b044e82718ad1bc35f7dcc29f8a24a66dd20cc2  lean-rust/replay.py
-6f96f1a97da9f37503f7fc5112d50561d15aff12d05fbba392870f38fd086254  lean-rust/compare-lean.sh
+5fd78b374d0afe6cfe0ffa232fa11254824573843a4adf33ed49c55f1c82c1a5  lean-rust/compare-lean.sh
 
 argv[0], 30000 words and invalid final UTF-8 checked
 sha256 checked 58 messages
-lost receipt, stale retry, guarded merge x10 -> rattle d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
-lost receipt, stale retry, guarded merge rattle -> x10 d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+lost receipt, stale retry, guarded merge x12 -> rattle d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+lost receipt, stale retry, guarded merge rattle -> x12 d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
 equal status, stdout, stderr and repository bytes 36 cases
 mixed CAS 100 writers, 1 receipt, 99 conflicts
 native checks passed
