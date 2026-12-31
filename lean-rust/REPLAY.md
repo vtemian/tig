@@ -1,4 +1,39 @@
-# Why 100 Lean writers took 3.56 times as long
+# CPU cost of reopening the journal
+
+## After optimizing the Lean reader
+
+[Native x86-64 probes](evidence/lto-replay.txt) used the
+[verified binaries](evidence/lto-checks.txt) on the same host class and
+limits described below. Each row is the median CPU time in milliseconds
+of four independent processes per command, alternating the two binaries
+on the same immutable image. The fixture was on a private tmpfs. The
+`sha256` command reads one concatenated stream with no snapshot cache.
+
+| Prior edits | Rattle head | Lean head | Rattle sha256 | Lean sha256 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 0.8800 | 3.5425 | 0.3965 | 2.6035 |
+| 25 | 6.2825 | 7.2395 | 4.2600 | 5.2075 |
+| 50 | 11.1345 | 9.4795 | 7.7925 | 6.9280 |
+| 75 | 15.9020 | 11.6845 | 11.4725 | 9.1120 |
+| 100 | 21.1455 | 14.4780 | 15.0015 | 11.2710 |
+
+Lean starts more slowly on the small history. With 100 prior edits,
+the median CPU for `head` fell from 332.692 ms in the original executable
+to 14.478 ms in this build. Rattle took 21.1455 ms in the latter run.
+This measurement omits object staging, competing writers, disk syncs
+and all edits. [The disk trials](README.md#native-x86-64-comparison-with-executable-lean)
+measure completion at 100 agents.
+
+The [reader](Ledger.lean) keeps one template per open. Each reused
+[span](Template.lean) must match its canonical bytes and incoming key.
+A changed group is revalidated. A shape mismatch can fall back to the
+ordinary decoder. A [cached hash state](Stream.lean) can skip only
+complete, equal blocks starting at byte zero. Every target still needs
+authentication. The hash and window comparisons run on packed bytes.
+[The proof map](COVERAGE.md#packed-representation-and-replay) describes
+how the substitutions are checked.
+
+## Original 3.56× slowdown
 
 The [native x86-64 burst](evidence/lean-native-burst.txt) took 28.24 s
 on average for Lean and 7.93 s for Rattle. **Each writer authenticates
@@ -13,7 +48,7 @@ has 252 slot entries. That is 1,272,600 slot entries during replay alone.
 These are visits across short-lived processes. Only 300 new objects were
 stored, and each binary returned exactly the same 100 IDs.
 
-## What was measured on x86-64
+### What was measured on x86-64 before optimization
 
 The original worker rows contain GNU time's user CPU seconds, rounded
 to hundredths per process. Their sums are 1.63 and 1.74 s for Rattle
@@ -54,7 +89,7 @@ Do not add the checksum times to the head times. The head operation already
 hashes each object. One large stdin buffer and many small file reads also
 have different allocation and padding costs.
 
-## Which Lean functions use the CPU
+### Which Lean functions used the CPU before optimization
 
 A [separate ARM64 diagnostic](evidence/replay-arm.txt) relinked the
 original Spark objects with [timing wrappers](profile.c) for selected
@@ -80,22 +115,17 @@ startup, buffer conversions outside the host calls, allocation, planner
 work and measurement overhead. These are ARM64 fractions. The x86-64
 table above uses the original uninstrumented executables.
 
-[Ledger.attachRows](Ledger.lean) deduplicates targets within one open
-and retains complete decoded trees. [loadSnapshot](Probe.lean) checks
-the digest and [readSnapshot](Objects.lean) materializes every pair.
-[Digest](Digest.lean) and [Wire](Wire.lean) process lists of bytes.
-The reference [store](https://github.com/vtemian/tig/blob/30bfc70/src/store.rt#L410)
+The original reader materialized the complete tree of each distinct
+target. Its hashing and wire code processed lists of bytes. The reference
+[store](https://github.com/vtemian/tig/blob/30bfc70/src/store.rt#L410)
 calls [summary](https://github.com/vtemian/tig/blob/30bfc70/src/codec.rt#L365),
-which validates the slots and retains parents and count. The observations
-point to byte processing and full materialization as optimization targets.
-The next experiment would compare a proved equivalent summary decoder
-and a more compact hashing input path, preserving malformed-input
-diagnostics and authentication. This investigation changes no runtime
-behavior and claims no speedup.
+which validates slots and retains parents and count. The current Lean
+reader keeps the tree semantics and shares validated groups within an open.
 
 ## Reproduce
 
 Use the [pinned x86-64 binaries](compare-lean.sh) for the first command.
+Use revision `586f8756` for the historical probe and matching wrappers.
 For the ARM run use the Makefile and bench.mk from `30bfc70`, build with
 `native.sh`, then run the remaining commands from `lean-rust/`. The profile
 requires a Linux linker with GNU wrap support and the pinned Lean ABI.
