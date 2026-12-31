@@ -70,6 +70,9 @@ import Transport
 import Segments
 import Listed
 import Projection
+#print axioms Tig.Packed.compiled_snapshot
+#print axioms Tig.Packed.compiled_seal
+#print axioms Tig.Packed.compiled_log
 #print axioms Tig.Packed.compiled_hex
 #print axioms Tig.Packed.compiled_child
 #print axioms Tig.Packed.bucketAt_exact

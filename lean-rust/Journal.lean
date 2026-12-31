@@ -28,6 +28,42 @@ def encodeRows (prior : String) : List Row → Bytes
 
 def encodeLog (rs : List Row) := magic ++ encodeRows "" rs
 
+namespace Packed
+
+def command (a : ByteArray) (r : Row) : ByteArray :=
+  emit (emit (emit a r.name) r.expected) r.next
+
+theorem command_exact (a : ByteArray) (r : Row) :
+    unpack (command a r) = unpack a ++ r.command := by
+  simp [command,emit_exact,Row.command]
+
+def eventSeal (r : Row) (prior : String) :=
+  addressOf (command (emit (pack (tagged "event" [])) prior) r)
+
+@[csimp] theorem compiled_seal : Row.seal = eventSeal := by
+  funext r prior
+  simp [eventSeal,address_exact,command_exact,emit_exact,tagged,Row.seal]
+
+private def writeRows (a : ByteArray) (prior : String) : List Row → ByteArray
+  | [] => emit (emit a "") prior
+  | r :: rs =>
+    let stamp := r.seal prior
+    writeRows (emit (command a r) stamp) stamp rs
+
+private theorem write_exact (a : ByteArray) (prior : String) (rs : List Row) :
+    unpack (writeRows a prior rs) = unpack a ++ encodeRows prior rs := by
+  induction rs generalizing a prior with
+  | nil => simp [writeRows,emit_exact,encodeRows]
+  | cons r rs ih => simp [writeRows,ih,emit_exact,command_exact,encodeRows]
+
+def logBytes (rs : List Row) := unpack (writeRows (pack magic) "" rs)
+
+@[csimp] theorem compiled_log : encodeLog = logBytes := by
+  funext rs
+  rw [logBytes,write_exact,unpack_pack,encodeLog]
+
+end Packed
+
 def verifyRow (prior : String) (r : Row) (stamp : String) : Result Unit :=
   if !(r.valid && hexWord 64 stamp) then .error "invalid event"
   else if stamp != r.seal prior then .error "event seal mismatch"

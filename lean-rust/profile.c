@@ -61,6 +61,18 @@ WRAP_TWO(Packed_decode, obj)
 WRAP_TWO(Packed_bucketAt, obj)
 WRAP_TWO(hexWord, uint8_t)
 
+// Attribute compiler substitutions to the same phase as the source
+// definition. Calls inside one compilation unit need not be wrapped.
+extern obj __real_l_Tig_Packed_logBytes(obj);
+obj __wrap_l_Tig_Packed_logBytes(obj rows) {
+    MEASURE(encodeLog, __real_l_Tig_Packed_logBytes(rows));
+}
+
+extern uint8_t __real_l_Tig_Packed_hex(obj, obj);
+uint8_t __wrap_l_Tig_Packed_hex(obj n, obj s) {
+    MEASURE(hexWord, __real_l_Tig_Packed_hex(n, s));
+}
+
 extern obj __real_l_Tig_readBucket(obj, obj);
 obj __wrap_l_Tig_readBucket(obj data, obj tag) {
     MEASURE(readBucket, __real_l_Tig_readBucket(data, tag));

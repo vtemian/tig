@@ -20,7 +20,7 @@ private instance decFits (s : String) : Decidable (Fits s) := by
 def cell (p : String × String) : Option Cell :=
   if h : hexWord 2 p.1 = true ∧ hexWord 64 p.2 = true then
     if f : Fits p.1 ∧ Fits p.2 then
-      some ⟨p.1,p.2,pack (frame p.1 ++ frame p.2),unpack_pack _,f,h⟩
+      some ⟨p.1,p.2,duo p.1 p.2,duo_exact _ _,f,h⟩
     else none
   else none
 

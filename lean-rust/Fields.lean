@@ -74,4 +74,25 @@ def fieldText (xs : Bytes) : Result (String × Bytes) :=
       simp [width,size,ne]
   · simp [width]
 
+-- Stream frames into one growing buffer. The pure format remains the
+-- specification for every caller and for the file installation proofs.
+theorem joined (a b : ByteArray) : unpack (a ++ b) = unpack a ++ unpack b := by
+  change unpack (ByteArray.append a b) = _
+  cases a; cases b
+  simp [unpack,ByteArray.append,ByteArray.copySlice,ByteArray.size]
+
+def emit (a : ByteArray) (s : String) : ByteArray :=
+  a ++ pack (little 8 s.toUTF8.size) ++ s.toUTF8
+
+theorem emit_exact (a : ByteArray) (s : String) :
+    unpack (emit a s) = unpack a ++ frame s := by
+  change _ = unpack a ++ (little 8 (unpack s.toUTF8).length ++ unpack s.toUTF8)
+  rw [length,emit,joined,joined,unpack_pack,List.append_assoc]
+
+def duo (k v : String) := emit (emit ByteArray.empty k) v
+
+theorem duo_exact (k v : String) : unpack (duo k v) = frame k ++ frame v := by
+  rw [duo,emit_exact,emit_exact]
+  rfl
+
 end Tig.Packed

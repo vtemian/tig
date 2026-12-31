@@ -17,6 +17,30 @@ def snapshot (s : Snapshot) :=
   tagged "snapshot" (frame s.first ++ frame s.second ++ pairs s.tree)
 def bucket (items : Entries) := tagged "bucket" (pairs items)
 
+namespace Packed
+
+private def tree (a : ByteArray) : Entries → ByteArray
+  | [] => a
+  | (key,id) :: more => tree (emit (emit a key) id) more
+
+private theorem tree_exact (a : ByteArray) (es : Entries) :
+    unpack (tree a es) = unpack a ++ pairs es := by
+  induction es generalizing a with
+  | nil => simp [tree,pairs]
+  | cons p tail ih =>
+    cases p
+    simp [tree,pairs,ih,emit_exact]
+
+def encodeSnapshot (s : Snapshot) :=
+  let a := pack (tagged "snapshot" [])
+  unpack (tree (emit (emit a s.first) s.second) s.tree)
+
+@[csimp] theorem compiled_snapshot : snapshot = encodeSnapshot := by
+  funext s
+  simp [snapshot,encodeSnapshot,tree_exact,emit_exact,tagged]
+
+end Packed
+
 def entryCheck (root : Bool) (last key value : String) : Result Unit :=
   if !(last < key) || !hexWord 64 value then .error "invalid or unordered entry"
   else if root && !hexWord 2 key then .error "invalid bucket slot"
