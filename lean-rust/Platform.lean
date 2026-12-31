@@ -74,21 +74,5 @@ theorem call_runs {op fd data t r} (h : Runs (call op fd data) t r) :
   cases h with
   | ask rest => cases rest; rfl
 
--- The FFI returns (errno, result or byte count, bytes). Only this primitive
--- and Lean's runtime can cause external effects in the interpreter.
-@[extern "tig_call"]
-private opaque host (op fd : UInt32) (data : @& ByteArray) : IO (UInt32 × UInt32 × ByteArray)
-
-def execute (p : Script α) : IO { a : α // ∃ t, Runs p t a } :=
-  match p with
-  | .done a => pure ⟨a, [], .done a⟩
-  | .ask req k => do
-    let (error, value, bytes) ← host req.op.ctorIdx.toUInt32 req.fd ⟨req.bytes.toArray⟩
-    let r : Reply := ⟨error,value,bytes⟩
-    let result ← execute (k r)
-    return ⟨result.val, by
-      obtain ⟨t, h⟩ := result.property
-      exact ⟨(req,r)::t, .ask h⟩⟩
-
 end Script
 end Tig

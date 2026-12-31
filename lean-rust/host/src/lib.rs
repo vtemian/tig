@@ -7,7 +7,7 @@ unsafe extern "C" {
     fn tig_reply(error: u32, value: u32, bytes: *const u8, len: usize) -> *mut c_void;
 }
 
-// A failed write still reports the length of the successfully written prefix.
+// One syscall per reply. Lean accumulates the count across short transfers.
 type Reply = Result<(u32, Vec<u8>), (i32, u32)>;
 
 fn errno() -> i32 {
@@ -16,42 +16,25 @@ fn errno() -> i32 {
         .unwrap_or(libc::EIO)
 }
 
-fn read_all(fd: i32) -> Reply {
-    let mut data = Vec::new();
-    let mut buf = [0u8; 4096];
-    loop {
-        // SAFETY: the entire buffer is writable during this synchronous call.
-        let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
-        if n == 0 {
-            return Ok((0, data));
-        }
-        if n < 0 {
-            let code = errno();
-            if code != libc::EINTR {
-                return Err((code, 0));
-            }
-        } else {
-            data.extend_from_slice(&buf[..n as usize]);
-        }
+fn read_once(fd: i32) -> Reply {
+    let mut buf = vec![0u8; 4096];
+    // SAFETY: the entire buffer is writable during this synchronous call.
+    let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+    if n < 0 {
+        return Err((errno(), 0));
     }
+    buf.truncate(n as usize);
+    Ok((n as u32, buf))
 }
 
-fn write_all(fd: i32, data: &[u8]) -> Reply {
-    let mut done = 0;
-    while done < data.len() {
-        let rest = &data[done..];
-        // SAFETY: rest describes exactly the readable suffix of the input.
-        let n = unsafe { libc::write(fd, rest.as_ptr().cast(), rest.len()) };
-        if n <= 0 {
-            let code = if n == 0 { libc::EIO } else { errno() };
-            if code != libc::EINTR {
-                return Err((code, done.min(u32::MAX as usize) as u32));
-            }
-        } else {
-            done += n as usize;
-        }
+fn write_once(fd: i32, data: &[u8]) -> Reply {
+    // SAFETY: data is the readable suffix selected by the Lean machine.
+    let n = unsafe { libc::write(fd, data.as_ptr().cast(), data.len()) };
+    if n < 0 {
+        return Err((errno(), 0));
     }
-    Ok((done.min(u32::MAX as usize) as u32, Vec::new()))
+    // A single Linux write is bounded by MAX_RW_COUNT.
+    Ok((n as u32, Vec::new()))
 }
 
 /// # Safety
@@ -80,8 +63,8 @@ unsafe fn request(op: u32, raw: u32, data: &[u8]) -> Reply {
     // and only the caller's explicitly surrendered descriptor is closed.
     let result = unsafe {
         match op {
-            0 => return read_all(fd),
-            1 => return write_all(fd, data),
+            0 => return read_once(fd),
+            1 => return write_once(fd, data),
             4 => libc::flock(fd, libc::LOCK_EX),
             8 => libc::fsync(fd),
             9 => libc::close(fd),
