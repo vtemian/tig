@@ -23,6 +23,67 @@ theorem sent {answer t code} (run : Script.Runs (report answer) t code) :
     rw [e]
     exact .diagnostic _ _
 
+-- None is reserved for the five top-level forms. An explicit directory
+-- always wins, even when the remaining words look like a top-level form.
+def route : List String → Option (String × List String)
+  | [] | ["-h"] | ["--help"] | ["check-codec"] | ["sha256"] => none
+  | "-d"::dir::cmd | "--database"::dir::cmd => some (dir,cmd)
+  | cmd => some ("tig.db",cmd)
+
+theorem routed {words path cmd} (h : route words = some (path,cmd)) :
+    choose words = (dispatch path cmd >>= report) := by
+  unfold route at h
+  split at h <;> try contradiction
+  all_goals
+    cases h
+    first | rfl | unfold choose; split <;> grind
+
+theorem Delivered.zero {answer out} (h : Delivered answer out 0) :
+    ∃ bytes r, answer = .ok bytes ∧ Reply.errno r = 0 ∧ out = [(⟨.write,1,bytes⟩,r)] := by
+  generalize eq : (0 : UInt32) = code at h
+  rw [← eq]
+  cases h with
+  | success bytes r =>
+    split at eq
+    · exact ⟨_,_,rfl,by simpa using ‹(r.errno == 0) = true›,rfl⟩
+    · contradiction
+  | diagnostic msg r =>
+    unfold status at eq
+    split at eq
+    · contradiction
+    · split at eq <;> contradiction
+
+theorem Delivered.three {answer out} (h : Delivered answer out 3) :
+    answer = .error "conflict" ∧ ∃ r, out = [(⟨.write,2,line (utf8 "conflict")⟩,r)] := by
+  generalize eq : (3 : UInt32) = code at h
+  cases h with
+  | success bytes r => split at eq <;> contradiction
+  | diagnostic msg r =>
+    unfold status at eq
+    split at eq
+    · contradiction
+    · split at eq
+      · next hit => exact ⟨by rw [eq_of_beq hit],_,by rw [eq_of_beq hit]⟩
+      · contradiction
+
+theorem routed_zero {words path cmd t} (selected : route words = some (path,cmd))
+    (h : Script.Runs (choose words) t 0) :
+    ∃ bytes before r, Script.Runs (dispatch path cmd) before (.ok bytes) ∧
+      Reply.errno r = 0 ∧ t = before ++ [(⟨.write,1,bytes⟩,r)] := by
+  rw [routed selected] at h
+  obtain ⟨_,before,out,rfl,db,reported⟩ := Script.bind_runs _ _ h
+  obtain ⟨bytes,r,rfl,success,rfl⟩ := (sent reported).zero
+  exact ⟨bytes,before,r,db,success,rfl⟩
+
+theorem routed_three {words path cmd t} (selected : route words = some (path,cmd))
+    (h : Script.Runs (choose words) t 3) :
+    ∃ before r, Script.Runs (dispatch path cmd) before (.error "conflict") ∧
+      NoInstall before ∧ t = before ++ [(⟨.write,2,line (utf8 "conflict")⟩,r)] := by
+  rw [routed selected] at h
+  obtain ⟨_,before,out,rfl,db,reported⟩ := Script.bind_runs _ _ h
+  obtain ⟨rfl,r,rfl⟩ := (sent reported).three
+  exact ⟨before,r,db,dispatch_safe db,rfl⟩
+
 inductive Outcome (words : List String) : Trace → UInt32 → Prop where
   | help {t code} : words ∈ [[],["--help"],["-h"]] →
     Delivered (.ok Tig.help) t code → Outcome words t code
@@ -33,14 +94,12 @@ inductive Outcome (words : List String) : Trace → UInt32 → Prop where
     Delivered (.ok (idLine (address r.bytes))) t code →
     Outcome words ((⟨.read,0,[]⟩,r)::t) code
   | command {path cmd before out answer code} :
-    (words = "-d"::path::cmd ∨ words = "--database"::path::cmd ∨
-      (path = "tig.db" ∧ words = cmd)) →
+    (route words = some (path,cmd)) →
     Script.Runs (dispatch path cmd) before answer → Delivered answer out code →
     Outcome words (before ++ out) code
 
 theorem command_exit {words path cmd t code}
-    (shape : words = "-d"::path::cmd ∨ words = "--database"::path::cmd ∨
-      (path = "tig.db" ∧ words = cmd))
+    (shape : route words = some (path,cmd))
     (h : Script.Runs (dispatch path cmd >>= report) t code) :
     Outcome words t code := by
   obtain ⟨a,b,c,rfl,store,out⟩ := Script.bind_runs _ _ h
@@ -62,9 +121,11 @@ theorem outcome {words t code} (h : Script.Runs (choose words) t code) :
       cases out
       exact .input rfl (by simpa using bad)
     · next ok => exact .checksum rfl (by simpa using ok) (sent out)
-  · exact command_exit (.inl rfl) h
-  · exact command_exit (.inr (.inl rfl)) h
-  · exact command_exit (.inr (.inr ⟨rfl,rfl⟩)) h
+  · exact command_exit rfl h
+  · exact command_exit rfl h
+  · apply command_exit _ h
+    unfold route
+    split <;> grind
 
 -- Include the executable name in the UTF-8 test, but never in dispatch.
 inductive Invocation : UInt32 → List String → Nat → Trace → UInt32 → Prop where

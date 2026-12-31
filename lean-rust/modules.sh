@@ -94,6 +94,9 @@ import Reject
 #print axioms Tig.dispatch_recover
 #print axioms Tig.Probe.real_recover_iff
 #print axioms Tig.Probe.real_audit_iff
+#print axioms Tig.routed
+#print axioms Tig.routed_zero
+#print axioms Tig.routed_three
 #print axioms Tig.entry
 #print axioms Tig.transact_ok
 #print axioms Tig.broken_stdout
