@@ -2,7 +2,7 @@
 runtime=(Blocks Digest Wire Objects Core History Journal Platform Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath)
 
 check_proofs() {
     local out=$1 m
@@ -17,6 +17,11 @@ check_proofs() {
 import Guarantee
 import PatchCLI
 import Retention
+import EveryPath
+#print axioms Tig.TreeBacked.value
+#print axioms Tig.patch_retains
+#print axioms Tig.Ready.reopened
+#print axioms Tig.EditCommand.every_path
 #print axioms Tig.rebuilt_retains
 #print axioms Tig.edit_retains
 #print axioms Tig.EditCommand.dispatch_put
