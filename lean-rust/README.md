@@ -161,21 +161,29 @@ two use the indicated Lean executable with the Rust host.
 | [Original](evidence/lean-native-burst.txt) | 7.930 | 28.242 | 3.562 |
 | [Packed reader](evidence/packed-burst.txt) | 7.628 | 9.102 | 1.193 |
 | [Release flags](evidence/release-burst.txt) | 7.618 | 7.926 | 1.040 |
+| [Direct ID encoder](evidence/direct-burst.txt) | 8.971 | 8.436 | 0.940 |
 
-The last complete comparison used release flags at `9bc5bf0`. Lean took
-4.04% longer on average. These trials do not establish parity. The later
-link-time optimized and direct ID builds have separate binary hashes.
-Attempts to time them stopped when competing work or resource pressure
-appeared. We exclude interrupted series in full. The
-[direct ID build](evidence/lto-checks.txt) passed the native correctness
-and fault tests.
+The final executable met the mean completion target **in this series**.
+Lean took 5.96% less elapsed time on average. Rattle finished first
+in the first pair and Lean finished first in the second. The Rattle
+runs differed by 1.262 s, more than the 0.535 s difference between the
+means. Two samples per binary on a shared host do not demonstrate a
+repeatable advantage.
 
-| Release flags in trial order | Setup (s) | p50 (s) | p95 (s) | Last completion (s) |
+| Direct ID encoder in trial order | Setup (s) | p50 (s) | p95 (s) | Last completion (s) |
 | --- | ---: | ---: | ---: | ---: |
-| Rattle | 2.829 | 3.394 | 7.157 | 7.636 |
-| Lean | 3.094 | 3.986 | 7.698 | 8.138 |
-| Lean | 3.109 | 3.733 | 7.275 | 7.714 |
-| Rattle | 2.655 | 3.399 | 7.167 | 7.600 |
+| Rattle | 2.661 | 3.343 | 7.826 | 8.340 |
+| Lean | 3.280 | 4.825 | 8.250 | 8.661 |
+| Lean | 3.887 | 4.346 | 7.789 | 8.211 |
+| Rattle | 3.463 | 4.710 | 9.134 | 9.602 |
+
+Mean per-run p50 remained higher in Lean (4.585 s vs 4.027 s). Mean
+per-run p95 was lower (8.020 s vs 8.480 s). Each trial ran in a separate
+capacity window on the same host with the same quota and disk.
+The [raw log](evidence/direct-burst.txt) concatenates the four complete
+windows in order, including their different CPU throttling times.
+Each window checked the same reference receipt hash. Earlier attempts
+interrupted by competing jobs or resource pressure were excluded in full.
 
 Process startup, waiting for the lock, replay, object writes, journal
 publication and syncs are inside the timed interval. Setup, recovery,
