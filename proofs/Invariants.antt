@@ -188,6 +188,8 @@ hash-hex = record {
 
 abbrev pub hash-digest {𝓁} : hash-digest-given {𝓁, _}
 hash-digest = record {
+  loop-budget = λ n. model.absorb (n.s, model.empty-block, 0) n.rest.now ≡
+     model.absorb (model.iv, model.empty-block, 0) n.data.now;
   loop-byte = λ n. (n.used < 64) ×
     (model.absorb (n.s, n.block, n.used) n.byte-iterator ≡
      model.absorb (model.iv, model.empty-block, 0) n.data.now);

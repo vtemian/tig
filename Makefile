@@ -868,6 +868,12 @@ test-digest:
 	done
 	test "$$(printf abc | $(TIG) sha256)" = \
 	     ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad
+	@d=$$(mktemp -d); trap 'rm -r "$$d"' EXIT; \
+	seq 1 8000 >"$$d/source"; \
+	for n in 63 64 65 4095 4096 4097 20753 32768; do \
+	  head -c "$$n" "$$d/source" >"$$d/data"; \
+	  test "$$($(TIG) sha256 <"$$d/data")" = "$$(sha256sum "$$d/data" | cut -d' ' -f1)"; \
+	done
 	@for n in 55 56 63 64 65 119 120 127 128 129 255 256 257; do \
 	  test "$$(printf '%0*d' $$n 7 | tr 0 x | $(TIG) sha256)" = \
 	       "$$(printf '%0*d' $$n 7 | tr 0 x | sha256sum | cut -d' ' -f1)"; \
@@ -969,5 +975,52 @@ evidence:
 	done
 	@probes() { grep -E '^(fixture |overlap |interrupted |rejected |restored$$)' "$$1"; }; \
 	probes evidence/aca7d9a/probe.txt | cmp - <(probes evidence/21ce825/probe.txt)
+	@cd evidence/bursts; sha256sum --check profiles.sha256
+	@f=evidence/bursts/profiles.txt; test "$$(grep -cx 'exit 0' "$$f")" = 7; \
+	for name in origin optimized blocks; do \
+	  run=$$(awk -v v=$$name '$$1=="manifest" && $$2==v {print $$3}' "$$f"); \
+	  proof() { git show "$$run:evidence/current/verification.txt"; }; \
+	  rev=$$(proof | sed -n 's/^revision //p'); \
+	  test "$$(git rev-parse "$$rev^{tree}")" = "$$(proof | sed -n 's/^tree //p')"; \
+	  git diff --exit-code "$$rev" "$$run" -- src specs proofs BUILD.bazel MODULE.bazel .bazelversion tig; \
+	  proof | sed -n '1,3p;/  kernel\(\.theorem\)\?$$/p' | \
+	    cmp - <(grep -A5 -Fx "manifest $$name $$run" "$$f" | tail -5); \
+	  grep -Fxq "$$(proof | awk '$$2=="kernel" {print $$1}')  bin/$$name" "$$f"; \
+	done; echo "Verified native profile manifests and kernel hashes"
+	@cd evidence/bursts; sha256sum --check runs.sha256
+	@cd evidence/bursts; driver=$$(awk '$$1=="driver"{print $$2}' profiles.txt); \
+	receipts() { awk '$$1=="fixture"{print} $$1=="worker"{print $$2,$$3,$$4,$$10}' "$$1" | LC_ALL=C sort; }; \
+	for f in cold.txt reverse.txt newreverse.txt newburst.txt finalone.txt finaltwo.txt; do \
+	  test "$$(tail -1 "$$f")" = 'exit 0'; test "$$(grep -cx 'oom_kill 0' "$$f")" = 2; \
+	  test "$$(grep -c '^worker ' "$$f")" = 2200; \
+	  grep -Fxq "driver $$driver" "$$f"; \
+	  for file in Makefile bench.mk; do \
+	    hash=$$(git show "$$driver:$$file" | sha256sum | cut -d' ' -f1); \
+	    grep -Fxq "$$hash  $$file" "$$f"; \
+	  done; \
+	  case "$$f" in cold*|reverse*) name=origin;; new*) name=optimized;; final*) name=blocks;; esac; \
+	  run=$$(awk -v v=$$name '$$1=="manifest" && $$2==v {print $$3}' profiles.txt); \
+	  grep -Fxq "manifest $$run" "$$f"; \
+	  git show "$$run:evidence/current/verification.txt" | sed -n '1,2p;/  kernel\(\.theorem\)\?$$/p' | \
+	    cmp - <(grep -E '^(revision |tree )' "$$f"; grep -E '  kernel(\.theorem)?$$' "$$f"); \
+	  awk '$$1=="worker" {if ($$4 != ++count[$$2,$$3] || $$5 >= $$6) exit 1} \
+	    END {for(n=100;n<=1000;n*=10) {if(count["tig",n]!=n || count["git",n]!=n)exit 1}}' "$$f"; \
+	  receipts "$$f" | cmp - <(receipts cold.txt); \
+	done; \
+	for n in 100 1000; do \
+	  awk -v n=$$n '$$1=="worker" && $$2=="tig" && $$3==n{print $$10}' cold.txt | sha256sum | cut -d' ' -f1 | \
+	    cmp - <(awk -v n=$$n '$$1=="edits"{take=($$2==n)} take && $$2=="edits"{print $$1}' profiles.txt); \
+	  awk -v n=$$n '$$1=="worker" && $$2=="git" && $$3==n && $$4==1{print $$10}' cold.txt | \
+	    cmp - <(awk '$$1=="receipt"{print $$2}' profiles.txt); \
+	done; echo "Verified native drivers, executables, fixtures and 13,200 worker receipts"
+	@cd evidence/bursts; sha256sum --check reference.sha256; \
+	test "$$(tail -1 reference.txt)" = 'exit 0'; test "$$(grep -cx 'oom_kill 0' reference.txt)" = 4; \
+	inputs() { grep -E '^(manifest |revision |tree |driver )|  (kernel|kernel\.theorem|Makefile|bench\.mk)$$' "$$1"; }; \
+	inputs reference.txt | cmp - <(inputs finaltwo.txt); \
+	outputs() { awk '/^(fixture |overlap |interrupted |rejected |restored$$)/{print} \
+	  /^edit /{print $$2,$$3,$$4,$$7} /^refs /{print $$2,$$3,$$7} /^journal_bytes /{print}' "$$@"; }; \
+	outputs reference.txt | cmp - <(outputs ../21ce825/{branches,edits,probe,large}.txt); \
+	awk '/^batch /{if ($$10 != $$9+3*$$3)exit 1; count++} END{if(count!=12)exit 1}' reference.txt; \
+	echo "Verified native ref counts, 444 edit receipts and failure probes"
 
 include bench.mk

@@ -5,10 +5,55 @@ from Prim.Native.Nat use ℕ, suc, ◌%◌, ◌+◌, ◌/◌, ◌<◌
 use Rattle.kernel.crate.needs
 from Rattle.kernel.specs use seed, schedule, rounds, Bytes, slot, slot-index, number, digit, nibble
 from RattleLanguage.Target use address_space
-from Rattle.core.specs.Lemmas.Auto use with_elements
+from Rattle.core.specs.Lemmas.Auto use with_elements, auto
 from std.Path use refl, ◌≡◌
 from std.Option use some
-from std.List use [], ◌∷◌
+from std.List use [], ◌∷◌, ◌++◌, append_assoc
+from std.Path use ap
+from std.Bool use true, false
+from native.Bool use eqb
+from native.List use set, replicate, length, length-append, take-append-drop
+from Rattle.kernel.specs use State, absorb, compress, empty-block
+
+-- A full block can be borrowed from the input. Supply a prefix of
+-- already absorbed bytes, with one trailing zero for each byte left.
+overwrite : (before after : Bytes) (x : ℕ) →
+  set (before ++ (0 ∷ after)) (length before) x ≡ before ++ (x ∷ after)
+overwrite [] _ _ = refl
+overwrite (y ∷ ys) after x = ap (λ rest. y ∷ rest) (overwrite ys after x)
+
+absorb-more : (s : State) (before : Bytes) (x : ℕ) (xs tail : Bytes) →
+  length before + length (x ∷ xs) ≡ 64 →
+  absorb (s, before ++ replicate (length (x ∷ xs)) 0, length before) ((x ∷ xs) ++ tail) ≡
+  absorb (compress s (before ++ (x ∷ xs)), empty-block, 0) tail
+unfolding replicate
+absorb-more s before x [] tail size =
+  let full : eqb (length before) 63 ≡ true = grind_qf only size in
+  grind_qf only (full, overwrite before [] x)
+absorb-more s before x (y ∷ ys) tail size =
+  let rest = y ∷ ys in
+  let next = before ++ [ x ] in
+  let below : eqb (length before) 63 ≡ false = grind_qf only size in
+  let len : length next ≡ length before + 1 = length-append before [ x ] in
+  let more = absorb-more s next y ys tail (omega only (size, len)) in
+  let zeros = replicate (length rest) 0 in
+  grind_qf only (below, len, overwrite before zeros x, append_assoc before [ x ] zeros,
+                 append_assoc before [ x ] rest, more)
+
+absorb-block : (s : State) (block tail : Bytes) → length block ≡ 64 →
+  absorb (s, empty-block, 0) (block ++ tail) ≡ absorb (compress s block, empty-block, 0) tail
+absorb-block _ [] _ size = absurd omega
+absorb-block s (x ∷ xs) tail size =
+  let more = absorb-more s [] x xs tail (omega only size) in
+  grind_qf only (size, more)
+
+pub hash-digest-loop-budget-preserved {𝓁} : needs.hash-digest-loop-budget-preserved-goal {𝓁}
+hash-digest-loop-budget-preserved k =
+  let split = k.in-Some-split_first_chunk.field-0 in
+  let step = absorb-block k.loop-budget.s split.0.now split.1.now k.ranges-whole.whole-length in
+  let join : split.0.now ++ split.1.now ≡ k.loop-budget.rest.now =
+    grind (auto, take-append-drop 64 k.loop-budget.rest.now) in
+  grind_qf only (k.compress-s.ensures.value, k.loop-budget.invariant, step, join)
 
 read-nibble : (x : ℕ) → x < 16 → digit (nibble x) ≡ some x
 read-nibble x small = grind_qf
