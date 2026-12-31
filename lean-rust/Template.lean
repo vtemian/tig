@@ -24,10 +24,48 @@ def cell (p : String × String) : Option Cell :=
     else none
   else none
 
+private theorem cell_checked (c : Cell) {prev} (ordered : prev < c.key) :
+    entryCheck true prev c.key c.value = .ok () := by
+  simp [entryCheck,ordered,c.shape.1,c.shape.2]
+
+-- Reuse a run of ordered entries after checking its full byte span and
+-- incoming key. Every run carries the rule for joining any valid tail.
+structure Run where
+  before : String
+  last : String
+  wire : ByteArray
+  entries : Entries
+  cells : List Cell
+  extend : ∀ es, Ordered true last es →
+    pairs (entries ++ es) = unpack wire ++ pairs es ∧ Ordered true before (entries ++ es)
+
+private def buildRun (pick : Nat → Cell → Option Cell) (i : Nat)
+    (prev : String) : List Cell → Option { r : Run // r.before = prev }
+  | [] => some ⟨⟨prev,prev,ByteArray.empty,[],[],fun _ h => ⟨rfl,h⟩⟩,rfl⟩
+  | old :: rest => do
+    let c ← pick i old
+    if ordered : prev < c.key then
+      let ⟨tail,eq⟩ ← buildRun pick (i+c.wire.size) c.key rest
+      some ⟨⟨prev,tail.last,c.wire ++ tail.wire,(c.key,c.value)::tail.entries,c::tail.cells,by
+        intro es h
+        obtain ⟨bytes,valid⟩ := tail.extend es h
+        rw [eq] at valid
+        simp only [List.cons_append,pairs,bytes,joined,c.canonical,List.append_assoc]
+        exact ⟨trivial,c.fields.1,c.fields.2,cell_checked c ordered,valid⟩⟩,rfl⟩
+    else none
+
+private def prepareRuns (prev : String) : List Cell → Option (List Run)
+  | [] => some []
+  | c::cs => do
+    let ⟨r,_⟩ ← buildRun (fun _ x => some x) 0 prev (c :: cs.take 15)
+    return r :: (← prepareRuns r.last (cs.drop 15))
+termination_by cells => cells.length
+decreasing_by simp; omega
+
 structure Template where
   parent : String
   header : ByteArray
-  cells : List Cell
+  runs : List Run
   blocks : Prefix SHA.iv
   canonical : unpack header = snapshot ⟨parent,"",[]⟩
   fields : Fits parent ∧ Fits ""
@@ -36,7 +74,7 @@ structure Template where
 def template (id : String) (tree : Entries) : Option Template :=
   if h : parentsOK id "" = true then
     if f : Fits id ∧ Fits "" then
-      (tree.mapM cell).map fun entries =>
+      (tree.mapM cell >>= prepareRuns "").map fun entries =>
         let header := pack (snapshot ⟨id,"",[]⟩)
         let bytes := entries.foldl (fun a c => a ++ c.wire) header
         ⟨id,header,entries,prefixOf bytes,unpack_pack _,f,h⟩
@@ -59,42 +97,36 @@ private def guess (a : ByteArray) (i width : Nat) : Option Cell := do
   let (v,_) ← (text tail).toOption
   cell (k,v)
 
-private def selectCell (a : ByteArray) (i : Nat) (old : Cell) :
-    Option { c : Cell // suffix a i = unpack c.wire ++ suffix a (i+c.wire.size) } :=
+-- On a miss only the changed group is rebuilt. The guessed bytes still
+-- have to match the entire new run, including every field length.
+private def selectRun (a : ByteArray) (i : Nat) (old : Run) :
+    Option { r : Run // suffix a i = unpack r.wire ++ suffix a (i+r.wire.size) } := do
   if hit : matchesAt a i old.wire then some ⟨old,matched hit⟩
   else
-    match guess a i old.wire.size with
-    | none => none
-    | some c =>
-      if hit : matchesAt a i c.wire then some ⟨c,matched hit⟩ else none
+    let pick := fun j (c : Cell) =>
+      if matchesAt a j c.wire then some c else guess a j c.wire.size
+    let ⟨r,_⟩ ← buildRun pick i old.before old.cells
+    if hit : matchesAt a i r.wire then some ⟨r,matched hit⟩ else none
 
-private theorem cell_checked (c : Cell) {prev} (ordered : prev < c.key) :
-    entryCheck true prev c.key c.value = .ok () := by
-  simp [entryCheck,ordered,c.shape.1,c.shape.2]
-
-private def scan (a : ByteArray) (i : Nat) (prev : String) (cells : List Cell) :
+private def scan (a : ByteArray) (i : Nat) (prev : String) (runs : List Run) :
     Option { es : Entries // suffix a i = pairs es ∧ Ordered true prev es } :=
-  match cells with
+  match runs with
   | [] =>
     if h : i = a.size then
       some ⟨[],by simp [suffix,h,pairs,List.drop_eq_nil_of_le],trivial⟩
     else none
-  | old :: rest =>
-    match selectCell a i old with
-    | none => none
-    | some ⟨c,wire⟩ =>
-      if ordered : prev < c.key then
-        match scan a (i+c.wire.size) c.key rest with
-        | none => none
-        | some ⟨es,eq,valid⟩ =>
-          some ⟨(c.key,c.value)::es,by rw [wire,c.canonical,eq,pairs],
-            c.fields.1,c.fields.2,cell_checked c ordered,valid⟩
-      else none
+  | old :: rest => do
+    let ⟨r,wire⟩ ← selectRun a i old
+    if link : prev = r.before then
+      let ⟨es,eq,valid⟩ ← scan a (i+r.wire.size) r.last rest
+      have ok := r.extend es valid
+      some ⟨r.entries ++ es,by rw [wire,eq,ok.1],by rw [link]; exact ok.2⟩
+    else none
 
 private def tryChild (a : ByteArray) (t : Template) :
     Option { s : Snapshot // readSnapshot (unpack a) = .ok s } :=
   if header : matchesAt a 0 t.header then
-    match scan a t.header.size "" t.cells with
+    match scan a t.header.size "" t.runs with
     | none => none
     | some ⟨tree,eq,valid⟩ =>
       some ⟨⟨t.parent,"",tree⟩,by
@@ -155,5 +187,19 @@ theorem decode_exact (a : ByteArray) (hint : Option Template) :
     (tryChild (pack (wire ++ [0])) t).isNone &&
     (tryChild (pack (wire.dropLast)) t).isNone &&
     (tryChild (pack (snapshot ⟨id,"",base.reverse⟩)) t).isNone
+
+#guard show Bool from Id.run do
+  let id := address []
+  let alt := address [1]
+  let base := (List.range 35).map fun i => (String.mk (byteHex i.toUInt8),id)
+  let changed := [0,15,16,31,34].foldl (fun (es : Entries) i =>
+    es.set i (String.mk (byteHex i.toUInt8),alt)) base
+  let child : Snapshot := ⟨id,"",changed⟩
+  return match template id base with
+  | none => false
+  | some t =>
+    t.runs.length == 3 &&
+    ((tryChild (pack (snapshot child)) t).map Subtype.val == some child) &&
+    (tryChild (pack (snapshot {child with tree := changed.set 16 ("0f",id)})) t).isNone
 
 end Tig.Packed
