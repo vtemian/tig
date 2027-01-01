@@ -1492,6 +1492,13 @@ failed replay and the full dispatch effect for a seeded source. It retains
 the input, close reply and delivery even when output fails or sync is uncertain.
 The negative control attributes the locked transaction to the setup trace.
 
+[WriterCut.lean](WriterCut.lean) handles interruption at any exchange in
+`choose`. A structural extension locates the cut. Only observed replies
+enter the locked transaction, even if a possible continuation would have
+returned successfully. A cut during replay retains the journal read or
+the decoded rows followed by the unfinished walk. The negative control
+substitutes replay calls for the pending dispatch.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

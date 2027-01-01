@@ -379,3 +379,4 @@ Transactions | edited | analogue | Tx.submitted Tx.edited Tx.edit_call | From pr
 Transactions | patched merged initialized | analogue | Tx.patched Tx.merged Tx.initialized | All transaction results, exact earlier batch or replay inputs, candidate authorization, ordered writes and image guarantees
 InFlight | committing | analogue | Tx.committing Tx.prepend Tx.pending | At any reply boundary during prepare or install, preserve the earlier stage and inspected target without fabricating a reply
 InFlight | patching merging initializing | analogue | Tx.submitted Tx.patched Tx.merged Tx.initialized | The none case covers every actual script prefix and supplies the same command-specific meaning at publication
+Lib | cli-writing | analogue | Tx.loading Tx.while_locked Tx.cli_writing | Split partial writers at attachment, journal read, dispatch, pending close and response without a receipt assumption

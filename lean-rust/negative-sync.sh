@@ -111,3 +111,13 @@ grep -Fq 'error: Application type mismatch' "$work/lock.log"
 grep -Fq '.Runs rest answer' "$work/lock.log"
 grep -Fq '.Runs parent answer' "$work/lock.log"
 echo 'caught a locked transaction attributed to setup'
+
+lean -DwarningAsError=true WriterCut.lean
+sed 's/dispatch c data v)) tail none/dispatch c data v)) replay none/' \
+  WriterCut.lean > "$work/BadReplay.lean"
+grep -Fq 'dispatch c data v)) replay none' "$work/BadReplay.lean"
+if (cd "$work" && lean BadReplay.lean > replay.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/replay.log"
+grep -Fxq '  tail <+: work ++ rest' "$work/replay.log"
+grep -Fxq '  replay <+: work ++ rest' "$work/replay.log"
+echo 'caught a pending writer using the journal read as the installation trace'
