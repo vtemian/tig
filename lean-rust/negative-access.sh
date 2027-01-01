@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export LEAN_PATH="$(realpath "${TIG_LEAN_OUT:-target/native}")"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+# Misclassify a validated bucket edge as a blob.
+lean -DwarningAsError=true CheckPrefixes.lean
+sed 's/fun tag => (tag,2,tag)/fun tag => (tag,1,tag)/' CheckPrefixes.lean > "$work/BadEdge.lean"
+grep -Fq 'fun tag => (tag,1,tag)' "$work/BadEdge.lean"
+if (cd "$work" && lean BadEdge.lean > edge.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/edge.log"
+grep -Fxq 'tag : Slots.parse (utf8 key) = some (slotNumber key)' "$work/edge.log"
+grep -Fxq '⊢ False' "$work/edge.log"
+echo 'caught a blob substituted for the checked bucket kind'

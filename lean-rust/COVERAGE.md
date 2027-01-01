@@ -1044,6 +1044,12 @@ prefix. A recoverable image with faithful file replies rules out any
 failed open. Successful runs give an exact trace and reconstruction
 without assuming stable reads or a caller-provided dictionary.
 
+[CheckPrefixes.lean](CheckPrefixes.lean) appends checked children
+and prefetch iterations in execution order. Each decoded bucket
+contributes the derived slot, bucket kind and slot again. The error
+case retains all preceding edges and the exact failed decode. The
+prefetch proof uses actual cache lookups at each iteration.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
