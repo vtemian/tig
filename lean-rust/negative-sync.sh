@@ -27,3 +27,14 @@ grep -Fxq '  Finished.persisted result sent' "$work/status.log"
 grep -Fq 'code = 1 ∧ ∃ r' "$work/status.log"
 grep -Fq 'code = 3 ∧ ∃ r' "$work/status.log"
 echo 'caught a persistence failure classified as a conflict'
+
+# The successful CLI writes the successor ID.
+lean -DwarningAsError=true Acknowledgements.lean
+sed 's/idLine (Proposal.row p).next/idLine (Proposal.row p).expected/' \
+  Acknowledgements.lean > "$work/BadReceipt.lean"
+grep -Fq 'idLine (Proposal.row p).expected' "$work/BadReceipt.lean"
+if (cd "$work" && lean BadReceipt.lean > receipt.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/receipt.log"
+grep -Fq 'pack (idLine p.row.next)' "$work/receipt.log"
+grep -Fq 'pack (idLine p.row.expected)' "$work/receipt.log"
+echo 'caught a receipt for the superseded ID'

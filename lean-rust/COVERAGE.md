@@ -751,6 +751,17 @@ Branch creation preserves the requested target and has an empty batch.
 The locked case retains delivery and the exact installation outcome.
 It includes the numeric preparation theorem under its file hypotheses.
 
+[Acknowledgements](Acknowledgements.lean) connects a writer's zero
+exit through `choose` to the exact successful final sync, receipt,
+object rename prefix and later recovery. Under the planner hypotheses,
+both later journal choices remain recoverable. Both preserve the
+acknowledged frames and first-parent chain under admitted sessions.
+`after_rename` distinguishes a failed final sync from lost stdout.
+`Sent` checks byte accounting for each sequence of issued primitive
+calls, assuming bounded successful write counts for the failure case.
+The storage conclusions of `acknowledgement` also apply before the
+output attempt. A failed last sync alone gives no such durability.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

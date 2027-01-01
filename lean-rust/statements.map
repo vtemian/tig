@@ -114,3 +114,10 @@ Barriers | last-sync | analogue | Recording.last_sync | A successful reply on th
 Barriers | acknowledged | analogue | Recording.acknowledged Recording.complete | The receipt depends on the proposal ID and successful final sync
 Lib | write-dispatched | partial | Writing.edited Writing.dispatched Writing.checked | Match command, prior open, ref, expected ID and guard, with numeric preparation under the file assumptions
 Lib | write-locked write-ran cli-write | partial | Writing.returned Writing.cli_write | All CLI statuses, exact input, opening, lock, planner, installation, close and delivery, without the full Rattle cache trace
+Lib | after-rename | analogue | Writing.sent Writing.after_rename | Actual sync reply separates failed sync from lost stdout, with byte accounting for issued calls under Linux count bounds
+Lib | cli-durable | partial | Writing.acknowledgement Writing.cli_durable | Routed zero status through both barriers, installed object image and later admitted sessions, with numeric preparation under the file hypotheses
+Durability | both | analogue | Writing.both FileSessions.projects continuous | Both versions extend the starting journal and retain the object image
+Durability | retained | partial | Writing.retained post_crash | Either journal retains the acknowledged frames and first-parent chain, with authenticated path addressed separately
+Reopen | installed | analogue | Admitted.installs | Admitted installation over closed history yields decodable grounded history with a closed object graph
+Reopen | extras | analogue | Recoverable.grow | Preserving immutable files preserves the validity of the journal
+Reopen | continued | analogue | recoverable_cuts restart_recovery | Valid versions remain recoverable after later publications, interrupted writes and restart choices

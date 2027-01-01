@@ -165,6 +165,7 @@ Looking up the expected field in place of a branch target must also fail.
 [negative-sync.sh](negative-sync.sh) reverses the final sync test.
 This must break the proof that the receipt agrees with its result.
 Reporting a persistence failure as a conflict must fail the CLI proof.
+Returning the old ID must also break the durable receipt proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
