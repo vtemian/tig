@@ -26,3 +26,13 @@ grep -Fq 'error: unsolved goals' "$work/miss.log"
 grep -Fq '⊢ r.next ∈ ids' "$work/miss.log"
 grep -Fq '∨ r.next = r.expected' "$work/miss.log"
 echo 'caught miss IDs taken from the wrong field'
+
+# The failed physical read cannot be charged to a cache hit.
+lean -DwarningAsError=true Attached.lean
+sed 's/idx.lookup r.next = none ∧$/idx.lookup r.next ≠ none ∧/' Attached.lean > "$work/BadHit.lean"
+grep -Fq 'idx.lookup r.next ≠ none ∧' "$work/BadHit.lean"
+if (cd "$work" && lean BadHit.lean > hit.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/hit.log"
+grep -Fxq '  List.lookup r.next idx = none' "$work/hit.log"
+grep -Fxq '  List.lookup r.next idx ≠ none' "$work/hit.log"
+echo 'caught a failed read attributed to an already cached target'

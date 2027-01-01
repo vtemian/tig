@@ -1027,6 +1027,14 @@ reads on that trace give authenticated parents and width. Successful
 replay with the same miss IDs implies that independent replay for
 each name agrees with the byte map even on absent dictionary keys.
 
+[Attached.lean](Attached.lean) extracts that cache from actual
+`attachRows` runs. Every hit adds an entry at the front of the
+executable association list, preserving numeric lookup. A failure
+stops on the first uncached target after an exact visited prefix.
+Successful attachment of a checked view yields replay with the real
+miss vector. Stable reads yield both parent families. A successful
+audit separately supplies physical object reads per published ID.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
