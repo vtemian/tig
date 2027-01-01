@@ -21,7 +21,7 @@ Extension | Runs.framed_prefix journal_projection Numbered.Dictionary.unique_tok
 Failures | recovery_failure Audit.failed_slots failed_build patch_stage merge_stage | Recovery and stable-read preparation errors
 Files | Fresh.grows keep_old Renames.installed_objects | Exact bytes of existing objects
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
-Graph | Probe.real_audit_iff audit_all | Graph rooted at the journal
+Graph | Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff | Graph rooted at the journal
 Guarantee | main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
@@ -29,11 +29,11 @@ InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at reques
 InputIo | Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
 Invariants | Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
-Layers | listing_closed edit_closed | Names are strings, no interned table
+Layers | listing_closed edit_closed Numbered.Dictionary.Source.read | Lookup in a growing dictionary and file image
 Lib | refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas
 Links | edit_origin merge_origin | Authenticated links and proposed parents
 LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
-Namespace | utf8_injective names_consistent Numbered.Dictionary.initial_seeded Numbered.Dictionary.bounded Numbered.Dictionary.assigned Numbered.Dictionary.index Numbered.Dictionary.opened | Covered symbols at successful open
+Namespace | utf8_injective names_consistent Numbered.Dictionary.initial_seeded Numbered.Dictionary.bounded Numbered.Dictionary.assigned Numbered.Dictionary.index Numbered.Dictionary.opened Numbered.Dictionary.Named.assigned | Covered symbols at successful open and recovery
 OutputIo | Exited.output_progress Transfer.Between.remaining compiled_pack Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
 Parents | decoded_parents parents_earlier | Published parent order
 PathEffects | EditCommand.every_path patch_readback | Every path after an edit
@@ -43,7 +43,7 @@ Projection | refinement replay_checked Numbered.latest_exact Numbered.published_
 Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable reads
 Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation
 Readability | Probe.real_audit_iff failed_audit | Complete stable reads
-Realize | listing_closed edit_closed | Typed objects, no numeric reindexing
+Realize | listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read | Recovered typed graph with stable numeric addresses
 Record | Ready.row_valid Renames.installed_objects | Row identity and object publication
 Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exact recovered names and restart
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings

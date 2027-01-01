@@ -156,13 +156,17 @@ theorem covered (a : Dictionary) (seed : a.Seeded) (bs : List BoundRow)
   have both := seed.grow keep
   exact ⟨both,keep,fun s h => named both s (ok s h) (all _ (List.mem_map_of_mem h))⟩
 
-theorem assigned {a : Dictionary} {bs} (all : a.Covers bs) (s : String) (mem : s ∈ symbols bs) :
+theorem Named.assigned {a : Dictionary} {s : String} (mem : a.Named s) :
     a.lookup (utf8 s) = some (a.code s) ∧ a.names[a.code s]? = some (utf8 s) ∧
       a.code s < a.names.length := by
-  obtain ⟨i,found⟩ := all s mem
+  obtain ⟨i,found⟩ := mem
   have eq : a.code s = i+1 := by simp [code,found]
   rw [eq]
   exact ⟨found,(a.faithful _ _).mp found,bounded found⟩
+
+theorem assigned {a : Dictionary} {bs} (all : a.Covers bs) (s : String) (mem : s ∈ symbols bs) :
+    a.lookup (utf8 s) = some (a.code s) ∧ a.names[a.code s]? = some (utf8 s) ∧
+      a.code s < a.names.length := (all s mem).assigned
 
 -- No row can change its numbers after new names, IDs or seals are interned.
 theorem entries_kept {a b : Dictionary} (seed : a.Seeded) (keep : a.Keeps b)

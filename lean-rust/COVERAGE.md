@@ -108,6 +108,15 @@ forward and reverse lookup inside the finite table. `entries_kept`
 preserves the full list of numbered rows under subsequent extensions.
 The second mutation in the negative control shifts an insertion by one.
 
+[Reachable](Reachable.lean) starts at a successful `recoverPlan`.
+`Dictionary.recovered_graph` extends the same dictionary over all
+published roots, their buckets and the blobs in those buckets.
+`published_iff` restricts the roots to published IDs, even if other files
+are present. `Source.read` uses the old number to look up the name,
+decode it and read the original authenticated bytes after both the
+dictionary and file image grow. The negative control reads from the
+next slot instead and must break this proof.
+
 The projection constructs well-framed rows with the computed seal,
 sequence, previous cursor, snapshot kind and actual tree width. Wire
 rejection is checked separately. The dictionary models lookup by its
@@ -265,9 +274,9 @@ checked correspondence between every AnTT statement and a Lean theorem.
 The implementation uses strings in place of Rattle's session-local
 indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
-The dictionary proof covers the symbols of decoded snapshot rows.
-The full indexing of blob and bucket edges and the generated call
-obligations remain open. In particular, Rattle's
+The dictionary covers recovered rows and reachable object IDs.
+The numeric checks on edge slots and child kinds, the projected
+installation steps and the generated call obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.

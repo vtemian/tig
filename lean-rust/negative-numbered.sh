@@ -21,3 +21,12 @@ if (cd "$work" && lean BadIndex.lean > index.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/index.log"
 grep -Fq 'miss : a.lookup key = none' "$work/index.log"
 echo 'caught the incorrect slot in the forward and reverse lookup proof'
+
+# A correct forward map must not mask a wrong read from the reverse table.
+lean -DwarningAsError=true Reachable.lean
+sed 's/let name ← a.names\[i\]?/let name ← a.names[i+1]?/' Reachable.lean > "$work/BadRead.lean"
+grep -Fq 'let name ← a.names[i+1]?' "$work/BadRead.lean"
+if (cd "$work" && lean BadRead.lean > read.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/read.log"
+grep -Fq 'b.names[a.code key + 1]?' "$work/read.log"
+echo 'caught the off-by-one object lookup in Source.read'
