@@ -204,6 +204,27 @@ tmpfs before the direct ID encoder. They exclude writes and disk syncs.
 
 ### Creating 1,000 virtual branches
 
+With the [packed journal](evidence/journal-refs.txt), the mean time to
+create all 1,000 branches was **34.378 s in Lean and 34.487 s in Rattle**
+on the shared native host. The ratio of means was 0.997. Both recovered
+every branch. Object count stayed at 1,278 with 160 KiB of directory
+growth per run and the journal reached 164,371 bytes.
+
+| Trial | Engine | Elapsed (s) | Whole job CPU (s) |
+| ---: | --- | ---: | ---: |
+| 1 | Rattle | 39.108 | 6.338 |
+| 2 | Lean | 34.509 | 11.184 |
+| 3 | Lean | 34.248 | 11.002 |
+| 4 | Rattle | 29.866 | 6.238 |
+
+The elapsed interval covers the serial branch commands. CPU accounting
+covers the entire job, including setup and verification. Lean still used
+more CPU, averaging 11.093 s against 6.288 s. Each engine finished first
+in one pairing. The 0.109 s difference between means was much smaller
+than the 9.242 s variation in the Rattle trials. Timing includes waiting
+for disk syncs. The four windows ran separately as capacity allowed.
+The mean met the target in this sample. A repeatable lead remains unproven.
+
 With the [direct ID encoder](evidence/direct-refs.txt), the same
 two binaries used in that 100-writer series took **29.317 s in Rattle
 and 37.696 s in Lean** on average. Creating branches sequentially took

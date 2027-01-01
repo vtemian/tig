@@ -1,0 +1,328 @@
+2027-01-01T11:39:51+00:00
+Linux 6.8.0-60-generic x86_64
+model name	: AMD Ryzen 5 3600 6-Core Processor
+git version 2.43.0
+GNU Make 4.3
+strace -- version 6.8
+glibc 2.39
+30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+a9d74a55f17cc5e7b82b54509c3037b14abe2965
+d087990cbba3c1b14fe67d2293555f95544b41ae
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+lean-rust/arguments.py: OK
+lean-rust/digest.py: OK
+lean-rust/parity.py: OK
+lean-rust/replay.py: OK
+lean-rust/compare-lean.sh: OK
+cpu.max 100000 100000
+cpu.weight 1
+io.weight default 1
+memory.max 5368709120
+memory.swap.max 0
+pids.max 650
+ 19
+idle
+pid 467522's current affinity list: 4,5
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  bin/lean
+74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
+f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
+7e7be150f3db87802cb3e23f63074b8601778723c37dfca6dd37d8c6723b8f2c  lean-rust/arguments.py
+a6a0654d2eda738fa4429bb6fd9804aa1ebad6928f1527af7b311b7203ad6419  lean-rust/digest.py
+9e8e42cfe7433a235778e0fdcac6d5999b23a1e2b7f0cf07ce8ee15680fcb9c7  lean-rust/parity.py
+05ba2062a3b0f12e79c5efd13148725989223cce7698fee3453fa693faac5db4  lean-rust/compare-lean.sh
+  Machine:                           Advanced Micro Devices X86-64
+  Machine:                           Advanced Micro Devices X86-64
+pid 467561's current affinity list: 4,5
+run rattle refs
+2027-01-01T11:39:52+00:00
+1.60 2.55 4.82 1/4583 467573
+some avg10=2.81 avg60=2.72 avg300=2.53 total=3267060069809
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 64487820
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 8fbbd42d004507d6ac907924f02150e29787f935 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+journal_bytes 164371
+refs tig 1000 39108351968 9588736 9752576 1278
+d7971001d349ab6f1efba45d7171d0fbe85f490d5a82b4d8d7abaa89f22fe54c  -
+2027-01-01T11:40:51+00:00
+2.43 2.62 4.70 1/4615 474592
+some avg10=2.55 avg60=2.72 avg300=2.56 total=3267061962885
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 63152424
+end rattle refs
+window 1 of 4 for refs matches reference
+2027-01-01T11:40:51+00:00
+cpu.stat
+usage_usec 6338047
+user_usec 3590514
+system_usec 2747532
+core_sched.force_idle_usec 0
+nr_periods 594
+nr_throttled 0
+throttled_usec 0
+nr_bursts 0
+burst_usec 0
+memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+memory.peak
+51380224
+pids.peak
+9
+2027-01-01T11:54:45+00:00
+Linux 6.8.0-60-generic x86_64
+model name	: AMD Ryzen 5 3600 6-Core Processor
+git version 2.43.0
+GNU Make 4.3
+strace -- version 6.8
+glibc 2.39
+30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+a9d74a55f17cc5e7b82b54509c3037b14abe2965
+d087990cbba3c1b14fe67d2293555f95544b41ae
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+lean-rust/arguments.py: OK
+lean-rust/digest.py: OK
+lean-rust/parity.py: OK
+lean-rust/replay.py: OK
+lean-rust/compare-lean.sh: OK
+cpu.max 100000 100000
+cpu.weight 1
+io.weight default 1
+memory.max 5368709120
+memory.swap.max 0
+pids.max 650
+ 19
+idle
+pid 563762's current affinity list: 4,5
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  bin/lean
+74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
+f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
+7e7be150f3db87802cb3e23f63074b8601778723c37dfca6dd37d8c6723b8f2c  lean-rust/arguments.py
+a6a0654d2eda738fa4429bb6fd9804aa1ebad6928f1527af7b311b7203ad6419  lean-rust/digest.py
+9e8e42cfe7433a235778e0fdcac6d5999b23a1e2b7f0cf07ce8ee15680fcb9c7  lean-rust/parity.py
+05ba2062a3b0f12e79c5efd13148725989223cce7698fee3453fa693faac5db4  lean-rust/compare-lean.sh
+  Machine:                           Advanced Micro Devices X86-64
+  Machine:                           Advanced Micro Devices X86-64
+pid 563801's current affinity list: 4,5
+run lean refs
+2027-01-01T11:54:45+00:00
+0.64 2.32 4.13 2/4457 563813
+some avg10=2.52 avg60=2.75 avg300=2.78 total=3267092181893
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 59059200
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 8fbbd42d004507d6ac907924f02150e29787f935 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+journal_bytes 164371
+refs tig 1000 34509207442 9588736 9752576 1278
+d7971001d349ab6f1efba45d7171d0fbe85f490d5a82b4d8d7abaa89f22fe54c  -
+2027-01-01T11:55:41+00:00
+2.26 2.52 4.10 1/4453 570408
+some avg10=2.29 avg60=2.43 avg300=2.67 total=3267093726401
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 59052804
+end lean refs
+window 2 of 4 for refs matches reference
+2027-01-01T11:55:41+00:00
+cpu.stat
+usage_usec 11184048
+user_usec 6616156
+system_usec 4567891
+core_sched.force_idle_usec 0
+nr_periods 562
+nr_throttled 0
+throttled_usec 0
+nr_bursts 0
+burst_usec 0
+memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+memory.peak
+218853376
+pids.peak
+9
+2027-01-01T11:57:31+00:00
+Linux 6.8.0-60-generic x86_64
+model name	: AMD Ryzen 5 3600 6-Core Processor
+git version 2.43.0
+GNU Make 4.3
+strace -- version 6.8
+glibc 2.39
+30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+a9d74a55f17cc5e7b82b54509c3037b14abe2965
+d087990cbba3c1b14fe67d2293555f95544b41ae
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+lean-rust/arguments.py: OK
+lean-rust/digest.py: OK
+lean-rust/parity.py: OK
+lean-rust/replay.py: OK
+lean-rust/compare-lean.sh: OK
+cpu.max 100000 100000
+cpu.weight 1
+io.weight default 1
+memory.max 5368709120
+memory.swap.max 0
+pids.max 650
+ 19
+idle
+pid 580513's current affinity list: 4,5
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  bin/lean
+74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
+f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
+7e7be150f3db87802cb3e23f63074b8601778723c37dfca6dd37d8c6723b8f2c  lean-rust/arguments.py
+a6a0654d2eda738fa4429bb6fd9804aa1ebad6928f1527af7b311b7203ad6419  lean-rust/digest.py
+9e8e42cfe7433a235778e0fdcac6d5999b23a1e2b7f0cf07ce8ee15680fcb9c7  lean-rust/parity.py
+05ba2062a3b0f12e79c5efd13148725989223cce7698fee3453fa693faac5db4  lean-rust/compare-lean.sh
+  Machine:                           Advanced Micro Devices X86-64
+  Machine:                           Advanced Micro Devices X86-64
+pid 580590's current affinity list: 4,5
+run lean refs
+2027-01-01T11:57:31+00:00
+1.15 2.04 3.74 1/4460 580602
+some avg10=2.00 avg60=2.79 avg300=2.76 total=3267097550098
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 59014312
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 8fbbd42d004507d6ac907924f02150e29787f935 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+journal_bytes 164371
+refs tig 1000 34247580944 9588736 9752576 1278
+d7971001d349ab6f1efba45d7171d0fbe85f490d5a82b4d8d7abaa89f22fe54c  -
+2027-01-01T11:58:26+00:00
+1.91 2.11 3.67 5/4460 586885
+some avg10=2.69 avg60=2.58 avg300=2.70 total=3267099229777
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 58994528
+end lean refs
+window 3 of 4 for refs matches reference
+2027-01-01T11:58:26+00:00
+cpu.stat
+usage_usec 11001647
+user_usec 6427489
+system_usec 4574158
+core_sched.force_idle_usec 0
+nr_periods 550
+nr_throttled 1
+throttled_usec 1644
+nr_bursts 0
+burst_usec 0
+memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+memory.peak
+220172288
+pids.peak
+9
+2027-01-01T12:01:13+00:00
+Linux 6.8.0-60-generic x86_64
+model name	: AMD Ryzen 5 3600 6-Core Processor
+git version 2.43.0
+GNU Make 4.3
+strace -- version 6.8
+glibc 2.39
+30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+a9d74a55f17cc5e7b82b54509c3037b14abe2965
+d087990cbba3c1b14fe67d2293555f95544b41ae
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+lean-rust/arguments.py: OK
+lean-rust/digest.py: OK
+lean-rust/parity.py: OK
+lean-rust/replay.py: OK
+lean-rust/compare-lean.sh: OK
+cpu.max 100000 100000
+cpu.weight 1
+io.weight default 1
+memory.max 5368709120
+memory.swap.max 0
+pids.max 650
+ 19
+idle
+pid 603256's current affinity list: 4,5
+bin/rattle: OK
+bin/lean: OK
+Makefile: OK
+bench.mk: OK
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  bin/lean
+74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
+f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
+7e7be150f3db87802cb3e23f63074b8601778723c37dfca6dd37d8c6723b8f2c  lean-rust/arguments.py
+a6a0654d2eda738fa4429bb6fd9804aa1ebad6928f1527af7b311b7203ad6419  lean-rust/digest.py
+9e8e42cfe7433a235778e0fdcac6d5999b23a1e2b7f0cf07ce8ee15680fcb9c7  lean-rust/parity.py
+05ba2062a3b0f12e79c5efd13148725989223cce7698fee3453fa693faac5db4  lean-rust/compare-lean.sh
+  Machine:                           Advanced Micro Devices X86-64
+  Machine:                           Advanced Micro Devices X86-64
+pid 603295's current affinity list: 4,5
+run rattle refs
+2027-01-01T12:01:13+00:00
+1.97 1.85 3.29 1/4461 603307
+some avg10=2.41 avg60=2.67 avg300=2.71 total=3267104890937
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 59016816
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 8fbbd42d004507d6ac907924f02150e29787f935 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+journal_bytes 164371
+refs tig 1000 29865942073 9588736 9752576 1278
+d7971001d349ab6f1efba45d7171d0fbe85f490d5a82b4d8d7abaa89f22fe54c  -
+2027-01-01T12:02:03+00:00
+2.79 2.09 3.29 2/4466 609311
+some avg10=2.15 avg60=2.47 avg300=2.65 total=3267106294121
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+free_KiB 58998224
+end rattle refs
+window 4 of 4 for refs matches reference
+2027-01-01T12:02:03+00:00
+cpu.stat
+usage_usec 6238219
+user_usec 3580636
+system_usec 2657582
+core_sched.force_idle_usec 0
+nr_periods 501
+nr_throttled 1
+throttled_usec 2005
+nr_bursts 0
+burst_usec 0
+memory.events
+low 0
+high 0
+max 0
+oom 0
+oom_kill 0
+oom_group_kill 0
+memory.peak
+49844224
+pids.peak
+9
