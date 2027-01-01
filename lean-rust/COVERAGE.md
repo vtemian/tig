@@ -1014,6 +1014,12 @@ first parent matches a nonempty CAS input. `prepared` takes the real
 read must decode to empty parents and tree without assuming hash
 injectivity. These results concern the assembled bytes before I/O.
 
+[WireMaps.lean](WireMaps.lean) builds ordered maps on arbitrary
+wire bytes. Reference lookup agrees with the CLI view including
+absence. Root lookup covers every published target, including those
+no longer at a tip. Successful branch authorization implies both a
+free name and a previously published target under dictionary growth.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
