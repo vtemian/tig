@@ -198,9 +198,19 @@ use path digests and the root edges use the ordered snapshot tags.
 `Permit.patch`, `merge`, `genesis` and `branch` give acceptance of
 the entire list with the proposal's own journal, guard and seal under
 every subsequent dictionary extension. `wrong_root` rejects any list
-containing a snapshot with the wrong key. The proof uses the total
-index for journal fields and finite lookups for the candidate keys.
-It does not reconstruct the individual child reads or failures.
+containing a snapshot with the wrong key. The candidate keys have finite lookups.
+
+[Checked](Checked.lean) connects this projection to every successful
+`Command.plan` that requests publication. `Permit.planner` assumes
+consistent locked reads, a closed prior graph when opening succeeds
+and the stated object bounds. It derives admission and reopens the
+exact proposed bytes in the modeled live image. The same finite table
+covers every journal field, the guard, both parents and the candidates.
+The sequence is the previous length plus one, and the previous seal
+comes from the preceding encoded rows. The new row and every earlier
+row survive renumbering by extension. This is a conditional projection
+before installation. It does not assert that a write completed or that
+the individual child reads or failures match the Rattle trace.
 
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the

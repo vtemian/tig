@@ -58,3 +58,13 @@ grep -Fq 'wrong : x.key ≠ e.next' "$work/permit.log"
 grep -Fq '⊢ row x = 0' "$work/permit.log"
 grep -Fq 'ran : Trial.Ran dir x' "$work/permit.log"
 echo 'caught inversion of the root ID requirement in authorization'
+
+# Skip the immediate successor when numbering the publication.
+lean -DwarningAsError=true Checked.lean
+sed 's/e.seq = past.length + 1/e.seq = past.length + 2/' Checked.lean > "$work/BadFields.lean"
+grep -Fq 'e.seq = past.length + 2' "$work/BadFields.lean"
+if (cd "$work" && lean BadFields.lean > fields.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/fields.log"
+grep -Fq 'p.prior.rows.reverse).length + 1' "$work/fields.log"
+grep -Fq 'congrArg Nat.succ seq' "$work/fields.log"
+echo 'caught a skipped sequence number in the publication frame'
