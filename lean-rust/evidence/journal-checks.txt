@@ -88,6 +88,8 @@ Installed effects ec003b4994e04b2354ea0528e5f1b866e1d954b7
 Installed tree    6ff9aac337ef23c3bbd51529094012b718a2f1a5
 Writer coverage   587f4355ef3e973c24ce7857d874bc6de55cfa11
 Writer tree       15ce1b0e6949eb7faf382879d334a649537ba51f
+Durability proof  a79054af10cf6da89b6ba82305a6b11f45970f6e
+Durability tree   f8ddcf9ba9012730e2256bd2247520118144b952
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -621,6 +623,22 @@ index checked for 62 reference modules and 1260 linked statements
 axiom lists checked for 1395 Lean declarations
 direct signatures 431 (analogue 407, partial 4, open 20)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  power559    f25486f6c052fff1e3747ab51309fac316f50977
+  step562     57b13e91b8b757c06726564d9e9b1cbb12d1f4fb
+  kept564     a176b366f68ffa4672c362a1e35ca7214537c8db
+  visible568  b51111ca28aeed6471af0e4c153931194e8639ae
+  stale571    f8ddcf9ba9012730e2256bd2247520118144b952
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. stale571 regenerated
+the full dependency report. The others extended cut556 incrementally.
+negative-power.sh detected a lost journal rename, using the durable
+slot for the live replay, a return to the superseded tip, dropping
+confirmation on an acknowledged sync and a retry returning status one.
+index checked for 62 reference modules and 1287 linked statements
+axiom lists checked for 1422 Lean declarations
+direct signatures 431 (analogue 413, partial 2, open 16)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -633,7 +651,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-0fca43f78c27f33e82b89e3ec19d3e8ddec9fb34340f401f07ff067594c67650  journal-source.sha256
+823957344aa7e011deb8914b1d1d4e332f4901e195bb84bee79d607f9696be67  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
