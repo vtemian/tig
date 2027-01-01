@@ -41,3 +41,12 @@ grep -Fq 'error: Application type mismatch' "$work/guard.log"
 grep -Fxq '  code v row s g = 3' "$work/guard.log"
 grep -Fxq '  code v row s g = 1' "$work/guard.log"
 echo 'caught a guard rejection classified as acceptance'
+
+lean -DwarningAsError=true GenesisOrder.lean
+sed 's/bytes = idLine (address raw)/bytes = []/' GenesisOrder.lean > "$work/BadGenesis.lean"
+grep -Fq 'bytes = [] ∧ ∃ before' "$work/BadGenesis.lean"
+if (cd "$work" && lean BadGenesis.lean > genesis.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/genesis.log"
+grep -Fxq '  bytes = idLine row.next' "$work/genesis.log"
+grep -Fxq '  bytes = []' "$work/genesis.log"
+echo 'caught a missing genesis receipt'

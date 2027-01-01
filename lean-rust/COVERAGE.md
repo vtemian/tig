@@ -1330,6 +1330,13 @@ installation trace. A pending install already requires an accepted
 target and decision. A receipt also requires both directory syncs.
 The negative test places acceptance in the guard rejection clause.
 
+[GenesisOrder.lean](GenesisOrder.lean) splits the writer from installation
+on a return or at the pending request. It follows the init command from
+the blank view, through reservation and review of the empty snapshot,
+to the receipt and final sync. The private initializer in the reference
+also takes explicit initial state. The CLI starts it empty. The negative
+control removes the ID line from the successful response.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
