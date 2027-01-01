@@ -33,3 +33,13 @@ if (cd "$work" && lean BadKeys.lean > keys.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/keys.log"
 grep -Fxq '⊢ some (a.code x.key + 1) = some (a.code x.key)' "$work/keys.log"
 echo 'caught a shifted candidate key'
+
+# The edit witness must include the staging calls for its input blobs.
+lean -DwarningAsError=true EditsApplied.lean
+sed 's/Certified dir (xs.flatMap Trial.calls ++ t) f p/Certified dir t f p/' \
+  EditsApplied.lean > "$work/BadTrace.lean"
+grep -Fq '    Certified dir t f p := by' "$work/BadTrace.lean"
+if (cd "$work" && lean BadTrace.lean > trace.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/trace.log"
+grep -Fxq '  (List.flatMap Trial.calls xs ++ List.flatMap Trial.calls ys).Sublist t' "$work/trace.log"
+echo 'caught missing blob staging calls'

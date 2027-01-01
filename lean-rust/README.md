@@ -159,6 +159,7 @@ Zeroing its intrinsic slot must break the snapshot edge proof.
 of blob IDs. This must break the proof that all children have names.
 Swapping the snapshot parents must break the target observation proof.
 Incrementing a candidate key must break its dictionary lookup proof.
+Removing the blob staging calls must break the edit trace proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

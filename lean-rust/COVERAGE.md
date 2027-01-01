@@ -715,6 +715,13 @@ The actual trial keys therefore have entries in the finite table.
 `witness` combines the ordered trace, keys in every later dictionary,
 numeric proposal fields and the disk transition under the same numbering.
 
+[EditsApplied](EditsApplied.lean) connects successful patch and merge
+runs to the numeric disk transition. For an admitted edit, closed old
+history, bounded overlay and stable reads it derives the prepared
+objects, layout checks, token sequence and target binding. The same
+dictionary extension witnesses the entire batch. The caller still
+supplies admission. The result concerns the plan before installation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
