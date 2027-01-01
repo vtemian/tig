@@ -164,6 +164,27 @@ two use the indicated Lean executable with the Rust host.
 | [Packed reader](evidence/packed-burst.txt) | 7.628 | 9.102 | 1.193 |
 | [Release flags](evidence/release-burst.txt) | 7.618 | 7.926 | 1.040 |
 | [Direct ID encoder](evidence/direct-burst.txt) | 8.971 | 8.436 | 0.940 |
+| [Packed journal](evidence/journal-burst.txt) | 7.697 | 7.609 | 0.989 |
+
+The packed journal used the same two binaries as the latest branch
+trials below. All four windows passed, with matching receipts, recovery
+and payloads. Each engine finished first once in paired order. The
+mean difference of 0.087 s was smaller than the spread of either
+engine's trials. The 1.13% advantage in this sample is inconclusive.
+
+| Packed journal in trial order | Setup (s) | p50 (s) | p95 (s) | Last completion (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Rattle | 2.670 | 3.405 | 7.167 | 7.611 |
+| Lean | 3.083 | 3.849 | 7.520 | 7.923 |
+| Lean | 3.093 | 3.564 | 6.884 | 7.296 |
+| Rattle | 2.711 | 3.625 | 7.332 | 7.783 |
+
+Mean per-run p50 was higher in Lean (3.706 s vs 3.515 s), while p95
+was lower (7.202 s vs 7.249 s). The whole job averaged 6.607 CPU
+seconds in Lean and 6.753 in Rattle including setup and verification.
+The [four complete logs](evidence/journal-burst.txt) preserve worker
+times, IDs and CPU throttling in order. The capacity gate delayed
+the fourth trial until a competing job finished.
 
 The direct ID encoder met the mean completion target **in this series**.
 Lean took 5.96% less elapsed time on average. Rattle finished first
