@@ -65,3 +65,15 @@ Reservation | refusal | analogue | Numbered.Grant.refusal | Failure returns only
 Reservation | initial backing | analogue | Numbered.Grant.initial Numbered.Grant.backing | All named blobs appear in the initial index and each occupied slot retains its file
 Reservation | append | analogue | Numbered.Grant.Prepared.append | Concatenation through the actual intermediate logical database
 Reservation | staged | analogue | Numbered.Grant.staged | One actual reservation with stable inspection, extension, naming and matching decoded layout
+Files | between | analogue | Probe.Stable.between Probe.Reads.stable | Restriction to complete subtraces, including failures and multiple opens of the same name
+Files | transitive | analogue | Extends.trans | Immutable object namespace restricted to 64-digit keys
+Files | fresh | analogue | Fresh.empty | Empty overlay has unique keys and shadows no existing file
+Files | preserves | analogue | Fresh.preserves keep_old | Existing bytes survive any subset of a fresh batch
+Files | probe | analogue | Probe.Stable.probe | Exact overlay result for cache hits, ENOENT and successful read with close
+Files | inspect | analogue | Probe.Stable.inspect | Actual authenticated read, including the computed address
+Files | reserve | analogue | Probe.Stable.reserve | A successful stage extends the fresh overlay and stores exactly the requested bytes
+Files | installed | analogue | Renames.installed_objects | Exact overlay for successful replacements in the explicit rename model
+Files | partial | analogue | Renames.partial_objects | Whole-file prefix of the ordered batch and remainder shorter than one replacement
+Access | decoded-walk | analogue | Probe.Decoded.walk | Every decode consumes zero or one complete lookup even on failure
+Access | target-walk root-walk child-walk searched-walk cat-walk | partial | Probe.walk Probe.walking | All actual probe executions and their cuts, without an inversion of each abstract relation
+Preparation | proposed-walk | analogue | Probe.walk Probe.Probed.walk Probe.reserved | Every stage, including a rejected one, has a complete read trace

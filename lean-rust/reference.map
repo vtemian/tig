@@ -1,5 +1,5 @@
 # Rattle module | Lean statements checked by name | scope of this link
-Access | Probe.decoded Probe.Decoded.success Probe.target first_bad failed_attach load_failure | Stable file map, no numeric index
+Access | Probe.Probed.walk Probe.Decoded.walk Probe.walk Probe.walking Probe.decoded Probe.Decoded.success Probe.target first_bad failed_attach load_failure | Stable file map, no numeric index
 Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
 Assembly | rebuilt_slots rebuilt_last assembled | Repeated internal keys
 Attach | Script.issued Script.single_issued Script.At.issued access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
@@ -19,7 +19,7 @@ Dispatch | argv_outcome Command.dispatch_exact repository_success program_confli
 Durability | recoverable_cuts no_lost_receipt Numbered.Storage.permanent | Separate durable and live journals and numerically retained objects
 Extension | Runs.framed_prefix journal_projection Numbered.Dictionary.unique_token Numbered.Dictionary.interned Numbered.Dictionary.extended Numbered.Dictionary.entries_kept | Wire prefix and finite index extension
 Failures | Probe.Decoded.failure Probe.Children.first_failure Script.failed main_error recovery_failure Audit.failed_slots failed_build patch_stage merge_stage | Recovery and stable-read preparation errors
-Files | Fresh.grows keep_old Renames.installed_objects Numbered.Storage.occupied Numbered.Storage.stopped | Exact bytes of existing objects and interrupted renames
+Files | Extends.trans Fresh.empty Fresh.preserves Probe.Walk.join Probe.Reads.split Probe.Reads.stable Probe.Stable.between Probe.Stable.split Probe.Stable.probe Probe.Stable.inspect Probe.Stable.reservation Probe.Stable.reserve Fresh.grows keep_old Renames.installed_objects Renames.partial_objects Numbered.Storage.occupied Numbered.Storage.stopped | Exact bytes of existing objects and interrupted renames
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
 Graph | Numbered.Graph.sound Numbered.Graph.scan Numbered.Graph.Object.lift Numbered.Graph.Object.test Numbered.Graph.extend Numbered.Graph.write_well Numbered.Graph.admissible Numbered.Graph.rescan Numbered.Graph.batch Numbered.Graph.previous Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff Numbered.Dictionary.Root.valid Numbered.Storage.root_row | Recovered graph and numeric shape and link checks
 Guarantee | root_contract Script.Issuances.argv Script.At.extend Script.At.executing Script.At.pending Script.At.transfer main_calls Script.returned Script.At.finished Script.At.prefix main_exit main_prefix main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem

@@ -630,6 +630,17 @@ slot. The next index is backed by the new overlay and retains every
 named blob. The failure theorem requires no stable disk and covers a
 failed diagnostic write. The error branch carries no new batch.
 
+[Walking](Walking.lean) proves that a completed probe consists of
+failed opens or complete open, read and close sequences with matching
+descriptors. A cut may also leave one successful open waiting for
+a read or close. This structural result covers arbitrary file names,
+including the journal. `Stable` constrains only successful physical
+reads of valid object names. It follows from `Reads` and restricts to
+whole subtraces, never to an arbitrary sublist of calls. Under that
+hypothesis the lookup, authenticated read and reservation theorems
+give exact overlay contents. The pending list in Lean has unique keys
+and is sorted at installation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
