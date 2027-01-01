@@ -324,3 +324,7 @@ InputIo | input-consume-io-loop-answer-init | analogue | Transfer.Received.initi
 InputIo | input-consume-io-read-answer-always | analogue | Transfer.Received.pending | Every live read has consumed exactly the earlier prefix on that descriptor, including nonreturning cuts
 InputIo | input-consume-io-loop-answer-preserved input-consume-io-loop-answer-preserved-2 | analogue | Transfer.Received.read Transfer.Received.retry | An initialized short read adds exactly the reported bytes and EINTR consumes none under the host buffer contract
 InputIo | input-consume-io-returns-then-count-eq0 input-consume-io-returns-in-Err | analogue | Transfer.Received.returned Transfer.consumed | Both terminal cases of issued reads preserve consumed bytes after an arbitrary prior stream
+InputIo | cli-checksum-io-emit-always | analogue | Emitted.pending Transfer.Received.returned | Only after a successful stdin read, with exact digest and newline on stdout including a stuck write
+InputIo | cli-checksum-io-returns cli-start-io-returns-in-Help | analogue | Emitted.checksum Emitted.help Emitted.emitted | Input failure or exact response, output byte accounting and code for both modes
+OutputIo | sent | analogue | Emitted.sent Transfer.Between.remaining | Prior writes plus the payload equal all output so far plus the pending suffix at any continuing write
+OutputIo | cli-emit-io-returns-in-Ok cli-emit-io-returns-in-Err | analogue | Emitted.emitted Writing.sent Transfer.gives_up | Exact write, response code and accepted bytes or remaining suffix under the Linux count bound

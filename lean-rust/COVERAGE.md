@@ -1253,6 +1253,12 @@ and the successful count. Failure to borrow the Rust thread-local buffer
 is an error reply, which need not involve a syscall. A negative test
 tries to consume one extra byte.
 
+[Emitted.lean](Emitted.lean) connects a returning or pending checksum
+to the exact bytes issued on stdin and the digest line requested on
+stdout. It accounts for output against any previous stream, a failed
+write after a short transfer, and all help spellings. The negative
+control changes the destination of a checksum to standard error.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

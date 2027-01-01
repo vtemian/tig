@@ -24,3 +24,11 @@ grep -Fq 'Did not find an occurrence of the pattern' "$work/read.log"
 grep -Fxq '  List.take r.value.toNat buffer' "$work/read.log"
 grep -Fq 'bytesIn pre ++ List.take (r.value.toNat + 1) buffer' "$work/read.log"
 echo 'caught consuming past the initialized read prefix'
+
+lean -DwarningAsError=true Emitted.lean
+sed 's/fd = 1 ∧/fd = 2 ∧/' Emitted.lean > "$work/BadEmit.lean"
+grep -Fq 'fd = 2 ∧' "$work/BadEmit.lean"
+if (cd "$work" && lean BadEmit.lean > emit.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/emit.log"
+grep -Fxq '  1 = 2' "$work/emit.log"
+echo 'caught checksum redirected to stderr'
