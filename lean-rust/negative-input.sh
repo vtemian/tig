@@ -86,3 +86,12 @@ if (cd "$work" && lean BadFetch.lean > fetch.log 2>&1); then exit 1; fi
 grep -Fq 'error: Type mismatch: After simplification' "$work/fetch.log"
 grep -Eq 'List.lookup path[^ ]* tree = some key' "$work/fetch.log"
 echo 'caught path substituted for the slot in prefetch'
+
+lean -DwarningAsError=true StoreInput.lean
+sed 's/if used then n else 0/if used then 0 else n/' StoreInput.lean > "$work/BadPrior.lean"
+grep -Fq 'if used then 0 else n' "$work/BadPrior.lean"
+if (cd "$work" && lean BadPrior.lean > prior.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/prior.log"
+grep -Fq 'after := after }.reused = true then 0' "$work/prior.log"
+grep -Fq 'else (d.intern (utf8 key)).snd.code key' "$work/prior.log"
+echo 'caught a reused object marked as newly staged'

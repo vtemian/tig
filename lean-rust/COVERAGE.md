@@ -1232,6 +1232,13 @@ Expectation checks run in the calling patch and merge operations. There
 is no second preflight inside `View.edit`. Invalid input after a matched
 preflight produces the exact parse error with an empty probe trace.
 
+[`StoreInput.lean`](StoreInput.lean) checks exact UTF-8 comparison,
+digest validation, reuse, byte collisions, path termination and the
+active read during a reservation. The numeric stage appends a candidate
+for an arbitrary layout and prior list. Its key is stable through later
+interning. The actual probe changes the batch only on a miss. The
+adapter remains responsible for creating the terminated path.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

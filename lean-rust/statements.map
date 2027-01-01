@@ -309,3 +309,12 @@ Lib | tree-build-loop-step-preserved | analogue | BuildOrder.outputs BuildOrder.
 Lib | invalid-plan | analogue | BuildOrder.invalid Patch.Spec.invalid_trace | Missing patch work yields an error with no further probe requests even if the expected ID is stale
 Preparation | patch-impl-Store-patch-io-returns-in_err-expect patch-impl-Store-change-io-returns-in_err-expect tree-impl-Store-edit-io-returns-in_err-expect | analogue | BuildOrder.expect Numbered.MergeSource.preflight | Both patch forms and merge check expectations in their enclosing writer, before any edit exchange
 Preparation | patch-impl-Store-patch-io-returns-in_err-plan | analogue | BuildOrder.bad_patch Patch.Spec.duplicate_iff | After preflight an invalid snapshot needs no further IO and reports duplicate precisely for a repeated key
+Lib | store-verify-returns-then-same store-verify-returns | analogue | StoreInput.verify StoreInput.spelling | Both UTF-8 comparison results and the exact mismatch error agree with the digest test
+Lib | store-reuse-returns-then-eq store-reuse-returns | analogue | StoreInput.reuse Probe.reuse | Exact byte equality and unchanged batch on reuse, digest mismatch before collision
+Lib | codec-same-returns | analogue | StoreInput.same StoreInput.spelling | Packed comparison of arbitrary bytes and comparison of encoded string keys
+Lib | store-impl-Store-token-returns-clause-intern store-impl-Store-name-returns-then-n-truncating_cast | analogue | StoreInput.intern StoreInput.outside StoreInput.roundtrip | Fresh token updates every lookup and appends its spelling, unbounded out-of-range indices fail without narrowing
+InputIo | store-leaf-returns | analogue | StoreInput.path Probe.leaf | Invalid IDs issue no call, valid object paths have one trailing NUL at the host boundary
+InputIo | store-impl-Store-read-io-returns-in_err-verify store-impl-Store-read-io-returns | analogue | StoreInput.read Probe.read_object | Exact fetched bytes, digest rejection or original fetch error
+InputIo | store-impl-Store-stage-io-stage_prepared-always | analogue | StoreInput.staging | In-flight reservation requires a miss at the exact object address and the active descriptor
+InputIo | store-impl-Store-stage_prepared-returns store-impl-Store-stage_prepared-io-returns | analogue | StoreInput.prepared | Reuse or insertion and one appended candidate, retaining its key in every later dictionary
+InputIo | inserted | analogue | Probe.inserted Probe.Probed.absent StoreInput.prepared | The new-object case requires a pending miss and ENOENT on the exact name before growth
