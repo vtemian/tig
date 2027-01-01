@@ -1092,6 +1092,14 @@ This needs neither whole-repository recovery nor bounds on unrelated
 objects. `negative-manifest.sh` also substitutes a slot name for the
 path in the conclusion.
 
+[FlattenStep.lean](FlattenStep.lean) checks the intermediate reference
+algorithm too. The byte-level placement lemma uses the lowercase
+alphabet assumption since the numeric parser also accepts uppercase.
+`scan` covers the ordered accumulator and unread suffix at each
+completed group. `same_result` proves that accumulating by insertion
+on those groups answers every query exactly as the executable's single
+final sort. Dropping prior values on misses breaks the insertion lemma.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

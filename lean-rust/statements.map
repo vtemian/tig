@@ -256,3 +256,7 @@ Access | tree-impl-Store-entries-io-returns-in_err-root tree-impl-Store-entries-
 Failures | manifest inputs | analogue | Listing.ordinary Listing.inputs Listing.merge_inputs | Each manifest failure forces the ordinary diagnostic, preserving the first failed operand during actual merge planning
 Flatten | broken | analogue | Listing.broken | For a published snapshot backed by a readable tree neither a root, a bucket nor a blob can fail during listing
 Flatten | exact | analogue | Listing.Manifest.exact | A stable manifest yields an authenticated tree and a sorted well-formed map answering every path as a direct disk query
+Flatten | placement | analogue | Listing.placement | For lowercase tags a hit in a numerically verified bucket has the exact supplied tag bytes
+Flatten | start | analogue | Listing.start | With no prior result the suffix query is the direct tree query
+Flatten | consume | analogue | Listing.consume | Reading one checked slot in front of a later suffix preserves every query
+Flatten | add | analogue | Listing.add | Ordered insertion preserves canonical fields and overrides precisely the supplied keys
