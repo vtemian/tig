@@ -965,6 +965,15 @@ agrees exactly with Lean, including on absent values. Every successful
 `plan` satisfies the per-path selection equation. That equation rules
 out conflicts and distinguishes deletion from omission of a change.
 
+[RefReplay.lean](RefReplay.lean) connects the scalar publication and
+reservation rules to `decideWrite` and `reserve`. For any predicate
+on legal changes it proves replay from absence, rejection of gaps and
+retention through shorter histories. It instantiates that predicate
+with the numeric journal's parent and target checks. After an
+acknowledged write and any further modeled steps, replay of **any**
+name agrees with the recovered tip and the receipt remains on its
+own name's path. The immediate retry lemma needs no acknowledgement.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

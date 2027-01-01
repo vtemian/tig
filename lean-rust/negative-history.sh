@@ -80,3 +80,12 @@ grep -Fq 'error: Application type mismatch' "$work/pair.log"
 grep -Fxq '  b.lookup (utf8 u.first) = some s.first' "$work/pair.log"
 grep -Fxq '  b.lookup (utf8 u.second) = some s.second' "$work/pair.log"
 echo 'caught a different parent used by the second reader'
+
+# A replay must advance to the new ID, even on a one-row journal.
+lean -DwarningAsError=true RefReplay.lean
+sed 's/then some e.2 else none/then some e.1 else none/' RefReplay.lean > "$work/BadTip.lean"
+grep -Fq 'then some e.1 else none' "$work/BadTip.lean"
+if (cd "$work" && lean BadTip.lean > tip.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/tip.log"
+grep -Fxq '⊢ e.fst = e.snd' "$work/tip.log"
+echo 'caught replay advancing to the expected ID'
