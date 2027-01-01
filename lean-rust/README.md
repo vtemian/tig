@@ -115,16 +115,18 @@ invocation detect the substituted success status.
 [negative-numbered.sh](negative-numbered.sh) inverts the required ID
 comparison in the numeric model. The equivalence to the string-based
 publication decision must fail. A second mutation assigns an incorrect
-slot to a newly interned name and breaks the lookup proof.
+slot to a newly interned name and breaks the lookup proof. Further
+mutations change the slot read back from the dictionary and invert
+the comparison of a parent slot with a decoded bucket's slot.
 
-See the [Lean verification record](evidence/lto-checks.txt) for the
+See the [journal verification record](evidence/journal-checks.txt) for the
 tested source, compiler, host, generated C and binary hashes. Verify the
 source manifest from this directory. The generated C comparison uses the
 pinned compiler and its ARM64 build environment.
 
 ```sh
-sha256sum -c evidence/lto-source.sha256
-(cd target/native && sha256sum -c ../../evidence/lto-c.sha256)
+sha256sum -c evidence/journal-source.sha256
+(cd target/native && sha256sum -c ../../evidence/journal-c.sha256)
 bash proof.sh > target/checked.log
 python3 reference.py target/checked.log ..
 ```
@@ -163,7 +165,7 @@ two use the indicated Lean executable with the Rust host.
 | [Release flags](evidence/release-burst.txt) | 7.618 | 7.926 | 1.040 |
 | [Direct ID encoder](evidence/direct-burst.txt) | 8.971 | 8.436 | 0.940 |
 
-The final executable met the mean completion target **in this series**.
+The direct ID encoder met the mean completion target **in this series**.
 Lean took 5.96% less elapsed time on average. Rattle finished first
 in the first pair and Lean finished first in the second. The Rattle
 runs differed by 1.262 s, more than the 0.535 s difference between the
@@ -203,7 +205,7 @@ tmpfs before the direct ID encoder. They exclude writes and disk syncs.
 ### Creating 1,000 virtual branches
 
 With the [direct ID encoder](evidence/direct-refs.txt), the same
-two binaries used in the final 100-writer series took **29.317 s in Rattle
+two binaries used in that 100-writer series took **29.317 s in Rattle
 and 37.696 s in Lean** on average. Creating branches sequentially took
 28.58% longer in Lean. Window times in order were 29.168 s (Rattle),
 36.379 and 39.014 s (Lean), then 29.466 s (Rattle).
@@ -225,6 +227,20 @@ for Rattle and 63.16–63.40 s for the original Lean binary. Those pairs
 ran in separate windows. The first log also shows the start of an
 interrupted trial, excluded from the comparison.
 
+### Journal publication diagnostics on ARM64
+
+Run `./profile.sh refs` from this directory after `./native.sh`, with
+`DRIVER_DIR` pointing to the reference checkout. The probe samples
+five commands while creating 1,000 refs and checks all names through
+`recover`. The [diagnostic logs](evidence/journal-profile.txt) show
+2,006 packed address calls on branch 1,000 in the direct encoder and
+1,005 after reuse of the authenticated prefix. The writer computes
+one new seal. The reader still checks all earlier seals. Passing the
+packed buffer to the host also eliminates the journal list conversion.
+All three runs produced the same journal digest and kept 1,278 objects.
+The ARM64 samples used different idle cores and include instrumentation.
+Only the x86-64 disk trials compare elapsed time against Rattle.
+
 ### Environment and limits
 
 These are short paired observations on a shared Ryzen 5 3600 running Linux.
@@ -240,7 +256,7 @@ emulated runs, native Git comparisons and the earlier Rust CLI below.
 Use an available x86-64 Linux host with Bash 5, GNU Make, GNU time,
 Git, Python 3, strace and util-linux. The driver requires a local disk
 with at least 14 GiB free. Use the two Linux x86-64 artifacts whose
-hashes are in the [verification record](evidence/lto-checks.txt).
+hashes are in the [verification record](evidence/journal-checks.txt).
 The Lean binary was cross-linked from the verified C on ARM64. A local
 rebuild with other tooling may produce a different hash, in which case
 the pinned comparison refuses to run.
@@ -248,8 +264,8 @@ the pinned comparison refuses to run.
 From the checkout root, provide absolute executable paths in `RATTLE`
 and `LEAN_TIG`. Use the same resource limits for each invocation.
 Use the driver from main for the reference fault tests. The default pair
-uses the direct ID encoder. To reproduce an older row, set `TIG_PAIR` to
-`original`, `packed`, `release` or `lto` and supply the matching ELF pinned
+uses `journal`. To reproduce an older row, set `TIG_PAIR` to
+`original`, `packed`, `release`, `lto` or `direct` and supply the matching ELF pinned
 in [compare-lean.sh](compare-lean.sh).
 
 ```sh

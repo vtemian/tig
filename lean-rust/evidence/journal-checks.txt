@@ -1,0 +1,49 @@
+Tig journal publication, SHA-256 throughout
+Job tig-lean-a81f-fast-1926, 2027-01-01 UTC
+
+Rattle main       30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+Runtime build     a9d74a55f17cc5e7b82b54509c3037b14abe2965
+Build tree        1ea51f4a0aa7b900d7e5d9c9da3c031d746053a2
+Window driver     26e6fefa62b06d2d205e642cc255810d194aff51
+Driver tree       d087990cbba3c1b14fe67d2293555f95544b41ae
+Edge proofs       e1a2d8f1ff9eb703e8ebc27d1d7cba72f3b08be6
+Proof tree        02a8d77323821554720fedc9f9a9cddb4015ebeb
+
+Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
+from a clean output directory. 28 runtime modules, 71 proof modules,
+285 declarations, 149 statements indexed against 62 Rattle modules.
+The reference Makefile test and test-sync-errors passed on the ARM64 CLI.
+transfers.sh checked short writes, EINTR, zero and error returns,
+lost stdout and a byte-exact retry after partial journal staging.
+negative-log.sh rejected an off-by-one footer and a false successful
+recovery. negative-numbered.sh rejected an inverted guard, a wrong
+insertion slot and an off-by-one reverse read.
+
+edge46 reused the checked modules after comparing all their source
+bytes. It compiled Edges, reran the negative numeric controls including
+an inverted child slot comparison and checked the full dependency report.
+index checked for 62 reference modules and 157 linked statements
+axiom lists checked for 293 Lean declarations
+The proof and driver updates changed Edges.lean, compare-lean.sh,
+modules.sh, negative-numbered.sh and reference.map in the source
+manifest. None changed the generated runtime inputs.
+The index checks names and dependencies. See COVERAGE.md for scope.
+
+x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
+from the ARM64 build. Lean 4.24.0 at 797c613eb9b6d4ec95db23e3e00af9ac6657f24b.
+Rust 1.96.0 at ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96.
+Cargo 1.96.0, GCC 13.3.0, clang and LLD 19.1.2.
+e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
+2425682b7dd432769e2600eb2b3ea5113a00d37f41a754598f2af2e56e4fa2fe  rustc
+7db170801729d4775347548ed5970b459844fc2f6b20798efb96f444b5b94fc3  cargo
+159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
+99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
+20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
+6f5e8ae825e1d9111844e7477ee7cc02b478def28be683b64259989f0214d449  journal-source.sha256
+d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  journal-c.sha256
+6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
+9eae497b436e7d82279a10ffd4187f6df7ff3a87d49fb44b67287842501657e0  inputs.sha256
+d52427dd0b13ae8ac4937c7dc4f7c827876dffa915fe230ab2ccc23500ea5756  objects.sha256
+4bea8734eae313eda4bbc6c15ff36a84d4a388d67e76c4d18b119b5a1486b5a8  tig-linux-arm64
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  tig-linux-x86_64
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  rattle-linux-x86_64

@@ -139,6 +139,13 @@ theorems marked `csimp` authorize compiler substitutions. For instance,
 `Packed.compiled_open` identifies the same probe, including every possible
 read reply. [LogReader](LogReader.lean) verifies framed records and the
 footer, falling back to the original parser on a miss to preserve errors.
+The successful scan returns the original buffer and its final seal.
+`Packed.append_exact` proves that removing the old footer and writing
+one new row followed by its footer gives the full canonical encoding.
+`Proposal.compiled_install` proves equality of the complete Lean
+interaction trees with the replacement journal kept in a byte array.
+The original file remains intact until the rename. Both directory
+syncs and the per-file syncs are unchanged.
 [Template](Template.lean) checks a parent header and spans of ordered
 pairs against the actual bytes. `decode_exact` holds for any hint,
 including a different lineage. [Stream](Stream.lean) checks all complete
