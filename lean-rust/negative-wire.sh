@@ -94,3 +94,13 @@ grep -Fq 'error: Type mismatch' "$work/projection.log"
 grep -Fxq '  i ∈ ids' "$work/projection.log"
 grep -Fxq '  i ∈ 0 :: ids' "$work/projection.log"
 echo 'caught a fabricated root in the projected cache'
+
+lean -DwarningAsError=true RecoveredCLI.lean
+sed 's/def reply (v : View) := object (refs (journal v)).toList/def reply (_v : View) := object []/' \
+  RecoveredCLI.lean > "$work/BadRecovery.lean"
+grep -Fq 'def reply (_v : View) := object []' "$work/BadRecovery.lean"
+if (cd "$work" && lean BadRecovery.lean > recovery.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/recovery.log"
+grep -Fq 'jsonObject v.refs = object (Std.TreeMap.toList (refs (journal v)))' "$work/recovery.log"
+grep -Fq 'jsonObject v.refs = reply v' "$work/recovery.log"
+echo 'caught a recover response with all refs dropped'

@@ -1358,6 +1358,13 @@ replayed footer, seals and coverage of the original published objects
 give an index backed by the old files and ready under the later codec.
 Adding a synthetic zero ID to the set of snapshot roots breaks the proof.
 
+[RecoveredCLI.lean](RecoveredCLI.lean) extracts one successful CLI
+execution including journal bytes, ordered cache misses, replay,
+scan, close and exact JSON write. It then quantifies over stable
+images for the object reads. The parent and graph witnesses and
+reconstructed disk use the same history and miss IDs. Substituting
+an empty object for the recovered refs breaks the receipt proof.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
