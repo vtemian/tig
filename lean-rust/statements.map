@@ -284,3 +284,7 @@ Access | store-impl-Store-replay-io-loop-event-init store-impl-Store-replay-io-l
 Access | store-impl-Store-replay-io-returns-in_err-t | analogue | Numbered.WireCache.Progress.failed Numbered.WireCache.stopped Numbered.WireCache.miss | An uncached target fails after the exact completed prefix
 Access | store-impl-Store-replay-io-returns-then-not-recover store-impl-Store-replay-io-returns | analogue | Numbered.WireCache.Progress.finish Numbered.WireCache.denied Numbered.WireCache.accepted Numbered.WireCache.rejected Numbered.WireCache.loaded | Footer lookup and recovery on the reversed combined rows, instantiated at both actual exits
 Readability | next | analogue | Numbered.WireCache.wire_next | The next target in an unfinished replay is listed in the input events
+Closure | still-published previous | analogue | GraphEdit.still_published GraphEdit.previous GraphEdit.listed | A changed byte-valued tip occurs among the event targets, including in the decoded row projection
+Closure | keep-pair | analogue | GraphEdit.keep_pair | Both parents of an authenticated snapshot remain available after extension
+Closure | references | analogue | GraphEdit.references | Exact old root and sorted new tree with every bucket backed and the path effects computed from the actual staging trace
+Closure | publication | analogue | GraphEdit.publication GraphEdit.installed | Retained closure, exact by-ID reads and both parents for any image extending the batch and for the completed renames

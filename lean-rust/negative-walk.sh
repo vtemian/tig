@@ -52,3 +52,12 @@ if (cd "$work" && lean BadPrecheck.lean > precheck.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/precheck.log"
 grep -Fq 'Option.any (fun key => !hexWord 64 key) g = true' "$work/precheck.log"
 echo 'caught a pending merge with a malformed required ID'
+
+lean -DwarningAsError=true GraphEdit.lean
+sed 's/Pair g row.next id other/Pair g row.next other id/' GraphEdit.lean > "$work/BadParents.lean"
+grep -Fq 'Pair g row.next other id' "$work/BadParents.lean"
+if (cd "$work" && lean BadParents.lean > parents.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/parents.log"
+grep -Fq 'Authenticated g p.row.next { first := id, second := other' "$work/parents.log"
+grep -Fq 'Authenticated g p.row.next { first := other, second := id' "$work/parents.log"
+echo 'caught swapped parents on the installed edit'

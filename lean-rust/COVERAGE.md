@@ -1177,6 +1177,14 @@ its read, and recovery sees the reversed combined journal. The actual
 the invariant via `Miss`, `Rejected` and `Replayed`. The directory and pending
 batch are immutable parameters in this model.
 
+[`GraphEdit.lean`](GraphEdit.lean) connects the original authenticated
+root, prefetched data, rebuilt buckets, child checks, final reservation
+and target decode of a successful edit. It proves by-ID effects for all
+paths and both parent fields on any bounded image extending the pending
+overlay. The specialization to completed object renames uses the actual
+ordered writes. It assumes a stable input and an initially closed graph.
+It does not assume the replacement tree was already backed.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
