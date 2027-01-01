@@ -40,6 +40,8 @@ Receipt proofs    f94ba8a930bc8da4687033c3cb2c76c942de6f51
 Receipt tree      6ebc8e5803cb5c52f77cae8c681b4b8b7e2c7054
 Slot proofs       4cfb04c598a234dbc43f069bb3b1c53848be0eb0
 Slot tree         d7ad916a44486c112b93ea84628e49c0a415baa0
+Overlay proofs    e59917087cbbfddda7712b500c2fd2084dc59b06
+Overlay tree      53e3e424074d8bb7566ebae6b01da9d42d008daf
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -200,6 +202,18 @@ index checked for 62 reference modules and 370 linked statements
 axiom lists checked for 506 Lean declarations
 direct signatures 431 (analogue 56, partial 6, open 369)
 generated signatures 193 (analogue 0, partial 2, open 191)
+Spark reserve175 (b953c45, tree 39aab7d517bcfeb333d7f8c3c88c0b6167519615)
+checked Reserving and regenerated the complete dependency report.
+negative-graph.sh detected a discarded body token and five previous faults.
+walk179 (cc58478, tree 91b618227ad9ecea6ac5da8225f8035dbe38e295)
+and prod182 checked Walking and Production and extended the report
+incrementally from arg134. All three checked the new module with warnings
+as errors and compared every reused source to the previously checked tree.
+negative-walk.sh detected a changed close descriptor and extra snapshot byte.
+index checked for 62 reference modules and 404 linked statements
+axiom lists checked for 539 Lean declarations
+direct signatures 431 (analogue 83, partial 11, open 337)
+generated signatures 193 (analogue 0, partial 2, open 191)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -212,7 +226,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-73719e357bba9898b121faf9f7b8372e65d80e04b27c306d0f5ce0ce29b7b018  journal-source.sha256
+f436ceb56cf9fa601bddd8d8ed148efe6ebbd5f0fb94012a601dd6d8bd8a5aba  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
