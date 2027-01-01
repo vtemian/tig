@@ -641,6 +641,15 @@ hypothesis the lookup, authenticated read and reservation theorems
 give exact overlay contents. The pending list in Lean has unique keys
 and is sorted at installation.
 
+[Production](Production.lean) translates the stage and production
+judgments of [Immutability](../proofs/Immutability.antt). The blob
+series and bucket fold preserve freshness under stable reads. A
+successful edit splits at the authorization read and supplies the
+bytes it just produced. `submitted` equates these bytes to the
+authenticated target even in the presence of possible digest collisions.
+The completed object rename trace gives the exact overlay. This result
+alone says nothing about whether the journal rename succeeds.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

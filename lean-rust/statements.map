@@ -77,3 +77,9 @@ Files | partial | analogue | Renames.partial_objects | Whole-file prefix of the 
 Access | decoded-walk | analogue | Probe.Decoded.walk | Every decode consumes zero or one complete lookup even on failure
 Access | target-walk root-walk child-walk searched-walk cat-walk | partial | Probe.walk Probe.walking | All actual probe executions and their cuts, without an inversion of each abstract relation
 Preparation | proposed-walk | analogue | Probe.walk Probe.Probed.walk Probe.reserved | Every stage, including a rejected one, has a complete read trace
+Immutability | unchanged then-stage | analogue | Probe.Stage.unchanged Probe.Stage.then_stage | Freshness and preservation under arbitrary composition with stable reads
+Immutability | prepare propose | analogue | Probe.Stage.prepare Probe.propose | Composing a prefix with a reservation preserves the final byte witness
+Immutability | prefetch children | analogue | Probe.Prefetched.walk Probe.Children.walk | Complete subtraces for each fetched file and checked child
+Immutability | blobs buckets | analogue | Probe.series Probe.Saved.stage | Actual blob series and bucket fold keep the overlay fresh, including erasures
+Immutability | edit | analogue | Probe.EditTrace.built Probe.Built.edit | Successful edits produce the encoded snapshot before the authorization read
+Immutability | stored submitted | analogue | Probe.stored Probe.submitted | Exact target bytes for every stable image and completed object rename trace

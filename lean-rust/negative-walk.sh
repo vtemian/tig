@@ -14,3 +14,14 @@ grep -Fq 'could not unify the conclusion of `Walk.opened good`' "$work/walk.log"
 grep -Fq 'op := Op.close, fd := f.value + 1' "$work/walk.log"
 grep -Fq 'op := Op.close, fd := f.value,' "$work/walk.log"
 echo 'caught closing a different descriptor'
+
+# The prepared bytes and the bytes read at authorization must coincide.
+lean -DwarningAsError=true Production.lean
+sed 's/overlay f new key = some raw/overlay f new key = some (0 :: raw)/' \
+  Production.lean > "$work/BadBytes.lean"
+grep -Fq 'overlay f new key = some (0 :: raw)' "$work/BadBytes.lean"
+if (cd "$work" && lean BadBytes.lean > bytes.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/bytes.log"
+grep -Fxq '  overlay f b key = some (0 :: encoded)' "$work/bytes.log"
+grep -Fxq '  overlay f b key = some encoded' "$work/bytes.log"
+echo 'caught a changed byte sequence at authorization'

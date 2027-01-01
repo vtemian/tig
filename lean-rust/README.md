@@ -145,7 +145,8 @@ which is logically absent. Permitting an empty bucket must break
 agreement with the slot check. Replacing the proposed body token
 with zero must break the proof that the reservation binds its key.
 [negative-walk.sh](negative-walk.sh) shifts the descriptor for close.
-The proof of the complete read sequence must fail.
+The proof of the complete read sequence must fail. Adding a byte to
+the produced snapshot must also fail the authorization readback proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
