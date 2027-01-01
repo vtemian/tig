@@ -539,6 +539,17 @@ The enumeration need not be exhaustive for this check alone. These
 are numeric facts. The row check compares the stored seal to the
 supplied calculation, without recomputing that field itself.
 
+[Disk](Disk.lean) combines the object map, newest-first journal and
+marker. `sound` requires the target observations, row digests and an
+exact enumeration of logical snapshots. Given those inputs, passing
+the object and journal scans yields a consistent, nonempty image.
+`restart` proves that such an image passes the scans for every exact
+enumeration. `commit` preserves consistency after a checked batch and
+an accepted decision against the original marker. `parents` locates
+the first publication of every logical snapshot. Both nonzero parent
+IDs must already have been published before that row. The persistence
+of these logical transitions on a physical device is a separate premise.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

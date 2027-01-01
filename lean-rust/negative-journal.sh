@@ -14,3 +14,12 @@ grep -Fq '¬(cursor rs).snd = snd' "$work/anchor.log"
 grep -Fq '!recover (1, 9) [firstRow] [2]' "$work/anchor.log"
 grep -Fq 'did not evaluate to `true`' "$work/anchor.log"
 echo 'caught a journal marker with the right count but a different seal'
+
+# A checked commit must advance the seal as well as the sequence number.
+lean -DwarningAsError=true Disk.lean
+sed 's/(e.seq,e.stamp)/(e.seq,e.previous)/' Disk.lean > "$work/BadDisk.lean"
+grep -Fq '(e.seq,e.previous)' "$work/BadDisk.lean"
+if (cd "$work" && lean BadDisk.lean > disk.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/disk.log"
+grep -Fq 'cursor (durable d new e).rows = (durable d new e).marker' "$work/disk.log"
+echo 'caught a commit retaining the previous seal'

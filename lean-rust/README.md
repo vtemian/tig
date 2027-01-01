@@ -133,7 +133,8 @@ a zero byte to the computed address must break numeric lookup after
 reopening the store. [negative-journal.sh](negative-journal.sh)
 disables comparison with the footer seal. This must break the
 recovery theorem and a one-row journal with the right count and
-wrong seal.
+wrong seal. A second mutation retains the previous seal after a commit
+and must fail the consistency proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

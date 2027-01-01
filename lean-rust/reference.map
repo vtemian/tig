@@ -14,7 +14,7 @@ Continuity | FileSessions.next_open post_crash | Finite admitted sessions
 Correspondence | Numbered.Permit.reopen Numbered.Permit.extended_rows replay_checked visible_restart Numbered.proposal Numbered.audit_exact | Projection of decoded, sealed rows
 Crash | no_lost_receipt post_crash Numbered.Storage.retained Numbered.Storage.restarted | Receipt, retained event and first-parent chain
 Diagnostic | labels_valid codec_ok cli_codec | Executable self-test
-Disk | Probe.real_recover_iff recoverable_cuts Numbered.Storage.recorded Numbered.Storage.Changes.exact Numbered.Storage.Changes.covered | Stable reads, closed objects and restart model
+Disk | Numbered.Disk.start Numbered.Disk.sound Numbered.Disk.restart Numbered.Disk.bound_after Numbered.Disk.commit Numbered.Disk.head_seen Numbered.Disk.introduce Numbered.Disk.parents Probe.real_recover_iff recoverable_cuts Numbered.Storage.recorded Numbered.Storage.Changes.exact Numbered.Storage.Changes.covered | Stable reads, closed objects and restart model
 Dispatch | argv_outcome Command.dispatch_exact repository_success program_conflict | Returning argv and command traces
 Durability | recoverable_cuts no_lost_receipt Numbered.Storage.permanent | Separate durable and live journals and numerically retained objects
 Extension | Runs.framed_prefix journal_projection Numbered.Dictionary.unique_token Numbered.Dictionary.interned Numbered.Dictionary.extended Numbered.Dictionary.entries_kept | Wire prefix and finite index extension
