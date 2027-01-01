@@ -10,7 +10,7 @@ BatchKeys | Numbered.Trial.Inside.numbered Numbered.Trial.tagged rebuilt_last re
 BucketBatch | Numbered.Grant.bucket_info Numbered.Grant.file_edges Numbered.Grant.matches_part Numbered.Grant.staged_slots Probe.saved Probe.broken Probe.failed_bucket Probe.Saved.attempts Probe.failed_prefix Numbered.Trial.bucket_step Numbered.Trial.bucket_fold fold_effect fold_closed | Folded bucket writes
 Closure | edit_closed Ready.recover | Closed input graph and size bound
 Contents | listed_payload listing_closed | Optional bytes, including empty values
-Continuity | FileSessions.next_open post_crash | Finite admitted sessions
+Continuity | Continuity.file_iff Continuity.Path.grow Continuity.Path.trans Continuity.Path.present Continuity.row Continuity.along Continuity.Path.chain Continuity.Family.listed Continuity.Family.acyclic Continuity.no_return Continuity.passed FileSessions.next_open post_crash | Finite admitted sessions
 Correspondence | Numbered.Permit.reopen Numbered.Permit.extended_rows replay_checked visible_restart Numbered.proposal Numbered.audit_exact | Projection of decoded, sealed rows
 Crash | Numbered.Disk.keep Numbered.Disk.chain Numbered.Disk.survived Numbered.Disk.retained no_lost_receipt post_crash Numbered.Storage.retained Numbered.Storage.restarted | Receipt, retained event and first-parent chain
 Diagnostic | labels_valid codec_ok cli_codec | Executable self-test
@@ -50,7 +50,7 @@ Rejection | truncated trailing unordered missing_first | Stated malformed encodi
 Renaming | FileSessions.next_open Numbered.renamed Numbered.decision_exact Numbered.verdict Numbered.parentage_exact | Faithful natural-number assignments on typed snapshots
 Reopen | Admitted.installs Recoverable.grow Ready.reopened reopened_noABA | Fresh reads and immutable history
 Reservation | Numbered.Grant.refusal Numbered.Grant.initial Numbered.Grant.backing Numbered.Grant.Prepared.append Numbered.Grant.staged Numbered.Trial.proposed Numbered.Trial.decision_exact Probe.reserved Probe.reuse keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
-Restart | restart_recovery post_crash | Both crash selections
+Restart | Continuity.Path.descendant restart_recovery post_crash | Both crash selections
 Retention | Probe.dirty_tags Probe.Saved.untouched Probe.Saved.retained Probe.retained patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
 Seals | Numbered.Dictionary.anchored Numbered.Dictionary.spelling Numbered.Dictionary.optional Numbered.Dictionary.sealed_row Numbered.Dictionary.rows_sealed Numbered.Dictionary.digests Numbered.Dictionary.published_seals decoded_rows Packed.compiled_seal | Seal bytes and replay

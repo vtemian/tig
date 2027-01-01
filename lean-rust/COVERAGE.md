@@ -770,6 +770,16 @@ a branch that reuses a snapshot without recording its parents as CAS
 inputs. `complete` supplies these hypotheses from a successful open,
 including the observed fields of every target.
 
+[Paths](Paths.lean) connects a journal chain to the first-parent
+path on disk. A grounded replay and backed origin suffice to build
+the path. In the reverse direction, a grounded replay and publication
+of the endpoint recover the chain. Each path gives a wire descendant
+with decoded bytes. `Family.acyclic` rotates a supposed cycle onto
+a smaller first-parent derivation. This proves `no_return` even for
+an arbitrary finite family in a closed image. `passed` rules out a
+return to the expected ID in an extending store, including the empty
+expected ID of a creation. Neither argument assumes collision freedom.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
