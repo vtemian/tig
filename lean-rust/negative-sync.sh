@@ -51,3 +51,13 @@ grep -Fq 'error: Tactic `assumption` failed' "$work/exposed.log"
 grep -Fq 'ok r Recording.barrier = false' "$work/exposed.log"
 grep -Fxq '⊢ r.errno = 0' "$work/exposed.log"
 echo 'caught visibility made conditional on a successful final sync'
+
+lean -DwarningAsError=true PreparedEffect.lean
+sed 's/GraphEdit.Pair final p.row.next id other/GraphEdit.Pair final p.row.next other id/' \
+  PreparedEffect.lean > "$work/BadParents.lean"
+grep -Fq 'GraphEdit.Pair final p.row.next other id' "$work/BadParents.lean"
+if (cd "$work" && lean BadParents.lean > parents.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/parents.log"
+grep -Fq 'GraphEdit.Pair (Renames.image f ops) p.row.next id other' "$work/parents.log"
+grep -Fq 'GraphEdit.Pair (Renames.image f ops) p.row.next other id' "$work/parents.log"
+echo 'caught reversed parents in the installed snapshot'

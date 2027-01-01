@@ -107,8 +107,8 @@ Projection | observed | analogue | Numbered.Grant.observed | Checked snapshot an
 Lib | applied | analogue | Numbered.Grant.applied | For admitted proposals, derive the numeric disk transition from prepared rows, target binding and authorization
 Preparation | projected combine | analogue | Numbered.Grant.Tracks.project Numbered.Grant.Tracks.combine Numbered.Grant.projected | Prefix and suffix of ordered keys preserved in every extending dictionary, including the actual prepared list
 Lib | applied-edit | partial | Numbered.Grant.applied_edit Numbered.Grant.patch Numbered.Grant.merge | Exact checked disk transition for admitted successful edits under stable reads and bounds, without the complete installed call trace
-Transactions | branching | partial | Numbered.Grant.branch Numbered.Grant.planner | Successful branch binds the target in the old index with an empty batch before installation
-Transactions | creating | partial | Numbered.Grant.genesis Numbered.Grant.planner | Successful init stages the exact empty snapshot and derives disk authorization before installation
+Transactions | branching | analogue | Tx.Prepared.shows Tx.branching Tx.from_open | Any approval for the branch target in the replayed journal preserves closed history with no new objects for every compatible image
+Transactions | creating | analogue | Tx.Prepared.shows Tx.creating | Any authorized genesis installation stores the exact empty snapshot with absent parents in each image honoring the actual rename
 Record | persisted | analogue | Step.persisted Finished.persisted | Every installation error reports status one and the exact diagnostic line even if stderr fails
 Visibility | finished recorded | analogue | Recording.boundary Recording.finished Recording.recorded | Exact unsuccessful step before journal rename or a final directory sync whose result determines the answer
 Barriers | last-sync | analogue | Recording.last_sync | A successful reply on the partial final step is exactly the directory sync exchange with errno zero
@@ -371,3 +371,4 @@ Lib | merge-order | analogue | MergeDecision.order | Exact guard agreement, reso
 Visibility | attempt | analogue | Visibility.attempt | Valid guard encoding, actual target refusal with only reads or approved proposal and exact recording outcome
 Visibility | interrupted | analogue | Visibility.failed Visibility.stopped Visibility.interrupted | From any install prefix, a complete object segment and quiet remainder, the visible rename alone or the final sync with either reply
 Visibility | unchanged | analogue | Visibility.Honors.exact_image Visibility.unchanged | For each image honoring the actual replacements and preserving objects through the suffix, a stopped installation retains the old history
+Transactions | built | analogue | Tx.Prepared.shows Tx.attach Tx.built | For each approval after staging and guard agreement, recover the exact tree edit, both overlay extensions, closure, payload and parent pair under the image hypotheses

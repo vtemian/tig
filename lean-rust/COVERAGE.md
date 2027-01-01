@@ -1446,6 +1446,15 @@ its overlay. Preserving objects across the quiet remainder then preserves
 the earlier history. After journal replacement, even a failed final sync
 leaves the journal visible.
 
+[PreparedEffect.lean](PreparedEffect.lean) fixes the staging trace
+before the final review. Every authorized object installation has the
+specified effect in any bounded image that honors the renames and the
+observed reads. Existing closure is needed for retaining the graph and
+reading the old payloads. Storage of the target itself needs no closure
+assumption. The branch proof extracts publication from the actual
+replay. Genesis compares bytes with the staged empty snapshot, and an
+edit retains the ordered pair of parents.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
