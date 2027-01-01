@@ -1499,6 +1499,16 @@ returned successfully. A cut during replay retains the journal read or
 the decoded rows followed by the unfinished walk. The negative control
 substitutes replay calls for the pending dispatch.
 
+[BarrierEffect.lean](BarrierEffect.lean) fixes the effect before the
+host supplies any images. A cut before rename may have completed the
+first directory barrier. Only completed steps count, so a temporary
+file flush or a failed directory sync does not settle the old journal.
+After rename, even a pending call can contain a successful final sync.
+The proof carries the actual written bytes and installed object bound
+through both restart choices. Host compatibility covers stable reads,
+object replacements, size bounds on publication and file extension
+between relevant exchanges.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

@@ -84,6 +84,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-batch.sh
 ./lean-rust/negative-images.sh
 ./lean-rust/negative-sync.sh
+./lean-rust/negative-power.sh
 ./lean-rust/negative-history.sh
 ./lean-rust/negative-keys.sh
 ./lean-rust/negative-count.sh
@@ -182,6 +183,8 @@ Looking up the expected field in place of a branch target must also fail.
 This must break the proof that the receipt agrees with its result.
 Reporting a persistence failure as a conflict must fail the CLI proof.
 Returning the old ID must also break the durable receipt proof.
+[negative-power.sh](negative-power.sh) keeps the old journal live after
+rename. This must break the proof of the transition under lock.
 [negative-footer.sh](negative-footer.sh) assumes the old seal can be used
 after appending a row. This must break the proof for the next suffix.
 [negative-scan.sh](negative-scan.sh) changes the object required by a
