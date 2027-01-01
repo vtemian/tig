@@ -844,6 +844,19 @@ packed append returns the extended rows, canonical bytes and last seal.
 These statements concern framing and authentication. They do not require
 the publication to pass the separate CAS and parent checks.
 
+[CodecSummary.lean](CodecSummary.lean) checks the conditions at each
+of the twelve generated diagnostic goals. The conditions concern the
+specified return values, bad branches and call arguments, for every ID
+and slot allowed by the corresponding helper. The proof includes all
+proper prefixes and the exact bytes appended for a duplicate or a
+decreasing key. The independent count-only `summary` is a specification.
+For every byte list it returns the same parents, width or error as a
+projection of the full reader used by `codecCheck`. Starting the count
+at one breaks that equality in [negative-count.sh](negative-count.sh).
+The generated-goal comparisons concern the semantic conditions at the
+calls. They do not reconstruct the Rattle compiler's local variable,
+borrow or control-flow representation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

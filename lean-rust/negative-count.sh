@@ -13,3 +13,16 @@ if (cd "$work" && lean Bad.lean > errors 2>&1); then exit 1; fi
 grep -Fq 'error: omega could not prove the goal' "$work/errors"
 grep -Fq 'List.length tree' "$work/errors"
 echo 'caught a slot counter that skipped an accepted pair'
+
+# Apply the count lemma at the changed initial value too. Failure must
+# occur when comparing a successful width to the decoded tree length.
+lean -DwarningAsError=true CodecSummary.lean
+sed -e 's/count 0 "" data data.length/count 1 "" data data.length/' \
+  -e 's/count_exact 0 "" data/count_exact 1 "" data/' CodecSummary.lean > "$work/BadWidth.lean"
+grep -Fq 'count 1 "" data data.length' "$work/BadWidth.lean"
+grep -Fq 'count_exact 1 "" data' "$work/BadWidth.lean"
+if (cd "$work" && lean BadWidth.lean > width 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/width"
+grep -Fxq 'case ok.ok.ok.isFalse.ok' "$work/width"
+grep -Fxq '⊢ False' "$work/width"
+echo 'caught a snapshot summary whose slot count starts at one'
