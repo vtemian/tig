@@ -1199,6 +1199,13 @@ child. Audit alone implies publication of all three operands on success.
 With a consistent target table and published tips, nonzero selection is
 equivalent to uniqueness under the strict ancestor relation.
 
+[`ExecutableBase.lean`](ExecutableBase.lean) equates numeric selection
+with the actual `Tig.base` on any view whose numbered rows agree with the
+replay cache. This covers rejection, absent operands and exact success
+without any file stability assumption. The CLI keeps strings directly.
+The numeric name lookup for a nonzero result cannot fail after successful
+replay. No assertion is made for a fabricated inconsistent name table.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

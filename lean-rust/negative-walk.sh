@@ -77,3 +77,11 @@ if (cd "$work" && lean BadBase.lean > base.log 2>&1); then exit 1; fi
 grep -Fq 'error: `grind` failed' "$work/base.log"
 grep -Fq 'right : found = i' "$work/base.log"
 echo 'caught rejection of a repeated base instead of two distinct bases'
+
+lean -DwarningAsError=true ExecutableBase.lean
+sed 's/Tig.base v.log x y).toOption/Tig.base v.log x x).toOption/' ExecutableBase.lean > "$work/BadTips.lean"
+grep -Fq 'Tig.base v.log x x).toOption' "$work/BadTips.lean"
+if (cd "$work" && lean BadTips.lean > tips.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/tips.log"
+grep -Fq 'base (a.id x) (a.id y) (numbered a v) = token a (Except.toOption (Tig.base v.log x x))' "$work/tips.log"
+echo 'caught a duplicated left tip at the executable merge base boundary'
