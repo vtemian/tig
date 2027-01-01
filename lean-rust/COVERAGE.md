@@ -1533,6 +1533,15 @@ those additional reads both restart choices admit replay, even after
 later publications and interrupted writers. Initialization uses an
 empty source. The negative control erases confirmation from the effect.
 
+[StaleReplay.lean](StaleReplay.lean) uses the read assumptions of
+`Lib.Reading`. It keeps journal bytes separate from the object map and
+only requires availability of present objects actually requested.
+A rejected numeric row contradicts the replay audit under the new
+dictionary. The CLI theorem chooses a single replay point before
+either later version. A retry of the old ID cannot issue another
+request under lock and returns status 3 even if stderr fails. The
+negative control substitutes status 1.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

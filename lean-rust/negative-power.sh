@@ -46,3 +46,13 @@ grep -Fxq '⊢ False' "$work/ack.log"
 grep -Fq '(Phase.published reads ops p false)' "$work/ack.log"
 grep -Fq '(Phase.published reads ops p true)' "$work/ack.log"
 echo 'caught success without a confirmed directory sync'
+
+lean -DwarningAsError=true StaleReplay.lean
+sed 's/answer out exit "conflict" 3/answer out exit "conflict" 1/' \
+  StaleReplay.lean > "$work/BadConflict.lean"
+grep -Fq 'answer out exit "conflict" 1' "$work/BadConflict.lean"
+if (cd "$work" && lean BadConflict.lean > conflict.log 2>&1); then exit 1; fi
+grep -Fq 'proved that the proposition' "$work/conflict.log"
+grep -Fxq '  status "conflict" = 1' "$work/conflict.log"
+grep -Fxq 'is false' "$work/conflict.log"
+echo 'caught a stale retry returning status one'
