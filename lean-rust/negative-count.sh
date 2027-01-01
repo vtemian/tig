@@ -26,3 +26,13 @@ grep -Fq 'error: unsolved goals' "$work/width"
 grep -Fxq 'case ok.ok.ok.isFalse.ok' "$work/width"
 grep -Fxq '⊢ False' "$work/width"
 echo 'caught a snapshot summary whose slot count starts at one'
+
+lean -DwarningAsError=true ReaderContract.lean
+sed 's/"invalid UTF-8" else "truncated field"/"truncated field" else "invalid UTF-8"/' \
+  ReaderContract.lean > "$work/BadReader.lean"
+grep -Fq 'then "truncated field" else "invalid UTF-8"' "$work/BadReader.lean"
+if (cd "$work" && lean BadReader.lean > reader.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rfl` failed' "$work/reader.log"
+grep -Fxq '  "truncated field"' "$work/reader.log"
+grep -Fxq '  "invalid UTF-8"' "$work/reader.log"
+echo 'caught swapped framing and UTF-8 diagnostics'

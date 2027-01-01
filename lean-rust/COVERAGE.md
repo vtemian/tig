@@ -1365,6 +1365,13 @@ images for the object reads. The parent and graph witnesses and
 reconstructed disk use the same history and miss IDs. Substituting
 an empty object for the recovered refs breaks the receipt proof.
 
+[ReaderContract.lean](ReaderContract.lean) checks exact accepted
+spellings and strict progress for the packed reader. Its failure model
+retains the input slice. Swapping the two error messages fails in both
+directions. The raw slot and width helpers model the Rattle shortcuts.
+They refine the typed entry check for ASCII predecessors and the full
+tree decoder. The Lean runtime uses the full decoder.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
