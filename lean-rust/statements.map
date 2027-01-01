@@ -320,3 +320,7 @@ InputIo | store-impl-Store-stage_prepared-returns store-impl-Store-stage_prepare
 InputIo | inserted | analogue | Probe.inserted Probe.Probed.absent StoreInput.prepared | The new-object case requires a pending miss and ENOENT on the exact name before growth
 InputIo | directory-locate-returns | analogue | DirectoryInput.locate | Repository rejects invalid paths before IO, otherwise CString spelling is bounded with exactly one terminal NUL
 InputIo | directory-attach-io-close-always | analogue | DirectoryInput.closing Script.At.continueWith access | Lock and failed parent sync force the next close on the repository descriptor independently of its reply
+InputIo | input-consume-io-loop-answer-init | analogue | Transfer.Received.initial Transfer.Received.sizes | Empty accumulator and buffer length at both 4096 and 32768 bytes
+InputIo | input-consume-io-read-answer-always | analogue | Transfer.Received.pending | Every live read has consumed exactly the earlier prefix on that descriptor, including nonreturning cuts
+InputIo | input-consume-io-loop-answer-preserved input-consume-io-loop-answer-preserved-2 | analogue | Transfer.Received.read Transfer.Received.retry | An initialized short read adds exactly the reported bytes and EINTR consumes none under the host buffer contract
+InputIo | input-consume-io-returns-then-count-eq0 input-consume-io-returns-in-Err | analogue | Transfer.Received.returned Transfer.consumed | Both terminal cases of issued reads preserve consumed bytes after an arbitrary prior stream

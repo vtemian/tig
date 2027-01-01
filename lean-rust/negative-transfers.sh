@@ -14,3 +14,13 @@ grep -Fq 'error: Application type mismatch' "$work/bad.log"
 grep -Fq 'bytesOut pre ++ unpack' "$work/bad.log"
 grep -Fxq '  unpack buf ++ bytesOut pre = q.bytes' "$work/bad.log"
 echo 'caught reordered accepted and pending buffers'
+
+lean -DwarningAsError=true Received.lean
+sed 's/unpack acc ++ buffer.take r.value.toNat/unpack acc ++ buffer.take (r.value.toNat + 1)/' \
+  Received.lean > "$work/BadRead.lean"
+grep -Fq 'buffer.take (r.value.toNat + 1)' "$work/BadRead.lean"
+if (cd "$work" && lean BadRead.lean > read.log 2>&1); then exit 1; fi
+grep -Fq 'Did not find an occurrence of the pattern' "$work/read.log"
+grep -Fxq '  List.take r.value.toNat buffer' "$work/read.log"
+grep -Fq 'bytesIn pre ++ List.take (r.value.toNat + 1) buffer' "$work/read.log"
+echo 'caught consuming past the initialized read prefix'

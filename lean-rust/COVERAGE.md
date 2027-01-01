@@ -1245,6 +1245,14 @@ passed to Linux. After the lock succeeds but syncing the parent fails,
 the actual continuation must close the repository descriptor, including
 when that close never returns. The test substitutes a different descriptor.
 
+[Received.lean](Received.lean) checks input accumulation at pending reads,
+interrupts, positive reads, EOF and permanent errors. The size is a
+parameter, instantiated for the 4096-byte reference buffer and the
+32768-byte Rust buffer. The host supplies the exact initialized prefix
+and the successful count. Failure to borrow the Rust thread-local buffer
+is an error reply, which need not involve a syscall. A negative test
+tries to consume one extra byte.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
