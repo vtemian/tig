@@ -15,3 +15,13 @@ grep -Fq 'error: Application type mismatch' "$work/live.log"
 grep -Fq 'Change.published (Extends.trans prior grow)' "$work/live.log"
 grep -Fq 'Change s (advance image before s (Phase.published' "$work/live.log"
 echo 'caught a journal rename leaving the old live version in place'
+
+lean -DwarningAsError=true JournalStep.lean
+sed 's/Run start s → raw = s.2.1/Run start s → raw = s.1.1/' \
+  JournalStep.lean > "$work/BadPrior.lean"
+grep -Fq 'Run start s → raw = s.1.1' "$work/BadPrior.lean"
+if (cd "$work" && lean BadPrior.lean > prior.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/prior.log"
+grep -Fq 'readLog s.fst.fst = Except.ok' "$work/prior.log"
+grep -Fq 'readLog s.snd.fst = Except.ok' "$work/prior.log"
+echo 'caught a writer replaying the durable slot instead of the live one'

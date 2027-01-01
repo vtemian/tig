@@ -381,3 +381,4 @@ InFlight | committing | analogue | Tx.committing Tx.prepend Tx.pending | At any 
 InFlight | patching merging initializing | analogue | Tx.submitted Tx.patched Tx.merged Tx.initialized | The none case covers every actual script prefix and supplies the same command-specific meaning at publication
 Lib | cli-writing | analogue | Tx.loading Tx.while_locked Tx.cli_writing | Split partial writers at attachment, journal read, dispatch, pending close and response without a receipt assumption
 Barriers | transition | analogue | Power.classify Power.transition Power.first_sync Power.publication | Advance the durable and live versions for a fixed dispatch effect, retaining object extension and checking actual directory barriers
+Lib | pending-step returned-step | analogue | Power.pending_step Power.returned_step Power.continue_call | Advance the same live bytes and image bound from the fixed replay in either an interrupted or a completed execution

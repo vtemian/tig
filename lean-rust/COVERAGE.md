@@ -1509,6 +1509,13 @@ through both restart choices. Host compatibility covers stable reads,
 object replacements, size bounds on publication and file extension
 between relevant exchanges.
 
+[JournalStep.lean](JournalStep.lean) extends a history under lock for both
+pending and returned writers. The loaded journal must be the live
+version. Cache hits reuse the authenticated snapshot of the earlier
+read. The object suffix, receipt and effect do not vary with the image.
+The negative control supplies the last durable journal in place of
+the live one.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
