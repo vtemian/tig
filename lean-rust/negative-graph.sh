@@ -14,3 +14,13 @@ grep -Fq 'ok : check c db i b ≠ 0' "$work/bad.log"
 grep -Fq 'gone : db x.snd = 0' "$work/bad.log"
 grep -Fxq '⊢ False' "$work/bad.log"
 echo 'caught a missing graph child mistaken for a blob'
+
+# Physical availability alone cannot make a snapshot visible.
+lean -DwarningAsError=true Layers.lean
+sed 's/(fun i => occurs i rs)/(fun i => occurs i rs || has i)/' Layers.lean > "$work/BadLayers.lean"
+grep -Fq 'occurs i rs || has i' "$work/BadLayers.lean"
+if (cd "$work" && lean BadLayers.lean > layer.log 2>&1); then exit 1; fi
+grep -Fq '⊢ occurs i rs = true' "$work/layer.log"
+grep -Fq 'index (fun x => x == 7) orphan [] 7 == 0' "$work/layer.log"
+grep -Fq 'did not evaluate to `true`' "$work/layer.log"
+echo 'caught a visible unlisted snapshot in the logical index'

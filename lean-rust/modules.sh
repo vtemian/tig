@@ -5,7 +5,7 @@ generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers)
 
 check_proofs() {
     local out=$1 m
@@ -101,6 +101,7 @@ import Submission
 import PartialIO
 import Invocation
 import Logical
+import Layers
 #print axioms Tig.Probe.review
 #print axioms Tig.Probe.edit_trace
 #print axioms Tig.Probe.patch_trace
@@ -216,6 +217,18 @@ import Logical
 #print axioms Tig.Numbered.Graph.tree
 #print axioms Tig.Numbered.Graph.accepted
 #print axioms Tig.Numbered.Graph.other
+#print axioms Tig.Numbered.Layers.keeps
+#print axioms Tig.Numbered.Layers.overlay_valid
+#print axioms Tig.Numbered.Layers.add_valid
+#print axioms Tig.Numbered.Layers.included
+#print axioms Tig.Numbered.Layers.blank
+#print axioms Tig.Numbered.Layers.blob_index
+#print axioms Tig.Numbered.Layers.bucket_index
+#print axioms Tig.Numbered.Layers.keep_blobs
+#print axioms Tig.Numbered.Layers.keep_parts
+#print axioms Tig.Numbered.Layers.membership
+#print axioms Tig.Numbered.Layers.indexed
+#print axioms Tig.Numbered.Layers.exact_roots
 #print axioms Tig.main_calls
 #print axioms Tig.Script.returned
 #print axioms Tig.Script.failed

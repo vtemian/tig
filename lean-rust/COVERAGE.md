@@ -501,6 +501,14 @@ snapshot except at its declared tip. These statements quantify over
 codecs and batches. They do not assume that a filesystem operation
 completed or show that an arbitrary sequence of writes was accepted.
 
+[Layers](Layers.lean) adds checked blobs and then buckets, preserving
+the preceding layer at each step. Only IDs that occur as journal
+targets enter the snapshot layer. `exact_roots` proves both directions
+of this last statement when every listed ID decodes as a snapshot.
+`indexed` proves the whole index valid when all listed roots are
+available and have their links in the bucket layer. An executable
+case uses a valid unlisted snapshot that would pass the row check.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

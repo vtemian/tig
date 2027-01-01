@@ -125,7 +125,9 @@ of the individual calls to fail. [negative-argv.sh](negative-argv.sh)
 shifts the argv index in the adapter contract. This must break the
 proof that every raw argument came from the requested index.
 [negative-graph.sh](negative-graph.sh) treats an absent child as a
-blob. The proof that every linked child exists must fail.
+blob. The proof that every linked child exists must fail. A second
+mutation admits all available files as roots. This must break both the
+membership proof and an example with an unlisted snapshot.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
