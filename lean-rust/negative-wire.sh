@@ -75,3 +75,12 @@ grep -Fq 'error: Application type mismatch' "$work/history.log"
 grep -Fq 'v.rows.reverse)).reverse' "$work/history.log"
 grep -Fq 'v.rows.reverse)))))' "$work/history.log"
 echo 'caught returning log events in reverse order'
+
+lean -DwarningAsError=true ReadSuccess.lean
+sed 's/value = some bytes/value = none/' ReadSuccess.lean > "$work/BadReadback.lean"
+grep -Fq 'value = none' "$work/BadReadback.lean"
+if (cd "$work" && lean BadReadback.lean > readback.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/readback.log"
+grep -Fq 'Contents.readFile g id q = some (some bytes)' "$work/readback.log"
+grep -Fq 'Contents.readFile g id q = some none' "$work/readback.log"
+echo 'caught a successful cat reported as an absent path'

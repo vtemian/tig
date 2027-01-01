@@ -1309,6 +1309,13 @@ It ties the latest ID and chronological JSON history to the events of
 that same run, through directory close and successful stdout. Removing
 the reversal that restores wire order invalidates the history proof.
 
+[ReadSuccess.lean](ReadSuccess.lean) connects cat and list results to
+the wire events and the replayed numeric ID, including later extensions
+of the name dictionary. One observed run supplies the object reads,
+close and exact stdout. Under stable reads it identifies the same file
+or listing on every compatible image. Treating a successful cat as an
+absent key contradicts the retained file contents.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

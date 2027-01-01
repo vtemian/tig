@@ -340,3 +340,7 @@ Dispatch | repository-success | analogue | DispatchIO.success Command.completed 
 Dispatch | main-returns | analogue | RootClaim.returns main_exit main_calls | All prefixes and the exit contract from the observed return of main with the actual argv and call sequence
 Lib | existing-success | analogue | Existing.split Existing.success Numbered.WireCache.loaded DispatchIO.success | Same successful existing repository, input, journal read, numbered replay and cache, dispatch, close and complete response
 Lib | cli-head cli-log | analogue | Existing.replies Existing.head Existing.log | Exact nonempty latest ID or JSON history from the same wire events through close and successful stdout
+Dispatch | cli-dispatch-io-returns-in-Cat cli-dispatch-io-returns-in-List | analogue | Existing.cat_case Existing.list_case Existing.listed Existing.known | Ordered reads and exact errors, with published ID in the wire events and in every extension of the replay dictionary on success
+Lib | cli-cat | analogue | Existing.cat Lookup.Looked.success Contents.observed | Observed journal, published ID, exact root, bucket and blob with readback on every stable image and delivery of the payload
+Lib | cli-list | analogue | Existing.list Listing.Manifest.exact | Manifest and published ID from the same execution with exact JSON and pointwise lookup on stable images
+Lib | readback | analogue | Existing.readback Contents.retained | Immutable value including absence across extensions, matching every successful stable cat at that snapshot
