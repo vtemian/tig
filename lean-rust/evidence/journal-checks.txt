@@ -80,6 +80,8 @@ CLI proofs        505a90a058fd70308efece8a7f055a6f16de2a4d
 CLI tree          a75dd868cd0450fe1b6765b97dc260eeb703b60c
 Review proofs     64c76d766a1bb3c502381f294aa651601dee1bf9
 Review tree       9c116afbc396d2eda53f58aa45bc69c1fc254bfb
+Recovery proofs   14bdcd2babc039e4deb3415f8d7da5fe50d2a9b3
+Recovery tree     2793db4bfaa3ef01692f317ef6e8898d9221c4dc
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -548,6 +550,23 @@ index checked for 62 reference modules and 1158 linked statements
 axiom lists checked for 1293 Lean declarations
 direct signatures 431 (analogue 377, partial 12, open 42)
 generated signatures 193 (analogue 173, partial 2, open 18)
+Spark verified successive modules at these Git trees
+  project491  b33253ca9a688612aaa63d7188beed5c6b01f074
+  rec494      d6a750dac782a193a04925268a1394a2bdbb3251
+  field499    e091ae892dc1cc58b5ba16efcf8e72c73d8df7dd
+  utf505      344d45a48cd145bdec9ee06a2b3ecc23f6e45d01
+  escape509   2793db4bfaa3ef01692f317ef6e8898d9221c4dc
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. escape509 regenerated
+the full dependency report. The others extended replay487 incrementally.
+negative-wire.sh rejected a fabricated zero ID in the replay cache
+and erased JSON refs. negative-count.sh rejected swapped reader
+diagnostics, a trailing NUL and a surrogate pair above the scalar limit.
+utf505 also checked Utf8Loop against the private library loops.
+index checked for 62 reference modules and 1178 linked statements
+axiom lists checked for 1313 Lean declarations
+direct signatures 431 (analogue 380, partial 10, open 41)
+generated signatures 193 (analogue 179, partial 2, open 12)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -560,7 +579,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-71db06cf0e34d2375384c65a2e0f95e546ebdcb1fb9927ebe45786842dee3b0c  journal-source.sha256
+57090746982d7181ebacf4f14becffdd7b84706d10441c07ffe22168439ea6e0  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
