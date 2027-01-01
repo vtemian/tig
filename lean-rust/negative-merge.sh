@@ -31,3 +31,12 @@ grep -Fq 'error: unsolved goals' "$work/empty.log"
 grep -Fq 'if items = [] then some (address (bucket items)) else none' "$work/empty.log"
 grep -Fq 'if items = [] then none else some (address (bucket items))' "$work/empty.log"
 echo 'caught an empty bucket retained by the root'
+
+lean -DwarningAsError=true BuildOrder.lean
+sed 's/let raw := p.2.map (tagged "blob")/let raw := p.2.map (tagged "tree")/' BuildOrder.lean > "$work/BadTag.lean"
+grep -Fq 'let raw := p.2.map (tagged "tree")' "$work/BadTag.lean"
+if (cd "$work" && lean BadTag.lean > tag.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/tag.log"
+grep -Fq 'key (some (address (tagged "tree"' "$work/tag.log"
+grep -Fq 'key (some (address (tagged "blob"' "$work/tag.log"
+echo 'caught a blob compiled with the tree tag'

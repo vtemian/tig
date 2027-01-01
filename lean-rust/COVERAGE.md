@@ -1225,6 +1225,13 @@ slot and query, including repeated edits. It connects the reference
 single-key update to the executable `applyChanges` result and checks
 the root lookup after the actual bucket reservation or deletion.
 
+[`BuildOrder.lean`](BuildOrder.lean) checks ordered patch insertion
+against `Payloads.compile` for every parsed patch. Each actual bucket
+step gives the revised tree and appends exactly the nonempty outputs.
+Expectation checks run in the calling patch and merge operations. There
+is no second preflight inside `View.edit`. Invalid input after a matched
+preflight produces the exact parse error with an empty probe trace.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
