@@ -60,6 +60,8 @@ Replay proofs     e526e83536b930a0c733979afae0eeebc4af12b6
 Replay tree       ffd6570739ea81f16bbfc0fc5329b9d8c909446b
 Wire proofs       28002dfbb3a96be780f5eb982d4d3bedc8fa153a
 Wire tree         b3667952faba663ab97195a9088f0660ebe6c48e
+Attachment proofs ee1b8b583b5095328d1c90b5f4d7f114b9c9da3a
+Attachment tree   8344110ab7af45902686ff6322dc244300d647f1
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -371,6 +373,21 @@ index checked for 62 reference modules and 762 linked statements
 axiom lists checked for 897 Lean declarations
 direct signatures 431 (analogue 287, partial 15, open 129)
 generated signatures 193 (analogue 19, partial 2, open 172)
+Spark verified successive modules at these Git trees
+  frame313   fdd859c956861249b9cdac0f142e74718742f743
+  ext317     42a8237b554cc82ecc73b2673605ee49db70856a
+  maps320    d44fa2415a2f73796d1fb429f531b8d0c0213656
+  cache323   955e4ea3ebfd745260d6e963d2c42ea8768a24b1
+  attach330  8344110ab7af45902686ff6322dc244300d647f1
+Each job checked its new module with warnings as errors and compared
+reused modules with previously checked sources. ext317 regenerated
+the complete dependency report. frame313 extended wire303, and the
+last three jobs extended ext317. negative-wire.sh detected all five
+changes at ext317. negative-maps.sh detected all three at attach330.
+index checked for 62 reference modules and 801 linked statements
+axiom lists checked for 936 Lean declarations
+direct signatures 431 (analogue 307, partial 15, open 109)
+generated signatures 193 (analogue 19, partial 2, open 172)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -383,7 +400,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-ad1fe5a1212f9d81d014bbdeab6a25e273544c127956dae374b6d4085e7f2a29  journal-source.sha256
+1eb050b054b3cabbef5dea999a2cd5978efe79a4a28e4f2545a0e02f81c9d08f  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
