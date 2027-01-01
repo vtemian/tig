@@ -87,3 +87,12 @@ grep -Fq 'error: Application type mismatch' "$work/patch.log"
 grep -Fxq '  List.map Trial.raw xs = Trial.blobs edits' "$work/patch.log"
 grep -Fxq '  List.map Trial.raw xs = []' "$work/patch.log"
 echo 'caught a patch omitting all blob reservations'
+
+lean -DwarningAsError=true MergeDecision.lean
+sed 's/g = some p.row.next/g = some id/' MergeDecision.lean > "$work/BadMerge.lean"
+grep -Fq 'g = none ∨ g = some id' "$work/BadMerge.lean"
+if (cd "$work" && lean BadMerge.lean > merge.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/merge.log"
+grep -Fxq '  g = none ∨ g = some p.row.next' "$work/merge.log"
+grep -Fxq '  g = none ∨ g = some id' "$work/merge.log"
+echo 'caught a merge guard bound to the previous ID'

@@ -1428,6 +1428,14 @@ pending request or a return and ties a successful transaction result to
 the combined permission check and sync replies. Output delivery to the
 user is a separate step.
 
+[MergeDecision.lean](MergeDecision.lean) fixes the replay dictionary,
+cache and miss order before inspecting the requested merge. A pending
+manifest read carries the selected numeric base and its predecessors.
+Returning without recording preserves the preflight, failed walk,
+conflicting path or rejected edit. An approved merge requires the exact
+three input manifests and resolved changes. A successful transaction
+returns the new ID and any supplied guard names that same ID.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
