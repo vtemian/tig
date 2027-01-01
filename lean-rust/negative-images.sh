@@ -24,3 +24,12 @@ if (cd "$work" && lean BadParents.lean > parents.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/parents.log"
 grep -Fxq '⊢ a.parentID s.first = a.parentID s.second ∧ a.parentID s.second = a.parentID s.first' "$work/parents.log"
 echo 'caught reversed snapshot parents'
+
+# An extra increment must disagree with the actual dictionary lookup.
+lean -DwarningAsError=true Witness.lean
+sed 's/some x.key/some (x.key + 1)/' Witness.lean > "$work/BadKeys.lean"
+grep -Fq 'some (x.key + 1)' "$work/BadKeys.lean"
+if (cd "$work" && lean BadKeys.lean > keys.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/keys.log"
+grep -Fxq '⊢ some (a.code x.key + 1) = some (a.code x.key)' "$work/keys.log"
+echo 'caught a shifted candidate key'

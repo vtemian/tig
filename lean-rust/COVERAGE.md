@@ -708,6 +708,13 @@ bound target and successful authorization. The target's ordered parents
 and width come from decoding its bytes. The transition theorem does
 not assert that any pending rename or sync will succeed.
 
+[Witness](Witness.lean) rules out fallback numbers in the candidate
+list. Every authorized prepared row has a positive key equal to a
+digest lookup. That lookup is bounded by the dictionary's length.
+The actual trial keys therefore have entries in the finite table.
+`witness` combines the ordered trace, keys in every later dictionary,
+numeric proposal fields and the disk transition under the same numbering.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

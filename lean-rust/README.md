@@ -158,6 +158,7 @@ Zeroing its intrinsic slot must break the snapshot edge proof.
 [negative-images.sh](negative-images.sh) collects path spellings instead
 of blob IDs. This must break the proof that all children have names.
 Swapping the snapshot parents must break the target observation proof.
+Incrementing a candidate key must break its dictionary lookup proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
