@@ -1169,6 +1169,14 @@ the three ordered reads or an edit after the exact successful plan.
 The two edit continuations are still partial for the later publication
 script. A negative control permits a malformed required ID at a request.
 
+[`ReplayCursor.lean`](ReplayCursor.lean) generalizes the replay invariant
+to arbitrary prior rows and seal. Only newly read targets populate the
+cache. Hits preserve its trace, misses append exactly one target ID and
+its read, and recovery sees the reversed combined journal. The actual
+`openView` starts with an empty store. Its three replay exits instantiate
+the invariant via `Miss`, `Rejected` and `Replayed`. The directory and pending
+batch are immutable parameters in this model.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

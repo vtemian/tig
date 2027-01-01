@@ -70,3 +70,12 @@ if (cd "$work" && lean BadPrior.lean > prior.log 2>&1); then exit 1; fi
 grep -Fq 'error: Type mismatch' "$work/prior.log"
 grep -Fq '++ List.map (fun x => some x.key) prior' "$work/prior.log"
 echo 'caught new candidates prepended to the earlier batch'
+
+lean -DwarningAsError=true ReplayCursor.lean
+sed 's/(ids ++ \[r.next\])/(r.next :: ids)/' ReplayCursor.lean > "$work/BadOrder.lean"
+grep -Fq '(r.next :: ids)' "$work/BadOrder.lean"
+if (cd "$work" && lean BadOrder.lean > order.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/order.log"
+grep -Fq '(put table r) (ids ++ [r.next]) (t ++ u)' "$work/order.log"
+grep -Fq '(put table r) (r.next :: ids) (t ++ u)' "$work/order.log"
+echo 'caught reversed target insertion order during replay'
