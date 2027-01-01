@@ -1192,6 +1192,13 @@ finds precisely the nonzero ancestors of any published tip. Membership
 at each numbered string agrees with `walk` on the executable view,
 including when a missing parent contributes zero in the numeric loop.
 
+[`NumericBase.lean`](NumericBase.lean) checks numeric base selection
+over every audited journal. It filters published IDs in journal order
+before selection and accumulates the two parent fields of each common
+child. Audit alone implies publication of all three operands on success.
+With a consistent target table and published tips, nonzero selection is
+equivalent to uniqueness under the strict ancestor relation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

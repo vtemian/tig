@@ -69,3 +69,11 @@ if (cd "$work" && lean BadEdge.lean > edge.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/edge.log"
 grep -Fq 'i ∈ ids ∨ i = e.first ↔ i ∈ ids ∨ i = e.first ∨ i = e.second' "$work/edge.log"
 echo 'caught a duplicated first parent in the numeric ancestry scan'
+
+lean -DwarningAsError=true NumericBase.lean
+sed 's/if found ≠ 0 ∧ found ≠ i/if found ≠ 0 ∧ found = i/' NumericBase.lean > "$work/BadBase.lean"
+grep -Fq 'if found ≠ 0 ∧ found = i' "$work/BadBase.lean"
+if (cd "$work" && lean BadBase.lean > base.log 2>&1); then exit 1; fi
+grep -Fq 'error: `grind` failed' "$work/base.log"
+grep -Fq 'right : found = i' "$work/base.log"
+echo 'caught rejection of a repeated base instead of two distinct bases'
