@@ -891,6 +891,15 @@ yield an outer failure. For intermediate trees, `Query.Reads` is conditional
 on a successful parse. Once every edge is backed, it determines the actual
 query result. `Query.loaded` ties it to the input cache used by `original`.
 
+[BuiltValues.lean](BuiltValues.lean) follows a path through every call
+of the bucket builder. Empty buckets remove the observation. Each
+nonempty output consumes its own saved-object witness. In Lean the
+builder receives the results of applying the edits locally. The proof
+relates those results to the original input cache and the ordered edits.
+Given linked trees and the stated storage conditions, both queries
+succeed and the final one gives the last applicable change or the
+original value if there is no such change.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

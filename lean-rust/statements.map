@@ -182,3 +182,5 @@ Query | root-shape bucket-shape | analogue | Query.shape Query.root_shape Query.
 Query | observe-path result | analogue | Query.located Query.observe_path Query.result | Linked trees yield stable observations, and a conditional read on a linked tree is the exact lookup result
 Query | loaded | analogue | Query.loaded | A successfully decoded prior bucket in a backed input cache is sorted and gives the observed path value
 Query | by-id remembered | analogue | Query.by_id Query.remembered | Exact authenticated lookup at the snapshot digest, stable under file extensions including absence
+Assembly | steps | analogue | BuiltValues.steps Probe.Saved.outputs | Consume each saved output through the actual builder, return earlier output witnesses and preserve conditional path reads through replacement and deletion
+Assembly | assembled | analogue | BuiltValues.matching BuiltValues.completed BuiltValues.unique BuiltValues.assembled | Every old and final lookup agrees with the last applicable edit for an extending store with backed inputs, saved outputs and linked trees

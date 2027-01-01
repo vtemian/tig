@@ -14,3 +14,13 @@ if (cd "$work" && lean Bad.lean > errors 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/errors"
 grep -Fq 'List.lookup q m) none = some none' "$work/errors"
 echo 'caught a missing slot treated as a failed disk query'
+
+# Keeping the previous observation on a matching slot loses deletions.
+lean -DwarningAsError=true BuiltValues.lean
+sed 's/if slot q = tag then items.lookup q else v/if slot q = tag then v else v/' \
+  BuiltValues.lean > "$work/BadStep.lean"
+grep -Fq 'if slot q = tag then v else v' "$work/BadStep.lean"
+if (cd "$work" && lean BadStep.lean > step 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rfl` failed' "$work/step"
+grep -Fxq 'case erase.a.isTrue' "$work/step"
+echo 'caught a removed slot carrying the stale value'
