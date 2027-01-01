@@ -1155,6 +1155,12 @@ also specifies every interior primitive cut and the accumulated bytes.
 This last clause assumes a returning transfer. The negative control
 uses the directory descriptor at close.
 
+[Pointed.lean](Pointed.lean) splits a pending request across
+composition. The second probe can be active only after a successful
+first probe. For `cat`, it identifies the published root and the exact
+slot and path lookups required before a blob read. The negative control
+uses the bucket ID as the second lookup key.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

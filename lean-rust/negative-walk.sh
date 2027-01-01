@@ -34,3 +34,12 @@ grep -Fq 'error: Application type mismatch' "$work/active.log"
 grep -Fq 'Loading.close good' "$work/active.log"
 grep -Fq 'op := Op.close, fd := f.value' "$work/active.log"
 echo 'caught closing the directory instead of the active object'
+
+lean -DwarningAsError=true Pointed.lean
+sed 's/items.lookup path = some blob/items.lookup key = some blob/' Pointed.lean > "$work/BadSearch.lean"
+grep -Fq 'items.lookup key = some blob' "$work/BadSearch.lean"
+if (cd "$work" && lean BadSearch.lean > search.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/search.log"
+grep -Fq 'List.lookup path items = some id' "$work/search.log"
+grep -Fq 'List.lookup key items = some id' "$work/search.log"
+echo 'caught a bucket ID used as a path in the active search'
