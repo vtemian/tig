@@ -25,3 +25,14 @@ grep -Fq 'error: Application type mismatch' "$work/terminal.log"
 grep -Fq 'errno := 5' "$work/terminal.log"
 grep -Fq '}.errno = 0' "$work/terminal.log"
 echo 'caught success substituted for EIO on a non-progressing write'
+
+# Swap the prior tokens for insertion and reuse in the candidate projection.
+lean -DwarningAsError=true Candidates.lean
+sed 's/if x.reused then key else 0/if x.reused then 0 else key/' Candidates.lean > "$work/BadTrial.lean"
+grep -Fq 'if x.reused then 0 else key' "$work/BadTrial.lean"
+if (cd "$work" && lean BadTrial.lean > trial.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/trial.log"
+grep -Fxq 'case false' "$work/trial.log"
+grep -Fxq 'case true' "$work/trial.log"
+grep -Fq 'ok : Ran dir x' "$work/trial.log"
+echo 'caught inversion of reuse and insertion for a staged candidate'

@@ -5,8 +5,8 @@ Assembly | rebuilt_last assembled | Repeated internal keys
 Attach | access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
 Authorize | Prepared.certified Ready.admitted | Fresh batch and opened or blank starting view
 Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
-Batch | staged_values patch_ready | Patch preparation
-BatchKeys | rebuilt_last rebuilt_values | Last value for each path
+Batch | Numbered.Trial.Series.all Numbered.Trial.staged staged_values patch_ready | Patch preparation
+BatchKeys | Numbered.Trial.tagged rebuilt_last rebuilt_values | Last value for each path
 BucketBatch | fold_effect fold_closed | Folded bucket writes
 Closure | edit_closed Ready.recover | Closed input graph and size bound
 Contents | listed_payload listing_closed | Optional bytes, including empty values
@@ -49,7 +49,7 @@ Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exac
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings
 Renaming | FileSessions.next_open Numbered.renamed Numbered.decision_exact Numbered.verdict Numbered.parentage_exact | Faithful natural-number assignments on typed snapshots
 Reopen | Ready.reopened reopened_noABA | Fresh reads and immutable history
-Reservation | Probe.reserved Probe.reuse keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
+Reservation | Numbered.Trial.proposed Numbered.Trial.decision_exact Probe.reserved Probe.reuse keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
 Restart | restart_recovery post_crash | Both crash selections
 Retention | patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
@@ -57,7 +57,7 @@ Seals | decoded_rows Packed.compiled_seal | Seal bytes and replay
 Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
 Storage | flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
-Transactions | Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
+Transactions | Probe.split_run Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
 TreeBatch | edit_effect edit_closed | Rebuilt tree
 TreeOrigin | edit_origin assembled | Parent and rebuilt tree
 Visibility | visible_restart uncertain_visible | Visible version before final sync

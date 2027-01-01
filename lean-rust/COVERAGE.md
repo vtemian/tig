@@ -171,6 +171,17 @@ address. `root_row` includes the numeric link checks when the proposed
 bytes are present at a closed root. A mutation that accepts a collision
 as reuse breaks the decision proof.
 
+[Candidates](Candidates.lean) uses `Probe.split_run` to invert the
+actual script for `stagePatch`. `Trial.staged` reconstructs the complete
+sequence of blob attempts, their exact concatenated request trace,
+the batch passed between calls and each resulting key or deletion.
+`Trial.proposed` distinguishes reuse from insertion, including a
+second copy of a value just staged. `Trial.tagged` preserves the
+ordered keys under every later extension and proves the numeric
+stage results using the candidate tokens in `Proposed`. This step
+covers addresses and reuse. It does not check the edges or the
+final authorization of a complete candidate list.
+
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the
 numeric installations over any retained subset. Even repeated entries
