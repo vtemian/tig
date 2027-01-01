@@ -24,3 +24,12 @@ grep -Fq 'error: Tactic `rewrite` failed' "$work/blob.log"
 grep -Fq 'if a.blobs.contains item.fst = true then' "$work/blob.log"
 grep -Fq 'if a.blobs.contains item.snd = true then pure a' "$work/blob.log"
 echo 'caught a blob cache keyed by path instead of ID'
+
+# The historical scan consumes target IDs, including superseded values.
+lean -DwarningAsError=true AuditTrace.lean
+sed 's/unique (v.log.map Event.next)/unique (v.log.map Event.name)/' AuditTrace.lean > "$work/BadRoots.lean"
+grep -Fq 'unique (v.log.map Event.name)' "$work/BadRoots.lean"
+if (cd "$work" && lean BadRoots.lean > roots.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/roots.log"
+grep -Fxq '⊢ e.next = e.name' "$work/roots.log"
+echo 'caught branch names substituted for historical snapshot IDs'

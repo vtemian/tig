@@ -1057,6 +1057,13 @@ A hit consumes no exchanges. A miss can fail on the bucket itself
 or at a specific nested blob. Readable, backed inputs rule out both
 failures, even for an arbitrary starting cache.
 
+[AuditTrace.lean](AuditTrace.lean) recovers the first failed root
+or slot from an actual audit and proves it was requested by ID in
+the original journal. `Scan.intact` rules out such a trace using
+closure and availability alone. `Scan.recovery` splits the actual
+`recoverPlan` into opening failure, audit damage or a completed scan
+with the JSON answer of the opened view.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
