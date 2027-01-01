@@ -77,3 +77,12 @@ if (cd "$work" && lean BadDecode.lean > decode.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/decode.log"
 grep -Fq '"object digest mismatch" = "missing object"' "$work/decode.log"
 echo 'caught missing object substituted for a digest mismatch'
+
+# Ask the tree for a literal path instead of its bucket slot.
+lean -DwarningAsError=true Prefetch.lean
+sed 's/tree.lookup (slot x.1)/tree.lookup x.1/' Prefetch.lean > "$work/BadFetch.lean"
+grep -Fq 'filterMap fun x => tree.lookup x.1' "$work/BadFetch.lean"
+if (cd "$work" && lean BadFetch.lean > fetch.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch: After simplification' "$work/fetch.log"
+grep -Eq 'List.lookup path[^ ]* tree = some key' "$work/fetch.log"
+echo 'caught path substituted for the slot in prefetch'

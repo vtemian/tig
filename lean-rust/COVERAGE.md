@@ -220,7 +220,14 @@ decoder error. `Children.slots` derives the numeric tag independently
 from a path in the loaded bucket. `edit_calls` orders the bucket
 checks, root reservation and final target lookup in the actual trace.
 These statements allow inconsistent replies between separate opens.
-The prefetch and bucket staging calls are outside that final suffix.
+[Prefetch](Prefetch.lean) handles the start of the same edit.
+`Probe.inputs` covers an unpublished or unreadable root, a failed input,
+a pure rebuild error and successful assembly. In the last two cases
+the cache contains exactly one entry per distinct bucket ID reached by
+a requested path. Absent slots and cache hits make no requests.
+`failed_input` finds the exact cache, path, ID and file calls where
+fetching stopped. The fetched bytes may still fail authentication at
+rebuild time. The later bucket staging calls are outside this prefix.
 
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the

@@ -72,6 +72,32 @@ private theorem observe {α dir batch key t out} (k : Option Bytes → Result α
 
 attribute [local instance] probeLaws
 
+-- Prefetch deliberately defers digest verification until after all
+-- required inputs have been fetched and the paths have been validated.
+def Fetched (dir : UInt32) (batch : Batch) (key : String) (t : Trace) : Result Bytes → Prop
+  | .ok raw => Probed dir batch key t (.ok (some raw))
+  | .error e => Probed dir batch key t (.error e) ∨
+      (Probed dir batch key t (.ok none) ∧ e = "missing object")
+
+theorem fetched {dir batch key t out} (h : Script.Runs (run dir (fetch batch key)) t out) :
+    Fetched dir batch key t out := by
+  let k : Option Bytes → Result Bytes := fun
+    | none => .error "missing object"
+    | some raw => .ok raw
+  have eq : fetch batch key = (probeFile batch key >>= fun seen => lift (k seen)) := by
+    unfold fetch
+    congr 1
+    funext seen
+    cases seen <;> rfl
+  rw [eq] at h
+  obtain ⟨seen,got,rfl⟩ := observe k h
+  cases seen with
+  | error => exact Or.inl got
+  | ok prior =>
+    cases prior with
+    | none => exact Or.inr ⟨got,rfl⟩
+    | some => exact got
+
 def inspected (key : String) : Option Bytes → Result Bytes
   | none => .error "missing object"
   | some raw => verified key raw
