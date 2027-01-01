@@ -27,7 +27,7 @@ Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddr
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
 InputIo | Transfer.Runs.terminal Transfer.consumed Probe.read_object Probe.Probed.absent Probe.leaf Probe.inserted Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
-Invariants | Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
+Invariants | Patch.Spec.member_duplicate Patch.Spec.repeated_iff Patch.Spec.duplicate_iff Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | listing_closed edit_closed Numbered.Dictionary.Source.read Numbered.Dictionary.Branch.valid Numbered.Dictionary.Leaf.valid | Stable numeric reads and per-layer link checks
 Lib | refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas

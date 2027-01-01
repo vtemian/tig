@@ -238,6 +238,13 @@ tags, framing, and sample bucket and snapshot used in `codecCheck`.
 the actual definitions. `cli_codec` then proves exit 0 and an empty trace
 for the selected command. No native decision procedure is used.
 
+[Duplicate](Duplicate.lean) proves both directions of `duplicate_iff`
+for arbitrary bytes. The parser must reach a repeated decoded key after
+a sequence of complete, comma-terminated members. The repeated key
+itself needs no colon or value. A malformed earlier member stops this
+derivation. The proof uses the executable token decoder and its current
+fuel, so it does not independently establish the full JSON grammar.
+
 ## Failure and conflict
 
 For any returning trace of `program`, `program_conflict` proves that status
