@@ -37,3 +37,15 @@ grep -Fq 'error: Tactic `rfl` failed' "$work/tip.log"
 grep -Fq 'then some p.fst.expected' "$work/tip.log"
 grep -Fq 'then some (bindEvent p).next' "$work/tip.log"
 echo 'caught a restart selecting the CAS input as tip'
+
+# The installed image must supply the bytes needed for the next edge.
+lean -DwarningAsError=true StoredHistory.lean
+sed 's/stored : g p.row.next = some (snapshot p.target)/stored : g p.row.next = none/' \
+  StoredHistory.lean > "$work/BadFile.lean"
+grep -Fq 'stored : g p.row.next = none' "$work/BadFile.lean"
+if (cd "$work" && lean BadFile.lean > file.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/file.log"
+grep -Fxq '  g p.row.next = none' "$work/file.log"
+grep -Fxq '  g p.row.next = some (snapshot p.target)' "$work/file.log"
+grep -Fxq '  files.stored' "$work/file.log"
+echo 'caught a missing snapshot in the installed image'

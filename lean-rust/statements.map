@@ -127,3 +127,7 @@ Continuity | no-return | analogue | Continuity.Family.acyclic Continuity.no_retu
 Continuity | passed | analogue | Continuity.passed Continuity.Path.grow | A retained path in a closed image and complete larger store excludes the old CAS token including absence
 Restart | survived | analogue | Continuity.Wire.update Continuity.Wire.survived Continuity.Wire.keep | Journal-only updates retain chronological rows, a finite audited assignment with computed seals and a descendant witnessed by snapshot bytes
 Restart | reloaded | analogue | Continuity.Wire.reloaded Continuity.Wire.head_exact | Any successful decode of the same wire image yields the retained rows and a descendant at the reported tip
+Continuity | connect | analogue | Continuity.connect Continuity.renamed | Preservation and the stored snapshot give the installation judgment, instantiated on the exact completed rename prefix
+Continuity | projected | analogue | Continuity.projected | Project a history of installed versions and extra files to a wire trace and file extension
+Continuity | survived | analogue | Continuity.survived Continuity.Along.keep | Every subsequent version retains the journal, closed graph and a first-parent path with stored bytes
+Continuity | reloaded | analogue | Continuity.reloaded | Successful decode yields the same chronological prefix and a path to the decoded tip

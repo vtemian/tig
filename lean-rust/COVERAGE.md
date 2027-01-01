@@ -790,6 +790,15 @@ a descendant at the current ref for any further such updates and any
 successful decode of the final bytes. This result alone retains no
 file image. The separate disk path proof requires stored objects.
 
+[StoredHistory](StoredHistory.lean) adds file contents to the wire
+trace. `renamed` obtains the installed snapshot bytes and preservation
+of closure from a completed object installation and admission.
+`History` permits growth by unrelated files without a journal change.
+Each publication must also preserve the old graph. For every later
+version `survived` proves that its journal retains the earlier rows and
+that the files support a path to the current tip. This includes visible
+updates whose receipt was lost. `reloaded` uses the actual decoder.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
