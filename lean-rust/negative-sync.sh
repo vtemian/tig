@@ -71,3 +71,12 @@ grep -Fq 'Permit.authorize (entries (a.index seed)' "$work/frame.log"
 grep -Fxq '    1' "$work/frame.log"
 grep -Fxq '    3' "$work/frame.log"
 echo 'caught a rejected guard in the written journal witness'
+
+lean -DwarningAsError=true Showing.lean
+sed 's/first.errno = 0/first.errno ≠ 0/' Showing.lean > "$work/BadFirst.lean"
+grep -Fq 'first.errno ≠ 0' "$work/BadFirst.lean"
+if (cd "$work" && lean BadFirst.lean > first.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/first.log"
+grep -Fxq '  first.errno = 0' "$work/first.log"
+grep -Fxq '  first.errno ≠ 0' "$work/first.log"
+echo 'caught journal replacement after a failed first barrier'

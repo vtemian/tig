@@ -1462,6 +1462,14 @@ to the old rows followed by the proposed row. Canonical encoding gives
 equality with the bytes written by the installer. Those same bytes
 continue a history when the file image honors the installation.
 
+[Showing.lean](Showing.lean) describes an outstanding call and a
+return using the same trace decomposition. It retains the staging and
+target reads, the issued replacements, both sync boundaries and the
+numeric journal witness. The first sync must succeed for visibility.
+The final reply may be absent, unsuccessful or successful. Each
+command can strengthen the result for all compatible file images
+without choosing a different installation trace.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
