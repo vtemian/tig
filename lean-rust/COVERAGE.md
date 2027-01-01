@@ -570,6 +570,17 @@ stamp. `rebuilt` proves both `Disk.Passes` and `Disk.Ready` using this
 marker and the reconstructed digest function. This works even when
 the decoder uses a later image extending the original immutable files.
 
+[Granted](Granted.lean) covers the other direction of numeric
+authorization. `Prepared` records observations before each write.
+It allows reusing an identical file already on disk when the logical
+slot is absent. `detached` proves that acceptance of that reuse also
+justifies the logical insertion. `gather` derives a checked sequence
+of writes from an authorized batch. `transact` also requires the
+target observation and digest to agree. `authorize_eq` connects this
+decision to `Permit.authorize` when the marker agrees with the rows.
+The correspondence of each candidate to the decoding table is a
+premise here. The planner theorem alone does not supply that premise.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

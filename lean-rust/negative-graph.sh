@@ -34,3 +34,13 @@ if (cd "$work" && lean BadIndex.lean > index.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/index.log"
 grep -Fxq '⊢ (a.lookup (utf8 (address raw) ++ [0])).getD 0 = a.code id' "$work/index.log"
 echo 'caught a changed digest key in the numeric codec'
+
+# Physical reuse only permits a different prior when the slot is absent.
+lean -DwarningAsError=true Granted.lean
+sed 's/db k = 0 → Prepared/db k ≠ 0 → Prepared/' Granted.lean > "$work/BadReuse.lean"
+grep -Fq 'db k ≠ 0 → Prepared' "$work/BadReuse.lean"
+if (cd "$work" && lean BadReuse.lean > reuse.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/reuse.log"
+grep -Fq 'prior := 0, proposed := b' "$work/reuse.log"
+grep -Fq 'prior := db k, proposed := b' "$work/reuse.log"
+echo 'caught physical reuse overriding an occupied logical slot'

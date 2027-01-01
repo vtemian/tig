@@ -3,7 +3,7 @@ Access | Probe.decoded Probe.Decoded.success Probe.target first_bad failed_attac
 Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
 Assembly | rebuilt_slots rebuilt_last assembled | Repeated internal keys
 Attach | Script.issued Script.single_issued Script.At.issued access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
-Authorize | Numbered.Permit.checked Numbered.Permit.planner Numbered.Permit.wrong_root Numbered.Permit.allowed Numbered.Permit.rows Numbered.Permit.passed Prepared.certified Ready.admitted | Numeric acceptance, root mismatch and publication from an opened or blank view
+Authorize | Numbered.Grant.detached Numbered.Grant.allowed Numbered.Grant.gather Numbered.Grant.authorize_eq Numbered.Grant.proposal Numbered.Grant.transact Numbered.Grant.from_planner Numbered.Permit.checked Numbered.Permit.planner Numbered.Permit.wrong_root Numbered.Permit.allowed Numbered.Permit.rows Numbered.Permit.passed Prepared.certified Ready.admitted | Numeric acceptance, root mismatch and publication from an opened or blank view
 Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
 Batch | Probe.refused Probe.failed_blob Numbered.Trial.Series.batch Numbered.Trial.patch Numbered.Trial.Series.all Numbered.Trial.staged staged_values patch_ready | Patch preparation
 BatchKeys | Numbered.Trial.Inside.numbered Numbered.Trial.tagged rebuilt_last rebuilt_values | Last value for each path

@@ -137,7 +137,9 @@ wrong seal. A second mutation retains the previous seal after a commit
 and must fail the consistency proof. Reversing the expected and new IDs
 in the numeric seal calculation must break agreement with the wire bytes.
 Changing the packed footer stamp used for lookup must break agreement
-with the replay cursor.
+with the replay cursor. [negative-graph.sh](negative-graph.sh) also
+reverses the condition that permits reuse of a physically present file
+which is logically absent.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
