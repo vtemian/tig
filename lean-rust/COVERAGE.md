@@ -933,6 +933,14 @@ the last edit winning. Rattle accumulates changes in a sorted map.
 This compares their effects on lookups, independently of map layout.
 The public patch parser still rejects duplicate keys.
 
+[NamedAccess.lean](NamedAccess.lean) projects the same `root` and
+`cat` calls onto finite dictionaries covering the original rows. The
+ID may be new, already interned, or empty. The proof compares its
+number after interning against publication in the **old** rows. The
+target relation preserves both parent tokens through further growth.
+These are semantic projections. The runtime keeps names directly
+and does not allocate the numeric dictionary during these operations.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

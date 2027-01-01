@@ -32,3 +32,13 @@ grep -Fq 'none => .ok []' "$work/BadReply.lean"
 if (cd "$work" && lean BadReply.lean > reply.log 2>&1); then exit 1; fi
 test "$(grep -Fxc '  Except.error "unknown key" = reply none' "$work/reply.log")" = 2
 echo 'caught a missing path returned as an empty file'
+
+# The empty token cannot stand for a published name.
+lean -DwarningAsError=true NamedAccess.lean
+sed 's/published i (entries (a.index seed) bs) ≠ 0/published 0 (entries (a.index seed) bs) ≠ 0/' \
+  NamedAccess.lean > "$work/BadName.lean"
+grep -Fq 'published 0 (entries (a.index seed) bs) ≠ 0' "$work/BadName.lean"
+if (cd "$work" && lean BadName.lean > name.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/name.log"
+grep -Fxq 'nonzero : 0 ≠ 0' "$work/name.log"
+echo 'caught a publication test on token zero'

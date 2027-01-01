@@ -75,7 +75,7 @@ Files | reserve | analogue | Probe.Stable.reserve | A successful stage extends t
 Files | installed | analogue | Renames.installed_objects | Exact overlay for successful replacements in the explicit rename model
 Files | partial | analogue | Renames.partial_objects | Whole-file prefix of the ordered batch and remainder shorter than one replacement
 Access | decoded-walk forget explained-walk | analogue | Probe.Parsed.walk Probe.Decoded.forget Probe.Decoded.walk | Every decode consumes zero or one complete lookup even on failure
-Access | target-walk | partial | Probe.walk Probe.walking | All actual probe executions and their cuts, without an inversion of each abstract relation
+Access | target-walk retarget | analogue | Numbered.Access.Targeted.walk Numbered.Access.retarget Numbered.Access.target | Numeric parents from an actual successful load, walk and preservation including failures
 Preparation | proposed-walk | analogue | Probe.walk Probe.Probed.walk Probe.reserved | Every stage, including a rejected one, has a complete read trace
 Immutability | unchanged then-stage | analogue | Probe.Stage.unchanged Probe.Stage.then_stage | Freshness and preservation under arbitrary composition with stable reads
 Immutability | prepare propose | analogue | Probe.Stage.prepare Probe.propose | Composing a prefix with a reservation preserves the final byte witness
@@ -196,3 +196,6 @@ Contents | answered | analogue | Contents.answered | Publication by name plus a 
 Payloads | staged | analogue | Payloads.staged Payloads.stored | Stable reservations through any extending final file map, including reuse and a saved suffix
 Payloads | unpack | analogue | Payloads.unpack | Split successful optional patch compilation into the source edits, ordered changes and emitted bodies
 Payloads | result | analogue | Payloads.result Payloads.last_value Payloads.edited | Applying the ordered change list by last write gives the same payload semantics as replacing entries in a map
+Access | extend-index keep-both grow-both | analogue | Numbered.Access.extend_index Numbered.Access.grow_both | Finite dictionaries carry lookup faithfulness at construction
+Access | tree-impl-Store-root-io-returns-then-seen-eq0 tree-impl-Store-root-io-returns-in_err-read tree-impl-Store-root-io-returns | analogue | Numbered.Access.published_name Numbered.Access.root Numbered.Access.load | Project the publication test and exact root trace onto the original numbered rows of any covered view
+Access | tree-impl-Store-cat-io-returns tree-impl-Store-cat-io-returns-in_err-root | analogue | Numbered.Access.cat | An extension identifies the token on the actual successful or failed lookup and preserves previous tokens
