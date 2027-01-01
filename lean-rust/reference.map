@@ -2,7 +2,7 @@
 Access | first_bad failed_attach load_failure | Stable file map, no numeric index
 Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
 Assembly | rebuilt_last assembled | Repeated internal keys
-Attach | access Denied.reason Denied.safe | Script requests with trusted host
+Attach | access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
 Authorize | Prepared.certified Ready.admitted | Fresh batch and opened or blank starting view
 Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
 Batch | staged_values patch_ready | Patch preparation
@@ -18,11 +18,11 @@ Disk | Probe.real_recover_iff recoverable_cuts Numbered.Storage.recorded Numbere
 Dispatch | argv_outcome Command.dispatch_exact repository_success program_conflict | Returning argv and command traces
 Durability | recoverable_cuts no_lost_receipt Numbered.Storage.permanent | Separate durable and live journals and numerically retained objects
 Extension | Runs.framed_prefix journal_projection Numbered.Dictionary.unique_token Numbered.Dictionary.interned Numbered.Dictionary.extended Numbered.Dictionary.entries_kept | Wire prefix and finite index extension
-Failures | recovery_failure Audit.failed_slots failed_build patch_stage merge_stage | Recovery and stable-read preparation errors
+Failures | Script.failed main_error recovery_failure Audit.failed_slots failed_build patch_stage merge_stage | Recovery and stable-read preparation errors
 Files | Fresh.grows keep_old Renames.installed_objects Numbered.Storage.occupied Numbered.Storage.stopped | Exact bytes of existing objects and interrupted renames
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
 Graph | Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff Numbered.Dictionary.Root.valid Numbered.Storage.root_row | Recovered graph and numeric shape and link checks
-Guarantee | main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
+Guarantee | Script.returned Script.At.finished Script.At.prefix main_exit main_prefix main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries

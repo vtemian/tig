@@ -67,6 +67,18 @@ observed prefix has to satisfy `Argv`. The process need never resume.
 `main_executing` connects this to every prefix of the entry point's
 returning trace.
 
+The two directions of `main_exit` and `main_error` in [Calls](Calls.lean)
+also track the IO world through each completed request. `action_ask`
+factors the actual interpreter into a one-request invocation and its
+continuation. `Script.At` records the resulting sequence. A given
+prefix and starting world determine the residual script and world
+uniquely. `main_prefix` gives the executing clause there without
+assuming any subsequent reply. Every normal exit has an `Exited`
+witness for that same trace. An IO exception is equivalent to failure
+of a reachable request with the same exception and final world.
+This is separate from errno, an ordinary reply. The result stops at
+whole requests and does not assume that the host eventually responds.
+
 The witnesses are existential and erased. They cannot attest to an
 observed Linux execution. A seventh [negative control](negative-root.sh)
 keeps the interpreter intact but discards its result in `main`.
@@ -329,7 +341,7 @@ Rattle call. Those obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.
-It cannot prove that the linked machine code never panics.
+`main_error` also locates returning IO exceptions. Neither result proves that the linked machine code never panics.
 
 The proofs use the actual Lean parser and planner. They do not establish
 independent JSON grammar conformance or compare every nested diagnostic

@@ -10,6 +10,18 @@ lib=$(realpath "${CARGO_TARGET_DIR:-target}/release/libtig_host.a")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export LEAN_PATH="$work:$original" LEAN_NUM_THREADS=1
+# Keep main and the entire interpreter unchanged, but give its
+# continuation a made-up successful reply in the proposed factorization.
+lean -DwarningAsError=true Calls.lean
+sed 's/action (.ask q .done)$/action (.ask q (fun _ => .done ⟨0,0,ByteArray.empty⟩))/' \
+    Calls.lean > "$work/BadCalls.lean"
+grep -Fq 'action (.ask q (fun _ => .done ⟨0,0,ByteArray.empty⟩))' "$work/BadCalls.lean"
+if (cd "$work" && lean BadCalls.lean > calls.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/calls.log"
+grep -Fq 'Tig.Script.perform' "$work/calls.log"
+grep -Fq '⊢ EStateM.Result.error' "$work/calls.log"
+echo 'caught a fabricated continuation reply in action_ask'
+
 lean -DwarningAsError=true Root.lean
 sed 's/^  return (← Tig.Script.execute Tig.program).val$/  let _ ← Tig.Script.execute Tig.program\n  return 0/' Main.lean > "$work/Main.lean"
 grep -Fxq '  let _ ← Tig.Script.execute Tig.program' "$work/Main.lean"

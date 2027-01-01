@@ -111,7 +111,9 @@ the new ID. The old ID still returns the sibling's bytes.
 It checks the proof failure and a false successful recovery when the
 footer is truncated. [negative-root.sh](negative-root.sh) drops the
 interpreter's result in `main`. Both the root proof and a malformed CLI
-invocation detect the substituted success status.
+invocation detect the substituted success status. A separate mutation
+substitutes a fabricated successful reply for the one returned by the
+interpreter. The proof of request order must reject it.
 [negative-numbered.sh](negative-numbered.sh) inverts the required ID
 comparison in the numeric model. The equivalence to the string-based
 publication decision must fail. A second mutation assigns an incorrect
