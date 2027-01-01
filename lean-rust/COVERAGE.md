@@ -1394,6 +1394,14 @@ preserves the unpadded message result, strictly shortens the suffix
 and needs one less iteration. A zero budget forces an empty suffix.
 The control substitutes a 65-byte advance.
 
+[Schedule.lean](Schedule.lean) models the three reference loops with
+a 64-word list, zero-default reads, individual updates and the decimal
+constant table from the pinned specification. Each index increment fits
+the native address space. Words already written survive all subsequent
+updates. This gives independent lookup equations for the 16 original
+words and the 48 expansions. A read at offset −8 instead of −7 fails.
+The model uses the executable UInt32 round and expansion operations.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
