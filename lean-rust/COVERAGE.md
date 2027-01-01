@@ -67,6 +67,25 @@ observed prefix has to satisfy `Argv`. The process need never resume.
 `main_executing` connects this to every prefix of the entry point's
 returning trace.
 
+[Invocation](Invocation.lean) fixes the argument vector once at the
+adapter. `HostArgs` describes just one primitive lookup, including
+the program name and ENOENT after the last word. For any vector with
+fewer than 2³² words, `root_contract` derives `Argv` from the primitive
+calls in each trace. It ties the following clauses to the same vector
+and initial IO world.
+
+* Every reachable request boundary satisfies `Executing`.
+* Even before the next request returns, every hypothetical reply
+  compatible with argv gives an allowed extension by that request.
+  For a read or a write any reply qualifies. This is a statement
+  about the command protocol and does not assert an actual response.
+* A normal return is equivalent to reaching the returned code with
+  both `Exited` and `Invoked` and the same underlying primitive calls.
+  An IO error value locates a reachable failing request.
+
+The Rust lookup and FFI are trusted. The proof does not identify a
+compiler-generated panic guarantee.
+
 The two directions of `main_exit` and `main_error` in [Calls](Calls.lean)
 also track the IO world through each completed request. `action_ask`
 factors the actual interpreter into a one-request invocation and its

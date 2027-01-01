@@ -76,6 +76,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-retention.sh
 ./lean-rust/negative-log.sh
 ./lean-rust/negative-root.sh
+./lean-rust/negative-argv.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
 ./lean-rust/negative-stages.sh
@@ -119,7 +120,10 @@ invocation detect the substituted success status. A separate mutation
 substitutes a fabricated successful reply for the one returned by the
 interpreter. The proof of request order must reject it. Another test
 shifts the descriptor inside the transfer loop and requires the proof
-of the individual calls to fail. [negative-transfers.sh](negative-transfers.sh)
+of the individual calls to fail. [negative-argv.sh](negative-argv.sh)
+shifts the argv index in the adapter contract. This must break the
+proof that every raw argument came from the requested index.
+[negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
 [negative-input.sh](negative-input.sh) replaces ENOENT with EACCES in
