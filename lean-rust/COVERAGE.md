@@ -1220,6 +1220,11 @@ sorted union. They produce identical ordered changes or both fail.
 The comparison uses typed optional IDs, with a saved deletion distinct
 from an omitted change. On disk, valid IDs are nonempty.
 
+[`Revision.lean`](Revision.lean) checks routing against an arbitrary
+slot and query, including repeated edits. It connects the reference
+single-key update to the executable `applyChanges` result and checks
+the root lookup after the actual bucket reservation or deletion.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

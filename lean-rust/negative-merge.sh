@@ -21,3 +21,13 @@ if (cd "$work" && lean BadSave.lean > save.log 2>&1); then exit 1; fi
 grep -Fq 'error: `grind` failed' "$work/save.log"
 grep -Fq 'yes : c = 1' "$work/save.log"
 echo 'caught a change saved for the wrong merge decision'
+
+lean -DwarningAsError=true Revision.lean
+sed 's/if items.isEmpty then none else some (address (bucket items))/if items.isEmpty then some (address (bucket items)) else none/' \
+  Revision.lean > "$work/BadEmpty.lean"
+grep -Fq 'if items.isEmpty then some (address (bucket items)) else none' "$work/BadEmpty.lean"
+if (cd "$work" && lean BadEmpty.lean > empty.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/empty.log"
+grep -Fq 'if items = [] then some (address (bucket items)) else none' "$work/empty.log"
+grep -Fq 'if items = [] then none else some (address (bucket items))' "$work/empty.log"
+echo 'caught an empty bucket retained by the root'
