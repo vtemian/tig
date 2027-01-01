@@ -32,3 +32,12 @@ grep -Fq 'error: Application type mismatch' "$work/frame.log"
 grep -Fq 'rs.length + 2' "$work/frame.log"
 grep -Fq 'congrArg Nat.succ (Permit.frame seed prev).left' "$work/frame.log"
 echo 'caught a skipped sequence number before the decision'
+
+lean -DwarningAsError=true PublicationDecision.lean
+sed 's/code v row s g = 3/code v row s g = 1/' PublicationDecision.lean > "$work/BadGuard.lean"
+grep -Fq 'code v row s g = 2 ∨ code v row s g = 1' "$work/BadGuard.lean"
+if (cd "$work" && lean BadGuard.lean > guard.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/guard.log"
+grep -Fxq '  code v row s g = 3' "$work/guard.log"
+grep -Fxq '  code v row s g = 1' "$work/guard.log"
+echo 'caught a guard rejection classified as acceptance'

@@ -1323,6 +1323,13 @@ check for any seeded table covering the replay, nonempty optional guard
 and permitted candidates. Rejection needs no hypothesis about opening
 a new image. A skipped sequence number breaks both checks.
 
+[PublicationDecision.lean](PublicationDecision.lean) connects review to
+the continuation of the executable plan. Codes 2 and 3 reject different
+comparisons with the same conflict message. Rejection has an empty
+installation trace. A pending install already requires an accepted
+target and decision. A receipt also requires both directory syncs.
+The negative test places acceptance in the guard rejection clause.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
