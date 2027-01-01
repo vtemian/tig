@@ -260,3 +260,8 @@ Flatten | placement | analogue | Listing.placement | For lowercase tags a hit in
 Flatten | start | analogue | Listing.start | With no prior result the suffix query is the direct tree query
 Flatten | consume | analogue | Listing.consume | Reading one checked slot in front of a later suffix preserves every query
 Flatten | add | analogue | Listing.add | Ordered insertion preserves canonical fields and overrides precisely the supplied keys
+ThreeWay | planned | analogue | MergeImages.planned | The executable sorts the union of keys and filters it to a strictly ordered change map
+ThreeWay | decided | analogue | MergeImages.decided | A resolved ordered change set implements the three-way rule including absence and deletion
+ThreeWay | installed | analogue | MergeImages.installed | Stable reads, extension and the edit relation imply the four verified ID queries in the same final image
+ThreeWay | payloads | analogue | MergeImages.payloads MergeImages.complete | Deterministic fetch in one image lifts the decision to file contents, with existence for closed trees
+Transactions | listed manifest planned | analogue | Listing.Checked.walk Listing.Manifest.walk Listing.walks | Completed group prefixes, full manifests and the three consecutive planning inputs are read walks

@@ -1100,6 +1100,16 @@ completed group. `same_result` proves that accumulating by insertion
 on those groups answers every query exactly as the executable's single
 final sort. Dropping prior values on misses breaks the insertion lemma.
 
+[MergeImages.lean](MergeImages.lean) starts from the three manifest
+walks and a successful executable plan. Under stable reads, immutable
+extension and `Payloads.Edits` it establishes the three-way rule for
+the four verified ID queries in one installed image. Deterministic
+fetch lifts the decision to optional file contents. Closed trees imply
+existence of all four payload answers. This lemma assumes the edit
+relation, which `Payloads.edited` derives from authenticated roots and
+the assembled change relation. It does not infer a successful install
+from a successful plan. The negative control drops an incoming-only edit.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

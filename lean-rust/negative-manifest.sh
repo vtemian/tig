@@ -30,3 +30,11 @@ if (cd "$work" && lean BadPrior.lean > prior.log 2>&1); then exit 1; fi
 grep -Fq 'error: Type mismatch' "$work/prior.log"
 grep -Fq '(extend acc []) = overlay' "$work/prior.log"
 echo 'caught loss of a previous value outside the new bucket'
+
+lean -DwarningAsError=true MergeImages.lean
+sed 's/(ours = base ∧ out = theirs)/(ours = base ∧ out = ours)/' MergeImages.lean > "$work/BadSide.lean"
+grep -Fq '(ours = base ∧ out = ours)' "$work/BadSide.lean"
+if (cd "$work" && lean BadSide.lean > side.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/side.log"
+grep -Fq '(some r).getD a = a' "$work/side.log"
+echo 'caught discarding a change made only on the incoming side'
