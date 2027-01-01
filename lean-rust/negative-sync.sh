@@ -38,3 +38,16 @@ grep -Fq 'error: Application type mismatch' "$work/receipt.log"
 grep -Fq 'pack (idLine p.row.next)' "$work/receipt.log"
 grep -Fq 'pack (idLine p.row.expected)' "$work/receipt.log"
 echo 'caught a receipt for the superseded ID'
+
+# Requiring successful sync to establish visibility loses the failed case.
+lean -DwarningAsError=true InterruptedInstall.lean
+sed -e 's/∃ r, Recording.FinalSync p dir t r/∃ r, Recording.FinalSync p dir t r ∧ r.errno = 0/' \
+  -e 's/⟨r,last,_⟩/⟨r,last,good⟩/' -e 's/⟨r,last⟩/⟨r,last,good⟩/' \
+  -e 's/⟨r,before,fd,done,rfl⟩/⟨r,⟨before,fd,done,rfl⟩,by assumption⟩/' \
+  InterruptedInstall.lean > "$work/BadExposure.lean"
+grep -Fq 'FinalSync p dir t r ∧ r.errno = 0' "$work/BadExposure.lean"
+if (cd "$work" && lean BadExposure.lean > exposed.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `assumption` failed' "$work/exposed.log"
+grep -Fq 'ok r Recording.barrier = false' "$work/exposed.log"
+grep -Fxq '⊢ r.errno = 0' "$work/exposed.log"
+echo 'caught visibility made conditional on a successful final sync'

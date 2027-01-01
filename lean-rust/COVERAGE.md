@@ -1436,6 +1436,16 @@ conflicting path or rejected edit. An approved merge requires the exact
 three input manifests and resolved changes. A successful transaction
 returns the new ID and any supplied guard names that same ID.
 
+[InterruptedInstall.lean](InterruptedInstall.lean) splits every prefix
+of the install script at the last successful replacement. Before the
+journal rename, the remaining calls include at most scratch activity,
+the object barrier, a failed operation and optional cleanup. The segment
+retains the actual completed steps and stopped request. For any supplied
+file images honoring each rename, the installed prefix writes exactly
+its overlay. Preserving objects across the quiet remainder then preserves
+the earlier history. After journal replacement, even a failed final sync
+leaves the journal visible.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
