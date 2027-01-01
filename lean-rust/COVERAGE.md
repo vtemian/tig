@@ -74,10 +74,12 @@ continuation. `Script.At` records the resulting sequence. A given
 prefix and starting world determine the residual script and world
 uniquely. `main_prefix` gives the executing clause there without
 assuming any subsequent reply. Every normal exit has an `Exited`
-witness for that same trace. An IO exception is equivalent to failure
-of a reachable request with the same exception and final world.
-This is separate from errno, an ordinary reply. The result stops at
-whole requests on an exception. It does not assume eventual response.
+witness for that same trace. An IO error in the Lean semantics
+is equivalent to a reachable request with the same error and final
+world. This is separate from errno, an ordinary reply. The least
+element used by the transfer loop's partial fixpoint is itself an
+error result. Consequently the equality alone cannot distinguish
+a thrown exception from a diverging transfer.
 
 For a normal return, `main_calls` gives a list of primitive invocations
 per request in the same trace. `Script.At.issued` also covers completed
@@ -90,6 +92,18 @@ An empty write uses no adapter calls. This does not account for calls
 inside a still-blocked or throwing transfer, or prove the external
 implementation of `tig_call`. A mutation shifts the descriptor in
 the executable loop and breaks the proof.
+
+[PartialIO](PartialIO.lean) splits the actual primitive calls of a
+completed transfer at any point before a call. At this cut the read
+accumulator contains exactly the initialized bytes so far. The
+accepted write prefix followed by the remaining buffer equals the
+request. The residual calls start in exactly the world left by the
+prefix. For the same initial world, operation and descriptor,
+`Issued.unique` rules out a different returned transcript.
+`During.forced` needs no termination premise to define a prefix.
+Any completion of the same invocation must use that prefix.
+Determinism here is relative to the same Lean IO world, with no
+assumption that a second process observes the same filesystem.
 
 The witnesses are existential and erased. They cannot attest to an
 observed Linux execution. A seventh [negative control](negative-root.sh)
@@ -469,7 +483,8 @@ Rattle call. Those obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.
-`main_error` also locates returning IO exceptions. Neither result proves that the linked machine code never panics.
+`main_error` locates error values in the IO model. Neither result
+proves that the linked machine code never panics.
 
 The proofs use the actual Lean parser and planner. They do not establish
 independent JSON grammar conformance or compare every nested diagnostic
