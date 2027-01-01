@@ -318,3 +318,5 @@ InputIo | store-impl-Store-read-io-returns-in_err-verify store-impl-Store-read-i
 InputIo | store-impl-Store-stage-io-stage_prepared-always | analogue | StoreInput.staging | In-flight reservation requires a miss at the exact object address and the active descriptor
 InputIo | store-impl-Store-stage_prepared-returns store-impl-Store-stage_prepared-io-returns | analogue | StoreInput.prepared | Reuse or insertion and one appended candidate, retaining its key in every later dictionary
 InputIo | inserted | analogue | Probe.inserted Probe.Probed.absent StoreInput.prepared | The new-object case requires a pending miss and ENOENT on the exact name before growth
+InputIo | directory-locate-returns | analogue | DirectoryInput.locate | Repository rejects invalid paths before IO, otherwise CString spelling is bounded with exactly one terminal NUL
+InputIo | directory-attach-io-close-always | analogue | DirectoryInput.closing Script.At.continueWith access | Lock and failed parent sync force the next close on the repository descriptor independently of its reply

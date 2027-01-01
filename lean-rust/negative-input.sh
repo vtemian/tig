@@ -95,3 +95,12 @@ grep -Fq 'error: unsolved goals' "$work/prior.log"
 grep -Fq 'after := after }.reused = true then 0' "$work/prior.log"
 grep -Fq 'else (d.intern (utf8 key)).snd.code key' "$work/prior.log"
 echo 'caught a reused object marked as newly staged'
+
+lean -DwarningAsError=true DirectoryInput.lean
+sed 's/(.ask ⟨.close,dir,\[\]⟩/(.ask ⟨.close,dir+1,[]⟩/' DirectoryInput.lean > "$work/BadClose.lean"
+grep -Fq '(.ask ⟨.close,dir+1,[]⟩' "$work/BadClose.lean"
+if (cd "$work" && lean BadClose.lean > close.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/close.log"
+grep -Fq 'Script.call Op.close dir' "$work/close.log"
+grep -Fq 'op := Op.close, fd := dir + 1' "$work/close.log"
+echo 'caught closing a different descriptor after parent sync failed'

@@ -1239,6 +1239,12 @@ for an arbitrary layout and prior list. Its key is stable through later
 interning. The actual probe changes the batch only on a miss. The
 adapter remains responsible for creating the terminated path.
 
+[DirectoryInput.lean](DirectoryInput.lean) connects path validation to the
+first repository request. The final NUL belongs to the modeled CString
+passed to Linux. After the lock succeeds but syncing the parent fails,
+the actual continuation must close the repository descriptor, including
+when that close never returns. The test substitutes a different descriptor.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
