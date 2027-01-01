@@ -26,7 +26,7 @@ Guarantee | Script.returned Script.At.finished Script.At.prefix main_exit main_p
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
-InputIo | Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
+InputIo | Probe.read_object Probe.Probed.absent Probe.leaf Probe.inserted Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
 Invariants | Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | listing_closed edit_closed Numbered.Dictionary.Source.read Numbered.Dictionary.Branch.valid Numbered.Dictionary.Leaf.valid | Stable numeric reads and per-layer link checks
@@ -49,7 +49,7 @@ Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exac
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings
 Renaming | FileSessions.next_open Numbered.renamed Numbered.decision_exact Numbered.verdict Numbered.parentage_exact | Faithful natural-number assignments on typed snapshots
 Reopen | Ready.reopened reopened_noABA | Fresh reads and immutable history
-Reservation | keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
+Reservation | Probe.reserved Probe.reuse keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
 Restart | restart_recovery post_crash | Both crash selections
 Retention | patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing

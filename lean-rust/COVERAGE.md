@@ -91,6 +91,20 @@ with an exact count. Neither requires that the transfer ever finishes.
 The terminal cases in [Transfers](Transfers.lean) allow a failed write
 after a prefix. A successful write requires the complete payload.
 
+### Opening and staging a single object
+
+[Probed](Probed.lean) covers the object request contract in
+[InputIo](../proofs/InputIo.antt). `read_object` and `Probe.reserved`
+start with the actual scripts for loading and staging. Invalid addresses
+and cache hits make no requests. On a miss, the proof includes the exact
+open and the read and close on its returned descriptor, even on a read
+failure. Digest mismatch precedes a collision with different bytes.
+`Probe.inserted` derives a valid ID, a batch miss, exactly one open
+returning ENOENT and the exact new pair, without a stable file premise.
+`Probe.leaf` proves that the ID has 64 bytes with no embedded NUL.
+The adapter is trusted to supply the final NUL. The negative control
+substitutes EACCES for ENOENT in the contract.
+
 ## Numeric decisions and renaming
 
 [Numbered](Numbered.lean) transcribes the numeric tests in
