@@ -30,7 +30,7 @@ InputIo | Script.Issued.read_cut Script.During.forced Script.Direct.split Script
 Invariants | Patch.Spec.member_duplicate Patch.Spec.repeated_iff Patch.Spec.duplicate_iff Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | Numbered.Layers.keeps Numbered.Layers.overlay_valid Numbered.Layers.add_valid Numbered.Layers.included Numbered.Layers.blank Numbered.Layers.blob_index Numbered.Layers.bucket_index Numbered.Layers.keep_blobs Numbered.Layers.keep_parts Numbered.Layers.membership Numbered.Layers.indexed Numbered.Layers.exact_roots listing_closed edit_closed Numbered.Dictionary.Source.read Numbered.Dictionary.Branch.valid Numbered.Dictionary.Leaf.valid | Stable numeric reads and per-layer link checks
-Lib | Patch.Spec.invalid_plan Patch.Spec.invalid_trace Patch.Spec.invalid_delivery refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas
+Lib | Numbered.Dictionary.next_codes Numbered.Dictionary.reconstructed Patch.Spec.invalid_plan Patch.Spec.invalid_trace Patch.Spec.invalid_delivery refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas
 Links | Probe.check_blobs Probe.check_buckets Probe.Children.slots Probe.edit_calls edit_origin merge_origin | Authenticated links and proposed parents
 LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
 Namespace | utf8_injective names_consistent Numbered.Dictionary.initial_seeded Numbered.Dictionary.bounded Numbered.Dictionary.assigned Numbered.Dictionary.index Numbered.Dictionary.opened Numbered.Dictionary.Named.assigned | Covered symbols at successful open and recovery
@@ -43,7 +43,7 @@ Projection | Numbered.Permit.frame Numbered.Permit.fields refinement replay_chec
 Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable reads
 Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation
 Readability | Probe.real_audit_iff failed_audit | Complete stable reads
-Realize | listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read Numbered.Dictionary.Leaf.info Numbered.Dictionary.Branch.info Numbered.Dictionary.Root.info | Decoded object kinds, slot and ordered children
+Realize | Numbered.Dictionary.Source.realize Numbered.Dictionary.Source.object Numbered.Dictionary.Leaf.indexed Numbered.Dictionary.Branch.indexed Numbered.Dictionary.Root.indexed listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read Numbered.Dictionary.Leaf.info Numbered.Dictionary.Branch.info Numbered.Dictionary.Root.info | Decoded object kinds, slot and ordered children
 Record | Ready.row_valid Renames.installed_objects Numbered.Storage.receipt | Row identity and object publication in rename order
 Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exact recovered names and restart
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings

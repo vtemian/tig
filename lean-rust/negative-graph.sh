@@ -24,3 +24,13 @@ grep -Fq '⊢ occurs i rs = true' "$work/layer.log"
 grep -Fq 'index (fun x => x == 7) orphan [] 7 == 0' "$work/layer.log"
 grep -Fq 'did not evaluate to `true`' "$work/layer.log"
 echo 'caught a visible unlisted snapshot in the logical index'
+
+# Look up a different byte string for the digest of the same file.
+lean -DwarningAsError=true Reconstructed.lean
+sed 's/a.lookup (utf8 (address raw))/a.lookup (utf8 (address raw) ++ [0])/' \
+  Reconstructed.lean > "$work/BadIndex.lean"
+grep -Fq 'a.lookup (utf8 (address raw) ++ [0])' "$work/BadIndex.lean"
+if (cd "$work" && lean BadIndex.lean > index.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/index.log"
+grep -Fxq '⊢ (a.lookup (utf8 (address raw) ++ [0])).getD 0 = a.code id' "$work/index.log"
+echo 'caught a changed digest key in the numeric codec'

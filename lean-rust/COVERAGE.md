@@ -509,6 +509,18 @@ of this last statement when every listed ID decodes as a snapshot.
 available and have their links in the bucket layer. An executable
 case uses a valid unlisted snapshot that would pass the row check.
 
+[Reconstructed](Reconstructed.lean) instantiates the graph and its
+layers after a successful `Probe.inspect f recoverPlan`. The finite
+dictionary supplies both address lookup and the reverse mapping.
+The original files determine availability. A later image preserving
+immutable objects may supply the decoder. Every decoded child is
+present in the preceding layer at its actual numeric key. All occupied
+entries pass a fresh row check. Snapshot membership is equivalent to
+occurrence in the same journal whose latest refs produced the answer.
+This includes superseded IDs. A file that decodes as a snapshot
+can still be present on disk without belonging to this logical index.
+This result concerns the planner, before delivery of the response.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

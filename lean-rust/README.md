@@ -127,7 +127,9 @@ proof that every raw argument came from the requested index.
 [negative-graph.sh](negative-graph.sh) treats an absent child as a
 blob. The proof that every linked child exists must fail. A second
 mutation admits all available files as roots. This must break both the
-membership proof and an example with an unlisted snapshot.
+membership proof and an example with an unlisted snapshot. Appending
+a zero byte to the computed address must break numeric lookup after
+reopening the store.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
