@@ -58,6 +58,8 @@ Lookup proofs     77f8b245310c4cda7aeb0d9a3f18494d0db0c2eb
 Lookup tree       37e3b4cb411ea050525469a4cc7621be487a9921
 Replay proofs     e526e83536b930a0c733979afae0eeebc4af12b6
 Replay tree       ffd6570739ea81f16bbfc0fc5329b9d8c909446b
+Wire proofs       28002dfbb3a96be780f5eb982d4d3bedc8fa153a
+Wire tree         b3667952faba663ab97195a9088f0660ebe6c48e
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -352,6 +354,23 @@ index checked for 62 reference modules and 698 linked statements
 axiom lists checked for 833 Lean declarations
 direct signatures 431 (analogue 242, partial 15, open 174)
 generated signatures 193 (analogue 19, partial 2, open 172)
+Spark verified successive modules at these Git trees
+  choice297  75337341dd90e3c54c00b5477e441946e894e25f
+  ref300     213543c8ff4a90c2ba1bcc40a7e3f0bb181e380e
+  wire303    0ed9e4ee0e1d90f1423f0bb6de833f571e20a192
+  reply307   3d29d825645fdd54f5508edb9359907c45b16db8
+  pre310     b3667952faba663ab97195a9088f0660ebe6c48e
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. wire303 regenerated
+the full dependency report. The first two extended arg134 incrementally.
+The last two extended wire303 incrementally. negative-paths.sh caught
+an incoming change for identical files. negative-history.sh rejected
+advancing to the expected ID. negative-wire.sh caught use of the old
+tip after append, a newest-first log and inverted branch authorization.
+index checked for 62 reference modules and 762 linked statements
+axiom lists checked for 897 Lean declarations
+direct signatures 431 (analogue 287, partial 15, open 129)
+generated signatures 193 (analogue 19, partial 2, open 172)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -364,7 +383,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-8edec6a46d885928e4f915e917077f1ac7f7ebf908530d5b53912d17a1704a31  journal-source.sha256
+ad1fe5a1212f9d81d014bbdeab6a25e273544c127956dae374b6d4085e7f2a29  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
