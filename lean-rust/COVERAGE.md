@@ -941,6 +941,13 @@ target relation preserves both parent tokens through further growth.
 These are semantic projections. The runtime keeps names directly
 and does not allocate the numeric dictionary during these operations.
 
+[Renaming.lean](Renaming.lean) handles two seeded dictionaries and
+arbitrary numeric rows. The histories need only agree on observations,
+even if the rows differ in number or fail audit. Matching byte lookups
+transfer every comparison in `decision`, including the guard and both
+stored and recomputed seals. Updating the cursor and all name and ID
+queries uses only four fields. The audit step uses all eleven.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

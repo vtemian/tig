@@ -199,3 +199,7 @@ Payloads | result | analogue | Payloads.result Payloads.last_value Payloads.edit
 Access | extend-index keep-both grow-both | analogue | Numbered.Access.extend_index Numbered.Access.grow_both | Finite dictionaries carry lookup faithfulness at construction
 Access | tree-impl-Store-root-io-returns-then-seen-eq0 tree-impl-Store-root-io-returns-in_err-read tree-impl-Store-root-io-returns | analogue | Numbered.Access.published_name Numbered.Access.root Numbered.Access.load | Project the publication test and exact root trace onto the original numbered rows of any covered view
 Access | tree-impl-Store-cat-io-returns tree-impl-Store-cat-io-returns-in_err-root | analogue | Numbered.Access.cat | An extension identifies the token on the actual successful or failed lookup and preserves previous tokens
+Extension | unique-token | analogue | Numbered.Dictionary.unique_token | A faithful reverse map disallows two different byte strings at a single token
+Renaming | start | analogue | Numbered.Renaming.start | Two independently seeded finite dictionaries agree on the empty journal
+Renaming | views | analogue | Numbered.Renaming.Same.compare Numbered.Renaming.views | Lookup and cursor observations transfer using just name, target, sequence and stamp
+Renaming | advance | analogue | Numbered.Renaming.decide_same Numbered.Renaming.advance | Agreement transfers across full paired entries even on rejected rows and corresponding nonzero guards

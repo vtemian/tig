@@ -59,3 +59,14 @@ grep -Fq 'error: Application type mismatch' "$work/cut.log"
 grep -Fq 'History start initial (journalBytes (installed p))' "$work/cut.log"
 grep -Fq 'durable := prev.live, live := installed p' "$work/cut.log"
 echo 'caught a visible journal treated as durable before the final sync'
+
+# Matching the stored stamp twice loses the computed digest comparison.
+lean -DwarningAsError=true Renaming.lean
+sed 's/Same a b r.calculated s.calculated/Same a b r.calculated s.stamp/' \
+  Renaming.lean > "$work/BadStamp.lean"
+grep -Fq 'Same a b r.calculated s.stamp' "$work/BadStamp.lean"
+if (cd "$work" && lean BadStamp.lean > stamp.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/stamp.log"
+grep -Fq 's.stamp == s.stamp' "$work/stamp.log"
+grep -Fq 's.stamp == s.calculated' "$work/stamp.log"
+echo 'caught a stored stamp substituted for the computed digest'
