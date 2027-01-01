@@ -25,3 +25,13 @@ grep -Fq 'error: Application type mismatch' "$work/prior.log"
 grep -Fq 'readLog s.fst.fst = Except.ok' "$work/prior.log"
 grep -Fq 'readLog s.snd.fst = Except.ok' "$work/prior.log"
 echo 'caught a writer replaying the durable slot instead of the live one'
+
+lean -DwarningAsError=true RetainedVersion.lean
+sed 's/Path version.2 receipt tip ∧ tip ≠ expected/Path version.2 receipt tip ∧ tip = expected/' \
+  RetainedVersion.lean > "$work/BadTip.lean"
+grep -Fq 'Path version.2 receipt tip ∧ tip = expected' "$work/BadTip.lean"
+if (cd "$work" && lean BadTip.lean > tip.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/tip.log"
+grep -Fxq '  last ≠ p.row.expected' "$work/tip.log"
+grep -Fxq '  last = p.row.expected' "$work/tip.log"
+echo 'caught a return to the superseded tip after restart'

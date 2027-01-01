@@ -118,10 +118,10 @@ Lib | write-locked write-ran cli-write | analogue | Tx.locked Tx.ran Tx.cli_writ
 Lib | after-rename | analogue | Writing.sent Writing.after_rename | Actual sync reply separates failed sync from lost stdout, with byte accounting for issued calls under Linux count bounds
 Lib | cli-durable | partial | Writing.acknowledgement Writing.cli_durable | Routed zero status through both barriers, installed object image and later admitted sessions, with numeric preparation under the file hypotheses
 Durability | both | analogue | Continuity.both Writing.both | Actual file sessions project both versions to stored histories and object extension
-Durability | retained | analogue | Continuity.retained Writing.retained | Either journal and extra files preserve acknowledged rows, closure and a disk-backed path to the ref tip
-Reopen | installed | analogue | Admitted.installs | Admitted installation over closed history yields decodable grounded history with a closed object graph
+Durability | retained | analogue | Power.retained Power.available Continuity.retained Writing.retained | Either journal and extra files preserve acknowledged rows, closure and a disk-backed path to the ref tip
+Reopen | installed | analogue | Power.certificate Power.extend_view Admitted.installs | Admitted installation over closed history yields decodable grounded history with a closed object graph
 Reopen | extras | analogue | Recoverable.grow | Preserving immutable files preserves the validity of the journal
-Reopen | continued | analogue | recoverable_cuts restart_recovery | Valid versions remain recoverable after later publications, interrupted writes and restart choices
+Reopen | continued | analogue | Power.continued Power.transfer recoverable_cuts restart_recovery | Valid versions remain recoverable after later publications, interrupted writes and restart choices
 Parents | locate | analogue | Continuity.locate | A publication absent from the remainder has an assigned token appearing in the numeric rows of the covered prefix
 Parents | family | analogue | Continuity.family Continuity.rows Continuity.complete | Audited observed rows yield finite ancestry for both parents, instantiated by each successfully opened journal
 Continuity | no-return | analogue | Continuity.Family.acyclic Continuity.no_return | Exclude a first-parent cycle by induction on a finite family in a closed image

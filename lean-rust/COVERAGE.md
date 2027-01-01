@@ -1516,6 +1516,14 @@ read. The object suffix, receipt and effect do not vary with the image.
 The negative control supplies the last durable journal in place of
 the live one.
 
+[RetainedVersion.lean](RetainedVersion.lean) rebuilds the prior rows with
+authenticated targets when a later writer uses a different cache. A
+matching row projection suffices for its authorization check. The live
+and durable slots both yield a decodable, closed journal, a fresh replay
+admitted for every backed numbering and a first-parent path to the
+current tip. The old expected ID cannot be the tip, even if content
+has been restored. The negative control requires the opposite equality.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
