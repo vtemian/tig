@@ -7,7 +7,7 @@ structure Row where
   name : String
   expected : String
   next : String
-  deriving BEq, Repr
+  deriving BEq, DecidableEq, Repr
 
 def Row.command (r : Row) := frame r.name ++ (frame r.expected ++ frame r.next)
 def Row.seal (r : Row) (prior : String) := address (tagged "event" (frame prior ++ r.command))
@@ -44,13 +44,13 @@ def eventSeal (r : Row) (prior : String) :=
   funext r prior
   simp [eventSeal,address_exact,command_exact,emit_exact,tagged,Row.seal]
 
-private def writeRows (a : ByteArray) (prior : String) : List Row → ByteArray
+def writeRows (a : ByteArray) (prior : String) : List Row → ByteArray
   | [] => emit (emit a "") prior
   | r :: rs =>
     let stamp := r.seal prior
     writeRows (emit (command a r) stamp) stamp rs
 
-private theorem write_exact (a : ByteArray) (prior : String) (rs : List Row) :
+theorem write_exact (a : ByteArray) (prior : String) (rs : List Row) :
     unpack (writeRows a prior rs) = unpack a ++ encodeRows prior rs := by
   induction rs generalizing a prior with
   | nil => simp [writeRows,emit_exact,encodeRows]

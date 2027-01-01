@@ -10,8 +10,14 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export LEAN_PATH="$work:$original" LEAN_NUM_THREADS=1
 lean -DwarningAsError=true LogReader.lean
-sed 's/| none => readLog (unpack a)$/| none => .ok []/' LogReader.lean > "$work/LogReader.lean"
-grep -Fq '| none => .ok []' "$work/LogReader.lean"
+# Keeping even the first byte of the old footer violates exact append.
+sed 's/(a.size - (frame "" ++ frame stamp).length)$/(& + 1)/' LogReader.lean > "$work/Bad.lean"
+grep -Fq 'length) + 1)' "$work/Bad.lean"
+if (cd "$work" && lean Bad.lean > trim.log 2>&1); then exit 1; fi
+grep -Fq 'List.take_left' "$work/trim.log"
+echo 'caught the stale footer byte in before_footer'
+sed 's/| none => (readLog (unpack a)).map canonical$/| none => .ok (canonical [])/' LogReader.lean > "$work/LogReader.lean"
+grep -Fq '| none => .ok (canonical [])' "$work/LogReader.lean"
 (
     cd "$work"
     if lean -DwarningAsError=true LogReader.lean > proof.log 2>&1; then

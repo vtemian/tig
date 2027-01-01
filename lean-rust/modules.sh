@@ -118,6 +118,8 @@ import Intern
 #print axioms Tig.failed_build
 #print axioms Tig.Packed.compiled_load
 #print axioms Tig.Packed.logAt_exact
+#print axioms Tig.Packed.append_exact
+#print axioms Tig.Proposal.compiled_bytes
 #print axioms Tig.Packed.compiled_open
 #print axioms Tig.Prepared.consequence
 #print axioms Tig.visible_restart

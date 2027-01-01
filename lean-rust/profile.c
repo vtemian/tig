@@ -88,6 +88,11 @@ obj __wrap_l_Tig_Packed_logBytes(obj rows) {
     MEASURE(encodeLog, __real_l_Tig_Packed_logBytes(rows));
 }
 
+extern obj __real_l_Tig_Packed_appendLog(obj, obj, obj);
+obj __wrap_l_Tig_Packed_appendLog(obj a, obj stamp, obj row) {
+    MEASURE(encodeLog, __real_l_Tig_Packed_appendLog(a, stamp, row));
+}
+
 extern uint8_t __real_l_Tig_Packed_hex(obj, obj);
 uint8_t __wrap_l_Tig_Packed_hex(obj n, obj s) {
     MEASURE(hexWord, __real_l_Tig_Packed_hex(n, s));

@@ -14,9 +14,16 @@ def events (rs : List BoundRow) : Journal := rs.reverse.map bindEvent
 structure View where
   rows : List BoundRow
   checked : replay (events rows) = true
+  image : Packed.Image (rows.map Prod.fst)
 
 def View.log (v : View) := events v.rows
-def View.blank : View := ⟨[], rfl⟩
+theorem View.create_self (v : View) : (⟨v.rows,v.checked,.make _⟩ : View) = v := by
+  cases v with
+  | mk rows checked image => rw [image.unique]
+
+-- Avoid running the full encoder during process initialization.
+def View.blank : View :=
+  ⟨[],rfl,⟨pack (magic ++ (frame "" ++ frame "")), "", unpack_pack _, rfl⟩⟩
 
 -- Read each distinct target once, in first-publication order. Semantic
 -- replay starts only after the last authenticated target has been loaded.
@@ -113,18 +120,22 @@ def openView : Probe View := do
   let some data ← Probe.get "journal" | .fail "missing journal"
   let rs ← Probe.lift (readLog data)
   let bound ← attachRows [] rs
-  if h : replay (events bound) = true then return ⟨bound,h⟩
+  if h : replay (events bound) = true then return ⟨bound,h,.make _⟩
   else .fail "journal rejected"
 
 namespace Packed
+
+private def reuse {rs} (image : Image rs) (bound : List BoundRow) :
+    Image (bound.map Prod.fst) :=
+  if same : rs = bound.map Prod.fst then same ▸ image else .make _
 
 def inspectLog : Probe View :=
   .read "journal" fun
     | none => .fail "missing journal"
     | some a => do
-      let rs ← Probe.lift (logAt a)
-      let bound ← attachRows [] rs
-      if h : replay (events bound) = true then return ⟨bound,h⟩
+      let data ← Probe.lift (logAt a)
+      let bound ← attachRows [] data.1
+      if h : replay (events bound) = true then return ⟨bound,h,reuse data.2 bound⟩
       else .fail "journal rejected"
 
 @[csimp] theorem compiled_open : openView = inspectLog := by
@@ -134,8 +145,8 @@ def inspectLog : Probe View :=
   cases reply with
   | none => rfl
   | some a =>
-    simp only [logAt_exact]
-    rfl
+    simp only [Function.comp_apply,Option.map,Probe.thenDo,logAt_exact,Image.unique (reuse _ _)]
+    cases decode : readLog (unpack a) <;> rfl
 
 end Packed
 
@@ -168,6 +179,14 @@ structure Proposal where
 
 def Proposal.bytes (p : Proposal) := encodeLog (p.prior.rows.map Prod.fst ++ [p.row])
 def Proposal.event (p : Proposal) := p.row.attach p.target
+def Proposal.packed (p : Proposal) :=
+  Packed.appendLog p.prior.image.raw p.prior.image.stamp p.row
+
+def Proposal.extended (p : Proposal) := unpack p.packed
+
+@[csimp] theorem Proposal.compiled_bytes : Proposal.bytes = Proposal.extended :=
+  funext fun p => (Packed.append_exact p.prior.image p.row).symm
+
 def Proposal.install (p : Proposal) (dir : UInt32) :=
   Step.play dir 0 (Step.program p.batch p.bytes)
 

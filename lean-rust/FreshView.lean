@@ -66,7 +66,7 @@ theorem open_iff {f v} : Probe.inspect f openView = .ok v ↔ OnDisk f v := by
     apply Probe.chain ((Probe.inspect_lift f _).trans decode)
     apply Probe.chain (attach_complete (by simp [Supported]) good)
     rw [dif_pos v.checked]
-    rfl
+    exact congrArg Except.ok v.create_self
 
 -- This is the complete read plan passed by dispatch to repository for
 -- 'recover'. No pre-opened View or successful cache lookup is assumed.

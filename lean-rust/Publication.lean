@@ -90,7 +90,7 @@ theorem merge_ready {f v name expected incoming g p} (closed : ClosedLog f (View
     exact edit_ready closed (.empty _) h inj limit
 
 def Proposal.nextView (p : Proposal) : View :=
-  ⟨p.prior.rows ++ [(p.row,p.target)],p.replayable⟩
+  ⟨p.prior.rows ++ [(p.row,p.target)],p.replayable,.make _⟩
 
 theorem Proposal.nextLog (p : Proposal) : p.nextView.log = installed p := by
   simp [View.log,nextView,events,bindEvent,installed,event]
