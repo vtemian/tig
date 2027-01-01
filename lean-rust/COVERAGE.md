@@ -1118,6 +1118,14 @@ and writer extension imply `Disk.Digests` in the resulting dictionary,
 including every old row. Substituting the new snapshot ID for the
 previous seal breaks both the event and the numeric-row proof.
 
+[SlotErrors.lean](SlotErrors.lean) checks both numeric bucket-validator
+exits. It models arbitrary tag bytes, including malformed and uppercase
+tags. Decode errors take precedence over invalid tags and misplaced
+entries. The executable compares actual slot names, so the equality
+with `Packed.bucketAt`, including diagnostics, uses the lowercase
+two-character invariant enforced by snapshot decoding. Reversing the
+numeric acceptance condition breaks the result theorem.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

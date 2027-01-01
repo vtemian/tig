@@ -38,3 +38,12 @@ if (cd "$work" && lean BadSide.lean > side.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/side.log"
 grep -Fq '(some r).getD a = a' "$work/side.log"
 echo 'caught discarding a change made only on the incoming side'
+
+lean -DwarningAsError=true SlotErrors.lean
+sed 's/if check n (items m) == 1/if check n (items m) == 0/' SlotErrors.lean > "$work/BadCheck.lean"
+grep -Fq 'if check n (items m) == 0' "$work/BadCheck.lean"
+if (cd "$work" && lean BadCheck.lean > check.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rfl` failed' "$work/check.log"
+grep -Fq 'check n (items m) == 0' "$work/check.log"
+grep -Fq 'Except.error "wrong bucket slot"' "$work/check.log"
+echo 'caught reversed numeric bucket validation'
