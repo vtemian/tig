@@ -53,3 +53,13 @@ if (cd "$work" && lean BadSlots.lean > slots.log 2>&1); then exit 1; fi
 grep -Fq 'error: Tactic `rfl` failed' "$work/slots.log"
 grep -Fq '⊢ (check n [] == 1) = fits n []' "$work/slots.log"
 echo 'caught slot validation allowing empty buckets'
+
+# Losing the body token on insertion must break the new binding.
+lean -DwarningAsError=true Reserving.lean
+sed 's/write (a.codec g) db (a.code key) (a.code key)$/write (a.codec g) db (a.code key) 0/' \
+  Reserving.lean > "$work/BadBody.lean"
+grep -Fq 'write (a.codec g) db (a.code key) 0' "$work/BadBody.lean"
+if (cd "$work" && lean BadBody.lean > body.log 2>&1); then exit 1; fi
+grep -Fq 'could not unify the conclusion of `Storage.lookup`' "$work/body.log"
+grep -Fxq '  next a g db x.key (a.code x.key) = a.code x.key' "$work/body.log"
+echo 'caught a reservation discarding the body token'

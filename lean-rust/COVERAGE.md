@@ -622,6 +622,14 @@ passes for every exact enumeration. `retained` starts with authorization
 of the prepared batch. These theorems use a fixed codec and event
 digest function. They assume the two allowed persistence outcomes.
 
+[Reserving](Reserving.lean) connects one actual reservation to a
+`Grant.Prepared` prefix. It uses the decoded layout and child values
+in the preceding index. A file on disk with an empty logical slot
+takes the detached reuse rule. A fresh insertion cannot have a live
+slot. The next index is backed by the new overlay and retains every
+named blob. The failure theorem requires no stable disk and covers a
+failed diagnostic write. The error branch carries no new batch.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

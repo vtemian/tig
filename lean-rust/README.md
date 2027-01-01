@@ -141,7 +141,8 @@ with the replay cursor. Allowing an acknowledgement without publication
 must break the receipt preservation proof. [negative-graph.sh](negative-graph.sh) also
 reverses the condition that permits reuse of a physically present file
 which is logically absent. Permitting an empty bucket must break
-agreement with the slot check.
+agreement with the slot check. Replacing the proposed body token
+with zero must break the proof that the reservation binds its key.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

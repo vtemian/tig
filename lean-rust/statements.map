@@ -61,3 +61,7 @@ Lib | reconstructed-index cli-recover | partial | Numbered.Dictionary.rebuilt Nu
 Hash | slot-index-agrees | analogue | Numbered.Slots.slot_index_agrees Numbered.Slots.compiled | Arbitrary byte paths using the Lean digest, compiled selector for strings
 Slots | rescan | analogue | Numbered.Slots.rescan | Boolean equality for every tag and list of byte pairs
 Slots | tree-validate_bucket-returns tree-validate_bucket-returns-then-object-ne1 | partial | Numbered.Slots.validated Numbered.Slots.rescan | Successful reads and row check equivalence, no generated call contract
+Reservation | refusal | analogue | Numbered.Grant.refusal | Failure returns only an error and reports it on fd 2 with status one, even if the write fails
+Reservation | initial backing | analogue | Numbered.Grant.initial Numbered.Grant.backing | All named blobs appear in the initial index and each occupied slot retains its file
+Reservation | append | analogue | Numbered.Grant.Prepared.append | Concatenation through the actual intermediate logical database
+Reservation | staged | analogue | Numbered.Grant.staged | One actual reservation with stable inspection, extension, naming and matching decoded layout
