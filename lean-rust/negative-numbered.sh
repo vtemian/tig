@@ -59,3 +59,14 @@ grep -Fq 'error: unsolved goals' "$work/install.log"
 grep -Fq 'nz : a.code p.fst ≠ 0' "$work/install.log"
 grep -Fq '⊢ False' "$work/install.log"
 echo 'caught a shifted calculated key in the numeric installation sequence'
+
+# Promote the live image before sync, and keep the old one after sync.
+lean -DwarningAsError=true NumericSessions.lean
+sed 's/if sync then next else db.1/if sync then db.1 else next/' \
+    NumericSessions.lean > "$work/BadSync.lean"
+grep -Fq 'if sync then db.1 else next' "$work/BadSync.lean"
+if (cd "$work" && lean BadSync.lean > sync.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/sync.log"
+grep -Fq 'And.intro ih.left' "$work/sync.log"
+grep -Fq 'And.intro next' "$work/sync.log"
+echo 'caught inversion of the object sync condition in Changes.exact'

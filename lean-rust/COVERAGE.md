@@ -146,6 +146,17 @@ Both prove agreement with the file image at every named address, starting
 from any matching database (one exists by `Storage.tracked`). Shifting
 the calculated key by one breaks the installation proof.
 
+[NumericSessions](NumericSessions.lean) projects the object updates
+of any finite `FileSessions` history. `Changes.covered` extends the
+dictionary to cover every proposed batch. `Changes.exact` proves that
+replaying the numeric installations agrees with both the live and
+durable stores at every named object address. It holds for any seeded
+dictionary, so later extensions can also be used to replay the history.
+The crash mask selects which unsynced files survive. It cannot provide
+replacement bytes. `permanent` proves that once both tables agree on
+a nonzero value it survives every later update and crash mask.
+Swapping the two outcomes of the directory sync breaks the replay proof.
+
 The projection constructs well-framed rows with the computed seal,
 sequence, previous cursor, snapshot kind and actual tree width. Wire
 rejection is checked separately. The dictionary models lookup by its
@@ -312,9 +323,9 @@ indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
 The dictionary covers recovered rows and reachable object IDs.
 The numbered shape and link proofs apply to those recovered objects.
-The numeric update proof covers one batch and its interruptions.
-Sequences across publications and crashes and the generated call
-obligations remain open. In particular, Rattle's
+The numeric projection across publications and crashes concerns the
+object stores. It does not derive a matching sequence of every generated
+Rattle call. Those obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.
