@@ -135,6 +135,17 @@ address. `root_row` includes the numeric link checks when the proposed
 bytes are present at a closed root. A mutation that accepts a collision
 as reuse breaks the decision proof.
 
+[Installations](Installations.lean) reserves a number for every key in
+a proposal, preserving the earlier dictionary. `projected` folds the
+numeric installations over any retained subset. Even repeated entries
+cannot replace an occupied body. `stopped` derives the exact prefix
+of completed object renames from the trace, before journal installation.
+An unfinished write, sync or close contributes no update. `receipt`
+covers the entire sorted installation on the path returning a receipt.
+Both prove agreement with the file image at every named address, starting
+from any matching database (one exists by `Storage.tracked`). Shifting
+the calculated key by one breaks the installation proof.
+
 The projection constructs well-framed rows with the computed seal,
 sequence, previous cursor, snapshot kind and actual tree width. Wire
 rejection is checked separately. The dictionary models lookup by its
@@ -301,8 +312,8 @@ indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
 The dictionary covers recovered rows and reachable object IDs.
 The numbered shape and link proofs apply to those recovered objects.
-Staging is projected one operation at a time. The full sequence of
-numeric database updates across publications and the generated call
+The numeric update proof covers one batch and its interruptions.
+Sequences across publications and crashes and the generated call
 obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about

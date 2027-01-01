@@ -19,7 +19,7 @@ Dispatch | argv_outcome Command.dispatch_exact repository_success program_confli
 Durability | recoverable_cuts no_lost_receipt | Durable and live journals modeled separately
 Extension | Runs.framed_prefix journal_projection Numbered.Dictionary.unique_token Numbered.Dictionary.interned Numbered.Dictionary.extended Numbered.Dictionary.entries_kept | Wire prefix and finite index extension
 Failures | recovery_failure Audit.failed_slots failed_build patch_stage merge_stage | Recovery and stable-read preparation errors
-Files | Fresh.grows keep_old Renames.installed_objects | Exact bytes of existing objects
+Files | Fresh.grows keep_old Renames.installed_objects Numbered.Storage.occupied Numbered.Storage.stopped | Exact bytes of existing objects and interrupted renames
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
 Graph | Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff Numbered.Dictionary.Root.valid Numbered.Storage.root_row | Recovered graph and numeric shape and link checks
 Guarantee | main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
@@ -44,7 +44,7 @@ Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable read
 Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation
 Readability | Probe.real_audit_iff failed_audit | Complete stable reads
 Realize | listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read Numbered.Dictionary.Leaf.info Numbered.Dictionary.Branch.info Numbered.Dictionary.Root.info | Decoded object kinds, slot and ordered children
-Record | Ready.row_valid Renames.installed_objects | Row identity and object publication
+Record | Ready.row_valid Renames.installed_objects Numbered.Storage.receipt | Row identity and object publication in rename order
 Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exact recovered names and restart
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings
 Renaming | FileSessions.next_open Numbered.renamed Numbered.decision_exact Numbered.verdict Numbered.parentage_exact | Faithful natural-number assignments on typed snapshots
@@ -55,7 +55,7 @@ Retention | patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
 Seals | decoded_rows Packed.compiled_seal | Seal bytes and replay
 Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
-Storage | flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed | Exact numeric outcomes for stage and projected installation for named addresses
+Storage | flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
 Transactions | Command.finished Prepared.certified | Real proposal and output trace
 TreeBatch | edit_effect edit_closed | Rebuilt tree

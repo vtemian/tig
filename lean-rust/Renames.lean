@@ -85,7 +85,7 @@ private theorem split_objects {xs : Batch} {pre : List Step} (h : pre <+: replac
       rw [← eq,part,← List.append_assoc]
       rfl
 
-private theorem permute {xs ys : Batch} (perm : xs.Perm ys)
+theorem permute {xs ys : Batch} (perm : xs.Perm ys)
     (keys : (ys.map Prod.fst).Nodup) (f : Probe.Files) : overlay f xs = overlay f ys := by
   funext k
   have same : xs.lookup k = ys.lookup k := by

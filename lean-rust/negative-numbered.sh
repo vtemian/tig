@@ -48,3 +48,14 @@ if (cd "$work" && lean BadStorage.lean > storage.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/storage.log"
 grep -Fq 'eq : ¬old = raw' "$work/storage.log"
 echo 'caught false reuse of unequal object bytes in decision_exact'
+
+# Break the numeric fold without changing the prior single-stage proof.
+lean -DwarningAsError=true Installations.lean
+sed 's/(a.code (address p.2)) (body p.2)/(a.code (address p.2) + 1) (body p.2)/' \
+    Installations.lean > "$work/BadInstall.lean"
+grep -Fq '(a.code (address p.2) + 1)' "$work/BadInstall.lean"
+if (cd "$work" && lean BadInstall.lean > install.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/install.log"
+grep -Fq 'nz : a.code p.fst ≠ 0' "$work/install.log"
+grep -Fq '⊢ False' "$work/install.log"
+echo 'caught a shifted calculated key in the numeric installation sequence'
