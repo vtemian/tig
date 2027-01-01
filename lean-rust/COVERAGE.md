@@ -857,6 +857,14 @@ The generated-goal comparisons concern the semantic conditions at the
 calls. They do not reconstruct the Rattle compiler's local variable,
 borrow or control-flow representation.
 
+[Reach.lean](Reach.lean) preserves a descriptor-relative load with the
+two surrounding walks for each inspected object. The empty overlay rules
+out a cached result. Given these witnesses for every published snapshot,
+stability of the completed object reads gives closure for all journal
+rows. Closure survives extensions, insertion of a snapshot with a backed
+tree and a new branch at a previously published ID. Initialization needs
+the stored bytes of the empty snapshot at their actual digest.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

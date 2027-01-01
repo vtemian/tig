@@ -163,3 +163,8 @@ Diagnostic | codec-check_root-returns-in_err-snapshot codec-check_root-returns-t
 Diagnostic | codec-check_root-returns-then-is_ok-2 codec-check_root-returns-then-is_ok-3 | analogue | CodecSummary.check_root CodecSummary.count_exact CodecSummary.exact_result | The trailing byte fails full and count-only decoding
 Diagnostic | codec-check_codec-check_bucket-bytes-requires codec-check_codec-check_root-requires | analogue | CodecSummary.requires | The two actual addresses and routed sample path meet all preconditions
 Diagnostic | cli-codec | analogue | cli_codec codec_ok | Silent successful exit from check-codec
+Recovery | read | analogue | Scan.physical Scan.read Scan.decoded | A successful empty-overlay inspection between two walks includes a real descriptor load of the exact digest-bound bytes
+Reachable | every | analogue | Scan.every | Pointwise implication lifts to all members
+Reachable | recovered | analogue | Scan.Read.observed Scan.Blob.backed Scan.Bucket.backed Scan.Root.backed Scan.recovered | Per-publication scan witnesses and stability of completed physical reads give closure for all journal rows
+Reachable | keep-blob keep-bucket keep-snapshot preserved | analogue | Scan.keep_blob Extends.bucket Extends.tree Continuity.Closed.grow Continuity.closed_iff | Extension of immutable filenames preserves each reachable object and both representations of closure
+Reachable | last append branch initialized | analogue | Scan.last Scan.append Scan.branch Scan.initialized | Publication fold with an arbitrary seed, closure after append, reuse of a published target in an extension and creation from stored genesis
