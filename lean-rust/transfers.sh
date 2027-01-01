@@ -24,6 +24,13 @@ ssize_t __wrap_read(int fd, void *p, size_t n) {
 }
 ssize_t __wrap_write(int fd, const void *p, size_t n) {
     static int calls;
+    if (fd > 2 && getenv("SHORT_STORE")) {
+        static int staged;
+        if (!staged++) { errno = EINTR; return -1; }
+        if (staged == 3 && getenv("STALL_STORE")) return 0;
+        if (staged == 3 && getenv("FAIL_STORE")) { errno = EIO; return -1; }
+        if (n > 37) n = 37;
+    }
     if (fd == 1) {
         if (!calls++) { errno = EINTR; return -1; }
         if (calls == 3 && getenv("STALL_OUT")) return 0;
@@ -60,4 +67,21 @@ tip=$(./tig head main)
 test "$tip" != "$id"
 printf %s "$tip" | head -c3 | cmp - answer
 timeout 15 ./tig cat "$tip" key | cmp - data
-echo 'short transfers, retries, terminal failures and lost receipt checked'
+# A branch writes only the replacement journal. Fail after a partial
+# staging write, restart normally, then compare the retry byte for byte.
+base=$("$out/tig" -d store init)
+test "$("$out/tig" -d control init)" = "$base"
+for fault in STALL_STORE FAIL_STORE; do
+    status=0
+    env SHORT_STORE=1 "$fault=1" timeout 15 ./tig -d store branch worker "$base" >answer 2>err || status=$?
+    test "$status" = 1 && test ! -s answer || exit 1
+    grep -Fq 'short write' err
+    cmp control/journal store/journal
+    "$out/tig" -d store recover >restarted
+    "$out/tig" -d control recover | cmp - restarted
+done
+SHORT_STORE=1 timeout 15 ./tig -d store branch worker "$base" >answer
+"$out/tig" -d control branch worker "$base" | cmp - answer
+cmp control/journal store/journal
+test "$("$out/tig" -d store head worker)" = "$base"
+echo 'short transfers, journal retries, terminal failures and lost receipt checked'

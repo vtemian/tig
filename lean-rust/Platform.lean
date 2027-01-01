@@ -6,12 +6,6 @@ inductive Op where
   | read | write | mkdir | directory | lock | file | unlink | create | sync | close | rename | arg
   deriving BEq, DecidableEq, Repr, Inhabited
 
-structure Request where
-  op : Op
-  fd : UInt32
-  bytes : Bytes := []
-  deriving BEq, Repr
-
 structure Reply where
   errno : UInt32
   value : UInt32
@@ -23,8 +17,35 @@ def pack (xs : Bytes) : ByteArray := ⟨xs.toArray⟩
 def unpack (buf : ByteArray) : Bytes := buf.data.toList
 def Reply.bytes (r : Reply) := unpack r.raw
 
+-- Only writes can carry a full replacement journal. Keep the existing
+-- list representation for short arguments, including empty requests.
+abbrev Payload : Op → Type
+  | .write => ByteArray
+  | _ => Bytes
+
+scoped instance : Coe Bytes ByteArray := ⟨pack⟩
+scoped instance : Repr ByteArray := ⟨fun a n => reprPrec (unpack a) n⟩
+
+structure Request where
+  op : Op
+  fd : UInt32
+  data : Payload op
+
+abbrev Payload.ofBytes (op : Op) (xs : Bytes) : Payload op := by
+  cases op <;> first | exact xs | exact pack xs
+
+def Request.raw (q : Request) : ByteArray :=
+  match q with
+  | ⟨op,_,data⟩ => by cases op <;> first | exact data | exact pack data
+
+def Request.bytes (q : Request) := unpack q.raw
+
 @[simp] theorem unpack_pack (xs : Bytes) : unpack (pack xs) = xs := by
   simp [unpack,pack]
+
+theorem Request.payload_exact (op : Op) (fd : UInt32) (xs : Bytes) :
+    Request.bytes ⟨op,fd,Payload.ofBytes op xs⟩ = xs := by
+  cases op <;> exact unpack_pack xs
 
 @[simp] theorem pack_unpack (buf : ByteArray) : pack (unpack buf) = buf := by
   cases buf
@@ -131,7 +152,7 @@ instance : Monad Script where
   bind := thenDo
 
 def call (op : Op) (fd : UInt32) (bytes : Bytes := []) : Script Reply :=
-  .ask ⟨op,fd,bytes⟩ done
+  .ask ⟨op,fd,Payload.ofBytes op bytes⟩ done
 
 inductive Runs : Script α → Trace → α → Prop where
   | done (a : α) : Runs (.done a) [] a
@@ -151,7 +172,7 @@ theorem bind_runs (p : Script α) (k : α → Script β) {t b}
       exact ⟨a,(q,r)::l,u,by rw [eq]; rfl,.ask first,last⟩
 
 theorem call_runs {op fd data t r} (h : Runs (call op fd data) t r) :
-    t = [(⟨op,fd,data⟩,r)] := by
+    t = [(⟨op,fd,Payload.ofBytes op data⟩,r)] := by
   cases h with
   | ask rest => cases rest; rfl
 

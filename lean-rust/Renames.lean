@@ -34,7 +34,9 @@ def ordered (batch : Batch) := batch.mergeSort (fun a b => a.1 ≤ b.1)
 private theorem one (st : State) (key : String) (data : Bytes) :
     (Step.replace key data).foldl step st =
       (data,fun q => if q = key then some data else st.2 q) := by
-  change (data,fun q => if utf8 q = utf8 key then some data else st.2 q) = _
+  change (unpack (pack data),fun q => if utf8 q = unpack (pack (utf8 key)) then
+    some (unpack (pack data)) else st.2 q) = _
+  rw [unpack_pack,unpack_pack]
   have same (q : String) : utf8 q = utf8 key ↔ q = key :=
     ⟨fun h => utf8_injective h,congrArg utf8⟩
   simp only [same]

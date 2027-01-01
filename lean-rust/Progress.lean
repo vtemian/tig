@@ -100,7 +100,7 @@ theorem Exited.input_progress {t code fd request r} (exit : Exited t code)
   obtain ⟨acc,p,eq,_⟩ := run.beforeCall
   exact ⟨acc,p,p.buffered,eq⟩
 
-theorem Exited.output_progress {t code fd bytes r} (exit : Exited t code)
+theorem Exited.output_progress {t code fd r} {bytes : Bytes} (exit : Exited t code)
     (write : (⟨Op.write,fd,bytes⟩,r) ∈ t) :
     ∃ calls, (calls = [] ∧ bytes = [] ∧ r.errno = 0 ∨
         Transfer.Runs output ⟨0,pack bytes⟩ calls r) ∧

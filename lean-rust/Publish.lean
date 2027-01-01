@@ -3,7 +3,7 @@ import Probe
 namespace Tig
 
 inductive Step where
-  | cleanup | create | write (data : Bytes) | flush | close | rename (leaf : String)
+  | cleanup | create | write (data : ByteArray) | flush | close | rename (leaf : String)
   | barrier (reason : String)
   deriving Repr
 
@@ -48,13 +48,26 @@ def play (dir tmp : UInt32) : List Step → Script (Result Unit)
   | s::ss => .ask (s.request dir tmp) fun r =>
     if s.ok r then play dir (s.advance tmp r) ss else s.abort tmp
 
-def replace (leaf : String) (data : Bytes) : List Step :=
+def replaceRaw (leaf : String) (data : ByteArray) : List Step :=
   [.cleanup, .create, .write data, .flush, .close, .rename leaf]
+
+def replace (leaf : String) (data : Bytes) : List Step :=
+  [.cleanup, .create, .write (pack data), .flush, .close, .rename leaf]
+
+def programRaw (batch : Batch) (journal : ByteArray) :=
+  (batch.mergeSort (fun a b => a.1 ≤ b.1)).flatMap (fun x => replace x.1 x.2) ++
+  [.barrier "object directory sync failed"] ++ replaceRaw "journal" journal ++
+  [.barrier "uncertain commit, inspect history"]
 
 def program (batch : Batch) (journal : Bytes) :=
   (batch.mergeSort (fun a b => a.1 ≤ b.1)).flatMap (fun x => replace x.1 x.2) ++
   [.barrier "object directory sync failed"] ++ replace "journal" journal ++
   [.barrier "uncertain commit, inspect history"]
+
+theorem packed_program (batch : Batch) (raw : ByteArray) :
+    program batch (unpack raw) = programRaw batch raw := by
+  simp only [program,replace,pack_unpack]
+  rfl
 
 -- A completed prefix certifies each argument, return code and descriptor handoff.
 inductive Completed (dir : UInt32) : UInt32 → List Step → Trace → UInt32 → Prop where

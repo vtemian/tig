@@ -190,6 +190,16 @@ def Proposal.extended (p : Proposal) := unpack p.packed
 def Proposal.install (p : Proposal) (dir : UInt32) :=
   Step.play dir 0 (Step.program p.batch p.bytes)
 
+def Proposal.playPacked (p : Proposal) (dir : UInt32) :=
+  Step.play dir 0 (Step.programRaw p.batch p.packed)
+
+-- Equality of the entire interaction tree, including failed writes,
+-- interruptions, and every sync before and after the atomic rename.
+@[csimp] theorem Proposal.compiled_install : Proposal.install = Proposal.playPacked := by
+  funext p dir
+  rw [install,compiled_bytes,extended,Step.packed_program]
+  rfl
+
 theorem Proposal.replayable (p : Proposal) :
     replay (events (p.prior.rows ++ [(p.row,p.target)])) = true := by
   simpa [events,View.log,bindEvent] using accepted p.allowed p.prior.checked

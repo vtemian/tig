@@ -29,7 +29,7 @@ def Realized (q : Request) (r : Reply) : Prop :=
   match q.op with
   | .read => ∃ t, Transfer.Runs input ByteArray.empty t r
   | .write => (q.bytes = [] ∧ r.errno = 0) ∨
-      ∃ t, Transfer.Runs output ⟨0,pack q.bytes⟩ t r
+      ∃ t, Transfer.Runs output ⟨0,q.raw⟩ t r
   | _ => True
 
 theorem read_stream {q r} (read : Request.op q = .read) (io : Realized q r)
@@ -39,9 +39,12 @@ theorem read_stream {q r} (read : Request.op q = .read) (io : Realized q r)
   obtain ⟨t,run⟩ := io
   exact ⟨t,run,received run ok⟩
 
-theorem write_stream {fd bytes r} (io : Realized ⟨.write,fd,bytes⟩ r) :
+theorem write_stream {fd r} {bytes : Bytes} (io : Realized ⟨.write,fd,bytes⟩ r) :
     ∃ t, (t = [] ∧ bytes = [] ∧ r.errno = 0 ∨ Transfer.Runs output ⟨0,pack bytes⟩ t r) ∧
       bytesOut t <+: bytes ∧ (r.errno = 0 → bytesOut t = bytes) := by
+  change (unpack (pack bytes) = [] ∧ r.errno = 0) ∨
+    (∃ t, Transfer.Runs output ⟨0,pack bytes⟩ t r) at io
+  rw [unpack_pack] at io
   rcases io with ⟨rfl,ok⟩ | ⟨t,run⟩
   · exact ⟨[],.inl ⟨rfl,rfl,ok⟩,List.nil_prefix,fun _ => rfl⟩
   · exact ⟨t,.inr run,by simpa using sent run⟩
@@ -51,12 +54,13 @@ private def perform (q : Request) : IO { r : Reply // Realized q r } := do
     let result ← drive .read q.fd input ByteArray.empty
     return ⟨result.val,by rw [Realized,h]; exact result.property⟩
   else if h : q.op = .write then
-    if empty : q.bytes = [] then
-      return ⟨⟨0,0,ByteArray.empty⟩,by rw [Realized,h]; exact .inl ⟨empty,rfl⟩⟩
-    let result ← drive .write q.fd output ⟨0,pack q.bytes⟩
+    if empty : q.raw.size = 0 then
+      have nil : q.bytes = [] := List.length_eq_zero_iff.mp ((Packed.length q.raw).trans empty)
+      return ⟨⟨0,0,ByteArray.empty⟩,by rw [Realized,h]; exact .inl ⟨nil,rfl⟩⟩
+    let result ← drive .write q.fd output ⟨0,q.raw⟩
     return ⟨result.val,by rw [Realized,h]; exact .inr result.property⟩
   else
-    let result ← once q.op q.fd (pack q.bytes)
+    let result ← once q.op q.fd q.raw
     return ⟨result,by unfold Realized; split <;> first | trivial | contradiction⟩
 
 def execute {α} (p : Script α) :

@@ -125,6 +125,9 @@ import Reachable
 #print axioms Tig.Packed.logAt_exact
 #print axioms Tig.Packed.append_exact
 #print axioms Tig.Proposal.compiled_bytes
+#print axioms Tig.Proposal.compiled_install
+#print axioms Tig.Request.payload_exact
+#print axioms Tig.Step.packed_program
 #print axioms Tig.Packed.compiled_open
 #print axioms Tig.Prepared.consequence
 #print axioms Tig.visible_restart
