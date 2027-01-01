@@ -1570,6 +1570,13 @@ reads, invalid publication, the actual journal bytes and the reply
 after installation. The negative control requires authorization code
 zero for a recorded genesis.
 
+[ConflictFiles.lean](ConflictFiles.lean) distinguishes an unpublished input
+from two published operands without a unique base. Closure and available
+input objects exclude failed manifests. A conflicting merge determines a
+particular path before the image is supplied. Under stable reads its
+base, left and right values are pairwise distinct, with a readback proof
+for each. The negative control reads both sides from the left parent.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
