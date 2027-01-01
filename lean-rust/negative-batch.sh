@@ -44,3 +44,12 @@ if (cd "$work" && lean BadChild.lean > child.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/child.log"
 grep -Fq '(pathSlot p.fst, 1, 0)) items = List.map (fun e => (pathSlot e.fst, 2, 0)) items' "$work/child.log"
 echo 'caught a bucket edge with an incorrect child type'
+
+# The intrinsic tag of a bucket cannot be replaced by zero.
+lean -DwarningAsError=true TreePrefix.lean
+sed 's/slotNumber e.1,2,slotNumber e.1/slotNumber e.1,2,0/' TreePrefix.lean > "$work/BadTag.lean"
+grep -Fq 'slotNumber e.1,2,0' "$work/BadTag.lean"
+if (cd "$work" && lean BadTag.lean > tag.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/tag.log"
+grep -Fxq '⊢ slotNumber e.fst = 0' "$work/tag.log"
+echo 'caught a snapshot edge losing the bucket tag'

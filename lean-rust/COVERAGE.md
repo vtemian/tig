@@ -682,6 +682,16 @@ and the live prefix to compute its edges against the index immediately
 before its reservation. An object installed only later cannot justify
 an earlier check. All produced IDs remain bound after the fold.
 
+[TreePrefix](TreePrefix.lean) completes the edit from an existing
+prefix. Given a stable successful edit trace, named old and new roots
+and a bounded extending image, `Grant.edit` builds the remaining
+prepared sequence and the final binding. Inherited slots come from
+the layered old index. Emitted slots come from `staged_slots`. The
+proof checks both types and tags of the snapshot's children using
+the index before staging the snapshot. Its bytes are the ones read
+at authorization. It assumes the initial prefix, which `patch_files`
+supplies for a patch.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
