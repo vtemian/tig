@@ -35,3 +35,12 @@ if (cd "$work" && lean BadOrder.lean > order.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/order.log"
 grep -Fxq '  items = items.reverse' "$work/order.log"
 echo 'caught a reversed bucket in a later image'
+
+# The declared edge must agree with the child in the preceding index.
+lean -DwarningAsError=true SlotPrefix.lean
+sed 's/pathSlot e.1,1,0/pathSlot e.1,2,0/' SlotPrefix.lean > "$work/BadChild.lean"
+grep -Fq 'pathSlot e.1,2,0' "$work/BadChild.lean"
+if (cd "$work" && lean BadChild.lean > child.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/child.log"
+grep -Fq '(pathSlot p.fst, 1, 0)) items = List.map (fun e => (pathSlot e.fst, 2, 0)) items' "$work/child.log"
+echo 'caught a bucket edge with an incorrect child type'

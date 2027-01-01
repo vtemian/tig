@@ -675,6 +675,13 @@ any later bounded image where those buckets validate. It also recovers
 every linked blob. Both the child and output results allow a suffix
 whose properties were proved separately.
 
+[SlotPrefix](SlotPrefix.lean) projects the whole bucket fold onto a
+prepared prefix. Each emitted bucket needs a named, validated branch
+in the bounded final image. The proof uses the earlier blob checks
+and the live prefix to compute its edges against the index immediately
+before its reservation. An object installed only later cannot justify
+an earlier check. All produced IDs remain bound after the fold.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

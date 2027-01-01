@@ -152,6 +152,7 @@ the produced snapshot must also fail the authorization readback proof.
 type. The proof of agreement with the actual decoder must fail.
 Doubling the ID of a retained bucket must break the tree proof.
 Reversing its entries must break the link proof in a later image.
+A bucket pointing to another bucket must fail the child type proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
