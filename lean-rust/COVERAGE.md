@@ -1279,6 +1279,13 @@ command from reporting its result. A zero status requires reaching the
 selected repository with the accepted input, followed by delivery of
 its entire response. The negative control reverses that append order.
 
+[RootClaim.lean](RootClaim.lean) proves equality of the source observations
+and the IO contract for each initial world under the adapter's argument
+contract and size bound. A return covers all earlier prefixes. Any
+modeled IO error is located at a reachable request. Forcing every
+exit observation to claim success breaks both directions. This checks
+the IO clauses of the reference guarantee.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

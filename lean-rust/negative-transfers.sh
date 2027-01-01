@@ -62,3 +62,13 @@ grep -Fq 'error: Application type mismatch' "$work/dispatch.log"
 grep -Fq '= Transfer.bytesOut prior ++ bytes' "$work/dispatch.log"
 grep -Fq '= bytes ++ Transfer.bytesOut prior' "$work/dispatch.log"
 echo 'caught prepending a command reply to earlier output'
+
+lean -DwarningAsError=true RootClaim.lean
+sed 's/Exited t code ∧ Invoked given t code/Exited t 0 ∧ Invoked given t code/' \
+  RootClaim.lean > "$work/BadClaim.lean"
+grep -Fq 'Exited t 0 ∧ Invoked given t code' "$work/BadClaim.lean"
+if (cd "$work" && lean BadClaim.lean > claim.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/claim.log"
+grep -Fxq '  Exited t code' "$work/claim.log"
+grep -Fxq '  Exited t 0' "$work/claim.log"
+echo 'caught a guarantee claiming success for every exit'
