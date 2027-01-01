@@ -1562,6 +1562,14 @@ replay. Replaying a winner's exact journal bytes forces status 3 on
 a retry of its superseded ID, independently of dictionary numbering.
 The negative control retries the winner's new ID.
 
+[GenesisDecision.lean](GenesisDecision.lean) classifies `init` without assuming
+success. It starts with any seeded dictionary and numbers the single
+genesis trial, including reuse. The empty prior tip and absent guard
+exclude both kinds of conflict. The proof includes rejected target
+reads, invalid publication, the actual journal bytes and the reply
+after installation. The negative control requires authorization code
+zero for a recorded genesis.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

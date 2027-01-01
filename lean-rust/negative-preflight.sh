@@ -14,3 +14,13 @@ grep -Fq 'error: Application type mismatch' "$work/retry.log"
 grep -Fxq '  utf8 row.next = utf8 row.next' "$work/retry.log"
 grep -Fxq '  utf8 row.expected = utf8 row.next' "$work/retry.log"
 echo 'caught a conflict claim on the new ID'
+
+lean -DwarningAsError=true GenesisDecision.lean
+sed 's/GenesisCode b dir pending before review p.target 1/GenesisCode b dir pending before review p.target 0/' \
+  GenesisDecision.lean > "$work/BadGenesis.lean"
+grep -Fq 'GenesisCode b dir pending before review p.target 0' "$work/BadGenesis.lean"
+if (cd "$work" && lean BadGenesis.lean > genesis.log 2>&1); then exit 1; fi
+grep -Fq 'expected result type of cast' "$work/genesis.log"
+grep -Fq 'dir pending before review p.target 0' "$work/genesis.log"
+grep -Fxq '  code View.blank row p.target none = 1' "$work/genesis.log"
+echo 'caught a recorded genesis authorized by a refusal'
