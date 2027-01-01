@@ -1064,6 +1064,13 @@ closure and availability alone. `Scan.recovery` splits the actual
 `recoverPlan` into opening failure, audit damage or a completed scan
 with the JSON answer of the opened view.
 
+[WireAnswer.lean](WireAnswer.lean) checks both numeric spelling
+folds and the full ordered recovery reply. The names admitted by
+the parser are ASCII, so sorting strings agrees with sorting their
+wire bytes. The two maps have the same entries in the same order,
+including overwritten names. The answer comparison includes quotes,
+commas, braces and the final newline.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

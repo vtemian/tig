@@ -33,3 +33,13 @@ if (cd "$work" && lean BadRoots.lean > roots.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/roots.log"
 grep -Fxq '⊢ e.next = e.name' "$work/roots.log"
 echo 'caught branch names substituted for historical snapshot IDs'
+
+# The order inside each JSON field matters even with identical keys.
+lean -DwarningAsError=true WireAnswer.lean
+sed 's/quote p.1 ++ 58 :: quote p.2/quote p.2 ++ 58 :: quote p.1/' WireAnswer.lean > "$work/BadJson.lean"
+grep -Fq 'quote p.2 ++ 58 :: quote p.1' "$work/BadJson.lean"
+if (cd "$work" && lean BadJson.lean > json.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rfl` failed' "$work/json.log"
+grep -Fxq '⊢ jsonObject v.refs =' "$work/json.log"
+grep -Fq 'quote p.snd ++ 58 :: quote p.fst' "$work/json.log"
+echo 'caught keys and values exchanged in recovery JSON'
