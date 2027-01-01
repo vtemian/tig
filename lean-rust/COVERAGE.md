@@ -1214,6 +1214,12 @@ reads and resolution. Failures distinguish preflight, missing base, each
 input read and a divergent path. The continuation starts with the very
 changes just proved. The input theorem assumes no successful installation.
 
+[`TwoPass.lean`](TwoPass.lean) checks the reference traversal over old
+paths and then incoming paths against the executable traversal of the
+sorted union. They produce identical ordered changes or both fail.
+The comparison uses typed optional IDs, with a saved deletion distinct
+from an omitted change. On disk, valid IDs are nonempty.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
