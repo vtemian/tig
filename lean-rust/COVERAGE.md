@@ -1259,6 +1259,12 @@ stdout. It accounts for output against any previous stream, a failed
 write after a short transfer, and all help spellings. The negative
 control changes the destination of a checksum to standard error.
 
+[Replacement.lean](Replacement.lean) extracts the descriptor, write
+accounting, file sync and close from each completed replacement. A
+failed write or file sync reaches the abort close, without replacing
+the original diagnosis. Staging permits cleanup on success or ENOENT.
+The negative test places the temporary close before the file sync.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

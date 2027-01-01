@@ -328,3 +328,5 @@ InputIo | cli-checksum-io-emit-always | analogue | Emitted.pending Transfer.Rece
 InputIo | cli-checksum-io-returns cli-start-io-returns-in-Help | analogue | Emitted.checksum Emitted.help Emitted.emitted | Input failure or exact response, output byte accounting and code for both modes
 OutputIo | sent | analogue | Emitted.sent Transfer.Between.remaining | Prior writes plus the payload equal all output so far plus the pending suffix at any continuing write
 OutputIo | cli-emit-io-returns-in-Ok cli-emit-io-returns-in-Err | analogue | Emitted.emitted Writing.sent Transfer.gives_up | Exact write, response code and accepted bytes or remaining suffix under the Linux count bound
+OutputIo | staging-flush-io-returns | analogue | Step.Replacement.flush Writing.sent | The actual write precedes file sync, with abort close after either failure
+OutputIo | ready staged installed | analogue | Step.Replacement.ready Step.Replacement.staged Step.Replacement.installed | Exact temporary cleanup, descriptor, bytes, sync, close and live rename before directory sync

@@ -32,3 +32,13 @@ if (cd "$work" && lean BadEmit.lean > emit.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/emit.log"
 grep -Fxq '  1 = 2' "$work/emit.log"
 echo 'caught checksum redirected to stderr'
+
+lean -DwarningAsError=true Replacement.lean
+sed 's/(⟨.sync,fd,\[\]⟩,sync),(⟨.close,fd,\[\]⟩,closed)/(⟨.close,fd,[]⟩,closed),(⟨.sync,fd,[]⟩,sync)/' \
+  Replacement.lean > "$work/BadSync.lean"
+grep -Fq '(⟨.close,fd,[]⟩,closed),(⟨.sync,fd,[]⟩,sync)' "$work/BadSync.lean"
+if (cd "$work" && lean BadSync.lean > sync.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/sync.log"
+grep -Fq 'Step.flush) close' "$work/sync.log"
+grep -Fq 'op := Op.sync' "$work/sync.log"
+echo 'caught closing a temporary file before sync'
