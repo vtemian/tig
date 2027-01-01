@@ -1135,6 +1135,16 @@ candidate, with no target review. The third case enters authorization
 with no guard or an equal guard. No file stability is needed for this
 split. The negative control gives a guard failure the wrong diagnostic.
 
+[CandidateNames.lean](CandidateNames.lean) projects each staging
+prefix and the final pre-guard candidate into an extending numeric
+dictionary. The checked candidates retain reuses and any prior
+prefix. Only additions enter the physical batch. A nonempty
+reassembled bucket has a path witnessing that its name parses, so
+the failed number conversion in the reference cannot occur on that
+path. This is a property of `rebuild` outputs. Arbitrary invalid
+numeric tags are handled separately in `SlotErrors`. The negative
+control moves newly checked candidates before the previous batch.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

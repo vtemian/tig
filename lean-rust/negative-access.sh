@@ -62,3 +62,11 @@ grep -Fq 'error: Type mismatch' "$work/guard.log"
 grep -Fq 't = [] ∧ out = Except.error "conflict"' "$work/guard.log"
 grep -Fq 't = [] ∧ out = Except.error "invalid publication"' "$work/guard.log"
 echo 'caught guard rejection reported as invalid publication'
+
+lean -DwarningAsError=true CandidateNames.lean
+sed 's/(prior ++ checked)/(checked ++ prior)/' CandidateNames.lean > "$work/BadPrior.lean"
+grep -Fq '(checked ++ prior)' "$work/BadPrior.lean"
+if (cd "$work" && lean BadPrior.lean > prior.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/prior.log"
+grep -Fq '++ List.map (fun x => some x.key) prior' "$work/prior.log"
+echo 'caught new candidates prepended to the earlier batch'
