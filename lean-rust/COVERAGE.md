@@ -817,6 +817,15 @@ reuse, and checks that every raw object lines up before pairing the lists.
 Deletes and empty buckets consume no key. The final snapshot uses the
 actual staged tree and the receipt ID from the edit.
 
+[Realize.lean](Realize.lean) checks the numeric bucket rule separately
+from the spelling of a slot. Its key is an arbitrary byte list, including
+mixed-case hex. For a slot generated from any path, `canonical` proves
+success with the same entries if and only if the CLI reader succeeds,
+for every input object. The decoded kind, numeric slot and nonempty list
+of children follow from validation. In an extending file image, named
+leaves and buckets keep their numerical identity, kind and tag, and a
+named snapshot satisfies the object predicate over the bucket index.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

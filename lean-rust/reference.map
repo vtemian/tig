@@ -43,7 +43,7 @@ Projection | Numbered.Grant.restricted Numbered.Grant.observed Numbered.Dictiona
 Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable reads
 Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation
 Readability | Probe.real_audit_iff failed_audit | Complete stable reads
-Realize | Numbered.Dictionary.Source.realize Numbered.Dictionary.Source.object Numbered.Dictionary.Leaf.indexed Numbered.Dictionary.Branch.indexed Numbered.Dictionary.Root.indexed listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read Numbered.Dictionary.Leaf.info Numbered.Dictionary.Branch.info Numbered.Dictionary.Root.info | Decoded object kinds, slot and ordered children
+Realize | Numbered.Realize.decoded Numbered.Realize.validated Numbered.Realize.canonical Numbered.Realize.blob_info Numbered.Realize.checked_bucket Numbered.Realize.source Numbered.Realize.leaf Numbered.Realize.branch Numbered.Realize.root Numbered.Dictionary.Source.realize Numbered.Dictionary.Source.object Numbered.Dictionary.Leaf.indexed Numbered.Dictionary.Branch.indexed Numbered.Dictionary.Root.indexed listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read Numbered.Dictionary.Leaf.info Numbered.Dictionary.Branch.info Numbered.Dictionary.Root.info | Decoded object kinds, slot and ordered children
 Record | Step.persisted Finished.persisted Ready.row_valid Renames.installed_objects Numbered.Storage.receipt | Row identity and object publication in rename order
 Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exact recovered names and restart
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings

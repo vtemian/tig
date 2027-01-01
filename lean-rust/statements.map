@@ -135,3 +135,7 @@ Lib | cli-stale-after | partial | Continuity.cli_stale_after Continuity.moved | 
 BatchKeys | last | analogue | Numbered.BatchKeys.last | Cancel the suffix of one candidate and recover its assigned token for any lookup table
 BatchKeys | files slots | analogue | Numbered.BatchKeys.series Numbered.BatchKeys.files Numbered.BatchKeys.slots | The actual ordered trials for every put and nonempty bucket recover prefix equality and a token witness per trial, including reuse
 BatchKeys | built | analogue | Numbered.BatchKeys.built | Split the successful edit at the final snapshot and recover the prefix, bucket tokens and receipt token together
+Realize | blob-info | analogue | Numbered.Realize.blob_info | A successful payload strip selects the leaf kind before any dictionary lookup
+Realize | checked-bucket | analogue | Numbered.Realize.decoded Numbered.Realize.validated Numbered.Realize.canonical Numbered.Realize.checked_bucket | Successful numeric validation implies exact kind, tag, ordered child codes, alignment and positive count, with both directions for canonical reader keys
+Realize | source | analogue | Numbered.Realize.source | Authentication and assigned key give original availability, positivity, digest and retained decode in an extension
+Realize | leaf branch root | analogue | Numbered.Realize.leaf Numbered.Realize.branch Numbered.Realize.root | Retained named objects realize the blob and bucket layers with exact tag and kind, and the snapshot object over those layers
