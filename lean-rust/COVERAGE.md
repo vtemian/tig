@@ -1351,6 +1351,13 @@ journal produced by the winning extension gives a taken name. A closed
 image with available target reads then forces a conflict. The negative
 control requires the second creator to succeed.
 
+[CacheProjection.lean](CacheProjection.lean) projects the actual replay
+cache including its ordered miss IDs. Every respecting dictionary and
+object-preserving extension agrees on both parents and tree width. The
+replayed footer, seals and coverage of the original published objects
+give an index backed by the old files and ready under the later codec.
+Adding a synthetic zero ID to the set of snapshot roots breaks the proof.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

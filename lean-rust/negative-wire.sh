@@ -84,3 +84,13 @@ grep -Fq 'error: Application type mismatch' "$work/readback.log"
 grep -Fq 'Contents.readFile g id q = some (some bytes)' "$work/readback.log"
 grep -Fq 'Contents.readFile g id q = some none' "$work/readback.log"
 echo 'caught a successful cat reported as an absent path'
+
+lean -DwarningAsError=true CacheProjection.lean
+sed 's/Disk.Exact (b.codec g) db ids/Disk.Exact (b.codec g) db (0::ids)/' \
+  CacheProjection.lean > "$work/BadProjection.lean"
+grep -Fq 'db (0::ids)' "$work/BadProjection.lean"
+if (cd "$work" && lean BadProjection.lean > projection.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/projection.log"
+grep -Fxq '  i ∈ ids' "$work/projection.log"
+grep -Fxq '  i ∈ 0 :: ids' "$work/projection.log"
+echo 'caught a fabricated root in the projected cache'
