@@ -982,6 +982,13 @@ target has a published byte spelling and conversely every published
 ID is known after audit. `actual_head` applies this correspondence to
 the journal numbering used throughout the disk proofs.
 
+[WireReply.lean](WireReply.lean) translates named numeric rows back
+to the exact response bytes for `head` and `log`. The two sides
+independently select matching entries. Reverse lookup must succeed
+for each selected ID. The history is escaped and rendered in original
+publication order. `replies` checks the result against `tipReply` and
+`logReply` on covered views, including unknown names and newlines.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

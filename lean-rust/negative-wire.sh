@@ -15,3 +15,13 @@ grep -Fq 'error: unsolved goals' "$work/head.log"
 grep -Fq '⊢ (if q = e.name then e.expected' "$work/head.log"
 grep -Fq 'if q = e.name then e.next' "$work/head.log"
 echo 'caught the old ID used for an appended event'
+
+# Rendering the numeric rows directly would print the newest ID first.
+lean -DwarningAsError=true WireReply.lean
+sed 's/(ids a q rs).reverse.mapM/(ids a q rs).mapM/' WireReply.lean > "$work/BadOrder.lean"
+grep -Fq '(ids a q rs).mapM' "$work/BadOrder.lean"
+if (cd "$work" && lean BadOrder.lean > order.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rewrite` failed' "$work/order.log"
+grep -Fq 'match List.mapM id (List.map some (wire q es))' "$work/order.log"
+grep -Fq 'array (wire q es.reverse)' "$work/order.log"
+echo 'caught a newest-first log reply'
