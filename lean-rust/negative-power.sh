@@ -65,3 +65,12 @@ grep -Fq 'error: Type mismatch' "$work/history.log"
 grep -Fq 'Except.ok (Existing.historyLine v q)' "$work/history.log"
 grep -Fq '(if false = true then' "$work/history.log"
 echo 'caught a log command asked to return only the tip'
+
+lean -DwarningAsError=true ReopenedFiles.lean
+sed 's/exit "unknown key" 1/exit "unpublished snapshot" 1/' ReopenedFiles.lean > "$work/BadMissing.lean"
+grep -Fq 'exit "unpublished snapshot" 1' "$work/BadMissing.lean"
+if (cd "$work" && lean BadMissing.lean > missing.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/missing.log"
+grep -Fxq '  Contents.reply none = Except.error "unpublished snapshot"' "$work/missing.log"
+grep -Fq 'BranchDecision.rejected sent rfl' "$work/missing.log"
+echo 'caught a missing key reported as an unpublished ID'

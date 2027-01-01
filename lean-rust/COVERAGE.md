@@ -1549,6 +1549,13 @@ events. The head and log proofs distinguish a missing ref from the
 exact rendered ID or history. Status zero is never a premise here.
 The negative control requests the head reply for a log invocation.
 
+[ReopenedFiles.lean](ReopenedFiles.lean) extends the reopen argument to
+`list` and `cat`. A successful listing matches the object graph. An ID
+absent from the journal fails before object lookup. For a retained ID,
+either subsequent version gives the writer's exact path value, including
+absence. The negative control substitutes the unpublished ID diagnostic
+for a missing key in a published snapshot.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
