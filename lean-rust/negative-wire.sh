@@ -25,3 +25,13 @@ grep -Fq 'error: Tactic `rewrite` failed' "$work/order.log"
 grep -Fq 'match List.mapM id (List.map some (wire q es))' "$work/order.log"
 grep -Fq 'array (wire q es.reverse)' "$work/order.log"
 echo 'caught a newest-first log reply'
+
+# A free name does not authorize a previously unpublished target.
+lean -DwarningAsError=true WireCheck.lean
+sed 's/then 1 else 0)/then 0 else 1)/' WireCheck.lean > "$work/BadBranch.lean"
+grep -Fq 'WireEvent.next then 0 else 1)' "$work/BadBranch.lean"
+if (cd "$work" && lean BadBranch.lean > branch.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/branch.log"
+grep -Fq 'missing : lastID e.name [] es.reverse = []' "$work/branch.log"
+grep -Fq 'e.next then 1 else 0) = if' "$work/branch.log"
+echo 'caught reversed branch authorization for a free name'

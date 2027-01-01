@@ -989,6 +989,15 @@ for each selected ID. The history is escaped and rendered in original
 publication order. `replies` checks the result against `tipReply` and
 `logReply` on covered views, including unknown names and newlines.
 
+[WireCheck.lean](WireCheck.lean) reduces the numeric expected-ID check
+to the last published bytes even after interning more names. A stale
+valid ID stops `View.expect` before any continuation runs. For arbitrary
+candidate batches with matching expectation and guard the numeric
+authorization cannot report either conflict code. A framed branch on
+a nonempty audited journal returns 2 on an occupied name, otherwise
+1 for a published target or 0 for an unpublished one. These are
+internal decision codes, distinct from process exit status.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

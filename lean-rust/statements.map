@@ -221,3 +221,7 @@ Lib | replay-head | analogue | Numbered.WireIndex.replay_head Numbered.WireIndex
 Lib | seal-agrees | analogue | Numbered.WireIndex.seal_agrees | Independent footer lookup and the consumed wire stamp must match on accepted recovery
 Lib | replay-root recorded-in known-id | analogue | Numbered.WireIndex.replay_root Numbered.WireIndex.recorded_in Numbered.WireIndex.known_id | Both directions between published spellings and observed tokens for aligned rows, including superseded and repeated IDs
 Lib | head-from-events log-from-events | analogue | Numbered.WireReply.head_from_events Numbered.WireReply.log_from_events Numbered.WireReply.replies | Exact byte replies on arbitrary aligned events and typed CLI views, including order, missing names and final newline
+Lib | expected-from-journal expected-tip | analogue | Numbered.WireCheck.expected_from_journal Numbered.WireCheck.expected_tip Numbered.WireCheck.precheck | Separate syntax verdict and numeric comparison on an extended dictionary, specialized to the actual hex predicate
+Lib | stale-write | analogue | Numbered.WireCheck.stale_write | A mismatched valid expected ID consumes no further exchange, for every continuation of the actual check
+Lib | edit-check | analogue | Numbered.WireCheck.edit_check | A matching old ID and absent or matching guard force either rejection or approval on any candidate batch
+Lib | branch-check | analogue | Numbered.WireCheck.branch_check | On a checked nonempty history the numeric result for a framed branch depends exactly on name occupancy and prior target publication
