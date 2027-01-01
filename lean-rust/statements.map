@@ -114,7 +114,7 @@ Visibility | finished recorded | analogue | Recording.boundary Recording.finishe
 Barriers | last-sync | analogue | Recording.last_sync | A successful reply on the partial final step is exactly the directory sync exchange with errno zero
 Barriers | acknowledged | analogue | Recording.acknowledged Recording.complete | The receipt depends on the proposal ID and successful final sync
 Lib | write-dispatched write-dispatching | analogue | Tx.readback Tx.visible_patch Tx.visible_merge Tx.conclude Tx.opened Tx.dispatched | Same replay, payload, expected head and guard for returned and pending writers, with every-path CLI readback after publication
-Lib | write-locked write-ran cli-write | partial | Writing.returned Writing.cli_write | All CLI statuses, exact input, opening, lock, planner, installation, close and delivery, without the full Rattle cache trace
+Lib | write-locked write-ran cli-write | analogue | Tx.locked Tx.ran Tx.cli_write Writing.returned Writing.cli_write | Retain failed attach and replay, numbered source, dispatch effect, close and delivery for every writer result
 Lib | after-rename | analogue | Writing.sent Writing.after_rename | Actual sync reply separates failed sync from lost stdout, with byte accounting for issued calls under Linux count bounds
 Lib | cli-durable | partial | Writing.acknowledgement Writing.cli_durable | Routed zero status through both barriers, installed object image and later admitted sessions, with numeric preparation under the file hypotheses
 Durability | both | analogue | Continuity.both Writing.both | Actual file sessions project both versions to stored histories and object extension

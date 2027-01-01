@@ -101,3 +101,13 @@ grep -Fq 'error: Application type mismatch' "$work/right.log"
 grep -Fxq '  TreeBacked final other' "$work/right.log"
 grep -Fxq '  TreeBacked final id' "$work/right.log"
 echo 'caught the merge reading its right operand from the left snapshot'
+
+lean -DwarningAsError=true WriterReturn.lean
+sed 's/Script.Runs (transact dir (c.plan data)) under answer/Script.Runs (transact dir (c.plan data)) setup answer/' \
+  WriterReturn.lean > "$work/BadLock.lean"
+grep -Fq 'Script.Runs (transact dir (c.plan data)) setup answer' "$work/BadLock.lean"
+if (cd "$work" && lean BadLock.lean > lock.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/lock.log"
+grep -Fq '.Runs rest answer' "$work/lock.log"
+grep -Fq '.Runs parent answer' "$work/lock.log"
+echo 'caught a locked transaction attributed to setup'

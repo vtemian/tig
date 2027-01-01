@@ -1486,6 +1486,12 @@ quantify over future successful `cat` invocations with stable reads in
 extensions of the installed image. This result needs neither a successful
 last sync nor a delivered receipt.
 
+[WriterReturn.lean](WriterReturn.lean) splits every completed writer at
+the lock and the actual journal replay. It distinguishes refused attachment,
+failed replay and the full dispatch effect for a seeded source. It retains
+the input, close reply and delivery even when output fails or sync is uncertain.
+The negative control attributes the locked transaction to the setup trace.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
