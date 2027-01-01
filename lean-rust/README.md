@@ -182,6 +182,8 @@ successful scan. The proof of historical graph closure must fail.
 a path. Both deletion and reinsertion must expose the error.
 [negative-cat.sh](negative-cat.sh) substitutes a missing file for a
 present object. That must break the proof about available reads.
+A bucket digest substituted for a leaf must break successful lookup.
+Returning empty bytes for a missing key must break both absence cases.
 [negative-query.sh](negative-query.sh) treats an absent slot as a failed
 read. The theorem for successful path observations must fail.
 [negative-count.sh](negative-count.sh) skips an increment after an accepted

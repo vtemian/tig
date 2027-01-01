@@ -189,3 +189,7 @@ Readability | decoded explained readable-root | analogue | Probe.Parsed.availabl
 Access | root-walk child-walk searched-walk cat-walk | analogue | Lookup.Root.walk Lookup.Child.walk Lookup.Searched.walk Lookup.Looked.walk | Direct journal names, arbitrary batches and outcomes, empty trace on early rejection
 Access | cat-success | analogue | Lookup.Looked.success Lookup.cat | Three authenticated decodings and both lookup equalities without disk assumptions
 Access | tree-impl-Store-search-io-returns-else-get-2 tree-impl-Store-search-io-returns | analogue | Lookup.searched | Exact child and leaf stages of executable search including both absent lookups and all failed reads
+Contents | body identified | analogue | Contents.body Contents.identified | An authenticated tagged file determines its bytes and any successful fetch determines its key
+Contents | resolved retained | analogue | Contents.resolved Contents.retained | Lookup in a closed snapshot is total and keeps its value through any file extension
+Contents | observed | analogue | Contents.observed | Only the three successful lookups require stable replies
+Contents | answered | analogue | Contents.answered | Publication by name plus a backed tree and available reads force the exact response including absent paths

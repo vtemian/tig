@@ -915,6 +915,14 @@ trace exhibits both path lookups and all three digest and parser
 checks. The walk and success lemmas allow a pending batch. Execution
 uses the empty batch and checks publication by name in the journal.
 
+[Contents.lean](Contents.lean) connects this trace to a disk query.
+Successful `cat` needs stable replies just on its own walk. Conversely,
+given a published, backed snapshot and availability of its existing
+objects, an arbitrary returning trace agrees with the query, including
+the unknown-key diagnostic and a successful zero-byte payload.
+The value and its identifier survive any extension preserving the old
+object files. The reverse identification proof uses the blob encoding.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
