@@ -68,3 +68,12 @@ grep -Fq 'error: Application type mismatch' "$work/fields.log"
 grep -Fq 'p.prior.rows.reverse).length + 1' "$work/fields.log"
 grep -Fq 'congrArg Nat.succ seq' "$work/fields.log"
 echo 'caught a skipped sequence number in the publication frame'
+
+# A readable object under the wrong digest is not a missing file.
+lean -DwarningAsError=true Decoded.lean
+sed 's/e = "object digest mismatch"/e = "missing object"/' Decoded.lean > "$work/BadDecode.lean"
+grep -Fq 'address raw ≠ id ∧ e = "missing object"' "$work/BadDecode.lean"
+if (cd "$work" && lean BadDecode.lean > decode.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/decode.log"
+grep -Fq '"object digest mismatch" = "missing object"' "$work/decode.log"
+echo 'caught missing object substituted for a digest mismatch'

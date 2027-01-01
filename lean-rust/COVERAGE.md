@@ -209,8 +209,18 @@ covers every journal field, the guard, both parents and the candidates.
 The sequence is the previous length plus one, and the previous seal
 comes from the preceding encoded rows. The new row and every earlier
 row survive renumbering by extension. This is a conditional projection
-before installation. It does not assert that a write completed or that
-the individual child reads or failures match the Rattle trace.
+before installation. It does not assert that a write completed.
+
+[Decoded](Decoded.lean) gives the individual file requests during
+`checkBlobs` and `scanChildren`, including a cached result with no IO.
+`Children.first_failure` splits a failed traversal into exactly the
+successful prefix and the final failed lookup or decode.
+`Decoded.failure` separates failed IO, absence, a wrong digest and a
+decoder error. `Children.slots` derives the numeric tag independently
+from a path in the loaded bucket. `edit_calls` orders the bucket
+checks, root reservation and final target lookup in the actual trace.
+These statements allow inconsistent replies between separate opens.
+The prefetch and bucket staging calls are outside that final suffix.
 
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the
