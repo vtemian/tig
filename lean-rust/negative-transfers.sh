@@ -42,3 +42,13 @@ grep -Fq 'error: Application type mismatch' "$work/sync.log"
 grep -Fq 'Step.flush) close' "$work/sync.log"
 grep -Fq 'op := Op.sync' "$work/sync.log"
 echo 'caught closing a temporary file before sync'
+
+lean -DwarningAsError=true OrderedInstall.lean
+sed 's/Replacement.Installed dir "journal"/Replacement.Installed dir "pending"/' \
+  OrderedInstall.lean > "$work/BadLeaf.lean"
+grep -Fq 'Replacement.Installed dir "pending"' "$work/BadLeaf.lean"
+if (cd "$work" && lean BadLeaf.lean > leaf.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/leaf.log"
+grep -Fq 'replace "journal" p.bytes' "$work/leaf.log"
+grep -Fq 'replace "pending" p.bytes' "$work/leaf.log"
+echo 'caught a journal replacement targeting the pending file'

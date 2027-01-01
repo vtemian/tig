@@ -1265,6 +1265,14 @@ failed write or file sync reaches the abort close, without replacing
 the original diagnosis. Staging permits cleanup on success or ENOENT.
 The negative test places the temporary close before the file sync.
 
+[OrderedInstall.lean](OrderedInstall.lean) follows the sorted batch,
+checking each consumed prefix against the actual replacement steps and
+requiring fresh addresses for the file interpretation. The installed
+object image, journal bytes, rename and both directory syncs belong to
+one trace. The final sync can fail after the journal is visible. An
+acknowledged finish requires success there and the exact proposed ID.
+The negative test substitutes the pending name for the journal.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
