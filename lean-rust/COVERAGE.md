@@ -1410,6 +1410,16 @@ Changing one decimal table entry fails a specific equality, even with
 all executable vectors unchanged. The loop equivalence is relative to
 the UInt32 operations. It makes no claim about cryptographic strength.
 
+[EditDecision.lean](EditDecision.lean) connects an edit's exact staging
+trace to the guarded decision and the subsequent installation. The
+callers perform preflight. A mismatch ends the edit before the target
+read. Approval carries the decoded target and the same pending batch.
+Numbering the trials in a seeded dictionary preserves the earlier rows
+and the snapshot token through the final review. An earlier batch must
+also pass the permission check. The order theorem identifies the output
+line and both successful directory syncs. An outstanding request has no
+observed reply.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

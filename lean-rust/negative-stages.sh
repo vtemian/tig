@@ -67,3 +67,13 @@ grep -Fq 'error: Type mismatch' "$work/replay.log"
 grep -Fq 'Rejected answer u exit "conflict" 3' "$work/replay.log"
 grep -Fq 'Rejected answer u exit "conflict" 0' "$work/replay.log"
 echo 'caught success substituted for a rejected second creator'
+
+lean -DwarningAsError=true EditDecision.lean
+sed 's/bytes = idLine p.row.next/bytes = idLine p.row.expected/' EditDecision.lean > "$work/BadEdit.lean"
+grep -Fq 'bytes = idLine p.row.expected' "$work/BadEdit.lean"
+if (cd "$work" && lean BadEdit.lean > edit.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/edit.log"
+grep -Fq 'OrderedInstall.receipt last' "$work/edit.log"
+grep -Fq 'bytes = idLine p.row.next ∧ ∃ sync' "$work/edit.log"
+grep -Fq 'bytes = idLine p.row.expected ∧ ∃ sync' "$work/edit.log"
+echo 'caught the old ID used as an edit receipt'
