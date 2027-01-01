@@ -65,3 +65,13 @@ grep -Fq 'checksum (utf8 (lastSeal' "$work/chain.log"
 grep -Fq 'error: Type mismatch' "$work/chain.log"
 grep -Fq 'field last ++' "$work/chain.log"
 echo 'caught a snapshot ID substituted for the previous seal'
+
+lean -DwarningAsError=true Existing.lean
+sed 's/line (array (wire (utf8 q) (events v).reverse))/line (array (wire (utf8 q) (events v)))/' \
+  Existing.lean > "$work/BadHistory.lean"
+grep -Fq 'line (array (wire (utf8 q) (events v)))' "$work/BadHistory.lean"
+if (cd "$work" && lean BadHistory.lean > history.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/history.log"
+grep -Fq 'v.rows.reverse)).reverse' "$work/history.log"
+grep -Fq 'v.rows.reverse)))))' "$work/history.log"
+echo 'caught returning log events in reverse order'

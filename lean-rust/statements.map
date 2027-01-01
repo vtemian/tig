@@ -338,3 +338,5 @@ Dispatch | cli-main-io-returns-in-Ready | analogue | DispatchIO.ready DispatchIO
 Dispatch | accepted-case | analogue | DispatchIO.accepted Command.supplied | Invalid command or input failure is nonzero and cannot publish, otherwise the actual payload reaches the same command
 Dispatch | repository-success | analogue | DispatchIO.success Command.completed | A successful routed command ran on the accepted input and appended its entire result on stdout
 Dispatch | main-returns | analogue | RootClaim.returns main_exit main_calls | All prefixes and the exit contract from the observed return of main with the actual argv and call sequence
+Lib | existing-success | analogue | Existing.split Existing.success Numbered.WireCache.loaded DispatchIO.success | Same successful existing repository, input, journal read, numbered replay and cache, dispatch, close and complete response
+Lib | cli-head cli-log | analogue | Existing.replies Existing.head Existing.log | Exact nonempty latest ID or JSON history from the same wire events through close and successful stdout

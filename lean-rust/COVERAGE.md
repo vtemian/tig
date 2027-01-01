@@ -1303,6 +1303,12 @@ failures of the external primitives or subsequent code generation.
 There is no translation of Rattle's `detaches` or `limit` metadata.
 Neither implementation promises termination of a blocking request.
 
+[Existing.lean](Existing.lean) splits every successful command on an
+existing repository after its actual journal read and cached replay.
+It ties the latest ID and chronological JSON history to the events of
+that same run, through directory close and successful stdout. Removing
+the reversal that restores wire order invalidates the history proof.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
