@@ -1470,6 +1470,14 @@ The final reply may be absent, unsuccessful or successful. Each
 command can strengthen the result for all compatible file images
 without choosing a different installation trace.
 
+[WriterEffects.lean](WriterEffects.lean) applies that result to
+`transact` for initialization, branch creation, patch and merge.
+`Call` with no result accepts every script prefix. The trace ends
+before any unanswered request. With a result, the proof includes
+all failures. The patch and merge callers supply the actual batch
+permission, the staged blobs or manifest reads, and the same changed
+paths and ordered parents as the authorized edit.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

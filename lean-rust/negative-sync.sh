@@ -80,3 +80,14 @@ grep -Fq 'error: Application type mismatch' "$work/first.log"
 grep -Fxq '  first.errno = 0' "$work/first.log"
 grep -Fxq '  first.errno ≠ 0' "$work/first.log"
 echo 'caught journal replacement after a failed first barrier'
+
+# Discarding the observed prefix would also discard completed renames.
+lean -DwarningAsError=true WriterEffects.lean
+sed 's/none => Script.Partial script t/none => Script.Partial script []/' \
+  WriterEffects.lean > "$work/BadCut.lean"
+grep -Fq 'none => Script.Partial script []' "$work/BadCut.lean"
+if (cd "$work" && lean BadCut.lean > cut.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/cut.log"
+grep -Fq '(transact dir (Writing.submit (prepare v pending row g))).Partial t' "$work/cut.log"
+grep -Fxq '  submitted h' "$work/cut.log"
+echo 'caught a pending call dropping the observed prefix'
