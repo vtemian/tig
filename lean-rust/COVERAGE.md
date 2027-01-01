@@ -1542,6 +1542,13 @@ either later version. A retry of the old ID cannot issue another
 request under lock and returns status 3 even if stderr fails. The
 negative control substitutes status 1.
 
+[Reopened.lean](Reopened.lean) chooses the execution, attachment
+or failure, close and delivery once for all compatible versions.
+Its recovery reply is the ordered JSON object reconstructed from wire
+events. The head and log proofs distinguish a missing ref from the
+exact rendered ID or history. Status zero is never a premise here.
+The negative control requests the head reply for a log invocation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

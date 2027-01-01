@@ -56,3 +56,12 @@ grep -Fq 'proved that the proposition' "$work/conflict.log"
 grep -Fxq '  status "conflict" = 1' "$work/conflict.log"
 grep -Fxq 'is false' "$work/conflict.log"
 echo 'caught a stale retry returning status one'
+
+lean -DwarningAsError=true Reopened.lean
+sed 's/exit (refReply q true)/exit (refReply q false)/' Reopened.lean > "$work/BadHistory.lean"
+grep -Fq 'exit (refReply q false)' "$work/BadHistory.lean"
+if (cd "$work" && lean BadHistory.lean > history.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/history.log"
+grep -Fq 'Except.ok (Existing.historyLine v q)' "$work/history.log"
+grep -Fq '(if false = true then' "$work/history.log"
+echo 'caught a log command asked to return only the tip'
