@@ -1185,6 +1185,13 @@ overlay. The specialization to completed object renames uses the actual
 ordered writes. It assumes a stable input and an initially closed graph.
 It does not assume the replacement tree was already backed.
 
+[`NumericReach.lean`](NumericReach.lean) checks both numeric parent fields
+against a single target table and arbitrary audited rows. For a repeated
+branch tip the first occurrence determines its parents. A single pass
+finds precisely the nonzero ancestors of any published tip. Membership
+at each numbered string agrees with `walk` on the executable view,
+including when a missing parent contributes zero in the numeric loop.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

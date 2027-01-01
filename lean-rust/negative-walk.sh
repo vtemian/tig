@@ -61,3 +61,11 @@ grep -Fq 'error: Application type mismatch' "$work/parents.log"
 grep -Fq 'Authenticated g p.row.next { first := id, second := other' "$work/parents.log"
 grep -Fq 'Authenticated g p.row.next { first := other, second := id' "$work/parents.log"
 echo 'caught swapped parents on the installed edit'
+
+lean -DwarningAsError=true NumericReach.lean
+sed 's/ids ++ \[r.first,r.second\]/ids ++ [r.first,r.first]/' NumericReach.lean > "$work/BadEdge.lean"
+grep -Fq 'ids ++ [r.first,r.first]' "$work/BadEdge.lean"
+if (cd "$work" && lean BadEdge.lean > edge.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/edge.log"
+grep -Fq 'i ∈ ids ∨ i = e.first ↔ i ∈ ids ∨ i = e.first ∨ i = e.second' "$work/edge.log"
+echo 'caught a duplicated first parent in the numeric ancestry scan'

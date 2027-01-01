@@ -288,3 +288,5 @@ Closure | still-published previous | analogue | GraphEdit.still_published GraphE
 Closure | keep-pair | analogue | GraphEdit.keep_pair | Both parents of an authenticated snapshot remain available after extension
 Closure | references | analogue | GraphEdit.references | Exact old root and sorted new tree with every bucket backed and the path effects computed from the actual staging trace
 Closure | publication | analogue | GraphEdit.publication GraphEdit.installed | Retained closure, exact by-ID reads and both parents for any image extending the batch and for the completed renames
+Ancestry | earlier | analogue | Numbered.Ancestry.prior_target Numbered.Ancestry.earlier | Every nonzero parent occurs in the older audited rows, including for repeated targets
+Ancestry | reached | analogue | Numbered.Ancestry.reached Numbered.Ancestry.exposed Numbered.Ancestry.actual | A nonzero ID reached in one numeric pass has a parent path, with converse for published tips and per-ID correspondence to the executable walk
