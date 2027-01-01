@@ -237,6 +237,17 @@ after all blobs passed. `failed_prefix` numbers the earlier candidates
 under dictionary extension, including any reuses. `refused` distinguishes
 failed reads, wrong digests and collisions without assuming stable files.
 
+[Submission](Submission.lean) combines the stages for every returning
+`View.patch` or `View.mergeInto` script. `patch_trace` checks the
+expected ID before consuming the parser result and stages only the
+compiled blob sequence. `merge_trace` orders the common base, local
+and incoming manifests and the three-way plan. Each manifest is a
+subtrace of the real `View.entries` script. `edit_trace` tracks
+the exact split from root lookup through prefetch, rebuild, staging,
+child checks, guard and final review. An unequal guard stops with
+conflict and no further calls. This proof ends at the planner and
+takes parser and manifest results from their Lean implementations.
+
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the
 numeric installations over any retained subset. Even repeated entries

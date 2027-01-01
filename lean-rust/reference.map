@@ -38,7 +38,7 @@ OutputIo | Transfer.failed_write Transfer.gives_up Delivered.transfer Exited.out
 Parents | decoded_parents parents_earlier | Published parent order
 PathEffects | EditCommand.every_path patch_readback | Every path after an edit
 Payloads | staged_values patch_query | Actual bytes of staged blobs
-Preparation | Probe.fetched Probe.collected Probe.failed_input Probe.Prefetched.keys Probe.Prefetched.distinct Probe.inputs edit_origin edit_refused patch_ready failed_edit failed_patch failed_scan failed_reservation | First stopped fold or reservation, rebuild as one stage
+Preparation | Probe.review Probe.edit_trace Probe.patch_trace Probe.merge_trace Probe.fetched Probe.collected Probe.failed_input Probe.Prefetched.keys Probe.Prefetched.distinct Probe.inputs edit_origin edit_refused patch_ready failed_edit failed_patch failed_scan failed_reservation | First stopped fold or reservation, rebuild as one stage
 Projection | Numbered.Permit.frame Numbered.Permit.fields refinement replay_checked Numbered.latest_exact Numbered.published_exact Numbered.Dictionary.slot_number Numbered.Dictionary.Source.info | Ref-specific CAS replay and numeric observations
 Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable reads
 Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation

@@ -14,3 +14,12 @@ grep -Fq '(check_blobs read)' "$work/saved.log"
 grep -Fq 'Trial.Inside dir b (checks ++ (calls ++ tail))' "$work/saved.log"
 grep -Fq 'Trial.Inside dir b (calls ++ (checks ++ tail))' "$work/saved.log"
 echo 'caught reservation reordered before blob validation'
+
+# A guard mismatch must stop without even one more request.
+lean -DwarningAsError=true Submission.lean
+sed '/if g.any (· != key)/s/then t = /then t ≠ /' Submission.lean > "$work/BadSubmission.lean"
+grep -Fq 'if g.any (· != key) then t ≠ []' "$work/BadSubmission.lean"
+if (cd "$work" && lean BadSubmission.lean > submit.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/submit.log"
+grep -Fxq '  [] ≠ []' "$work/submit.log"
+echo 'caught a required extra request after guard mismatch'
