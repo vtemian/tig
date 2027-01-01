@@ -76,6 +76,8 @@ Builder proofs    654c9b9036bf83cd34181339f9f4f6c41e9d8a80
 Builder tree      dde6d7c05a9bc5dbd47988e922493feb1e112327
 Transfer proofs   ec2b9b32e1a54b7ed28b3e92e4c3afd958998a5e
 Transfer tree     3b093de8a108e6fa2328b72537052e081237ae7d
+CLI proofs        505a90a058fd70308efece8a7f055a6f16de2a4d
+CLI tree          a75dd868cd0450fe1b6765b97dc260eeb703b60c
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -509,6 +511,24 @@ index checked for 62 reference modules and 1108 linked statements
 axiom lists checked for 1243 Lean declarations
 direct signatures 431 (analogue 363, partial 12, open 56)
 generated signatures 193 (analogue 158, partial 2, open 33)
+Spark verified successive modules at these Git trees
+  dispatch453 c8565575815e092485a7e22fd5707f1af956fbf9
+  claim455    3d547548b6d873e4b49963d4bdf30d4fe7d17cf7
+  ir461       e6ce0a88434ea5d3786604c265a024fe1ea2b667
+  existing464 890822ac87c85e550b3842f7f787a648534351ca
+  read468     a75dd868cd0450fe1b6765b97dc260eeb703b60c
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. read468 regenerated
+the full dependency report. The others extended order450 incrementally.
+negative-transfers.sh caught an output reordering and false exit claim.
+negative-ir.sh injected a conditional panic into main. The IR check
+visited 1019 declarations (74 external) on the unmodified program and
+rejected mkPanicMessageWithDecl on the mutant. negative-wire.sh caught
+a reversed history and successful read mistaken for an absent key.
+index checked for 62 reference modules and 1131 linked statements
+axiom lists checked for 1266 Lean declarations
+direct signatures 431 (analogue 371, partial 12, open 48)
+generated signatures 193 (analogue 163, partial 2, open 28)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -521,7 +541,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-2320763f2797859ec2d337c272109aba4cdb4ac793d6c4ce46873fbf46295ae4  journal-source.sha256
+2c10e3e11478387467d16c540663f57273663f154e7d043a1b4fadb0e08a6f49  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
