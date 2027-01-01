@@ -52,3 +52,13 @@ if (cd "$work" && lean BadFd.lean > fd.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/fd.log"
 grep -Fxq '⊢ emit 2 (line (utf8 e)) 1 = emit 1 (line (utf8 e)) 1' "$work/fd.log"
 echo 'caught stderr redirected to stdout'
+
+lean -DwarningAsError=true Planning.lean
+sed 's/t = \[\] ∧ out = .error "conflict"/t = [] ∧ out = .error "invalid publication"/' \
+  Planning.lean > "$work/BadGuard.lean"
+grep -Fq 'out = .error "invalid publication"' "$work/BadGuard.lean"
+if (cd "$work" && lean BadGuard.lean > guard.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/guard.log"
+grep -Fq 't = [] ∧ out = Except.error "conflict"' "$work/guard.log"
+grep -Fq 't = [] ∧ out = Except.error "invalid publication"' "$work/guard.log"
+echo 'caught guard rejection reported as invalid publication'

@@ -1126,6 +1126,15 @@ with `Packed.bucketAt`, including diagnostics, uses the lowercase
 two-character invariant enforced by snapshot decoding. Reversing the
 numeric acceptance condition breaks the result theorem.
 
+[Planning.lean](Planning.lean) splits the actual edit probe after
+preflight. Every failed preparation retains the exact earlier root,
+prefetch, assembly, bucket or reservation history up to the point of
+failure. These traces contain only probes and yield status one. A
+mismatched required ID instead stops with conflict at the staged
+candidate, with no target review. The third case enters authorization
+with no guard or an equal guard. No file stability is needed for this
+split. The negative control gives a guard failure the wrong diagnostic.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
