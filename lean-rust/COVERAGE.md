@@ -974,6 +974,14 @@ acknowledged write and any further modeled steps, replay of **any**
 name agrees with the recovered tip and the receipt remains on its
 own name's path. The immediate retry lemma needs no acknowledgement.
 
+[WireIndex.lean](WireIndex.lean) covers arbitrary byte queries, even
+when the opener has no token for the name. An index extension preserves
+partial replay and the latest target. Successful recovery identifies
+the observed stamp with the separately supplied footer. Every row
+target has a published byte spelling and conversely every published
+ID is known after audit. `actual_head` applies this correspondence to
+the journal numbering used throughout the disk proofs.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

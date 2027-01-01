@@ -89,6 +89,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-paths.sh
 ./lean-rust/negative-query.sh
 ./lean-rust/negative-cat.sh
+./lean-rust/negative-wire.sh
 ./lean-rust/negative-footer.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
@@ -180,6 +181,8 @@ after appending a row. This must break the proof for the next suffix.
 successful scan. The proof of historical graph closure must fail.
 [negative-paths.sh](negative-paths.sh) selects the first operation on
 a path. Both deletion and reinsertion must expose the error.
+[negative-wire.sh](negative-wire.sh) makes a newly appended event
+select the old ID. The last-ID equation must fail.
 [negative-cat.sh](negative-cat.sh) substitutes a missing file for a
 present object. That must break the proof about available reads.
 A bucket digest substituted for a leaf must break successful lookup.
