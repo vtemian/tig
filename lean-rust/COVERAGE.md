@@ -1206,6 +1206,14 @@ without any file stability assumption. The CLI keeps strings directly.
 The numeric name lookup for a nonzero result cannot fail after successful
 replay. No assertion is made for a fabricated inconsistent name table.
 
+[`MergeSource.lean`](MergeSource.lean) connects replay and merge planning.
+Interning new operand names preserves the numeric selection. Success
+identifies all three operands in the original wire journal, proves
+uniqueness against the replay cache and fixes the exact ordered manifest
+reads and resolution. Failures distinguish preflight, missing base, each
+input read and a divergent path. The continuation starts with the very
+changes just proved. The input theorem assumes no successful installation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
