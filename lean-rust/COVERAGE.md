@@ -543,6 +543,15 @@ This includes superseded IDs. A file that decodes as a snapshot
 can still be present on disk without belonging to this logical index.
 This result concerns the planner, before delivery of the response.
 
+[Slots](Slots.lean) checks the option-valued slot parse for every
+byte sequence and its agreement with the compiled path selector for
+strings. The proof uses the width of the Lean digest and checks all
+256 leading bytes. `rescan` equates the row check with nonempty,
+aligned contents for arbitrary lists of byte pairs. `validated` applies
+this to every successful bucket read. The option result distinguishes
+invalid hexadecimal text from a valid zero slot. This proof assumes
+the existing digest definition and makes no cryptographic claim.
+
 ## Numeric journal
 
 [Observations](Observations.lean) treats the cursor, current head

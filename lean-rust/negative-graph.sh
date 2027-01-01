@@ -44,3 +44,12 @@ grep -Fq 'error: Type mismatch' "$work/reuse.log"
 grep -Fq 'prior := 0, proposed := b' "$work/reuse.log"
 grep -Fq 'prior := db k, proposed := b' "$work/reuse.log"
 echo 'caught physical reuse overriding an occupied logical slot'
+
+# All paths in an empty bucket align vacuously, but it is never valid.
+lean -DwarningAsError=true Slots.lean
+sed 's/!xs.isEmpty \&\& xs.all/xs.all/' Slots.lean > "$work/BadSlots.lean"
+grep -Fq 'def fits (n : Nat) (xs : Items) := xs.all' "$work/BadSlots.lean"
+if (cd "$work" && lean BadSlots.lean > slots.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rfl` failed' "$work/slots.log"
+grep -Fq '⊢ (check n [] == 1) = fits n []' "$work/slots.log"
+echo 'caught slot validation allowing empty buckets'
