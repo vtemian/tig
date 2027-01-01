@@ -43,3 +43,12 @@ grep -Fq 'error: Tactic `rfl` failed' "$work/json.log"
 grep -Fxq '⊢ jsonObject v.refs =' "$work/json.log"
 grep -Fq 'quote p.snd ++ 58 :: quote p.fst' "$work/json.log"
 echo 'caught keys and values exchanged in recovery JSON'
+
+# Diagnostics must not contaminate the command output.
+lean -DwarningAsError=true TraceFailure.lean
+sed 's/emit 2 (line (utf8 e)) 1/emit 1 (line (utf8 e)) 1/' TraceFailure.lean > "$work/BadFd.lean"
+grep -Fq 'emit 1 (line (utf8 e)) 1' "$work/BadFd.lean"
+if (cd "$work" && lean BadFd.lean > fd.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/fd.log"
+grep -Fxq '⊢ emit 2 (line (utf8 e)) 1 = emit 1 (line (utf8 e)) 1' "$work/fd.log"
+echo 'caught stderr redirected to stdout'

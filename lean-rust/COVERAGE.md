@@ -1071,6 +1071,12 @@ wire bytes. The two maps have the same entries in the same order,
 including overwritten names. The answer comparison includes quotes,
 commas, braces and the final newline.
 
+[TraceFailure.lean](TraceFailure.lean) checks stderr, newline
+and status one for access failures and for actual decoder, lookup
+and recovery errors. The status survives a failed diagnostic write.
+After opening, a cat request for an unpublished ID consumes no object
+exchanges. Its error and attempted diagnostic are fixed.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
