@@ -139,3 +139,13 @@ Realize | blob-info | analogue | Numbered.Realize.blob_info | A successful paylo
 Realize | checked-bucket | analogue | Numbered.Realize.decoded Numbered.Realize.validated Numbered.Realize.canonical Numbered.Realize.checked_bucket | Successful numeric validation implies exact kind, tag, ordered child codes, alignment and positive count, with both directions for canonical reader keys
 Realize | source | analogue | Numbered.Realize.source | Authentication and assigned key give original availability, positivity, digest and retained decode in an extension
 Realize | leaf branch root | analogue | Numbered.Realize.leaf Numbered.Realize.branch Numbered.Realize.root | Retained named objects realize the blob and bucket layers with exact tag and kind, and the snapshot object over those layers
+RoundTrip | size split | analogue | RoundTrip.size RoundTrip.split_at | Exactly eight little-endian bytes below the size bound and both prefix identities
+RoundTrip | framed-field framed-text | analogue | field_exact text_exact decoded_utf8 | Correct value and untouched suffix for bounded bytes or UTF-8 strings
+RoundTrip | tagged blob | analogue | RoundTrip.remove RoundTrip.tag_reader tag_exact | Arbitrary byte tags, including the executable blob tag
+RoundTrip | finish | analogue | RoundTrip.finish Packed.emit_exact | Arbitrary accumulator and suffix across a framed field, with packed emission for strings
+RoundTrip | counted | analogue | RoundTrip.counted | An independent count pass over arbitrary bytes implies success of the actual root entry parser and its exact length
+RoundTrip | pairs snapshot-roundtrip | analogue | pairs_exact snapshot_exact | Both entry modes and both parents round trip under the Lean ordering, framing and parent predicates
+RoundTrip | bucket-roundtrip bucket-slot | analogue | RoundTrip.bucket_roundtrip RoundTrip.bucket_slot Numbered.Realize.canonical | Nonempty ordered entries round trip independently of a slot and under the numeric rule, including uppercase tag bytes
+RoundTrip | bucket-exact snapshot-exact | analogue | RoundTrip.bucket_exact RoundTrip.ordered_snapshot RoundTrip.snapshot_exact | Successful decoding of bounded encodings forces original values and ordering
+Rejection | truncated unordered | analogue | RoundTrip.truncated RoundTrip.unordered | Reject singleton prefixes and two unordered pairs before checking the incoming slot, under the Lean string order
+Rejection | trailing missing-first | analogue | trailing missing_first short_strings | Reject a trailing zero on a singleton root and a nonempty second parent without a first

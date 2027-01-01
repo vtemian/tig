@@ -826,6 +826,15 @@ of children follow from validation. In an extending file image, named
 leaves and buckets keep their numerical identity, kind and tag, and a
 named snapshot satisfies the object predicate over the bucket index.
 
+[RoundTrip.lean](RoundTrip.lean) connects a count-only pass to the actual
+root parser on arbitrary bytes, including empty input at zero budget.
+This pass mirrors the reference specification and is only used in proofs.
+The executable reads the entries directly. The round trips and inverses
+use Lean strings, `Fits` and `Ordered`. The two rejection results apply
+before checking a slot. The proofs use Lean's ordering and validity
+checks. There is no separate correspondence theorem relating the entire
+Rattle byte comparison and UTF-8 predicate to Lean's string library.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
