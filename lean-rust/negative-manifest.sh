@@ -14,3 +14,11 @@ grep -Fq 'error: Type mismatch' "$work/groups.log"
 grep -Fq '(items :: (prior ++ rest))' "$work/groups.log"
 grep -Fq '(prior ++ items :: rest)' "$work/groups.log"
 echo 'caught reversed accumulation in the manifest'
+
+lean -DwarningAsError=true ManifestExact.lean
+sed 's/some (m.lookup q)/some (m.lookup (slot q))/' ManifestExact.lean > "$work/BadPath.lean"
+grep -Fq 'some (m.lookup (slot q))' "$work/BadPath.lean"
+if (cd "$work" && lean BadPath.lean > path.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rewrite` failed' "$work/path.log"
+grep -Fq 'List.lookup (slot q) m' "$work/path.log"
+echo 'caught slot lookup in place of full path lookup'

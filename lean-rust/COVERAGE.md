@@ -1084,6 +1084,14 @@ call. It cannot arise for a published, backed and readable tree.
 Merge input failures retain the preceding manifests in order and
 force the ordinary diagnostic.
 
+[ManifestExact.lean](ManifestExact.lean) turns those successful reads
+under `Probe.Stable` into the exact groups inspected by `View.entries`.
+It proves tree closure, key order and field validity, then relates every
+path in the sorted output to `Query.lookupID`, including absent paths.
+This needs neither whole-repository recovery nor bounds on unrelated
+objects. `negative-manifest.sh` also substitutes a slot name for the
+path in the conclusion.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
