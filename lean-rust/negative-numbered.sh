@@ -30,3 +30,12 @@ if (cd "$work" && lean BadRead.lean > read.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/read.log"
 grep -Fq 'b.names[a.code key + 1]?' "$work/read.log"
 echo 'caught the off-by-one object lookup in Source.read'
+
+# A parent must select the intrinsic slot decoded from the bucket.
+lean -DwarningAsError=true Edges.lean
+sed 's/e.1 == e.2.2$/e.1 != e.2.2/' Edges.lean > "$work/BadEdge.lean"
+grep -Fq 'e.1 != e.2.2' "$work/BadEdge.lean"
+if (cd "$work" && lean BadEdge.lean > edge.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/edge.log"
+grep -Fq '⊢ False' "$work/edge.log"
+echo 'caught the inverted child slot comparison in Root.valid'

@@ -117,6 +117,14 @@ decode it and read the original authenticated bytes after both the
 dictionary and file image grow. The negative control reads from the
 next slot instead and must break this proof.
 
+[Edges](Edges.lean) reads each object through its number after the
+file image grows. `Branch.info` obtains the intrinsic slot from the
+first path decoded from a nonempty bucket. `slot_number` connects the
+two hexadecimal digits in the parent to the first digest byte of that
+path. `Root.valid` uses each child's decoded kind and slot to prove
+the numeric shape and link checks at every layer. The order and
+multiplicity of child keys are preserved by mapping the actual entries.
+
 The projection constructs well-framed rows with the computed seal,
 sequence, previous cursor, snapshot kind and actual tree width. Wire
 rejection is checked separately. The dictionary models lookup by its
@@ -275,8 +283,8 @@ The implementation uses strings in place of Rattle's session-local
 indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
 The dictionary covers recovered rows and reachable object IDs.
-The numeric checks on edge slots and child kinds, the projected
-installation steps and the generated call obligations remain open. In particular, Rattle's
+The numbered shape and link proofs apply to those recovered objects.
+Projected installation steps and generated call obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.
