@@ -1556,6 +1556,12 @@ either subsequent version gives the writer's exact path value, including
 absence. The negative control substitutes the unpublished ID diagnostic
 for a missing key in a published snapshot.
 
+[DecisionAt.lean](DecisionAt.lean) starts at the executable edit or
+merge. An invalid expected ID or a stale one stops immediately after
+replay. Replaying a winner's exact journal bytes forces status 3 on
+a retry of its superseded ID, independently of dictionary numbering.
+The negative control retries the winner's new ID.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
