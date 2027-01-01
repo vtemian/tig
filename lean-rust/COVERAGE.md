@@ -884,6 +884,13 @@ duplicate patch keys. The repeated-key results concern effects after
 successful internal application, without claiming identical error
 behavior for invalid sequences before grouping.
 
+[Query.lean](Query.lean) checks sorted field shapes, authenticated
+lookup by snapshot ID and retention under file extension. A missing slot
+yields a successful query with no path. Missing or corrupt bucket bytes
+yield an outer failure. For intermediate trees, `Query.Reads` is conditional
+on a successful parse. Once every edge is backed, it determines the actual
+query result. `Query.loaded` ties it to the input cache used by `original`.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

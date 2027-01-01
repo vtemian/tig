@@ -177,3 +177,8 @@ PathEffects | one-edit applied | analogue | PathEffects.normalize PathEffects.on
 PathEffects | selected | analogue | PathEffects.selected | Distinct edit keys suffice to express the effect with a forward lookup
 PathEffects | routing | analogue | PathEffects.routing PathEffects.routed | Rebuilding orders the affected slot list and the selected sublist preserves each path's last operation
 Assembly | value-at | analogue | PathEffects.value_at | Both successful application and the failure fallback give the last path effect
+Query | cases | analogue | LogCodec.options | Exhaustive elimination of optional values
+Query | root-shape bucket-shape | analogue | Query.shape Query.root_shape Query.bucket_shape Query.numeric_shape | Successful decoding implies strict field order, valid names and IDs, for both numeric and CLI bucket checks
+Query | observe-path result | analogue | Query.located Query.observe_path Query.result | Linked trees yield stable observations, and a conditional read on a linked tree is the exact lookup result
+Query | loaded | analogue | Query.loaded | A successfully decoded prior bucket in a backed input cache is sorted and gives the observed path value
+Query | by-id remembered | analogue | Query.by_id Query.remembered | Exact authenticated lookup at the snapshot digest, stable under file extensions including absence
