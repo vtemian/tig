@@ -14,3 +14,13 @@ grep -Fq 'error: Type mismatch' "$work/names.log"
 grep -Fxq '  List.Mem p.snd (List.map Prod.fst items)' "$work/names.log"
 grep -Fxq '  hexWord 64 p.fst = true' "$work/names.log"
 echo 'caught a path used instead of the blob ID'
+
+# Parent order matters even if both targets are published.
+lean -DwarningAsError=true Applied.lean
+sed 's/3,a.parentID s.first,a.parentID s.second/3,a.parentID s.second,a.parentID s.first/' \
+  Applied.lean > "$work/BadParents.lean"
+grep -Fq '3,a.parentID s.second,a.parentID s.first' "$work/BadParents.lean"
+if (cd "$work" && lean BadParents.lean > parents.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/parents.log"
+grep -Fxq '⊢ a.parentID s.first = a.parentID s.second ∧ a.parentID s.second = a.parentID s.first' "$work/parents.log"
+echo 'caught reversed snapshot parents'

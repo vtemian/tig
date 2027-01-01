@@ -5,7 +5,7 @@ generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations Disk Seals Rebuilt Granted Receipts Slots Reserving Walking Production Prefixes Origins EarlierLinks SlotPrefix TreePrefix BothImages)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations Disk Seals Rebuilt Granted Receipts Slots Reserving Walking Production Prefixes Origins EarlierLinks SlotPrefix TreePrefix BothImages Applied)
 
 check_proofs() {
     local out=$1 m
@@ -119,6 +119,7 @@ import EarlierLinks
 import SlotPrefix
 import TreePrefix
 import BothImages
+import Applied
 #print axioms Tig.Probe.review
 #print axioms Tig.Probe.edit_trace
 #print axioms Tig.Probe.patch_trace
@@ -387,6 +388,10 @@ import BothImages
 #print axioms Tig.Numbered.Dictionary.complete
 #print axioms Tig.Numbered.Dictionary.both
 #print axioms Tig.Numbered.Dictionary.respects
+#print axioms Tig.Numbered.Grant.restricted
+#print axioms Tig.Numbered.Grant.observed
+#print axioms Tig.Numbered.Grant.consistent
+#print axioms Tig.Numbered.Grant.applied
 #print axioms Tig.main_calls
 #print axioms Tig.Script.returned
 #print axioms Tig.Script.failed

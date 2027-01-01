@@ -101,3 +101,6 @@ Projection | respects | analogue | Numbered.Dictionary.respects | Every preserve
 Namespace | kept interned | analogue | Numbered.Dictionary.kept Numbered.Dictionary.interned_name | Extending a faithful finite lookup preserves tokens and recovers the original spelling
 Namespace | distinct positive | analogue | Numbered.Dictionary.distinct Numbered.Dictionary.positive | Named tokens distinguish spellings and no digest receives the empty token
 Namespace | complete both | analogue | Numbered.Dictionary.complete Numbered.Dictionary.both | Extend a seeded table for every event and its actual descendants across one or two closed images
+Projection | restricted | analogue | Numbered.Grant.restricted | Exact root occurrence test for the snapshot-only map
+Projection | observed | analogue | Numbered.Grant.observed | Checked snapshot and preserved object source determine both parents, kind and width
+Lib | applied | analogue | Numbered.Grant.applied | For admitted proposals, derive the numeric disk transition from prepared rows, target binding and authorization

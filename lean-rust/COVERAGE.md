@@ -699,6 +699,15 @@ if the histories are unrelated. Earlier tokens survive. Further
 extensions still resolve every reachable object. No enumeration of
 unrelated files is required.
 
+[Applied](Applied.lean) uses one codec for the old and proposed
+images. The old index can contain objects even with an empty journal.
+`consistent` uses the actual marker, previous targets and their seals.
+`applied` derives the numeric proposal and readiness of its durable
+state for an admitted proposal with a covered history, prepared batch,
+bound target and successful authorization. The target's ordered parents
+and width come from decoding its bytes. The transition theorem does
+not assert that any pending rename or sync will succeed.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
