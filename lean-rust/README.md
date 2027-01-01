@@ -95,6 +95,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-footer.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
+./lean-rust/negative-ir.sh
 ./lean-rust/negative-input.sh
 ./lean-rust/negative-stages.sh
 ./lean-rust/negative-duplicate.sh
@@ -206,7 +207,10 @@ A missing installed snapshot must break the path extension proof.
 Treating a visible rename as durable too early must fail the crash proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
-original byte order at every intermediate call must fail.
+original byte order at every intermediate call must fail. It also checks
+input counts, output destinations, staging order and exit classification.
+[negative-ir.sh](negative-ir.sh) introduces a conditional panic at the
+executable entry point and requires the compiler IR check to reject it.
 [negative-input.sh](negative-input.sh) replaces ENOENT with EACCES in
 the rule for proving an object absent. It also checks a failed write,
 object reuse, empty buckets, root IDs, sequence numbers, digest errors

@@ -1286,6 +1286,23 @@ modeled IO error is located at a reachable request. Forcing every
 exit observation to claim success breaks both directions. This checks
 the IO clauses of the reference guarantee.
 
+[CompilerCheck.lean](CompilerCheck.lean) starts at `main` in the Lean
+compiler's imported intermediate representation. It visits all static
+full and partial applications in every branch and join point. It rejects
+unresolved references, names containing `panic` (case insensitive),
+`unreachable`, reported sorry dependencies and external declarations
+outside the listed Lean primitives and exact `tig_call` binding.
+The kernel checks that a successful graph check excludes those names
+on every reachable path. A metaprogram runs that check on the current
+IR. The negative control injects a conditional `panic!` into `main`.
+
+Trust the compiler to provide the IR, the extractor and the metaprogram
+evaluation. Indirect applications are covered only through the closure
+references that create them. The check says nothing about internal
+failures of the external primitives or subsequent code generation.
+There is no translation of Rattle's `detaches` or `limit` metadata.
+Neither implementation promises termination of a blocking request.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
