@@ -44,3 +44,12 @@ grep -Fq 'error: unsolved goals' "$work/marker.log"
 grep -Fq '⊢ (cursor (entries (a.index seed) v.rows.reverse)).snd =' "$work/marker.log"
 grep -Fq 'lastSeal "" (List.map Prod.fst v.rows) ++ "0"' "$work/marker.log"
 echo 'caught a changed footer lookup at recovery'
+
+# A success receipt before the linearization point would be lost.
+lean -DwarningAsError=true Receipts.lean
+sed 's/unchanged : Outcome c hash d e false d/unchanged : Outcome c hash d e true d/' \
+  Receipts.lean > "$work/BadReceipt.lean"
+grep -Fq 'unchanged : Outcome c hash d e true d' "$work/BadReceipt.lean"
+if (cd "$work" && lean BadReceipt.lean > receipt.log 2>&1); then exit 1; fi
+grep -Fq 'error: Alternative `unchanged` has not been provided' "$work/receipt.log"
+echo 'caught acknowledgement without publication'

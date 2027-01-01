@@ -581,6 +581,16 @@ decision to `Permit.authorize` when the marker agrees with the rows.
 The correspondence of each candidate to the decoding table is a
 premise here. The planner theorem alone does not supply that premise.
 
+[Receipts](Receipts.lean) follows [Crash.antt](../proofs/Crash.antt).
+In the atomic model, a step without publication cannot issue a
+receipt. Publication may lose its reply. `survived` proves that after
+arbitrarily many such steps an acknowledged entry is still present.
+Its object map bindings are preserved, its tip has a path of legal
+transitions to the current head of the same ref, and a fresh scan
+passes for every exact enumeration. `retained` starts with authorization
+of the prepared batch. These theorems use a fixed codec and event
+digest function. They assume the two allowed persistence outcomes.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
