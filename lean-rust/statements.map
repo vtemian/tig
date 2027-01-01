@@ -225,3 +225,5 @@ Lib | expected-from-journal expected-tip | analogue | Numbered.WireCheck.expecte
 Lib | stale-write | analogue | Numbered.WireCheck.stale_write | A mismatched valid expected ID consumes no further exchange, for every continuation of the actual check
 Lib | edit-check | analogue | Numbered.WireCheck.edit_check | A matching old ID and absent or matching guard force either rejection or approval on any candidate batch
 Lib | branch-check | analogue | Numbered.WireCheck.branch_check | On a checked nonempty history the numeric result for a framed branch depends exactly on name occupancy and prior target publication
+Extension | fresh | analogue | Numbered.WireFrame.fresh Numbered.WireFrame.OpenPrefix.forward Numbered.WireFrame.OpenPrefix.tips | Any seeded dictionary admits the initial magic header with empty audit and no prior seal
+Lib | open-prefix | analogue | Numbered.WireFrame.open_prefix Numbered.WireFrame.actual | From the parsed journal and checked replay including the separate footer to the exact prefix, alignment and all future name lookups

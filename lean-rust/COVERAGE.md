@@ -998,6 +998,14 @@ a nonempty audited journal returns 2 on an occupied name, otherwise
 1 for a published target or 0 for an unpublished one. These are
 internal decision codes, distinct from process exit status.
 
+[WireFrame.lean](WireFrame.lean) reconstructs the forward replay
+iterator from aligned rows, allowing arbitrary unconsumed events.
+The empty prefix admits any seeded dictionary. For a populated
+journal the observed seal must agree with the decoded footer.
+`OpenPrefix` supplies both chronological field checks and the tip
+of any query after dictionary growth. Its recovery witness includes
+every target, with duplicates retained when branches share a snapshot.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

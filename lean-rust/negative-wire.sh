@@ -35,3 +35,13 @@ grep -Fq 'error: unsolved goals' "$work/branch.log"
 grep -Fq 'missing : lastID e.name [] es.reverse = []' "$work/branch.log"
 grep -Fq 'e.next then 1 else 0) = if' "$work/branch.log"
 echo 'caught reversed branch authorization for a free name'
+
+# Coverage needs every new target, including repeated branch targets.
+lean -DwarningAsError=true WireFrame.lean
+sed 's/rs.map Entry.next/rs.map Entry.expected/g' WireFrame.lean > "$work/BadTargets.lean"
+grep -Fq 'Log.covered rs (rs.map Entry.expected)' "$work/BadTargets.lean"
+if (cd "$work" && lean BadTargets.lean > targets.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/targets.log"
+grep -Fxq '  r.expected ≠ 0' "$work/targets.log"
+grep -Fxq '  r.next = r.expected' "$work/targets.log"
+echo 'caught coverage using CAS inputs in place of targets'
