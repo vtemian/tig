@@ -16,6 +16,8 @@ Sessions proof    60013ef61f812c4b9780599c53a6a93f1d18d77f
 Sessions tree     b06b1f65165d3d147cf12eb477991acd02c3613b
 Calls proof       ef7a8df59e62eb515b63d4125fed86d32375e0d2
 Calls tree        4023aa0dc225fe6b3d75e263fbf7b08628a6d20b
+Transfer proofs   02cab0c37c7134bf4aeeebbcf8bcd0ed54ed2ad6
+Transfer tree     7b6a70c44615b5330938abdc0dd7d03cfe8b98eb
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -58,6 +60,13 @@ runtime sources. negative-root.sh rejected a fabricated reply in
 action_ask and caught the discarded exit code in both proof and CLI.
 index checked for 62 reference modules and 186 linked statements
 axiom lists checked for 322 Lean declarations
+input69 compiled Probed at b3b84ddfa471ec75d865c1bd85e84692cb31a201
+(tree 7ce938f66489d04b29fbfda19f12a3c77cdb3985). last74 compiled
+Terminal. Both used warnings as errors and compared all other module
+sources with the previously checked inputs. negative-input.sh rejected
+EACCES as proof of absence and success on a zero-progress write.
+index checked for 62 reference modules and 197 linked statements
+axiom lists checked for 333 Lean declarations
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -70,7 +79,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-901d7e3ce225e25e43b331fed3cfd24a90aedb703f22706698a7d16e1e710d27  journal-source.sha256
+981b34bacc99d15c317998a06f39ef07c114040b7de359865112487d10145dfd  journal-source.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  journal-c.sha256
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
 9eae497b436e7d82279a10ffd4187f6df7ff3a87d49fb44b67287842501657e0  inputs.sha256
