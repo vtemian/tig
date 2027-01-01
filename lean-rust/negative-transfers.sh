@@ -52,3 +52,13 @@ grep -Fq 'error: Application type mismatch' "$work/leaf.log"
 grep -Fq 'replace "journal" p.bytes' "$work/leaf.log"
 grep -Fq 'replace "pending" p.bytes' "$work/leaf.log"
 echo 'caught a journal replacement targeting the pending file'
+
+lean -DwarningAsError=true DispatchIO.lean
+sed 's/Transfer.bytesOut prior ++ bytes/bytes ++ Transfer.bytesOut prior/' \
+  DispatchIO.lean > "$work/BadDispatch.lean"
+grep -Fq '= bytes ++ Transfer.bytesOut prior' "$work/BadDispatch.lean"
+if (cd "$work" && lean BadDispatch.lean > dispatch.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/dispatch.log"
+grep -Fq '= Transfer.bytesOut prior ++ bytes' "$work/dispatch.log"
+grep -Fq '= bytes ++ Transfer.bytesOut prior' "$work/dispatch.log"
+echo 'caught prepending a command reply to earlier output'

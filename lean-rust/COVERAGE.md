@@ -1273,6 +1273,12 @@ one trace. The final sync can fail after the journal is visible. An
 acknowledged finish requires success there and the exact proposed ID.
 The negative test substitutes the pending name for the journal.
 
+[DispatchIO.lean](DispatchIO.lean) splits observed IO at a continuation,
+including a call that never comes back. It distinguishes a pending
+command from reporting its result. A zero status requires reaching the
+selected repository with the accepted input, followed by delivery of
+its entire response. The negative control reverses that append order.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

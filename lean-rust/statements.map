@@ -333,3 +333,7 @@ OutputIo | ready staged installed | analogue | Step.Replacement.ready Step.Repla
 OutputIo | staging-publish_journal-io-returns journal-order | analogue | OrderedInstall.publish OrderedInstall.visible Step.Replacement.installed | Exact first sync, journal bytes and live rename before either result of the final directory sync
 OutputIo | store-persist-io-loop-pair-init store-persist-io-loop-pair-preserved | analogue | OrderedInstall.initial OrderedInstall.advance OrderedInstall.objects | Each sorted item consumes its matching valid filename, payload and replacement trace under Fresh
 OutputIo | persist-order receipt-order | analogue | OrderedInstall.persist OrderedInstall.receipt | Both directory syncs bracket the journal replacement after completed objects, returning the proposed ID and newline
+Dispatch | cli-main-io-report-always | analogue | Script.At.split DispatchIO.reporting | Pending dispatch or the report of that completed execution before any delivery
+Dispatch | cli-main-io-returns-in-Ready | analogue | DispatchIO.ready DispatchIO.executed | Exact input, command trace and delivery between observed IO worlds
+Dispatch | accepted-case | analogue | DispatchIO.accepted Command.supplied | Invalid command or input failure is nonzero and cannot publish, otherwise the actual payload reaches the same command
+Dispatch | repository-success | analogue | DispatchIO.success Command.completed | A successful routed command ran on the accepted input and appended its entire result on stdout
