@@ -36,6 +36,8 @@ Graph proofs      7f646e65332c734b863e57fbf9a1c7c8c565cc7c
 Graph tree        81de5a013e18a2e2154496959b539f4461a94861
 Recovery proofs   427f787d847ed1bbb475b2de1070ebdf7c11826b
 Recovery tree     80dc6c7d925ced56b70fc397db49c6de19b828c2
+Receipt proofs    f94ba8a930bc8da4687033c3cb2c76c942de6f51
+Receipt tree      6ebc8e5803cb5c52f77cae8c681b4b8b7e2c7054
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -176,6 +178,15 @@ negative-journal.sh caught an unchecked footer seal, a commit with the old
 seal, reversed IDs in an event and an incorrect lookup of the packed stamp.
 index checked for 62 reference modules and 355 linked statements
 axiom lists checked for 491 Lean declarations
+Spark grant164 (85500b4, tree ed423e6555dbe98a2ed82bbd2f81fada45f682aa)
+checked Granted and dependencies incrementally from arg134.
+rec166 (Receipt tree above) checked Receipts with warnings as errors,
+compared every unchanged Lean source against its checked version and reused
+those modules. It reran History, the full dependency report and reference.py.
+negative-graph.sh detected reuse overriding an occupied slot and
+negative-journal.sh detected acknowledgement without publication.
+index checked for 62 reference modules and 366 linked statements
+axiom lists checked for 502 Lean declarations
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -188,7 +199,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-d9a511e1d7c9460c505d8aa551145915585c3191b3c1f047d4e4c060794455a5  journal-source.sha256
+1db0bcfa5c3047add2514b84ff8ab821cec8db84b3a1b67d953578e89f1c26ed  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
