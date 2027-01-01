@@ -14,3 +14,13 @@ grep -Fq 'error: unsolved goals' "$work/edge.log"
 grep -Fxq 'tag : Slots.parse (utf8 key) = some (slotNumber key)' "$work/edge.log"
 grep -Fxq '⊢ False' "$work/edge.log"
 echo 'caught a blob substituted for the checked bucket kind'
+
+# The blob cache uses the ID, even when two paths share one file.
+lean -DwarningAsError=true ScanVisits.lean
+sed 's/if a.blobs.contains item.2 then/if a.blobs.contains item.1 then/' ScanVisits.lean > "$work/BadBlob.lean"
+grep -Fq 'if a.blobs.contains item.1 then' "$work/BadBlob.lean"
+if (cd "$work" && lean BadBlob.lean > blob.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rewrite` failed' "$work/blob.log"
+grep -Fq 'if a.blobs.contains item.fst = true then' "$work/blob.log"
+grep -Fq 'if a.blobs.contains item.snd = true then pure a' "$work/blob.log"
+echo 'caught a blob cache keyed by path instead of ID'

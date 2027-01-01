@@ -1050,6 +1050,13 @@ contributes the derived slot, bucket kind and slot again. The error
 case retains all preceding edges and the exact failed decode. The
 prefetch proof uses actual cache lookups at each iteration.
 
+[ScanVisits.lean](ScanVisits.lean) tracks the full cache state
+through completed scan iterations and the first failed call. Blob
+hits require the ID. Bucket hits require both the slot and the ID.
+A hit consumes no exchanges. A miss can fail on the bucket itself
+or at a specific nested blob. Readable, backed inputs rule out both
+failures, even for an arbitrary starting cache.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
