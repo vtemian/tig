@@ -10,6 +10,8 @@ Edge proofs       e1a2d8f1ff9eb703e8ebc27d1d7cba72f3b08be6
 Proof tree        02a8d77323821554720fedc9f9a9cddb4015ebeb
 Storage proof     62189349a7616b7f35b57322261138476c116d38
 Storage tree      0bb57ae5bc5c3e240785c3799a252b5200d7c474
+Batch proof       76a8ce3710b05100f8fbd1830f2bf94a45a767c7
+Batch tree        63cf33fd93618b9545efaa8ab200b564481e6665
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -36,6 +38,12 @@ index checked for 62 reference modules and 164 linked statements
 axiom lists checked for 300 Lean declarations
 Storage.lean, modules.sh, reference.map and negative-numbered.sh
 changed since the edge proof. The emitted runtime is unchanged.
+batch53 rebuilt Renames, Visible and Installations with warnings as errors.
+The other imports matched the pack41, edge46 and store50 sources.
+All six numeric mutations were rejected, including a shifted calculated
+key in the fold over renamed objects.
+index checked for 62 reference modules and 169 linked statements
+axiom lists checked for 305 Lean declarations
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -48,7 +56,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-8f0071236d85366567df205ce4f7a232681a7f432618c4856a4109a7e23094f6  journal-source.sha256
+9882abb37d949b58cef330b239078acfebcf6b2da2dac3a2cc144a31bd5f0341  journal-source.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  journal-c.sha256
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
 9eae497b436e7d82279a10ffd4187f6df7ff3a87d49fb44b67287842501657e0  inputs.sha256
