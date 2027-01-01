@@ -35,3 +35,14 @@ grep -Fq 'error: Type mismatch' "$work/tip.log"
 grep -Fxq '  last ≠ p.row.expected' "$work/tip.log"
 grep -Fxq '  last = p.row.expected' "$work/tip.log"
 echo 'caught a return to the superseded tip after restart'
+
+lean -DwarningAsError=true VisibleRestart.lean
+sed 's/phase = .published reads ops p true/phase = .published reads ops p false/' \
+  VisibleRestart.lean > "$work/BadAck.lean"
+grep -Fq 'phase = .published reads ops p false' "$work/BadAck.lean"
+if (cd "$work" && lean BadAck.lean > ack.log 2>&1); then exit 1; fi
+grep -Fxq 'accepted : (final.errno == 0) = true' "$work/ack.log"
+grep -Fxq '⊢ False' "$work/ack.log"
+grep -Fq '(Phase.published reads ops p false)' "$work/ack.log"
+grep -Fq '(Phase.published reads ops p true)' "$work/ack.log"
+echo 'caught success without a confirmed directory sync'

@@ -116,7 +116,8 @@ Barriers | acknowledged | analogue | Recording.acknowledged Recording.complete |
 Lib | write-dispatched write-dispatching | analogue | Tx.readback Tx.visible_patch Tx.visible_merge Tx.conclude Tx.opened Tx.dispatched | Same replay, payload, expected head and guard for returned and pending writers, with every-path CLI readback after publication
 Lib | write-locked write-ran cli-write | analogue | Tx.locked Tx.ran Tx.cli_write Writing.returned Writing.cli_write | Retain failed attach and replay, numbered source, dispatch effect, close and delivery for every writer result
 Lib | after-rename | analogue | Writing.sent Writing.after_rename | Actual sync reply separates failed sync from lost stdout, with byte accounting for issued calls under Linux count bounds
-Lib | cli-durable | partial | Writing.acknowledgement Writing.cli_durable | Routed zero status through both barriers, installed object image and later admitted sessions, with numeric preparation under the file hypotheses
+Lib | cli-durable | analogue | Power.cli_durable Power.acknowledged Power.future Writing.cli_durable | Successful writer from actual setup to stdout, settled bytes and both restart choices after every later history
+Lib | visible-restart | analogue | Power.visible_restart Power.input Power.grounded Power.retained | The live slot after the same publication, its command effect and conditional retention without requiring the final sync
 Durability | both | analogue | Continuity.both Writing.both | Actual file sessions project both versions to stored histories and object extension
 Durability | retained | analogue | Power.retained Power.available Continuity.retained Writing.retained | Either journal and extra files preserve acknowledged rows, closure and a disk-backed path to the ref tip
 Reopen | installed | analogue | Power.certificate Power.extend_view Admitted.installs | Admitted installation over closed history yields decodable grounded history with a closed object graph

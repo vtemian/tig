@@ -1524,6 +1524,15 @@ admitted for every backed numbering and a first-parent path to the
 current tip. The old expected ID cannot be the tip, even if content
 has been restored. The negative control requires the opposite equality.
 
+[VisibleRestart.lean](VisibleRestart.lean) uses the same effect as the history
+transition. After rename the live slot contains the proposed bytes
+even without a reply. Zero status implies the exact ID plus newline
+and a successful directory sync before close. Survival of the stored
+path requires closure, independently of stable cache reads. Under
+those additional reads both restart choices admit replay, even after
+later publications and interrupted writers. Initialization uses an
+empty source. The negative control erases confirmation from the effect.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
