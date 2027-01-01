@@ -116,8 +116,8 @@ Lib | write-dispatched | partial | Writing.edited Writing.dispatched Writing.che
 Lib | write-locked write-ran cli-write | partial | Writing.returned Writing.cli_write | All CLI statuses, exact input, opening, lock, planner, installation, close and delivery, without the full Rattle cache trace
 Lib | after-rename | analogue | Writing.sent Writing.after_rename | Actual sync reply separates failed sync from lost stdout, with byte accounting for issued calls under Linux count bounds
 Lib | cli-durable | partial | Writing.acknowledgement Writing.cli_durable | Routed zero status through both barriers, installed object image and later admitted sessions, with numeric preparation under the file hypotheses
-Durability | both | analogue | Writing.both FileSessions.projects continuous | Both versions extend the starting journal and retain the object image
-Durability | retained | partial | Writing.retained post_crash | Either journal retains the acknowledged frames and first-parent chain, with authenticated path addressed separately
+Durability | both | analogue | Continuity.both Writing.both | Actual file sessions project both versions to stored histories and object extension
+Durability | retained | analogue | Continuity.retained Writing.retained | Either journal and extra files preserve acknowledged rows, closure and a disk-backed path to the ref tip
 Reopen | installed | analogue | Admitted.installs | Admitted installation over closed history yields decodable grounded history with a closed object graph
 Reopen | extras | analogue | Recoverable.grow | Preserving immutable files preserves the validity of the journal
 Reopen | continued | analogue | recoverable_cuts restart_recovery | Valid versions remain recoverable after later publications, interrupted writes and restart choices
@@ -131,3 +131,4 @@ Continuity | connect | analogue | Continuity.connect Continuity.renamed | Preser
 Continuity | projected | analogue | Continuity.projected | Project a history of installed versions and extra files to a wire trace and file extension
 Continuity | survived | analogue | Continuity.survived Continuity.Along.keep | Every subsequent version retains the journal, closed graph and a first-parent path with stored bytes
 Continuity | reloaded | analogue | Continuity.reloaded | Successful decode yields the same chronological prefix and a path to the decoded tip
+Lib | cli-stale-after | partial | Continuity.cli_stale_after Continuity.moved | Every edit or merge retry with the previous ID is refused after either restart choice under the attempted-read model, without the generated replay-point trace

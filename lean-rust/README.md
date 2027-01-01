@@ -172,6 +172,7 @@ token to the second parent. This must break the ancestry proof.
 Using the second parent in the proof about stale IDs must also fail.
 Selecting the expected ID as the reloaded tip must break head lookup.
 A missing installed snapshot must break the path extension proof.
+Treating a visible rename as durable too early must fail the crash proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

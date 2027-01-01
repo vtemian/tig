@@ -49,3 +49,13 @@ grep -Fxq '  g p.row.next = none' "$work/file.log"
 grep -Fxq '  g p.row.next = some (snapshot p.target)' "$work/file.log"
 grep -Fxq '  files.stored' "$work/file.log"
 echo 'caught a missing snapshot in the installed image'
+
+# The visible journal is not necessarily durable after rename.
+lean -DwarningAsError=true BothHistories.lean
+sed 's/⟨existing,newer⟩/⟨newer,newer⟩/' BothHistories.lean > "$work/BadCut.lean"
+if grep -Fq '⟨existing,newer⟩' "$work/BadCut.lean"; then exit 1; fi
+if (cd "$work" && lean BadCut.lean > cut.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/cut.log"
+grep -Fq 'History start initial (journalBytes (installed p))' "$work/cut.log"
+grep -Fq 'durable := prev.live, live := installed p' "$work/cut.log"
+echo 'caught a visible journal treated as durable before the final sync'

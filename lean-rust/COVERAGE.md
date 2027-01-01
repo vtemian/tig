@@ -799,6 +799,17 @@ version `survived` proves that its journal retains the earlier rows and
 that the files support a path to the current tip. This includes visible
 updates whose receipt was lost. `reloaded` uses the actual decoder.
 
+[BothHistories](BothHistories.lean) connects the two stored histories
+to actual modeled sessions starting with a recoverable version. Before
+the first directory sync the durable object set can exclude new files.
+After it, both journal choices use the full batch. A journal rename
+alone leaves the old live journal as the durable version. `retained`
+applies the path theorem to either choice and any surviving extra
+objects. `cli_stale_after` takes the reconstructed path and the finite
+family of the reopened version to the CLI refusal theorem for every
+edit or merge with a valid superseded ID, including failed input,
+attachment, read or diagnostic output under the attempted-read model.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
