@@ -908,6 +908,13 @@ the exact diagnostic. `Probe.Parsed` forgets the parser's error text.
 Both recover a backed object's value when the parser accepts its bytes.
 In particular a backed snapshot cannot fail at the root under these reads.
 
+[CatTrace.lean](CatTrace.lean) splits the actual `View.cat` script at
+each object lookup. Failed stages preserve the exact error, and both
+missing-key branches return without further reads. Every successful
+trace exhibits both path lookups and all three digest and parser
+checks. The walk and success lemmas allow a pending batch. Execution
+uses the empty batch and checks publication by name in the journal.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

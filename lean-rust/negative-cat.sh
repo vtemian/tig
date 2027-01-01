@@ -14,3 +14,13 @@ grep -Fq 'error: Type mismatch' "$work/errors"
 grep -Fxq '  answer = Except.ok (some raw)' "$work/errors"
 grep -Fxq '  answer = Except.ok none' "$work/errors"
 echo 'caught a present object reported as missing'
+
+# The leaf must be authenticated independently of the bucket.
+lean -DwarningAsError=true CatTrace.lean
+sed 's/some (address leaf)/some (address node)/' CatTrace.lean > "$work/BadCat.lean"
+grep -Fq 'items.lookup q = some (address node)' "$work/BadCat.lean"
+if (cd "$work" && lean BadCat.lean > cat.log 2>&1); then exit 1; fi
+grep -Fq 'error: invalid `▸` notation' "$work/cat.log"
+grep -Fq ' = some (address node)' "$work/cat.log"
+grep -Fq 'address leaf = ' "$work/cat.log"
+echo 'caught a bucket address used in place of its leaf'
