@@ -1035,6 +1035,15 @@ Successful attachment of a checked view yields replay with the real
 miss vector. Stable reads yield both parent families. A successful
 audit separately supplies physical object reads per published ID.
 
+[WireOpening.lean](WireOpening.lean) splits every completed
+`openView` run at the journal read. On a target failure the numeric
+prefix has never published that key. The failing target is in the
+journal and a closed tree with readable files rules out that error.
+An audit failure identifies the first rejected row after a passing
+prefix. A recoverable image with faithful file replies rules out any
+failed open. Successful runs give an exact trace and reconstruction
+without assuming stable reads or a caller-provided dictionary.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

@@ -36,3 +36,12 @@ grep -Fq 'error: Application type mismatch' "$work/hit.log"
 grep -Fxq '  List.lookup r.next idx = none' "$work/hit.log"
 grep -Fxq '  List.lookup r.next idx ≠ none' "$work/hit.log"
 echo 'caught a failed read attributed to an already cached target'
+
+# The failed target has no prior publication in the decoded prefix.
+lean -DwarningAsError=true WireOpening.lean
+sed 's/∧ key ∉ rs.map Entry.next/∧ key ∈ rs.map Entry.next/' WireOpening.lean > "$work/BadPrior.lean"
+grep -Fq '∧ key ∈ rs.map Entry.next' "$work/BadPrior.lean"
+if (cd "$work" && lean BadPrior.lean > prior.log 2>&1); then exit 1; fi
+grep -Fq 'absent : List.lookup r.next idx = none' "$work/prior.log"
+grep -Fxq '⊢ (a.index seed).id r.next ∈ List.map Entry.next (entries (a.index seed) bs)' "$work/prior.log"
+echo 'caught a failed target wrongly listed in the prior rows'
