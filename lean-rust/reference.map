@@ -51,7 +51,7 @@ Renaming | FileSessions.next_open Numbered.renamed Numbered.decision_exact Numbe
 Reopen | Ready.reopened reopened_noABA | Fresh reads and immutable history
 Reservation | Numbered.Grant.refusal Numbered.Grant.initial Numbered.Grant.backing Numbered.Grant.Prepared.append Numbered.Grant.staged Numbered.Trial.proposed Numbered.Trial.decision_exact Probe.reserved Probe.reuse keep_old Fresh.grows Ordinary.reserveFileErrors | Immutable reuse and collisions
 Restart | restart_recovery post_crash | Both crash selections
-Retention | patch_retains patch_readback | Untouched paths in changed buckets
+Retention | Probe.dirty_tags Probe.Saved.untouched Probe.Saved.retained Probe.retained patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
 Seals | Numbered.Dictionary.anchored Numbered.Dictionary.spelling Numbered.Dictionary.optional Numbered.Dictionary.sealed_row Numbered.Dictionary.rows_sealed Numbered.Dictionary.digests Numbered.Dictionary.published_seals decoded_rows Packed.compiled_seal | Seal bytes and replay
 Slots | Numbered.Slots.rescan Numbered.Slots.validated slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
@@ -59,5 +59,5 @@ Storage | Numbered.Graph.bucket Numbered.Graph.tree Numbered.Graph.accepted Numb
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
 Transactions | Probe.distribute Probe.split_any Probe.split_run Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
 TreeBatch | Numbered.Permit.built Numbered.Permit.patch Numbered.Permit.merge Numbered.Permit.genesis Numbered.Permit.branch Numbered.Trial.edit Numbered.Trial.merge Numbered.Trial.genesis Numbered.Trial.branch edit_effect edit_closed | Rebuilt tree
-TreeOrigin | edit_origin assembled | Parent and rebuilt tree
+TreeOrigin | Probe.maps Probe.inserted_edge Probe.Outputs.split Probe.Outputs.cons Probe.Outputs.erase Probe.Saved.assembled edit_origin assembled | Parent and rebuilt tree
 Visibility | visible_restart uncertain_visible | Visible version before final sync

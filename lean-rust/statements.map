@@ -86,3 +86,8 @@ Immutability | stored submitted | analogue | Probe.stored Probe.submitted | Exac
 Batch | start | analogue | Numbered.Grant.start | Empty prefix for the layered object index, retaining all prior bindings
 Batch | advance | analogue | Numbered.Grant.advance | Stable reservation with exact prior layout and finite name assignment
 Batch | patch-files | analogue | Numbered.Grant.patch_files Numbered.Grant.files | Actual stagePatch trace supplies the entire blob prefix, including duplicates
+TreeOrigin | maps | analogue | Probe.maps | Absent, empty and nonempty maps
+TreeOrigin | inserted | analogue | Probe.inserted_edge | Insertion preserves arbitrary edge predicates
+TreeOrigin | split | analogue | Probe.Outputs.split | Split off any nonempty generated output with its actual encoded address
+TreeOrigin | assembled | analogue | Probe.Saved.assembled | Lift old and emitted edge predicates to every successful tree fold
+Retention | retained | analogue | Probe.retained Probe.dirty_tags | Every nonempty output of a successful rebuild and save remains at its slot and in the sorted tree

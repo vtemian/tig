@@ -658,6 +658,14 @@ deletions skipped and repeated blobs still checked against each
 intermediate index. Later additions to the name table are allowed.
 The layout of each blob follows from decoding the reserved file.
 
+[Origins](Origins.lean) treats every nonempty dirty slot as an
+output whose address is computed from its entries. `dirty_tags`
+derives exactly the distinct sorted slot names from `rebuild`.
+`retained` proves that every such output survives the remaining
+updates and sorting, even for multiple changes in the same slot.
+`Saved.assembled` lifts an arbitrary edge property from the old tree
+and all emitted buckets to the final tree, including deletions.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

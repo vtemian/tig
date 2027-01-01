@@ -150,6 +150,7 @@ The proof of the complete read sequence must fail. Adding a byte to
 the produced snapshot must also fail the authorization readback proof.
 [negative-batch.sh](negative-batch.sh) gives a staged blob the bucket
 type. The proof of agreement with the actual decoder must fail.
+Doubling the ID of a retained bucket must break the tree proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

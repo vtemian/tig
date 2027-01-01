@@ -5,7 +5,7 @@ generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations Disk Seals Rebuilt Granted Receipts Slots Reserving Walking Production Prefixes)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations Disk Seals Rebuilt Granted Receipts Slots Reserving Walking Production Prefixes Origins)
 
 check_proofs() {
     local out=$1 m
@@ -114,6 +114,7 @@ import Reserving
 import Walking
 import Production
 import Prefixes
+import Origins
 #print axioms Tig.Probe.review
 #print axioms Tig.Probe.edit_trace
 #print axioms Tig.Probe.patch_trace
@@ -342,6 +343,16 @@ import Prefixes
 #print axioms Tig.Numbered.Grant.files
 #print axioms Tig.Numbered.Grant.registered
 #print axioms Tig.Numbered.Grant.patch_files
+#print axioms Tig.Probe.maps
+#print axioms Tig.Probe.inserted_edge
+#print axioms Tig.Probe.Outputs.split
+#print axioms Tig.Probe.Outputs.cons
+#print axioms Tig.Probe.Outputs.erase
+#print axioms Tig.Probe.Saved.assembled
+#print axioms Tig.Probe.dirty_tags
+#print axioms Tig.Probe.Saved.untouched
+#print axioms Tig.Probe.Saved.retained
+#print axioms Tig.Probe.retained
 #print axioms Tig.main_calls
 #print axioms Tig.Script.returned
 #print axioms Tig.Script.failed

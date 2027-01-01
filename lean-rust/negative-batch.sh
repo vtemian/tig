@@ -15,3 +15,14 @@ grep -Fq 'error: unsolved goals' "$work/blob.log"
 grep -Fxq 'decoded : a.decode x.raw = { kind := 1 }' "$work/blob.log"
 grep -Fxq '⊢ False' "$work/blob.log"
 echo 'caught a blob submitted as a bucket'
+
+# A retained edge must use the exact ID returned by its reservation.
+lean -DwarningAsError=true Origins.lean
+sed 's/tree.lookup tag = some id$/tree.lookup tag = some (id ++ id)/' \
+  Origins.lean > "$work/BadEdge.lean"
+grep -Fq 'tree.lookup tag = some (id ++ id)' "$work/BadEdge.lean"
+if (cd "$work" && lean BadEdge.lean > edge.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/edge.log"
+grep -Fq 'congrArg some (Numbered.Trial.proposed ran).left' "$work/edge.log"
+grep -Eq 'address \(bucket .+\) \+\+ address \(bucket .+\)' "$work/edge.log"
+echo 'caught a different ID for a retained bucket'
