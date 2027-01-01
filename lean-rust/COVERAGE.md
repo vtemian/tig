@@ -487,6 +487,20 @@ may fail to attach or deliver its answer. Theorems about bytes refer to
 the data submitted for output, without assuming that a failing write
 delivered all of it.
 
+## Numeric object graph
+
+[Logical](Logical.lean) checks the general numeric graph operations
+in [Graph.antt](../proofs/Graph.antt) using the staging rule from
+`Permit.row`. Keys, bodies and their calculated addresses are independent.
+A successful row requires matching addresses and a nonzero body.
+Every decoded child exists and satisfies the parent kind and slot
+requirements. These facts survive extension of the object map.
+A fresh scan and the predicate on occupied entries imply each other.
+An accepted batch preserves old bindings and cannot introduce a
+snapshot except at its declared tip. These statements quantify over
+codecs and batches. They do not assume that a filesystem operation
+completed or show that an arbitrary sequence of writes was accepted.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

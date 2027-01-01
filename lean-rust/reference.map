@@ -21,7 +21,7 @@ Extension | Runs.framed_prefix journal_projection Numbered.Dictionary.unique_tok
 Failures | Probe.Decoded.failure Probe.Children.first_failure Script.failed main_error recovery_failure Audit.failed_slots failed_build patch_stage merge_stage | Recovery and stable-read preparation errors
 Files | Fresh.grows keep_old Renames.installed_objects Numbered.Storage.occupied Numbered.Storage.stopped | Exact bytes of existing objects and interrupted renames
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
-Graph | Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff Numbered.Dictionary.Root.valid Numbered.Storage.root_row | Recovered graph and numeric shape and link checks
+Graph | Numbered.Graph.sound Numbered.Graph.scan Numbered.Graph.Object.lift Numbered.Graph.Object.test Numbered.Graph.extend Numbered.Graph.write_well Numbered.Graph.admissible Numbered.Graph.rescan Numbered.Graph.batch Numbered.Graph.previous Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff Numbered.Dictionary.Root.valid Numbered.Storage.root_row | Recovered graph and numeric shape and link checks
 Guarantee | root_contract Script.Issuances.argv Script.At.extend Script.At.executing Script.At.pending Script.At.transfer main_calls Script.returned Script.At.finished Script.At.prefix main_exit main_prefix main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
@@ -55,7 +55,7 @@ Retention | patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
 Seals | decoded_rows Packed.compiled_seal | Seal bytes and replay
 Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
-Storage | flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
+Storage | Numbered.Graph.bucket Numbered.Graph.tree Numbered.Graph.accepted Numbered.Graph.other flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
 Transactions | Probe.distribute Probe.split_any Probe.split_run Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
 TreeBatch | Numbered.Permit.built Numbered.Permit.patch Numbered.Permit.merge Numbered.Permit.genesis Numbered.Permit.branch Numbered.Trial.edit Numbered.Trial.merge Numbered.Trial.genesis Numbered.Trial.branch edit_effect edit_closed | Rebuilt tree
