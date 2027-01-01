@@ -33,6 +33,28 @@ digest of its contents. Related obligations are grouped by their role. A row is 
 specific Lean statements, with scope limits alongside them. It does not
 give each group a blanket verdict.
 
+[statements.map](statements.map) records individual comparisons. Run
+`python3 reference.py target/checked.log .. --remaining` to print all
+unresolved names. The checker reads indented and multiline public
+signatures in the pinned proof sources. It separates 431 direct
+statements from 193 wrappers whose type names a generated goal. This
+inventory excludes definitions, data declarations, module declarations,
+re-exports and private lemmas. The Rattle code and specifications are
+pinned as well as the proofs.
+
+* **Analogue** means a manual comparison found the corresponding
+  statement under the stated model. The two proof systems do not exchange
+  proof terms. This classification does not prove a translation.
+* **Partial** records a difference in conclusion, domain, assumptions
+  or direction that still needs attention.
+* **Open** is the default for every signature without an individual
+  record, even if a related Lean result appears in the module table.
+
+The checker rejects duplicate or unknown source names and links to
+Lean declarations missing from the checked axiom inventory. A deleted
+mapping reappears as open. Review the unresolved list as well as the
+exit status. A successful index check can have unresolved statements.
+
 | Reference modules | Checked Lean statements and limits |
 | --- | --- |
 | Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Root](Root.lean) connects the actual entry point to raw argv, exit and delivery. [Program](Program.lean) covers all four exit codes, conflicts and interrupted writes. [Progress](Progress.lean) covers partial transfers. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. [Diagnostic](Diagnostic.lean) proves unconditional silent success of `check-codec`. |

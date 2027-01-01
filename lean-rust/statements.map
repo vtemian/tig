@@ -1,0 +1,60 @@
+# Rattle module | public names | review | checked Lean names without Tig. | scope
+# A missing name is open. An analogue is a manual correspondence under the stated model.
+Graph | sound | analogue | Numbered.Graph.sound | Numeric codec and key to body mapping, including absent kind zero
+Graph | scan | analogue | Numbered.Graph.scan | Numeric codec and key to body mapping, including absent kind zero
+Graph | lift | analogue | Numbered.Graph.Object.lift | Numeric codec and key to body mapping, including absent kind zero
+Graph | extend | analogue | Numbered.Graph.extend | Numeric codec and key to body mapping, including absent kind zero
+Graph | write-well | analogue | Numbered.Graph.write_well | Numeric codec and key to body mapping, including absent kind zero
+Graph | admissible | analogue | Numbered.Graph.admissible | Numeric codec and key to body mapping, including absent kind zero
+Graph | rescan | analogue | Numbered.Graph.rescan | Numeric codec and key to body mapping, including absent kind zero
+Graph | batch | analogue | Numbered.Graph.batch | Numeric codec and key to body mapping, including absent kind zero
+Graph | previous | analogue | Numbered.Graph.previous | Numeric codec and key to body mapping, including absent kind zero
+Disk | start | analogue | Numbered.Disk.start | One decoder and seal function across all observed rows
+Disk | sound | analogue | Numbered.Disk.sound | One decoder and seal function across all observed rows
+Disk | restart | analogue | Numbered.Disk.restart | One decoder and seal function across all observed rows
+Disk | commit | analogue | Numbered.Disk.commit | One decoder and seal function across all observed rows
+Disk | head-seen | analogue | Numbered.Disk.head_seen | One decoder and seal function across all observed rows
+Disk | parents | analogue | Numbered.Disk.parents | One decoder and seal function across all observed rows
+Layers | included | analogue | Numbered.Layers.included | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | blank | analogue | Numbered.Layers.blank | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | blob-index | analogue | Numbered.Layers.blob_index | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | bucket-index | analogue | Numbered.Layers.bucket_index | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | keep-blobs | analogue | Numbered.Layers.keep_blobs | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | membership | analogue | Numbered.Layers.membership | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | keep-parts | analogue | Numbered.Layers.keep_parts | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Layers | indexed | analogue | Numbered.Layers.indexed | Arbitrary availability predicate, independently instantiated by Dictionary.available
+Authorize | detached | analogue | Numbered.Grant.detached | Faithfully prepared numeric observations, including identical physical reuse
+Authorize | gather | analogue | Numbered.Grant.gather | Faithfully prepared numeric observations, including identical physical reuse
+Authorize | proposal | analogue | Numbered.Grant.proposal | Faithfully prepared numeric observations, including identical physical reuse
+Authorize | transact | analogue | Numbered.Grant.transact | Faithfully prepared numeric observations, including identical physical reuse
+Journal | stale | analogue | Numbered.Log.stale | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | pinned | analogue | Numbered.Log.pinned | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | accepted | analogue | Numbered.Log.accepted | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | sealed | analogue | Numbered.Log.sealed | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | snapshot | analogue | Numbered.Log.snapshot | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | genesis | analogue | Numbered.Log.genesis | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | branch | analogue | Numbered.Log.branch | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | update | analogue | Numbered.Log.update | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | latest | analogue | Numbered.Log.projected | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | checked | analogue | Numbered.Log.checked | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | split | analogue | Numbered.Log.split_row | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | legal | analogue | Numbered.Log.legal | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | valid | analogue | Numbered.Log.valid | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | found | analogue | Numbered.Log.found | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | origin | analogue | Numbered.Log.origin | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | second | analogue | Numbered.Log.second | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | complete | analogue | Numbered.Log.complete | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | sequence | analogue | Numbered.Log.sequence | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Journal | append | analogue | Numbered.Log.append | Independent cursor and observations, related to Numbered.decision by Log.decision_eq
+Storage | bucket | analogue | Numbered.Graph.bucket | Same numeric staging rule and occupied key behavior
+Storage | tree | analogue | Numbered.Graph.tree | Same numeric staging rule and occupied key behavior
+Storage | accepted | analogue | Numbered.Graph.accepted | Same numeric staging rule and occupied key behavior
+Storage | lookup | analogue | Numbered.Storage.lookup | Same numeric staging rule and occupied key behavior
+Storage | preserves | analogue | Numbered.Storage.preserves | Same numeric staging rule and occupied key behavior
+Storage | other | analogue | Numbered.Graph.other | Same numeric staging rule and occupied key behavior
+Crash | keep | analogue | Numbered.Disk.keep | Atomic persistence outcomes, lost replies and a fixed object codec
+Crash | survived | analogue | Numbered.Disk.survived | Atomic persistence outcomes, lost replies and a fixed object codec
+Seals | rows-sealed | partial | Numbered.Dictionary.rows_sealed | All numbered rows have the correct digest, without a residual wire suffix judgment
+Seals | digests published | partial | Numbered.Dictionary.digests Numbered.Dictionary.published_seals | Actual open and admitted proposals with finite dictionary extension
+Guarantee | checked | partial | root_contract main_wiring | Source IO clauses only, missing the compiler-generated panic guarantee
+Lib | reconstructed-index cli-recover | partial | Numbered.Dictionary.rebuilt Numbered.Dictionary.cli_recover | Logical disk and exact replies under stable reads, no full cache trace yet
