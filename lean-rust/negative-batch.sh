@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export LEAN_PATH="$(realpath "${TIG_LEAN_OUT:-target/native}")"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+# Misclassify a freshly staged blob as a bucket.
+lean -DwarningAsError=true Prefixes.lean
+sed 's/Permit.Layout := ⟨raw,1,0,\[\]⟩/Permit.Layout := ⟨raw,2,0,[]⟩/' \
+  Prefixes.lean > "$work/BadBlob.lean"
+grep -Fq 'Permit.Layout := ⟨raw,2,0,[]⟩' "$work/BadBlob.lean"
+if (cd "$work" && lean BadBlob.lean > blob.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/blob.log"
+grep -Fxq 'decoded : a.decode x.raw = { kind := 1 }' "$work/blob.log"
+grep -Fxq '⊢ False' "$work/blob.log"
+echo 'caught a blob submitted as a bucket'

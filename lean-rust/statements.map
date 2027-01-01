@@ -83,3 +83,6 @@ Immutability | prefetch children | analogue | Probe.Prefetched.walk Probe.Childr
 Immutability | blobs buckets | analogue | Probe.series Probe.Saved.stage | Actual blob series and bucket fold keep the overlay fresh, including erasures
 Immutability | edit | analogue | Probe.EditTrace.built Probe.Built.edit | Successful edits produce the encoded snapshot before the authorization read
 Immutability | stored submitted | analogue | Probe.stored Probe.submitted | Exact target bytes for every stable image and completed object rename trace
+Batch | start | analogue | Numbered.Grant.start | Empty prefix for the layered object index, retaining all prior bindings
+Batch | advance | analogue | Numbered.Grant.advance | Stable reservation with exact prior layout and finite name assignment
+Batch | patch-files | analogue | Numbered.Grant.patch_files Numbered.Grant.files | Actual stagePatch trace supplies the entire blob prefix, including duplicates

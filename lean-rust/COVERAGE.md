@@ -650,6 +650,14 @@ authenticated target even in the presence of possible digest collisions.
 The completed object rename trace gives the exact overlay. This result
 alone says nothing about whether the journal rename succeeds.
 
+[Prefixes](Prefixes.lean) connects the individual reservations to
+`stagePatch`. A prefix records the pending file list, backing, live
+blobs, preservation of earlier bindings and the prepared candidate
+list. `patch_files` derives it in call order for any patch, with
+deletions skipped and repeated blobs still checked against each
+intermediate index. Later additions to the name table are allowed.
+The layout of each blob follows from decoding the reserved file.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

@@ -79,6 +79,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-argv.sh
 ./lean-rust/negative-graph.sh
 ./lean-rust/negative-walk.sh
+./lean-rust/negative-batch.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
@@ -147,6 +148,8 @@ with zero must break the proof that the reservation binds its key.
 [negative-walk.sh](negative-walk.sh) shifts the descriptor for close.
 The proof of the complete read sequence must fail. Adding a byte to
 the produced snapshot must also fail the authorization readback proof.
+[negative-batch.sh](negative-batch.sh) gives a staged blob the bucket
+type. The proof of agreement with the actual decoder must fail.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
