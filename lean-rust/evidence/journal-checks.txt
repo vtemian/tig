@@ -20,6 +20,8 @@ Transfer proofs   02cab0c37c7134bf4aeeebbcf8bcd0ed54ed2ad6
 Transfer tree     7b6a70c44615b5330938abdc0dd7d03cfe8b98eb
 Patch proofs      019eb87e7e2d1592c8f9ff9d08eb030490aa8163
 Patch tree        0238e1d7ecd2c3fd9e41c8935b2190e11a393307
+Candidate proofs  d6cb7fd8afe673412297bf09de5923686a27c3ab
+Candidate tree    cdb69e1da6ce546a95f299f77b48a6f2eed880b8
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -78,6 +80,13 @@ for a duplicate followed by invalid bytes, an invalid earlier member and
 a stale expected ID.
 index checked for 62 reference modules and 205 linked statements
 axiom lists checked for 341 Lean declarations
+cand83 compiled Candidates at 358850263247a84b91935e17de43d840df45de87
+(tree c988a0529138de1b4a6bf8186e467898550f51c0). tree87 compiled
+TreeTrials. Both checked warnings as errors against unchanged imports.
+negative-input.sh caught the inverted reuse token and inverted rule
+for staging empty buckets, as well as both prior input controls.
+index checked for 62 reference modules and 220 linked statements
+axiom lists checked for 356 Lean declarations
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -90,7 +99,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-231913320c48f985231303d8e346d8cb0a03f8afdc241933879ff79da44cbffa  journal-source.sha256
+3fbd2cb0d083277b78bd013b58fc34172991eaad1e09d0b27f2d22d50fcb2d06  journal-source.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  journal-c.sha256
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
 9eae497b436e7d82279a10ffd4187f6df7ff3a87d49fb44b67287842501657e0  inputs.sha256
