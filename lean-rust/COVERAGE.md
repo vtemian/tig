@@ -1455,6 +1455,13 @@ assumption. The branch proof extracts publication from the actual
 replay. Genesis compares bytes with the staged empty snapshot, and an
 edit retains the ordered pair of parents.
 
+[ActualFrame.lean](ActualFrame.lean) connects the batch authorized by
+the planner to the replayed entries and the observed target. The
+extension retains the previous tokens, uses the new seal and decodes
+to the old rows followed by the proposed row. Canonical encoding gives
+equality with the bytes written by the installer. Those same bytes
+continue a history when the file image honors the installation.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

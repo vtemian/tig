@@ -61,3 +61,13 @@ grep -Fq 'error: Application type mismatch' "$work/parents.log"
 grep -Fq 'GraphEdit.Pair (Renames.image f ops) p.row.next id other' "$work/parents.log"
 grep -Fq 'GraphEdit.Pair (Renames.image f ops) p.row.next other id' "$work/parents.log"
 echo 'caught reversed parents in the installed snapshot'
+
+lean -DwarningAsError=true ActualFrame.lean
+sed 's/) batch = 1 ∧/) batch = 3 ∧/' ActualFrame.lean > "$work/BadFrame.lean"
+grep -Fq '(token i p.guardID) batch = 3' "$work/BadFrame.lean"
+if (cd "$work" && lean BadFrame.lean > frame.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/frame.log"
+grep -Fq 'Permit.authorize (entries (a.index seed)' "$work/frame.log"
+grep -Fxq '    1' "$work/frame.log"
+grep -Fxq '    3' "$work/frame.log"
+echo 'caught a rejected guard in the written journal witness'
