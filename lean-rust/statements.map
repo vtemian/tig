@@ -121,3 +121,5 @@ Durability | retained | partial | Writing.retained post_crash | Either journal r
 Reopen | installed | analogue | Admitted.installs | Admitted installation over closed history yields decodable grounded history with a closed object graph
 Reopen | extras | analogue | Recoverable.grow | Preserving immutable files preserves the validity of the journal
 Reopen | continued | analogue | recoverable_cuts restart_recovery | Valid versions remain recoverable after later publications, interrupted writes and restart choices
+Parents | locate | analogue | Continuity.locate | A publication absent from the remainder has an assigned token appearing in the numeric rows of the covered prefix
+Parents | family | analogue | Continuity.family Continuity.rows Continuity.complete | Audited observed rows yield finite ancestry for both parents, instantiated by each successfully opened journal

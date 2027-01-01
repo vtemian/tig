@@ -82,6 +82,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-batch.sh
 ./lean-rust/negative-images.sh
 ./lean-rust/negative-sync.sh
+./lean-rust/negative-history.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
@@ -166,6 +167,8 @@ Looking up the expected field in place of a branch target must also fail.
 This must break the proof that the receipt agrees with its result.
 Reporting a persistence failure as a conflict must fail the CLI proof.
 Returning the old ID must also break the durable receipt proof.
+[negative-history.sh](negative-history.sh) assigns the first parent
+token to the second parent. This must break the ancestry proof.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

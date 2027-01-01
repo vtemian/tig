@@ -762,6 +762,14 @@ calls, assuming bounded successful write counts for the failure case.
 The storage conclusions of `acknowledgement` also apply before the
 output attempt. A failed last sync alone gives no such durability.
 
+[Families](Families.lean) gives each published snapshot a finite
+derivation including both parents. It uses actual dictionary lookups,
+authenticated bytes and the numeric audit. If a target appeared before
+the current row, the proof follows the older occurrence. This covers
+a branch that reuses a snapshot without recording its parents as CAS
+inputs. `complete` supplies these hypotheses from a successful open,
+including the observed fields of every target.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
