@@ -1344,6 +1344,13 @@ lookup. On a taken name an unavailable target can still fail first.
 If the target is readable the CLI must reject with status 3 and no
 installation. The negative control substitutes status 1.
 
+[BranchReplay.lean](BranchReplay.lean) splits the actual branch CLI at
+attach, close, delivery and replay. A second creator can number keys
+differently and target any previously published ID. Reading the exact
+journal produced by the winning extension gives a taken name. A closed
+image with available target reads then forces a conflict. The negative
+control requires the second creator to succeed.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

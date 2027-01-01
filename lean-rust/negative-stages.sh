@@ -58,3 +58,12 @@ if (cd "$work" && lean BadBranch.lean > branch.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/branch.log"
 grep -Fxq '  status "conflict" = 1' "$work/branch.log"
 echo 'caught a branch conflict with ordinary failure status'
+
+lean -DwarningAsError=true BranchReplay.lean
+sed 's/exit "conflict" 3/exit "conflict" 0/' BranchReplay.lean > "$work/BadReplay.lean"
+grep -Fq 'exit "conflict" 0' "$work/BadReplay.lean"
+if (cd "$work" && lean BadReplay.lean > replay.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/replay.log"
+grep -Fq 'Rejected answer u exit "conflict" 3' "$work/replay.log"
+grep -Fq 'Rejected answer u exit "conflict" 0' "$work/replay.log"
+echo 'caught success substituted for a rejected second creator'
