@@ -56,3 +56,41 @@ d52427dd0b13ae8ac4937c7dc4f7c827876dffa915fe230ab2ccc23500ea5756  objects.sha256
 4bea8734eae313eda4bbc6c15ff36a84d4a388d67e76c4d18b119b5a1486b5a8  tig-linux-arm64
 ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  tig-linux-x86_64
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  rattle-linux-x86_64
+
+Bastion x86-64, checks42, 2027-01-01 11:37:36 to 11:38:05 UTC
+AMD Ryzen 5 3600, Linux 6.8.0-60-generic, one CPU quota on CPUs 4 and 5,
+5 GiB RAM limit, no swap, nice 19 and idle I/O. Both pinned binaries ran
+the reference Makefile test and test-sync-errors. The window completed
+with exit 0. Selected lines from the diagnostic log follow.
+58dc5adb8a3e97648da40fda1d185e50f43dc9376386bb3e379967999ae00ab5  checks42.out
+checking rattle
+fsync-1 checked
+fsync-2 checked
+fsync-3 checked
+fsync-4 checked
+fsync-5 checked
+fsync-6 checked
+close-4 checked
+renameat-1 checked
+renameat-2 checked
+renameat-3 checked
+renameat-4 checked
+checking lean
+fsync-1 checked
+fsync-2 checked
+fsync-3 checked
+fsync-4 checked
+fsync-5 checked
+fsync-6 checked
+close-12 checked
+renameat-1 checked
+renameat-2 checked
+renameat-3 checked
+renameat-4 checked
+argv[0], 30000 words and invalid final UTF-8 checked
+sha256 checked 58 messages
+lost receipt, stale retry, guarded merge x42 -> rattle d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+lost receipt, stale retry, guarded merge rattle -> x42 d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+equal status, stdout, stderr and repository bytes 36 cases
+mixed CAS 100 writers, 1 receipt, 99 conflicts
+native checks passed
