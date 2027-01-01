@@ -1420,6 +1420,14 @@ also pass the permission check. The order theorem identifies the output
 line and both successful directory syncs. An outstanding request has no
 observed reply.
 
+[PatchDecision.lean](PatchDecision.lean) checks that the current head
+passes both the byte and token comparisons. Only a parsed patch can
+start staging. Every successful reservation appears in the ordered blob
+list, including reuses. The proof follows the resulting edit through a
+pending request or a return and ties a successful transaction result to
+the combined permission check and sync replies. Output delivery to the
+user is a separate step.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

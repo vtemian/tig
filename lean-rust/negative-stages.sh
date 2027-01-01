@@ -77,3 +77,13 @@ grep -Fq 'OrderedInstall.receipt last' "$work/edit.log"
 grep -Fq 'bytes = idLine p.row.next ∧ ∃ sync' "$work/edit.log"
 grep -Fq 'bytes = idLine p.row.expected ∧ ∃ sync' "$work/edit.log"
 echo 'caught the old ID used as an edit receipt'
+
+lean -DwarningAsError=true PatchDecision.lean
+sed 's/xs.map Trial.raw = Trial.blobs edits ∧ Probe.Stage/xs.map Trial.raw = [] ∧ Probe.Stage/' \
+  PatchDecision.lean > "$work/BadPatch.lean"
+grep -Fq 'xs.map Trial.raw = [] ∧ Probe.Stage' "$work/BadPatch.lean"
+if (cd "$work" && lean BadPatch.lean > patch.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/patch.log"
+grep -Fxq '  List.map Trial.raw xs = Trial.blobs edits' "$work/patch.log"
+grep -Fxq '  List.map Trial.raw xs = []' "$work/patch.log"
+echo 'caught a patch omitting all blob reservations'
