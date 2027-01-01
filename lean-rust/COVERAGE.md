@@ -835,6 +835,15 @@ before checking a slot. The proofs use Lean's ordering and validity
 checks. There is no separate correspondence theorem relating the entire
 Rattle byte comparison and UTF-8 predicate to Lean's string library.
 
+[LogCodec.lean](LogCodec.lean) starts with byte alphabets for names, IDs
+and slots. For an accepted journal, it identifies the exact prefix up to
+the footer and proves that every suffix decodable from its seal is also
+accepted after that prefix. One more syntactically valid row gives a new
+reusable prefix and a matching footer. The packed reader after the actual
+packed append returns the extended rows, canonical bytes and last seal.
+These statements concern framing and authentication. They do not require
+the publication to pass the separate CAS and parent checks.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

@@ -85,6 +85,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-history.sh
 ./lean-rust/negative-keys.sh
 ./lean-rust/negative-count.sh
+./lean-rust/negative-footer.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
@@ -169,6 +170,8 @@ Looking up the expected field in place of a branch target must also fail.
 This must break the proof that the receipt agrees with its result.
 Reporting a persistence failure as a conflict must fail the CLI proof.
 Returning the old ID must also break the durable receipt proof.
+[negative-footer.sh](negative-footer.sh) assumes the old seal can be used
+after appending a row. This must break the proof for the next suffix.
 [negative-count.sh](negative-count.sh) skips an increment after an accepted
 pair. The decoded root length must no longer follow from the slot count.
 [negative-keys.sh](negative-keys.sh) shifts one candidate key by one.

@@ -149,3 +149,11 @@ RoundTrip | bucket-roundtrip bucket-slot | analogue | RoundTrip.bucket_roundtrip
 RoundTrip | bucket-exact snapshot-exact | analogue | RoundTrip.bucket_exact RoundTrip.ordered_snapshot RoundTrip.snapshot_exact | Successful decoding of bounded encodings forces original values and ordering
 Rejection | truncated unordered | analogue | RoundTrip.truncated RoundTrip.unordered | Reject singleton prefixes and two unordered pairs before checking the incoming slot, under the Lean string order
 Rejection | trailing missing-first | analogue | trailing missing_first short_strings | Reject a trailing zero on a singleton root and a nonempty second parent without a first
+LogCodec | id-text slot-text name-text | analogue | LogCodec.alphabet LogCodec.hex_text LogCodec.name_text | Raw accepted byte alphabets imply a string with the original UTF-8 bytes and bounded framing
+LogCodec | address-id | analogue | address_valid | Every digest renders as a valid lowercase ID of length 64
+LogCodec | piece | analogue | LogCodec.piece | An accepted text field consumes a nonempty prefix reusable with any suffix
+LogCodec | cases same-self | analogue | LogCodec.options LogCodec.same_self | Elimination of optional values into propositions and reflexivity on bytes
+LogCodec | initial | analogue | LogCodec.initial | The header accepts any continuation from the empty seal with sufficient parser budget
+LogCodec | anchored-log | analogue | LogCodec.anchored | Successful parsing implies nonempty history and exact footer with the computed last seal
+LogCodec | recognized decoded | analogue | LogCodec.advance LogCodec.extend LogCodec.recognized | Valid rows derive reusable prefixes and verification of each stamp, before transaction audit
+LogCodec | appended | analogue | LogCodec.appended LogCodec.packed Packed.append_exact | Arbitrary reusable prefix and valid next row decode with a new final seal, also instantiated on the packed appender
