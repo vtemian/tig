@@ -1077,6 +1077,13 @@ and recovery errors. The status survives a failed diagnostic write.
 After opening, a cat request for an unpublished ID consumes no object
 exchanges. Its error and attempted diagnostic are fixed.
 
+[ManifestTrace.lean](ManifestTrace.lean) extracts each completed
+bucket and blob check from `View.entries` before flattening and
+sorting. A failed manifest preserves its exact prefix and failed
+call. It cannot arise for a published, backed and readable tree.
+Merge input failures retain the preceding manifests in order and
+force the ordinary diagnostic.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
