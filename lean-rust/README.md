@@ -77,6 +77,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-log.sh
 ./lean-rust/negative-root.sh
 ./lean-rust/negative-input.sh
+./lean-rust/negative-stages.sh
 ./lean-rust/negative-duplicate.sh
 ./lean-rust/negative-numbered.sh
 make -j1 TIG_KERNEL="$bin" TIG_RUNNER= ENGINES=tig \
@@ -117,7 +118,11 @@ invocation detect the substituted success status. A separate mutation
 substitutes a fabricated successful reply for the one returned by the
 interpreter. The proof of request order must reject it.
 [negative-input.sh](negative-input.sh) replaces ENOENT with EACCES in
-the rule for proving an object absent. The insertion proof must fail.
+the rule for proving an object absent. It also checks a failed write,
+object reuse, empty buckets, root IDs, sequence numbers, digest errors
+and path routing. [negative-stages.sh](negative-stages.sh) puts the
+bucket reservation before its child checks. Both the single-step and
+ordered trace proofs must reject the change.
 [negative-duplicate.sh](negative-duplicate.sh) reverses the membership
 test for a repeated key. The CLI cases check malformed input on either
 side of a duplicate, a stale ID and the unchanged store after each error.

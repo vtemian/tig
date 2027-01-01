@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# A nonempty bucket must check every referenced blob before reservation.
+set -euo pipefail
+cd "$(dirname "$0")"
+export LEAN_PATH="$(realpath "${TIG_LEAN_OUT:-target/native}")"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+lean -DwarningAsError=true Saved.lean
+sed 's/checks ++ (calls ++ tail)/calls ++ (checks ++ tail)/' Saved.lean > "$work/BadSaved.lean"
+grep -Fq 'calls ++ (checks ++ tail)' "$work/BadSaved.lean"
+if (cd "$work" && lean BadSaved.lean > saved.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/saved.log"
+grep -Fq '(check_blobs read)' "$work/saved.log"
+grep -Fq 'Trial.Inside dir b (checks ++ (calls ++ tail))' "$work/saved.log"
+grep -Fq 'Trial.Inside dir b (calls ++ (checks ++ tail))' "$work/saved.log"
+echo 'caught reservation reordered before blob validation'

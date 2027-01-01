@@ -227,7 +227,15 @@ the cache contains exactly one entry per distinct bucket ID reached by
 a requested path. Absent slots and cache hits make no requests.
 `failed_input` finds the exact cache, path, ID and file calls where
 fetching stopped. The fetched bytes may still fail authentication at
-rebuild time. The later bucket staging calls are outside this prefix.
+rebuild time.
+
+[Saved](Saved.lean) tracks the evolving tree and overlay through
+each bucket, including deletion without a request. `failed_blob`
+identifies the first failed put and its exact successful prefix.
+`failed_bucket` distinguishes a broken child from a failed reservation
+after all blobs passed. `failed_prefix` numbers the earlier candidates
+under dictionary extension, including any reuses. `refused` distinguishes
+failed reads, wrong digests and collisions without assuming stable files.
 
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the
