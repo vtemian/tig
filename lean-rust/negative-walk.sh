@@ -25,3 +25,12 @@ grep -Fq 'error: Application type mismatch' "$work/bytes.log"
 grep -Fxq '  overlay f b key = some (0 :: encoded)' "$work/bytes.log"
 grep -Fxq '  overlay f b key = some encoded' "$work/bytes.log"
 echo 'caught a changed byte sequence at authorization'
+
+lean -DwarningAsError=true ObjectWalk.lean
+sed 's/] ⟨.close,f.value,\[\]⟩/] ⟨.close,dir,[]⟩/' ObjectWalk.lean > "$work/BadClose.lean"
+grep -Fq '] ⟨.close,dir,[]⟩' "$work/BadClose.lean"
+if (cd "$work" && lean BadClose.lean > active.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/active.log"
+grep -Fq 'Loading.close good' "$work/active.log"
+grep -Fq 'op := Op.close, fd := f.value' "$work/active.log"
+echo 'caught closing the directory instead of the active object'

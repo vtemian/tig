@@ -1145,6 +1145,16 @@ path. This is a property of `rebuild` outputs. Arbitrary invalid
 numeric tags are handled separately in `SlotErrors`. The negative
 control moves newly checked candidates before the previous batch.
 
+[ObjectWalk.lean](ObjectWalk.lean) strengthens the walk used for
+listing and audit. At an actual pending request it separates completed
+object probes from the active open, read or close, including the
+validated 64-character ID and the descriptor returned by that open.
+A hypothetical continuation in the free script identifies the pending
+request without asserting future host replies. For a returning read it
+also specifies every interior primitive cut and the accumulated bytes.
+This last clause assumes a returning transfer. The negative control
+uses the directory descriptor at close.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
