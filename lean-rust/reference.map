@@ -30,7 +30,7 @@ InputIo | Transfer.Runs.terminal Transfer.consumed Probe.read_object Probe.Probe
 Invariants | Patch.Spec.member_duplicate Patch.Spec.repeated_iff Patch.Spec.duplicate_iff Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | listing_closed edit_closed Numbered.Dictionary.Source.read Numbered.Dictionary.Branch.valid Numbered.Dictionary.Leaf.valid | Stable numeric reads and per-layer link checks
-Lib | refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas
+Lib | Patch.Spec.invalid_plan Patch.Spec.invalid_trace Patch.Spec.invalid_delivery refinement post_crash stored_conflict visible_restart | Selected end-to-end statements, not all auxiliary lemmas
 Links | edit_origin merge_origin | Authenticated links and proposed parents
 LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
 Namespace | utf8_injective names_consistent Numbered.Dictionary.initial_seeded Numbered.Dictionary.bounded Numbered.Dictionary.assigned Numbered.Dictionary.index Numbered.Dictionary.opened Numbered.Dictionary.Named.assigned | Covered symbols at successful open and recovery
@@ -57,7 +57,7 @@ Seals | decoded_rows Packed.compiled_seal | Seal bytes and replay
 Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
 Storage | flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
-Transactions | Command.finished Prepared.certified | Real proposal and output trace
+Transactions | Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
 TreeBatch | edit_effect edit_closed | Rebuilt tree
 TreeOrigin | edit_origin assembled | Parent and rebuilt tree
 Visibility | visible_restart uncertain_visible | Visible version before final sync

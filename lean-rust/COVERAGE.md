@@ -245,6 +245,14 @@ itself needs no colon or value. A malformed earlier member stops this
 derivation. The proof uses the executable token decoder and its current
 fuel, so it does not independently establish the full JSON grammar.
 
+[Preflight](Preflight.lean) connects a patch parser error to a
+completed open of the current view. An invalid expected ID takes
+priority, then a stale head, then the parser error. `invalid_delivery`
+rules out any extra planner or installation requests after this open
+and identifies the exact status and bytes attempted on stderr, even
+if the write fails. A failed open can still take priority. The proof
+does not require another read or assume that a subsequent read agrees.
+
 ## Failure and conflict
 
 For any returning trace of `program`, `program_conflict` proves that status
