@@ -873,6 +873,17 @@ and becomes certified only after the inner blob loop completes. The
 witnesses require no stable file map. Stability is used separately to
 conclude that the observed bytes coexist on disk.
 
+[PathEffects.lean](PathEffects.lean) connects a normalized ordered map
+to `setPath`, `applyChanges` and the slot lists from `rebuild`. In Lean
+an insertion can temporarily precede smaller keys. The proof establishes
+unique keys throughout and strict order after normalization, and proves
+that normalization preserves each lookup. This is where the comparison
+uses a sorted map in place of the intermediate list. Selecting a slot
+preserves the last operation at every path in it. The CLI rejects
+duplicate patch keys. The repeated-key results concern effects after
+successful internal application, without claiming identical error
+behavior for invalid sequences before grouping.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

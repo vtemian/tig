@@ -86,6 +86,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-keys.sh
 ./lean-rust/negative-count.sh
 ./lean-rust/negative-scan.sh
+./lean-rust/negative-paths.sh
 ./lean-rust/negative-footer.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
@@ -175,6 +176,8 @@ Returning the old ID must also break the durable receipt proof.
 after appending a row. This must break the proof for the next suffix.
 [negative-scan.sh](negative-scan.sh) changes the object required by a
 successful scan. The proof of historical graph closure must fail.
+[negative-paths.sh](negative-paths.sh) selects the first operation on
+a path. Both deletion and reinsertion must expose the error.
 [negative-count.sh](negative-count.sh) skips an increment after an accepted
 pair. The decoded root length must no longer follow from the slot count.
 [negative-keys.sh](negative-keys.sh) shifts one candidate key by one.

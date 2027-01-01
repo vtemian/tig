@@ -170,3 +170,10 @@ Reachable | keep-blob keep-bucket keep-snapshot preserved | analogue | Scan.keep
 Reachable | last append branch initialized | analogue | Scan.last Scan.append Scan.branch Scan.initialized | Publication fold with an arbitrary seed, closure after append, reuse of a published target in an extension and creation from stored genesis
 Recovery | roots-walk | analogue | Scan.roots_walk | The processed prefix of any root fold consumes whole descriptor exchanges
 Recovery | complete | analogue | Scan.Within.split Scan.Within.decoded Scan.loop Scan.blobs Scan.buckets Scan.roots Scan.complete Scan.audit | The actual successful scan witnesses every target through both cache levels, without a prior file map or stable reads
+Recovery | equal-bytes | analogue | PathEffects.equal_bytes | Truth of byte-list equality implies equality
+Recovery | before-all lookup-covered | analogue | PathEffects.before_all PathEffects.lookup_covered | Transitivity of key order and retrieval of membership-indexed facts for any successful lookup
+Recovery | sorted-alter sorted-put | analogue | PathEffects.change_eq PathEffects.distinct PathEffects.sorted_alter PathEffects.sorted_put | The normalized map after optional replacement or deletion is strictly ordered, including arbitrary value types
+PathEffects | one-edit applied | analogue | PathEffects.normalize PathEffects.one_edit PathEffects.applied set_effect all_effects | Sorted normalized outputs preserve every lookup and the last successful operation at each path, including repeated internal keys
+PathEffects | selected | analogue | PathEffects.selected | Distinct edit keys suffice to express the effect with a forward lookup
+PathEffects | routing | analogue | PathEffects.routing PathEffects.routed | Rebuilding orders the affected slot list and the selected sublist preserves each path's last operation
+Assembly | value-at | analogue | PathEffects.value_at | Both successful application and the failure fallback give the last path effect
