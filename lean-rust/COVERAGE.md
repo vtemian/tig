@@ -1388,6 +1388,12 @@ scalar fallback and emits the same UTF-8. A failed escape at the start
 of a member key returns the JSON diagnostic. Increasing the supplementary
 plane offset by one breaks the scalar bound.
 
+[BlockBudget.lean](BlockBudget.lean) tracks the byte-wise fold at
+each block cursor. Advancing the actual packed block reader by 64
+preserves the unpadded message result, strictly shortens the suffix
+and needs one less iteration. A zero budget forces an empty suffix.
+The control substitutes a 65-byte advance.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

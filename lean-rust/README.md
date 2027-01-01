@@ -87,6 +87,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-history.sh
 ./lean-rust/negative-keys.sh
 ./lean-rust/negative-count.sh
+./lean-rust/negative-compress.sh
 ./lean-rust/negative-scan.sh
 ./lean-rust/negative-paths.sh
 ./lean-rust/negative-query.sh
@@ -197,6 +198,8 @@ Returning empty bytes for a missing key must break both absence cases.
 read. The theorem for successful path observations must fail.
 [negative-count.sh](negative-count.sh) skips an increment after an accepted
 pair. The decoded root length must no longer follow from the slot count.
+[negative-compress.sh](negative-compress.sh) advances the digest cursor
+one byte too far. The available input must no longer justify the step.
 [negative-keys.sh](negative-keys.sh) shifts one candidate key by one.
 Both the trial induction and the snapshot conclusion must fail.
 [negative-history.sh](negative-history.sh) assigns the first parent
