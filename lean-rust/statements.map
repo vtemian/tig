@@ -344,3 +344,4 @@ Dispatch | cli-dispatch-io-returns-in-Cat cli-dispatch-io-returns-in-List | anal
 Lib | cli-cat | analogue | Existing.cat Lookup.Looked.success Contents.observed | Observed journal, published ID, exact root, bucket and blob with readback on every stable image and delivery of the payload
 Lib | cli-list | analogue | Existing.list Listing.Manifest.exact | Manifest and published ID from the same execution with exact JSON and pointwise lookup on stable images
 Lib | readback | analogue | Existing.readback Contents.retained | Immutable value including absence across extensions, matching every successful stable cat at that snapshot
+OutputIo | store-impl-Store-check-io-returns | analogue | Numbered.ReviewFields.checked Numbered.ReviewFields.numbered Probe.review | Actual target read and token growth through both stamps and the guard, with numeric decision on any covered replay and permitted batch

@@ -23,3 +23,12 @@ if (cd "$work" && lean BadSubmission.lean > submit.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/submit.log"
 grep -Fxq '  [] ≠ []' "$work/submit.log"
 echo 'caught a required extra request after guard mismatch'
+
+lean -DwarningAsError=true ReviewFields.lean
+sed 's/e.seq = rs.length + 1/e.seq = rs.length + 2/' ReviewFields.lean > "$work/BadFrame.lean"
+grep -Fq 'e.seq = rs.length + 2' "$work/BadFrame.lean"
+if (cd "$work" && lean BadFrame.lean > frame.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/frame.log"
+grep -Fq 'rs.length + 2' "$work/frame.log"
+grep -Fq 'congrArg Nat.succ (Permit.frame seed prev).left' "$work/frame.log"
+echo 'caught a skipped sequence number before the decision'

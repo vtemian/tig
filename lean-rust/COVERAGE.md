@@ -1316,6 +1316,13 @@ close and exact stdout. Under stable reads it identifies the same file
 or listing on every compatible image. Treating a successful cat as an
 absent key contradicts the retained file contents.
 
+[ReviewFields.lean](ReviewFields.lean) checks low-level token allocation
+for arbitrary starting tables and supplied stamps. At a decoded target
+on the CLI path it also ties the numbered decision to the executable
+check for any seeded table covering the replay, nonempty optional guard
+and permitted candidates. Rejection needs no hypothesis about opening
+a new image. A skipped sequence number breaks both checks.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
