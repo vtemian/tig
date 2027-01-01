@@ -36,3 +36,14 @@ grep -Fxq 'case false' "$work/trial.log"
 grep -Fxq 'case true' "$work/trial.log"
 grep -Fq 'ok : Ran dir x' "$work/trial.log"
 echo 'caught inversion of reuse and insertion for a staged candidate'
+
+# Stage an empty bucket and omit a nonempty one in the trace contract.
+lean -DwarningAsError=true TreeTrials.lean
+sed 's/if p.2.isEmpty then none else some/if !p.2.isEmpty then none else some/' \
+    TreeTrials.lean > "$work/BadTree.lean"
+grep -Fq 'if !p.2.isEmpty then none else some' "$work/BadTree.lean"
+if (cd "$work" && lean BadTree.lean > tree.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/tree.log"
+grep -Fq 'empty : items = []' "$work/tree.log"
+grep -Fq 'more [bucket items]' "$work/tree.log"
+echo 'caught inversion of empty bucket staging'

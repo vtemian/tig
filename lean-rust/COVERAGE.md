@@ -182,6 +182,16 @@ stage results using the candidate tokens in `Proposed`. This step
 covers addresses and reuse. It does not check the edges or the
 final authorization of a complete candidate list.
 
+[TreeTrials](TreeTrials.lean) derives the ordered staging calls for
+each successful writer. Patches contribute blobs first. Edits and
+merges stage the nonempty changed buckets and then the root. Genesis
+stages only an empty snapshot. A branch stages nothing. Non-staging
+reads can occur between attempts, so the concatenated staging requests
+form an ordered sublist. `Inside.numbered` derives the address numbers
+of the actual bytes under every subsequent dictionary extension.
+Filtering out precisely the reused objects and reversing the remaining
+pairs recovers the additions to the batch before sorting.
+
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the
 numeric installations over any retained subset. Even repeated entries

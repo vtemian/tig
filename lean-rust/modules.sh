@@ -5,7 +5,7 @@ generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials)
 
 check_proofs() {
     local out=$1 m
@@ -91,6 +91,16 @@ import Terminal
 import Duplicate
 import Preflight
 import Candidates
+import TreeTrials
+#print axioms Tig.Numbered.Trial.Series.batch
+#print axioms Tig.Numbered.Trial.Inside.numbered
+#print axioms Tig.Numbered.Trial.bucket_step
+#print axioms Tig.Numbered.Trial.bucket_fold
+#print axioms Tig.Numbered.Trial.edit
+#print axioms Tig.Numbered.Trial.patch
+#print axioms Tig.Numbered.Trial.merge
+#print axioms Tig.Numbered.Trial.genesis
+#print axioms Tig.Numbered.Trial.branch
 #print axioms Tig.Probe.split_run
 #print axioms Tig.Numbered.Trial.proposed
 #print axioms Tig.Numbered.Trial.decision_exact
