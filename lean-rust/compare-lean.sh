@@ -10,13 +10,14 @@ cd "$(dirname "$0")/.."
 test "$(uname -sm)" = "Linux x86_64"
 test -d "${TMPDIR:?use a private directory on local disk}"
 test -x bin/lean && test -x bin/rattle
-case "${TIG_PAIR:-direct}" in
+case "${TIG_PAIR:-journal}" in
     original) lean_sha=cce9a669741a22e807681712712a11597e61d37695847c0229eeb7e133685600 ;;
     packed) lean_sha=3a72b26388dde2e6fa9d9b0ab2946e7e9d5dbbb908e2c97a26c57eb13547b5e8 ;;
     release) lean_sha=b42c857783dc8329c62b5f67a7ed8fc9c926a00db46be91896f88bb5b5ed6e19 ;;
     lto) lean_sha=3a6583a805d39458208bc8e14df0a80c7ba891530d012c11395ca393e0ded7ec ;;
     direct) lean_sha=317337569d681dc1792fa9ba1051afcb8ee698091a7f8cb4696ee52bc4c251a1 ;;
-    *) echo 'choose TIG_PAIR=original, packed, release, lto or direct' >&2; exit 2 ;;
+    journal) lean_sha=ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce ;;
+    *) echo 'choose TIG_PAIR=original, packed, release, lto, direct or journal' >&2; exit 2 ;;
 esac
 sha256sum -c - <<PINS
 32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  bin/rattle
