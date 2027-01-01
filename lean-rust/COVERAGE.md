@@ -125,6 +125,16 @@ path. `Root.valid` uses each child's decoded kind and slot to prove
 the numeric shape and link checks at every layer. The order and
 multiplicity of child keys are preserved by mapping the actual entries.
 
+[Storage](Storage.lean) assigns injective positive body tokens to
+arbitrary bytes, independently of the address space. `decision_exact`
+compares Rattle's three numeric staging outcomes with `Probe.inspect`
+of the actual `Tig.stage` on any file image and batch. Unequal bytes
+cannot be reused even if they have the same digest. `installed`
+relates the numeric installation to the new overlay at every named
+address. `root_row` includes the numeric link checks when the proposed
+bytes are present at a closed root. A mutation that accepts a collision
+as reuse breaks the decision proof.
+
 The projection constructs well-framed rows with the computed seal,
 sequence, previous cursor, snapshot kind and actual tree width. Wire
 rejection is checked separately. The dictionary models lookup by its
@@ -291,7 +301,9 @@ indexes. The outer trace groups a transfer into one request with
 a separate finite sequence of replies for short I/O and interrupts.
 The dictionary covers recovered rows and reachable object IDs.
 The numbered shape and link proofs apply to those recovered objects.
-Projected installation steps and generated call obligations remain open. In particular, Rattle's
+Staging is projected one operation at a time. The full sequence of
+numeric database updates across publications and the generated call
+obligations remain open. In particular, Rattle's
 `Guarantee.checked` identifies the compiler-generated root claim,
 including its panic clause. `main_checked` is a source theorem about
 successful returns of the IO action, including nonzero CLI statuses.

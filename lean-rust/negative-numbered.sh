@@ -39,3 +39,12 @@ if (cd "$work" && lean BadEdge.lean > edge.log 2>&1); then exit 1; fi
 grep -Fq 'error: unsolved goals' "$work/edge.log"
 grep -Fq '⊢ False' "$work/edge.log"
 echo 'caught the inverted child slot comparison in Root.valid'
+
+# A collision must not be reported as a successful reuse.
+lean -DwarningAsError=true Storage.lean
+sed 's/else if old == proposed then 1 else 0/else if old == proposed then 1 else 1/' Storage.lean > "$work/BadStorage.lean"
+grep -Fq 'old == proposed then 1 else 1' "$work/BadStorage.lean"
+if (cd "$work" && lean BadStorage.lean > storage.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/storage.log"
+grep -Fq 'eq : ¬old = raw' "$work/storage.log"
+echo 'caught false reuse of unequal object bytes in decision_exact'
