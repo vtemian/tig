@@ -26,3 +26,14 @@ grep -Fxq '  Path f next s.second' "$work/path.log"
 grep -Fxq '  Path f next s.first' "$work/path.log"
 grep -Fxq '  tip = s.first' "$work/path.log"
 echo 'caught a second parent substituted in the stale ID proof'
+
+# A fresh process computes the tip from journal bytes alone.
+lean -DwarningAsError=true WireHistory.lean
+sed 's/if r.name == ref then some r.next/if r.name == ref then some r.expected/' \
+  WireHistory.lean > "$work/BadTip.lean"
+grep -Fq 'if r.name == ref then some r.expected' "$work/BadTip.lean"
+if (cd "$work" && lean BadTip.lean > tip.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `rfl` failed' "$work/tip.log"
+grep -Fq 'then some p.fst.expected' "$work/tip.log"
+grep -Fq 'then some (bindEvent p).next' "$work/tip.log"
+echo 'caught a restart selecting the CAS input as tip'

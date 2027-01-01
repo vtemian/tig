@@ -780,6 +780,16 @@ an arbitrary finite family in a closed image. `passed` rules out a
 return to the expected ID in an extending store, including the empty
 expected ID of a creation. Neither argument assumes collision freedom.
 
+[WireHistory](WireHistory.lean) treats restart using only journal
+bytes and the proposed snapshot observations. Each visible update
+replaces a successfully decoded version. It supplies its own numeric
+audit, finite dictionary and recomputed seals. `update` derives those
+facts from admission. No dictionary needs to survive a restart.
+`survived` and `reloaded` prove chronological prefix retention and
+a descendant at the current ref for any further such updates and any
+successful decode of the final bytes. This result alone retains no
+file image. The separate disk path proof requires stored objects.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

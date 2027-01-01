@@ -170,6 +170,7 @@ Returning the old ID must also break the durable receipt proof.
 [negative-history.sh](negative-history.sh) assigns the first parent
 token to the second parent. This must break the ancestry proof.
 Using the second parent in the proof about stale IDs must also fail.
+Selecting the expected ID as the reloaded tip must break head lookup.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.
