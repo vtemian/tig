@@ -90,6 +90,8 @@ Writer coverage   587f4355ef3e973c24ce7857d874bc6de55cfa11
 Writer tree       15ce1b0e6949eb7faf382879d334a649537ba51f
 Durability proof  a79054af10cf6da89b6ba82305a6b11f45970f6e
 Durability tree   f8ddcf9ba9012730e2256bd2247520118144b952
+Reopen and init   bff636184259d0be4796cac862429eaf2b87321a
+Reopen tree       933f0e1919275ef86c1a6be96ffdc7a97e4fa359
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -639,6 +641,21 @@ index checked for 62 reference modules and 1287 linked statements
 axiom lists checked for 1422 Lean declarations
 direct signatures 431 (analogue 413, partial 2, open 16)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  query573    7249830e50bf0af83b4a667d9e36752486c27943
+  read576     df4787d51c41514aebd6cfaf0c69dcdbfe232d34
+  decide579   b56bbf41c39e764a8b6539a164c8e03bb1eb39c3
+  init582     933f0e1919275ef86c1a6be96ffdc7a97e4fa359
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. init582 regenerated
+the full dependency report. The others extended stale571 incrementally.
+negative-power.sh detected a log reduced to one ID and an incorrect
+diagnostic for a missing key. negative-preflight.sh detected a stale
+conflict claimed for the new ID and a refusal used to record genesis.
+index checked for 62 reference modules and 1306 linked statements
+axiom lists checked for 1441 Lean declarations
+direct signatures 431 (analogue 421, partial 2, open 8)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -651,7 +668,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-823957344aa7e011deb8914b1d1d4e332f4901e195bb84bee79d607f9696be67  journal-source.sha256
+7a1d17b4eedc81f42ad753562c3b5dc8a4d80242dba2aeccbcdedc04da5b7dc3  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
