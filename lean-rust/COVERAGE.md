@@ -1337,6 +1337,13 @@ to the receipt and final sync. The private initializer in the reference
 also takes explicit initial state. The CLI starts it empty. The negative
 control removes the ID line from the successful response.
 
+[BranchDecision.lean](BranchDecision.lean) ties the empty-batch branch
+decision to the same replay dictionary and wire history. The cursor is
+positive by successful journal decoding. A malformed name aborts before
+lookup. On a taken name an unavailable target can still fail first.
+If the target is readable the CLI must reject with status 3 and no
+installation. The negative control substitutes status 1.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

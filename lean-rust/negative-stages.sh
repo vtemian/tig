@@ -50,3 +50,11 @@ grep -Fq 'error: Application type mismatch' "$work/genesis.log"
 grep -Fxq '  bytes = idLine row.next' "$work/genesis.log"
 grep -Fxq '  bytes = []' "$work/genesis.log"
 echo 'caught a missing genesis receipt'
+
+lean -DwarningAsError=true BranchDecision.lean
+sed 's/"conflict" 3/"conflict" 1/g' BranchDecision.lean > "$work/BadBranch.lean"
+grep -Fq 'exit "conflict" 1' "$work/BadBranch.lean"
+if (cd "$work" && lean BadBranch.lean > branch.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/branch.log"
+grep -Fxq '  status "conflict" = 1' "$work/branch.log"
+echo 'caught a branch conflict with ordinary failure status'
