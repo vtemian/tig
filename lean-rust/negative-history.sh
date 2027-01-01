@@ -70,3 +70,13 @@ grep -Fq 'error: unsolved goals' "$work/stamp.log"
 grep -Fq 's.stamp == s.stamp' "$work/stamp.log"
 grep -Fq 's.stamp == s.calculated' "$work/stamp.log"
 echo 'caught a stored stamp substituted for the computed digest'
+
+# Two readers cannot match the second parent against the first.
+lean -DwarningAsError=true Correspondence.lean
+sed 's/⟨_,second,snd⟩/⟨_,second,fst⟩/' Correspondence.lean > "$work/BadPair.lean"
+grep -Fq '⟨_,second,fst⟩' "$work/BadPair.lean"
+if (cd "$work" && lean BadPair.lean > pair.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/pair.log"
+grep -Fxq '  b.lookup (utf8 u.first) = some s.first' "$work/pair.log"
+grep -Fxq '  b.lookup (utf8 u.second) = some s.second' "$work/pair.log"
+echo 'caught a different parent used by the second reader'

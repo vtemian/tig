@@ -948,6 +948,15 @@ transfer every comparison in `decision`, including the guard and both
 stored and recomputed seals. Updating the cursor and all name and ID
 queries uses only four fields. The audit step uses all eleven.
 
+[Correspondence.lean](Correspondence.lean) aligns chronological wire
+events with newest-first rows. Two independent assignments agree on
+the cursor and every co-named head and publication query. Agreement
+on audit also needs observations of the same snapshot files. Once
+a backed replay passes, all backed replays of the same events on
+extensions of the store pass. `actual` and `replay` specialize the
+result to the numbered entries of decoded rows, computing each event
+digest from the previous seal and the three command fields.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

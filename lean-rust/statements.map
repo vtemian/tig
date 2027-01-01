@@ -203,3 +203,7 @@ Extension | unique-token | analogue | Numbered.Dictionary.unique_token | A faith
 Renaming | start | analogue | Numbered.Renaming.start | Two independently seeded finite dictionaries agree on the empty journal
 Renaming | views | analogue | Numbered.Renaming.Same.compare Numbered.Renaming.views | Lookup and cursor observations transfer using just name, target, sequence and stamp
 Renaming | advance | analogue | Numbered.Renaming.decide_same Numbered.Renaming.advance | Agreement transfers across full paired entries even on rejected rows and corresponding nonzero guards
+Correspondence | complete | analogue | Numbered.Correspondence.align Numbered.Correspondence.complete | From every consumed prefix and the exact preceding seal to aligned newest-first events and entries
+Correspondence | paired | analogue | Numbered.Correspondence.paired | The same bytes back the two targets on one disk, including both parent lookups and width
+Correspondence | matching renamed | analogue | Numbered.Correspondence.matching Numbered.Correspondence.renamed | Cursor and head queries agree on arbitrary alignments, audit additionally requires observed targets
+Correspondence | preserve admits | analogue | Numbered.Correspondence.preserve Numbered.Correspondence.admits Numbered.Correspondence.actual Numbered.Correspondence.replay | Successful audit transfers to any later aligned and backed replay under a new dictionary
