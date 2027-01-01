@@ -733,6 +733,15 @@ empty snapshot. For a branch the proposed ID must already be in the
 old journal and therefore bound by the layered index. No candidate
 rows are needed. This concerns authorization before the install calls.
 
+[Recording](Recording.lean) splits installation traces into a failed
+step up to and including journal rename, or the successful visible
+prefix followed by the exact directory sync exchange. This distinction
+requires no disk model. A failed last sync reports uncertainty. A
+successful one returns the proposed ID. All installation errors use
+status one even when writing stderr fails. Lean checks object names
+before installation. For a partial last step, `last_sync` inspects
+the exchange without waiting for a return to the caller.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

@@ -4,7 +4,7 @@ Ancestry | parents_earlier base_exact base_refused | Both parents, unique maxima
 Assembly | rebuilt_slots rebuilt_last assembled | Repeated internal keys
 Attach | Script.issued Script.single_issued Script.At.issued access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
 Authorize | Numbered.Grant.detached Numbered.Grant.allowed Numbered.Grant.gather Numbered.Grant.authorize_eq Numbered.Grant.proposal Numbered.Grant.transact Numbered.Grant.from_planner Numbered.Permit.checked Numbered.Permit.planner Numbered.Permit.wrong_root Numbered.Permit.allowed Numbered.Permit.rows Numbered.Permit.passed Prepared.certified Ready.admitted | Numeric acceptance, root mismatch and publication from an opened or blank view
-Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
+Barriers | Recording.last_sync Recording.complete Recording.acknowledged visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
 Batch | Numbered.Grant.start Numbered.Grant.advance Numbered.Grant.matches_blob Numbered.Grant.files Numbered.Grant.registered Numbered.Grant.patch_files Probe.refused Probe.failed_blob Numbered.Trial.Series.batch Numbered.Trial.patch Numbered.Trial.Series.all Numbered.Trial.staged staged_values patch_ready | Patch preparation
 BatchKeys | Numbered.Trial.Inside.numbered Numbered.Trial.tagged rebuilt_last rebuilt_values | Last value for each path
 BucketBatch | Numbered.Grant.bucket_info Numbered.Grant.file_edges Numbered.Grant.matches_part Numbered.Grant.staged_slots Probe.saved Probe.broken Probe.failed_bucket Probe.Saved.attempts Probe.failed_prefix Numbered.Trial.bucket_step Numbered.Trial.bucket_fold fold_effect fold_closed | Folded bucket writes
@@ -44,7 +44,7 @@ Query | dispatch_cat cat_bytes listing_closed | Listing and cat over stable read
 Reachable | Ready.recover recoverable_cuts | Prior graph closure under installation
 Readability | Probe.real_audit_iff failed_audit | Complete stable reads
 Realize | Numbered.Dictionary.Source.realize Numbered.Dictionary.Source.object Numbered.Dictionary.Leaf.indexed Numbered.Dictionary.Branch.indexed Numbered.Dictionary.Root.indexed listing_closed edit_closed Numbered.Dictionary.recovered_graph Numbered.Dictionary.Source.read Numbered.Dictionary.Leaf.info Numbered.Dictionary.Branch.info Numbered.Dictionary.Root.info | Decoded object kinds, slot and ordered children
-Record | Ready.row_valid Renames.installed_objects Numbered.Storage.receipt | Row identity and object publication in rename order
+Record | Step.persisted Finished.persisted Ready.row_valid Renames.installed_objects Numbered.Storage.receipt | Row identity and object publication in rename order
 Recovery | recovery_failure recover_latest restart_recovery | Failure edge, exact recovered names and restart
 Rejection | truncated trailing unordered missing_first | Stated malformed encodings
 Renaming | FileSessions.next_open Numbered.renamed Numbered.decision_exact Numbered.verdict Numbered.parentage_exact | Faithful natural-number assignments on typed snapshots
@@ -60,4 +60,4 @@ ThreeWay | merge_queries merge_readback merge_compared | Successful and conflict
 Transactions | Numbered.Grant.genesis Numbered.Grant.branch Numbered.Grant.planner Numbered.Grant.Certified.within Numbered.Grant.layouts Numbered.Grant.evidence Numbered.Grant.Evidence.initial Numbered.Grant.digest_bound Numbered.Grant.Prepared.bounded Numbered.Grant.witness Numbered.Grant.Witness.within Probe.distribute Probe.split_any Probe.split_run Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
 TreeBatch | Numbered.Grant.inherited Numbered.Grant.matches_tip Numbered.Grant.read_root Numbered.Grant.root_bytes Numbered.Grant.combine Numbered.Grant.edit Numbered.Permit.built Numbered.Permit.patch Numbered.Permit.merge Numbered.Permit.genesis Numbered.Permit.branch Numbered.Trial.edit Numbered.Trial.merge Numbered.Trial.genesis Numbered.Trial.branch edit_effect edit_closed | Rebuilt tree
 TreeOrigin | Probe.maps Probe.inserted_edge Probe.Outputs.split Probe.Outputs.cons Probe.Outputs.erase Probe.Saved.assembled edit_origin assembled | Parent and rebuilt tree
-Visibility | visible_restart uncertain_visible | Visible version before final sync
+Visibility | Recording.boundary Recording.finished Recording.recorded visible_restart uncertain_visible | Visible version before final sync

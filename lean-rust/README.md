@@ -81,6 +81,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-walk.sh
 ./lean-rust/negative-batch.sh
 ./lean-rust/negative-images.sh
+./lean-rust/negative-sync.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
@@ -161,6 +162,8 @@ Swapping the snapshot parents must break the target observation proof.
 Incrementing a candidate key must break its dictionary lookup proof.
 Removing the blob staging calls must break the edit trace proof.
 Looking up the expected field in place of a branch target must also fail.
+[negative-sync.sh](negative-sync.sh) reverses the final sync test.
+This must break the proof that the receipt agrees with its result.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

@@ -108,3 +108,7 @@ Preparation | projected combine | analogue | Numbered.Grant.Tracks.project Numbe
 Lib | applied-edit | partial | Numbered.Grant.applied_edit Numbered.Grant.patch Numbered.Grant.merge | Exact checked disk transition for admitted successful edits under stable reads and bounds, without the complete installed call trace
 Transactions | branching | partial | Numbered.Grant.branch Numbered.Grant.planner | Successful branch binds the target in the old index with an empty batch before installation
 Transactions | creating | partial | Numbered.Grant.genesis Numbered.Grant.planner | Successful init stages the exact empty snapshot and derives disk authorization before installation
+Record | persisted | analogue | Step.persisted Finished.persisted | Every installation error reports status one and the exact diagnostic line even if stderr fails
+Visibility | finished recorded | analogue | Recording.boundary Recording.finished Recording.recorded | Exact unsuccessful step before journal rename or a final directory sync whose result determines the answer
+Barriers | last-sync | analogue | Recording.last_sync | A successful reply on the partial final step is exactly the directory sync exchange with errno zero
+Barriers | acknowledged | analogue | Recording.acknowledged Recording.complete | The receipt depends on the proposal ID and successful final sync
