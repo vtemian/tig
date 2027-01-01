@@ -227,3 +227,5 @@ Lib | edit-check | analogue | Numbered.WireCheck.edit_check | A matching old ID 
 Lib | branch-check | analogue | Numbered.WireCheck.branch_check | On a checked nonempty history the numeric result for a framed branch depends exactly on name occupancy and prior target publication
 Extension | fresh | analogue | Numbered.WireFrame.fresh Numbered.WireFrame.OpenPrefix.forward Numbered.WireFrame.OpenPrefix.tips | Any seeded dictionary admits the initial magic header with empty audit and no prior seal
 Lib | open-prefix | analogue | Numbered.WireFrame.open_prefix Numbered.WireFrame.actual | From the parsed journal and checked replay including the separate footer to the exact prefix, alignment and all future name lookups
+Extension | extend | analogue | Numbered.WireFrame.extend Numbered.WireFrame.prepared | Valid ref and expected spelling, numbered authorization and target trace yield exact extended prefix, replay, tips, inspected bytes and parent binding
+Lib | genesis-decoded genesis-read | analogue | Numbered.WireFrame.genesis_decoded Numbered.WireFrame.genesis_read | Empty snapshot round trip and forced empty decode for any initial authorized target read

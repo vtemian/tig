@@ -45,3 +45,13 @@ grep -Fq 'error: Application type mismatch' "$work/targets.log"
 grep -Fxq '  r.expected ≠ 0' "$work/targets.log"
 grep -Fxq '  r.next = r.expected' "$work/targets.log"
 echo 'caught coverage using CAS inputs in place of targets'
+
+# The first parent is the replaced tip, even on a two-parent merge.
+lean -DwarningAsError=true WireExtension.lean
+sed 's/→ s.first = row.expected/→ s.second = row.expected/' WireExtension.lean > "$work/BadParent.lean"
+grep -Fq '→ s.second = row.expected' "$work/BadParent.lean"
+if (cd "$work" && lean BadParent.lean > parent.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/parent.log"
+grep -Fxq '  utf8 s.first = (event row stamp).expected' "$work/parent.log"
+grep -Fxq '  utf8 s.second = utf8 row.expected' "$work/parent.log"
+echo 'caught second parent substituted for the replaced tip'

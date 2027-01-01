@@ -1006,6 +1006,14 @@ journal the observed seal must agree with the decoded footer.
 of any query after dictionary growth. Its recovery witness includes
 every target, with duplicates retained when branches share a snapshot.
 
+[WireExtension.lean](WireExtension.lean) proves that the approved
+numeric row extends this prefix. The new seal, the footer read back,
+every resulting tip and the target sequence refer to that row. The
+first parent matches a nonempty CAS input. `prepared` takes the real
+`prepare` trace and the same fields as `Permit.checked`. The initial
+read must decode to empty parents and tree without assuming hash
+injectivity. These results concern the assembled bytes before I/O.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
