@@ -1372,6 +1372,14 @@ directions. The raw slot and width helpers model the Rattle shortcuts.
 They refine the typed entry check for ASCII predecessors and the full
 tree decoder. The Lean runtime uses the full decoder.
 
+[Utf8Inverse.lean](Utf8Inverse.lean) proves that each scalar returned
+by the library decoder consumes exactly its canonical UTF-8 sequence.
+[Utf8Loop.lean](Utf8Loop.lean) applies that result inside both private
+library loops. Together with the encoding direction, they characterize
+success and failure on all byte lists. A fabricated trailing NUL fails
+the proof. The linked implementation of the Lean primitives remains
+trusted.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

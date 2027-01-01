@@ -36,3 +36,11 @@ grep -Fq 'error: Tactic `rfl` failed' "$work/reader.log"
 grep -Fxq '  "truncated field"' "$work/reader.log"
 grep -Fxq '  "invalid UTF-8"' "$work/reader.log"
 echo 'caught swapped framing and UTF-8 diagnostics'
+
+lean -DwarningAsError=true Utf8Inverse.lean
+sed 's/utf8 s = xs/utf8 s = xs ++ [0]/g' Utf8Inverse.lean > "$work/BadUTF8.lean"
+grep -Fq 'string? xs = some s ↔ utf8 s = xs ++ [0]' "$work/BadUTF8.lean"
+if (cd "$work" && lean BadUTF8.lean > utf8.log 2>&1); then exit 1; fi
+grep -Fq 'error:' "$work/utf8.log"
+grep -Fq 'utf8 s = xs ++ [0]' "$work/utf8.log"
+echo 'caught a fabricated trailing NUL in decoded UTF-8'
