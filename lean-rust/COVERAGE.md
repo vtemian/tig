@@ -610,7 +610,8 @@ of writes from an authorized batch. `transact` also requires the
 target observation and digest to agree. `authorize_eq` connects this
 decision to `Permit.authorize` when the marker agrees with the rows.
 The correspondence of each candidate to the decoding table is a
-premise here. The planner theorem alone does not supply that premise.
+premise here. The later `Grant.planner` supplies this premise for a
+successful publication plan.
 
 [Receipts](Receipts.lean) follows [Crash.antt](../proofs/Crash.antt).
 In the atomic model, a step without publication cannot issue a
@@ -721,6 +722,16 @@ history, bounded overlay and stable reads it derives the prepared
 objects, layout checks, token sequence and target binding. The same
 dictionary extension witnesses the entire batch. The caller still
 supplies admission. The result concerns the plan before installation.
+
+[WritersApplied](WritersApplied.lean) removes admission as an input for
+all four publication paths. `Grant.planner` starts with the actual
+successful command plan, consistent reads, closed history on successful
+open and the size bound on the resulting overlay. It derives admission,
+an ordered witness for every reservation, the prepared rows and the
+numeric disk transition. For genesis it uses the reservation of the
+empty snapshot. For a branch the proposed ID must already be in the
+old journal and therefore bound by the layered index. No candidate
+rows are needed. This concerns authorization before the install calls.
 
 ## Limits of the comparison
 

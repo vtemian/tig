@@ -106,3 +106,5 @@ Projection | observed | analogue | Numbered.Grant.observed | Checked snapshot an
 Lib | applied | analogue | Numbered.Grant.applied | For admitted proposals, derive the numeric disk transition from prepared rows, target binding and authorization
 Preparation | projected combine | analogue | Numbered.Grant.Tracks.project Numbered.Grant.Tracks.combine Numbered.Grant.projected | Prefix and suffix of ordered keys preserved in every extending dictionary, including the actual prepared list
 Lib | applied-edit | partial | Numbered.Grant.applied_edit Numbered.Grant.patch Numbered.Grant.merge | Exact checked disk transition for admitted successful edits under stable reads and bounds, without the complete installed call trace
+Transactions | branching | partial | Numbered.Grant.branch Numbered.Grant.planner | Successful branch binds the target in the old index with an empty batch before installation
+Transactions | creating | partial | Numbered.Grant.genesis Numbered.Grant.planner | Successful init stages the exact empty snapshot and derives disk authorization before installation

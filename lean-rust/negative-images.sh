@@ -43,3 +43,14 @@ if (cd "$work" && lean BadTrace.lean > trace.log 2>&1); then exit 1; fi
 grep -Fq 'error: Type mismatch' "$work/trace.log"
 grep -Fxq '  (List.flatMap Trial.calls xs ++ List.flatMap Trial.calls ys).Sublist t' "$work/trace.log"
 echo 'caught missing blob staging calls'
+
+# The referenced branch target must be an entry in the prior log.
+lean -DwarningAsError=true WritersApplied.lean
+sed 's/c.code p.row.next ∈/c.code p.row.expected ∈/' \
+  WritersApplied.lean > "$work/BadBranch.lean"
+grep -Fq 'c.code p.row.expected ∈' "$work/BadBranch.lean"
+if (cd "$work" && lean BadBranch.lean > branch.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/branch.log"
+grep -Fxq '  (e.next == p.row.next) = true' "$work/branch.log"
+grep -Fxq '  (e.next == p.row.expected) = true' "$work/branch.log"
+echo 'caught a branch lookup using the expected field'
