@@ -91,3 +91,13 @@ grep -Fq 'error: Application type mismatch' "$work/cut.log"
 grep -Fq '(transact dir (Writing.submit (prepare v pending row g))).Partial t' "$work/cut.log"
 grep -Fxq '  submitted h' "$work/cut.log"
 echo 'caught a pending call dropping the observed prefix'
+
+lean -DwarningAsError=true DispatchEffects.lean
+sed 's/Readback final other q right/Readback final id q right/' \
+  DispatchEffects.lean > "$work/BadRight.lean"
+grep -Fq 'Readback final id q right' "$work/BadRight.lean"
+if (cd "$work" && lean BadRight.lean > right.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/right.log"
+grep -Fxq '  TreeBacked final other' "$work/right.log"
+grep -Fxq '  TreeBacked final id' "$work/right.log"
+echo 'caught the merge reading its right operand from the left snapshot'

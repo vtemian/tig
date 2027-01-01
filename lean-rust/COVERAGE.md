@@ -1478,6 +1478,14 @@ all failures. The patch and merge callers supply the actual batch
 permission, the staged blobs or manifest reads, and the same changed
 paths and ordered parents as the authorized edit.
 
+[DispatchEffects.lean](DispatchEffects.lean) connects writer selection
+to the incoming journal and to replay under stable reads. A visible
+patch fixes the bytes at every path. A visible merge fixes the selected
+base, both inputs and the resolved bytes. The readback statements
+quantify over future successful `cat` invocations with stable reads in
+extensions of the installed image. This result needs neither a successful
+last sync nor a delivered receipt.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
