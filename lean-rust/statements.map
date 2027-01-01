@@ -74,7 +74,7 @@ Files | inspect | analogue | Probe.Stable.inspect | Actual authenticated read, i
 Files | reserve | analogue | Probe.Stable.reserve | A successful stage extends the fresh overlay and stores exactly the requested bytes
 Files | installed | analogue | Renames.installed_objects | Exact overlay for successful replacements in the explicit rename model
 Files | partial | analogue | Renames.partial_objects | Whole-file prefix of the ordered batch and remainder shorter than one replacement
-Access | decoded-walk | analogue | Probe.Decoded.walk | Every decode consumes zero or one complete lookup even on failure
+Access | decoded-walk forget explained-walk | analogue | Probe.Parsed.walk Probe.Decoded.forget Probe.Decoded.walk | Every decode consumes zero or one complete lookup even on failure
 Access | target-walk root-walk child-walk searched-walk cat-walk | partial | Probe.walk Probe.walking | All actual probe executions and their cuts, without an inversion of each abstract relation
 Preparation | proposed-walk | analogue | Probe.walk Probe.Probed.walk Probe.reserved | Every stage, including a rejected one, has a complete read trace
 Immutability | unchanged then-stage | analogue | Probe.Stage.unchanged Probe.Stage.then_stage | Freshness and preservation under arbitrary composition with stable reads
@@ -184,3 +184,5 @@ Query | loaded | analogue | Query.loaded | A successfully decoded prior bucket i
 Query | by-id remembered | analogue | Query.by_id Query.remembered | Exact authenticated lookup at the snapshot digest, stable under file extensions including absence
 Assembly | steps | analogue | BuiltValues.steps Probe.Saved.outputs | Consume each saved output through the actual builder, return earlier output witnesses and preserve conditional path reads through replacement and deletion
 Assembly | assembled | analogue | BuiltValues.matching BuiltValues.completed BuiltValues.unique BuiltValues.assembled | Every old and final lookup agrees with the last applicable edit for an extending store with backed inputs, saved outputs and linked trees
+Readability | within | analogue | Probe.Available.within | Restrict availability to a subtrace between two complete walks
+Readability | decoded explained readable-root | analogue | Probe.Parsed.available Probe.Decoded.available Probe.readable_root | An available valid object determines the value even after erasing parser diagnostics

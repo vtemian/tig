@@ -900,6 +900,14 @@ Given linked trees and the stated storage conditions, both queries
 succeed and the final one gives the last applicable change or the
 original value if there is no such change.
 
+[Available.lean](Available.lean) requires successful reads of existing
+valid object names inside a walk. Absent names are unconstrained.
+It derives this condition from complete reads and reconstructs physical
+file access even for failed uncached probes. `Probe.Decoded` preserves
+the exact diagnostic. `Probe.Parsed` forgets the parser's error text.
+Both recover a backed object's value when the parser accepts its bytes.
+In particular a backed snapshot cannot fail at the root under these reads.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
