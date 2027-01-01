@@ -22,3 +22,20 @@ grep -Fq 'error: Tactic `rewrite` failed' "$work/schedule.log"
 grep -Fq 'i + 16 - 8' "$work/schedule.log"
 grep -Fq 'i + 9' "$work/schedule.log"
 echo 'caught a schedule lookup one word too early'
+
+# Keep Digest and its vector checks unchanged. The separate table must
+# agree with the executable even when only the reference side changes.
+lean -DwarningAsError=true CompressionReplay.lean
+cp CompressionReplay.lean "$work/"
+sed 's/1116352408,/1116352409,/' Schedule.lean > "$work/Schedule.lean"
+grep -Fq '1116352409,' "$work/Schedule.lean"
+(
+  cd "$work"
+  export LEAN_PATH="$PWD:$LEAN_PATH"
+  lean -DwarningAsError=true -o Schedule.olean Schedule.lean
+  if lean CompressionReplay.lean > replay.log 2>&1; then exit 1; fi
+  grep -Fq 'error: Tactic `decide` proved that the proposition' replay.log
+  grep -Fxq '  get constants 0 = 1116352408' replay.log
+  grep -Fxq 'is false' replay.log
+)
+echo 'caught a mismatched first round constant'

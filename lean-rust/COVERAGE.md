@@ -59,7 +59,7 @@ exit status. A successful index check can have unresolved statements.
 | --- | --- |
 | Guarantee, Dispatch, Diagnostic, InputIo, OutputIo, Attach | [Root](Root.lean) connects the actual entry point to raw argv, exit and delivery. [Program](Program.lean) covers all four exit codes, conflicts and interrupted writes. [Progress](Progress.lean) covers partial transfers. [Commands](Commands.lean) gives both directions of CLI dispatch. [Access](Access.lean) traces every access failure. [Delivery](Delivery.lean) includes lost output. [Diagnostic](Diagnostic.lean) proves unconditional silent success of `check-codec`. |
 | Failures, Record | [Cause](Cause.lean) derives the cause of status 3. [Usage](Usage.lean) distinguishes invalid commands from operational errors. [Attempt](Attempt.lean) separates a failed open, read or close from a successful probe. See [Failure and conflict](#failure-and-conflict). |
-| Hash, Invariants, Slots | `blocks_stream`, `SHA.aligned`, `SHA.streaming`, `SHA.width`, `address_length`, `slot_prefix` give the block/byte relation, alignment, widths and key prefix. The SHA constants and compression equations are reviewed and tested against external vectors. No formal FIPS equivalence or collision-resistance claim. |
+| Hash, Invariants, Slots | `blocks_stream`, `SHA.aligned`, `SHA.streaming`, `SHA.width`, `address_length`, `slot_prefix` give the block/byte relation, alignment, widths and key prefix. `SHA.Schedule.executable` checks the straight-line block against the indexed loops and all decimal constants. External vectors also test the digest. No formal FIPS equivalence or collision-resistance claim. |
 | RoundTrip, Rejection, LogCodec, Seals | [Canonical](Canonical.lean), [CanonicalObjects](CanonicalObjects.lean) and [CanonicalLog](CanonicalLog.lean) reconstruct accepted bytes. [Rejection](Rejection.lean) excludes every proper prefix of a singleton bucket, duplicate or decreasing pairs, a missing first parent and a trailing zero on a singleton root. Forward round trips require the stated framing and ordering predicates. `patch_error` and `duplicate_first` bound JSON diagnostics. |
 | Storage, Authorize, Journal, Disk, Crash, Lib | `authorized`, `accepted`, `parent`, `Proposal.replayable`, `Proposal.other`, `Proposal.guarded` bind proposals to accepted histories, CAS, parents and guards. [History](History.lean) orders prior publications. [Reopen](Reopen.lean) derives immutability on fresh replay. `reopened_noABA` uses that result for stale retries. The physical storage model is conditional. |
 | Access, Parents, Projection, Namespace, Layers, Realize | [ReadTrace](ReadTrace.lean) relates successful locked reads to the pure file model. `attach_exact` and `opened` tie each decoded row and target to the same files. [Numbered](Numbered.lean) connects the string implementation to numeric observations and renaming after decoding. |
@@ -1401,6 +1401,14 @@ the native address space. Words already written survive all subsequent
 updates. This gives independent lookup equations for the 16 original
 words and the 48 expansions. A read at offset −8 instead of −7 fails.
 The model uses the executable UInt32 round and expansion operations.
+
+[CompressionReplay.lean](CompressionReplay.lean) names the actual local
+bindings in `compressWith`. It checks every input word, expansion,
+constant and state transition against the indexed loops, for any initial
+state and byte supplier. The theorem includes all eight final additions.
+Changing one decimal table entry fails a specific equality, even with
+all executable vectors unchanged. The loop equivalence is relative to
+the UInt32 operations. It makes no claim about cryptographic strength.
 
 ## Limits of the comparison
 
