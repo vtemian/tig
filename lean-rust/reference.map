@@ -1,12 +1,12 @@
 # Rattle module | Lean statements checked by name | scope of this link
 Access | Probe.Probed.walk Probe.Decoded.walk Probe.walk Probe.walking Probe.decoded Probe.Decoded.success Probe.target first_bad failed_attach load_failure | Stable file map, no numeric index
 Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
-Assembly | rebuilt_slots rebuilt_last assembled | Repeated internal keys
+Assembly | rebuilt_slots rebuilt_last rebuilt_values assembled | Repeated internal keys
 Attach | Script.issued Script.single_issued Script.At.issued access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
 Authorize | Numbered.Grant.detached Numbered.Grant.allowed Numbered.Grant.gather Numbered.Grant.authorize_eq Numbered.Grant.proposal Numbered.Grant.transact Numbered.Grant.from_planner Numbered.Permit.checked Numbered.Permit.planner Numbered.Permit.wrong_root Numbered.Permit.allowed Numbered.Permit.rows Numbered.Permit.passed Prepared.certified Ready.admitted | Numeric acceptance, root mismatch and publication from an opened or blank view
 Barriers | Recording.last_sync Recording.complete Recording.acknowledged visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
 Batch | Numbered.Grant.start Numbered.Grant.advance Numbered.Grant.matches_blob Numbered.Grant.files Numbered.Grant.registered Numbered.Grant.patch_files Probe.refused Probe.failed_blob Numbered.Trial.Series.batch Numbered.Trial.patch Numbered.Trial.Series.all Numbered.Trial.staged staged_values patch_ready | Patch preparation
-BatchKeys | Numbered.Trial.Inside.numbered Numbered.Trial.tagged rebuilt_last rebuilt_values | Last value for each path
+BatchKeys | Numbered.BatchKeys.last Numbered.BatchKeys.series Numbered.BatchKeys.files Numbered.BatchKeys.slots Numbered.BatchKeys.built Numbered.Trial.Inside.numbered Numbered.Trial.tagged | Ordered candidate keys for each reservation
 BucketBatch | Numbered.Grant.bucket_info Numbered.Grant.file_edges Numbered.Grant.matches_part Numbered.Grant.staged_slots Probe.saved Probe.broken Probe.failed_bucket Probe.Saved.attempts Probe.failed_prefix Numbered.Trial.bucket_step Numbered.Trial.bucket_fold fold_effect fold_closed | Folded bucket writes
 Closure | edit_closed Ready.recover | Closed input graph and size bound
 Contents | listed_payload listing_closed | Optional bytes, including empty values

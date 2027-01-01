@@ -132,3 +132,6 @@ Continuity | projected | analogue | Continuity.projected | Project a history of 
 Continuity | survived | analogue | Continuity.survived Continuity.Along.keep | Every subsequent version retains the journal, closed graph and a first-parent path with stored bytes
 Continuity | reloaded | analogue | Continuity.reloaded | Successful decode yields the same chronological prefix and a path to the decoded tip
 Lib | cli-stale-after | partial | Continuity.cli_stale_after Continuity.moved | Every edit or merge retry with the previous ID is refused after either restart choice under the attempted-read model, without the generated replay-point trace
+BatchKeys | last | analogue | Numbered.BatchKeys.last | Cancel the suffix of one candidate and recover its assigned token for any lookup table
+BatchKeys | files slots | analogue | Numbered.BatchKeys.series Numbered.BatchKeys.files Numbered.BatchKeys.slots | The actual ordered trials for every put and nonempty bucket recover prefix equality and a token witness per trial, including reuse
+BatchKeys | built | analogue | Numbered.BatchKeys.built | Split the successful edit at the final snapshot and recover the prefix, bucket tokens and receipt token together

@@ -810,6 +810,13 @@ family of the reopened version to the CLI refusal theorem for every
 edit or merge with a valid superseded ID, including failed input,
 attachment, read or diagnostic output under the attempted-read model.
 
+[BatchKeys.lean](BatchKeys.lean) recovers the individual token equations
+from the ordered list of candidate keys. The lookup table can differ from
+the numbering dictionary. The proof uses each actual reservation, including
+reuse, and checks that every raw object lines up before pairing the lists.
+Deletes and empty buckets consume no key. The final snapshot uses the
+actual staged tree and the receipt ID from the edit.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
