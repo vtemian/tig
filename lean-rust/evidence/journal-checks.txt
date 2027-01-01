@@ -30,6 +30,8 @@ Stages proofs     e8c8a41faf43a8b2cf25ae4214aead7009a64a1a
 Stages tree       f8a50a8532d1faef8241c33abdd732267754cd96
 Transfer build    92b28e571323dabeedc03e9e29ebf99658c22eea
 Transfer tree     a16d7e28ae201e48b22c5203540bf5c995d5be16
+Invocation proofs 307f54467a0e32a7af167e751084a34fb1290353
+Invocation tree   79fa7c8af18e9589dd623f5089f415f5b3e5d5c5
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -140,6 +142,15 @@ and retries passed. negative-root.sh rejected a shifted descriptor,
 a fabricated reply and a discarded exit status. The actual ARM64 CLI
 passed test, test-sync-errors, arguments.py (30000 words and bad UTF-8)
 and digest.py (58 messages).
+Spark partial131 (9c6cdf5a437e05e36e1132b301a1bbaa27f9a9f7,
+tree 1354dc6d3bcd562682edb19558e903c10a8eb768) and arg134 (Invocation
+tree above) each checked the added proof with warnings as errors, compared
+unchanged Lean sources with drive128 or partial131 and reused those modules.
+Both reran the inventory, History and the full dependency report.
+partial131 caught reordered accepted and pending buffers.
+arg134 caught a shifted argument index at the primitive boundary.
+index checked for 62 reference modules and 282 linked statements
+axiom lists checked for 418 Lean declarations
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -152,7 +163,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-1659e1371534d9a1a6906a2c4888eb91e84ce5c6d39c9bf8808cfd522febc25d  journal-source.sha256
+6326abbd8ce5f21f561246202b065ced3b3fa3c597a478291faff65fb4399272  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
