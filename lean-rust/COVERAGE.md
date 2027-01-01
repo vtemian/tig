@@ -865,6 +865,14 @@ rows. Closure survives extensions, insertion of a snapshot with a backed
 tree and a new branch at a previously published ID. Initialization needs
 the stored bytes of the empty snapshot at their actual digest.
 
+[Scan.lean](Scan.lean) supplies the witnesses directly from any successful
+execution of `View.audit`. This includes the roots of superseded entries.
+The three nested loops keep a common trace, so hits can rely on reads
+from an earlier iteration or root. A bucket needs both its slot and ID
+and becomes certified only after the inner blob loop completes. The
+witnesses require no stable file map. Stability is used separately to
+conclude that the observed bytes coexist on disk.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
