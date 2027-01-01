@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# The final sequence number cannot authenticate the journal by itself.
+set -euo pipefail
+cd "$(dirname "$0")"
+export LEAN_PATH="$(realpath "${TIG_LEAN_OUT:-target/native}")"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+lean -DwarningAsError=true Observations.lean
+sed 's/p.2 == tail.2/p.2 == p.2/' Observations.lean > "$work/BadAnchor.lean"
+grep -Fq 'p.2 == p.2' "$work/BadAnchor.lean"
+if (cd "$work" && lean BadAnchor.lean > anchor.log 2>&1); then exit 1; fi
+grep -Fq 'error: `grind` failed' "$work/anchor.log"
+grep -Fq '¬(cursor rs).snd = snd' "$work/anchor.log"
+grep -Fq '!recover (1, 9) [firstRow] [2]' "$work/anchor.log"
+grep -Fq 'did not evaluate to `true`' "$work/anchor.log"
+echo 'caught a journal marker with the right count but a different seal'

@@ -78,6 +78,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-root.sh
 ./lean-rust/negative-argv.sh
 ./lean-rust/negative-graph.sh
+./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
 ./lean-rust/negative-stages.sh
@@ -129,7 +130,10 @@ blob. The proof that every linked child exists must fail. A second
 mutation admits all available files as roots. This must break both the
 membership proof and an example with an unlisted snapshot. Appending
 a zero byte to the computed address must break numeric lookup after
-reopening the store.
+reopening the store. [negative-journal.sh](negative-journal.sh)
+disables comparison with the footer seal. This must break the
+recovery theorem and a one-row journal with the right count and
+wrong seal.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

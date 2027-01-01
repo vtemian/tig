@@ -5,7 +5,7 @@ generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations)
 
 check_proofs() {
     local out=$1 m
@@ -103,6 +103,7 @@ import Invocation
 import Logical
 import Layers
 import Reconstructed
+import Observations
 #print axioms Tig.Probe.review
 #print axioms Tig.Probe.edit_trace
 #print axioms Tig.Probe.patch_trace
@@ -237,6 +238,26 @@ import Reconstructed
 #print axioms Tig.Numbered.Dictionary.Root.indexed
 #print axioms Tig.Numbered.Dictionary.next_codes
 #print axioms Tig.Numbered.Dictionary.reconstructed
+#print axioms Tig.Numbered.Log.decision_eq
+#print axioms Tig.Numbered.Log.stale
+#print axioms Tig.Numbered.Log.pinned
+#print axioms Tig.Numbered.Log.accepted
+#print axioms Tig.Numbered.Log.sealed
+#print axioms Tig.Numbered.Log.snapshot
+#print axioms Tig.Numbered.Log.genesis
+#print axioms Tig.Numbered.Log.branch
+#print axioms Tig.Numbered.Log.update
+#print axioms Tig.Numbered.Log.projected
+#print axioms Tig.Numbered.Log.checked
+#print axioms Tig.Numbered.Log.split_row
+#print axioms Tig.Numbered.Log.legal
+#print axioms Tig.Numbered.Log.valid
+#print axioms Tig.Numbered.Log.found
+#print axioms Tig.Numbered.Log.origin
+#print axioms Tig.Numbered.Log.second
+#print axioms Tig.Numbered.Log.complete
+#print axioms Tig.Numbered.Log.sequence
+#print axioms Tig.Numbered.Log.append
 #print axioms Tig.main_calls
 #print axioms Tig.Script.returned
 #print axioms Tig.Script.failed

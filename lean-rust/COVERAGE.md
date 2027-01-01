@@ -521,6 +521,24 @@ This includes superseded IDs. A file that decodes as a snapshot
 can still be present on disk without belonging to this logical index.
 This result concerns the planner, before delivery of the response.
 
+## Numeric journal
+
+[Observations](Observations.lean) treats the cursor, current head
+and earlier publications of both the proposed ID and the second
+parent as independent inputs. `decision_eq` gives the exact equality
+to `Numbered.decision` when these observations come from the past.
+`accepted` proves that replay can erase a successful guard.
+`valid` proves CAS and parent legality of every per-ref projection
+when each target agrees with the supplied object table. `origin` and
+`second` locate actual earlier rows for branches and merge parents.
+
+`checked` characterizes numeric recovery in both directions. The marker
+must agree with both fields of the nonempty journal's cursor. Every
+listed ID must have a publication, and every row must pass replay.
+The enumeration need not be exhaustive for this check alone. These
+are numeric facts. The row check compares the stored seal to the
+supplied calculation, without recomputing that field itself.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
