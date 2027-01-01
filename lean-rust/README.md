@@ -80,6 +80,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-graph.sh
 ./lean-rust/negative-walk.sh
 ./lean-rust/negative-batch.sh
+./lean-rust/negative-images.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-input.sh
@@ -154,6 +155,8 @@ Doubling the ID of a retained bucket must break the tree proof.
 Reversing its entries must break the link proof in a later image.
 A bucket pointing to another bucket must fail the child type proof.
 Zeroing its intrinsic slot must break the snapshot edge proof.
+[negative-images.sh](negative-images.sh) collects path spellings instead
+of blob IDs. This must break the proof that all children have names.
 [negative-transfers.sh](negative-transfers.sh)
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail.

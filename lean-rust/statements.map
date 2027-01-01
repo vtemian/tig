@@ -97,3 +97,7 @@ Links | blob-links bucket-links | analogue | Probe.blob_links Probe.bucket_links
 Links | linked outputs | analogue | Probe.linked Probe.Saved.outputs | Exact output entries and their backed blobs after any staged prefix with a bounded later image
 BucketBatch | staged-slots | analogue | Numbered.Grant.staged_slots Numbered.Grant.file_edges | Each output has a named branch in the bounded image, every child is already bound at its own check
 TreeBatch | edit | analogue | Numbered.Grant.edit Numbered.Grant.matches_tip | From a successful edit trace, named old and new roots, stable reads, a bounded extension and the prepared input prefix
+Projection | respects | analogue | Numbered.Dictionary.respects | Every preserved token gives the forward and reverse lookup, including zero and arbitrary bytes
+Namespace | kept interned | analogue | Numbered.Dictionary.kept Numbered.Dictionary.interned_name | Extending a faithful finite lookup preserves tokens and recovers the original spelling
+Namespace | distinct positive | analogue | Numbered.Dictionary.distinct Numbered.Dictionary.positive | Named tokens distinguish spellings and no digest receives the empty token
+Namespace | complete both | analogue | Numbered.Dictionary.complete Numbered.Dictionary.both | Extend a seeded table for every event and its actual descendants across one or two closed images

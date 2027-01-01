@@ -692,6 +692,13 @@ the index before staging the snapshot. Its bytes are the ones read
 at authorization. It assumes the initial prefix, which `patch_files`
 supplies for a patch.
 
+[BothImages](BothImages.lean) gathers names by decoding the reachable
+graph of every journal entry. `Dictionary.both` constructs one finite
+extension of a seeded dictionary covering two closed histories, even
+if the histories are unrelated. Earlier tokens survive. Further
+extensions still resolve every reachable object. No enumeration of
+unrelated files is required.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
