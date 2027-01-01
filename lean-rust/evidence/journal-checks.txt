@@ -68,6 +68,8 @@ Manifest proofs   c9af7326191b6dab528a594fd40726ac6f732779
 Manifest tree     6d6d32de8e567fc1583d38728b43c2c9f76da063
 Candidate proofs  45ab7013e1be1d489b8ddc455b6563882eafc3e2
 Candidate tree    99fc767c822ed2702c51b0ceb64c46d36c72cb29
+Request proofs    eee5cd00432658b4be762d9bacf043ae9565a0b3
+Request tree      d03707ac5ece6865410e97bdc9312866fdd54c42
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -439,6 +441,21 @@ index checked for 62 reference modules and 927 linked statements
 axiom lists checked for 1062 Lean declarations
 direct signatures 431 (analogue 339, partial 12, open 80)
 generated signatures 193 (analogue 79, partial 0, open 114)
+Spark verified successive modules at these Git trees
+  walk385    63833a498779fe39c3752e9a6c21af7bef6ad31d
+  point389   c1a86a9d18e6f10be1aa48c2e188fd634db73ebb
+  plan394    895acc20928420804deb8c9a3d80cec0c3ae75d0
+  replay397  d03707ac5ece6865410e97bdc9312866fdd54c42
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. replay397 regenerated
+the full dependency report. The others extended names381 incrementally.
+negative-walk.sh detected five changes including a pending merge with a
+malformed required ID. negative-access.sh detected eight changes including
+reversal of the order of target IDs during replay.
+index checked for 62 reference modules and 990 linked statements
+axiom lists checked for 1125 Lean declarations
+direct signatures 431 (analogue 340, partial 12, open 79)
+generated signatures 193 (analogue 105, partial 2, open 86)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -451,7 +468,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-dad6c6b0b9d215c1a7885a7c939fca928d1b935ee7df1d3ee888593f0fe3ae5b  journal-source.sha256
+c4a6c6a1434b1c7e543594bc6cf12d656ff8e1af7f9e3fe383cff5ddfd23ccc8  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
