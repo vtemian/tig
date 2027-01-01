@@ -91,6 +91,16 @@ with an exact count. Neither requires that the transfer ever finishes.
 The terminal cases in [Transfers](Transfers.lean) allow a failed write
 after a prefix. A successful write requires the complete payload.
 
+[Terminal](Terminal.lean) isolates the last reply after any number of
+retries. `consumed` accounts for the bytes read before EOF or failure,
+including a prefix consumed but never delivered. `failed_write` checks
+the error, saturated count and pending buffer. `Delivered.transfer`
+uses the same reply as the exit decision for stdout or stderr. After
+a failed delivery, accepted bytes followed by the remaining buffer
+restore the original stream. This last assertion assumes Linux never
+reports a count larger than the requested write. The interpreter also
+rejects over-counts, without claiming the reported bytes were written.
+
 ### Opening and staging a single object
 
 [Probed](Probed.lean) covers the object request contract in

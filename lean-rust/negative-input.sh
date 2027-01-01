@@ -15,3 +15,13 @@ grep -Fq 'Probed.missing f valid cache absent' "$work/proof.log"
 grep -Fq 'f.errno = 13' "$work/proof.log"
 grep -Fq 'f.errno = 2' "$work/proof.log"
 echo 'caught EACCES substituted for ENOENT on the exact object open'
+
+# A successful write of zero bytes on a nonempty request is EIO.
+lean -DwarningAsError=true Terminal.lean
+sed 's/out.errno = 5/out.errno = 0/' Terminal.lean > "$work/BadTerminal.lean"
+grep -Fq 'out.errno = 0))' "$work/BadTerminal.lean"
+if (cd "$work" && lean BadTerminal.lean > terminal.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/terminal.log"
+grep -Fq 'errno := 5' "$work/terminal.log"
+grep -Fq '}.errno = 0' "$work/terminal.log"
+echo 'caught success substituted for EIO on a non-progressing write'

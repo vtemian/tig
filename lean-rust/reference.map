@@ -26,7 +26,7 @@ Guarantee | Script.returned Script.At.finished Script.At.prefix main_exit main_p
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
-InputIo | Probe.read_object Probe.Probed.absent Probe.leaf Probe.inserted Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
+InputIo | Transfer.Runs.terminal Transfer.consumed Probe.read_object Probe.Probed.absent Probe.leaf Probe.inserted Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
 Invariants | Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | listing_closed edit_closed Numbered.Dictionary.Source.read Numbered.Dictionary.Branch.valid Numbered.Dictionary.Leaf.valid | Stable numeric reads and per-layer link checks
@@ -34,7 +34,7 @@ Lib | refinement post_crash stored_conflict visible_restart | Selected end-to-en
 Links | edit_origin merge_origin | Authenticated links and proposed parents
 LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
 Namespace | utf8_injective names_consistent Numbered.Dictionary.initial_seeded Numbered.Dictionary.bounded Numbered.Dictionary.assigned Numbered.Dictionary.index Numbered.Dictionary.opened Numbered.Dictionary.Named.assigned | Covered symbols at successful open and recovery
-OutputIo | Exited.output_progress Transfer.Between.remaining compiled_pack Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
+OutputIo | Transfer.failed_write Transfer.gives_up Delivered.transfer Exited.output_progress Transfer.Between.remaining compiled_pack Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
 Parents | decoded_parents parents_earlier | Published parent order
 PathEffects | EditCommand.every_path patch_readback | Every path after an edit
 Payloads | staged_values patch_query | Actual bytes of staged blobs
