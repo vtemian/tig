@@ -24,3 +24,14 @@ if (cd "$work" && lean BadStep.lean > step 2>&1); then exit 1; fi
 grep -Fq 'error: Tactic `rfl` failed' "$work/step"
 grep -Fxq 'case erase.a.isTrue' "$work/step"
 echo 'caught a removed slot carrying the stale value'
+
+# A patch must change the previous payload at the matching path.
+lean -DwarningAsError=true Payloads.lean
+sed 's/if q = path then data else prior/if q = path then prior else prior/' \
+  Payloads.lean > "$work/BadValue.lean"
+grep -Fq 'if q = path then prior else prior' "$work/BadValue.lean"
+if (cd "$work" && lean BadValue.lean > value 2>&1); then exit 1; fi
+grep -Fq 'error: `grind` failed' "$work/value"
+grep -Fq '¬prior =' "$work/value"
+grep -Fq ' : q = k' "$work/value"
+echo 'caught a patch retaining the previous payload'

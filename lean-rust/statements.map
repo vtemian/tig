@@ -193,3 +193,6 @@ Contents | body identified | analogue | Contents.body Contents.identified | An a
 Contents | resolved retained | analogue | Contents.resolved Contents.retained | Lookup in a closed snapshot is total and keeps its value through any file extension
 Contents | observed | analogue | Contents.observed | Only the three successful lookups require stable replies
 Contents | answered | analogue | Contents.answered | Publication by name plus a backed tree and available reads force the exact response including absent paths
+Payloads | staged | analogue | Payloads.staged Payloads.stored | Stable reservations through any extending final file map, including reuse and a saved suffix
+Payloads | unpack | analogue | Payloads.unpack | Split successful optional patch compilation into the source edits, ordered changes and emitted bodies
+Payloads | result | analogue | Payloads.result Payloads.last_value Payloads.edited | Applying the ordered change list by last write gives the same payload semantics as replacing entries in a map

@@ -923,6 +923,16 @@ the unknown-key diagnostic and a successful zero-byte payload.
 The value and its identifier survive any extension preserving the old
 object files. The reverse identification proof uses the blob encoding.
 
+[Payloads.lean](Payloads.lean) tracks every blob through the actual
+`stagePatch` trace, including physical reuse. Given a fresh initial
+batch, stable observations and an extension of the last overlay, the
+final store contains every emitted body. An ID-level edit of a backed
+snapshot then implements the payload update on every path. The proof
+uses the original patch order, including repeated internal keys, with
+the last edit winning. Rattle accumulates changes in a sorted map.
+This compares their effects on lookups, independently of map layout.
+The public patch parser still rejects duplicate keys.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

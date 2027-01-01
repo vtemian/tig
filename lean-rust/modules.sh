@@ -5,7 +5,7 @@ generated_c_flags=(-fno-strict-aliasing -O3 -DNDEBUG)
 runtime=(Blocks Digest Wire Platform Span Transfers Transport Stream Hex Fields Objects Segments Core History Journal LogReader Template Probe Publish JsonOutput
   Ledger Patch Graph Ancestry Edit Merge Transaction Main)
 proofs=(Canonical CanonicalLog CanonicalObjects Reopen ReadTrace Durability Reservation
-  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations Disk Seals Rebuilt Granted Receipts Slots Reserving Walking Production Prefixes Origins EarlierLinks SlotPrefix TreePrefix BothImages Applied Witness EditsApplied WritersApplied Recording WriterCLI Acknowledgements Families Paths WireHistory StoredHistory BothHistories BatchKeys Realize RoundTrip LogCodec CodecSummary Reach Scan PathEffects Query BuiltValues Available CatTrace Contents)
+  Links Audit Exit Guard Guarantee Readability FreshView Readback Materialize Closure Publication Restart Admission Payload Placement FirstRead PatchCLI Retention EveryPath Manifest ThreeWay Parents InFlight Retry Reject Access Commands Responses Delivery Reply SameRestart Rejection Cut Interrupted Attempt Refusal PatchErrors Ordinary ProbeErrors PrepareErrors Cause Program Usage References Flatten Encoding StringLoop Unicode CodecCases Diagnostic BranchRace Failure Assembly Renames Handoff Projection Listed Visible Stages Root Progress Numbered Intern Reachable Edges Storage Installations NumericSessions Calls Probed Terminal Duplicate Preflight Candidates TreeTrials Permit Checked Decoded Prefetch Saved Submission PartialIO Invocation Logical Layers Reconstructed Observations Disk Seals Rebuilt Granted Receipts Slots Reserving Walking Production Prefixes Origins EarlierLinks SlotPrefix TreePrefix BothImages Applied Witness EditsApplied WritersApplied Recording WriterCLI Acknowledgements Families Paths WireHistory StoredHistory BothHistories BatchKeys Realize RoundTrip LogCodec CodecSummary Reach Scan PathEffects Query BuiltValues Available CatTrace Contents Payloads)
 
 check_proofs() {
     local out=$1 m
@@ -144,6 +144,7 @@ import BuiltValues
 import Available
 import CatTrace
 import Contents
+import Payloads
 #print axioms Tig.Probe.review
 #print axioms Tig.Probe.edit_trace
 #print axioms Tig.Probe.patch_trace
@@ -631,6 +632,12 @@ import Contents
 #print axioms Tig.Contents.retained
 #print axioms Tig.Contents.observed
 #print axioms Tig.Contents.answered
+#print axioms Tig.Payloads.staged
+#print axioms Tig.Payloads.unpack
+#print axioms Tig.Payloads.stored
+#print axioms Tig.Payloads.last_value
+#print axioms Tig.Payloads.edited
+#print axioms Tig.Payloads.result
 #print axioms Tig.main_calls
 #print axioms Tig.Script.returned
 #print axioms Tig.Script.failed
