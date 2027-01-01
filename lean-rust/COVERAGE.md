@@ -1161,6 +1161,14 @@ first probe. For `cat`, it identifies the published root and the exact
 slot and path lookups required before a blob read. The negative control
 uses the bucket ID as the second lookup key.
 
+[PlannerWalk.lean](PlannerWalk.lean) covers the object requests in
+the edit, patch and merge probes. A pending patch edit requires the
+actual staged blobs. A pending merge requires a matching preflight,
+valid guard syntax and a selected base. Its current phase is one of
+the three ordered reads or an edit after the exact successful plan.
+The two edit continuations are still partial for the later publication
+script. A negative control permits a malformed required ID at a request.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

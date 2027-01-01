@@ -43,3 +43,12 @@ grep -Fq 'error: Application type mismatch' "$work/search.log"
 grep -Fq 'List.lookup path items = some id' "$work/search.log"
 grep -Fq 'List.lookup key items = some id' "$work/search.log"
 echo 'caught a bucket ID used as a path in the active search'
+
+lean -DwarningAsError=true PlannerWalk.lean
+sed 's/g.any (fun key => !hexWord 64 key) = false/g.any (fun key => !hexWord 64 key) = true/' \
+  PlannerWalk.lean > "$work/BadPrecheck.lean"
+grep -Fq 'g.any (fun key => !hexWord 64 key) = true' "$work/BadPrecheck.lean"
+if (cd "$work" && lean BadPrecheck.lean > precheck.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/precheck.log"
+grep -Fq 'Option.any (fun key => !hexWord 64 key) g = true' "$work/precheck.log"
+echo 'caught a pending merge with a malformed required ID'
