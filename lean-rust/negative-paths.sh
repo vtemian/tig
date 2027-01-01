@@ -16,3 +16,15 @@ grep -Fq 'error: Application type mismatch' "$work/errors"
 grep -Fxq '  all_effects run q' "$work/errors"
 test "$(grep -Fc 'did not evaluate to `true`' "$work/errors")" -eq 2
 echo 'caught first-write lookup for deletion and reinsertion'
+
+# Equal files must not create an incoming edit.
+lean -DwarningAsError=true Choices.lean
+sed 's/if x == y then 1 else numeric/if x == y then 2 else numeric/' \
+  Choices.lean > "$work/BadSide.lean"
+grep -Fq 'if x == y then 2 else numeric' "$work/BadSide.lean"
+if (cd "$work" && lean BadSide.lean > side 2>&1); then exit 1; fi
+grep -Fq 'error: `grind` failed' "$work/side"
+grep -Fq 'if x = y then 2' "$work/side"
+grep -Fq 'if x = y then 1 else if x = b then 2' "$work/side"
+grep -Fxq '⊢ False' "$work/side"
+echo 'caught an incoming change for identical files'

@@ -957,6 +957,14 @@ extensions of the store pass. `actual` and `replay` specialize the
 result to the numbered entries of decoded rows, computing each event
 digest from the previous seal and the three command fields.
 
+[Choices.lean](Choices.lean) checks both Rattle selection rules.
+On three equal tokens, numeric `resolve` returns 2, whereas
+`choose-file` and Lean's executable `resolve` select the local side.
+The selected value agrees for all triples. The file wrapper's code
+agrees exactly with Lean, including on absent values. Every successful
+`plan` satisfies the per-path selection equation. That equation rules
+out conflicts and distinguishes deletion from omission of a change.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
