@@ -116,7 +116,9 @@ footer is truncated. [negative-root.sh](negative-root.sh) drops the
 interpreter's result in `main`. Both the root proof and a malformed CLI
 invocation detect the substituted success status. A separate mutation
 substitutes a fabricated successful reply for the one returned by the
-interpreter. The proof of request order must reject it.
+interpreter. The proof of request order must reject it. Another test
+shifts the descriptor inside the transfer loop and requires the proof
+of the individual calls to fail.
 [negative-input.sh](negative-input.sh) replaces ENOENT with EACCES in
 the rule for proving an object absent. It also checks a failed write,
 object reuse, empty buckets, root IDs, sequence numbers, digest errors

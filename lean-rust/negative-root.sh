@@ -10,6 +10,18 @@ lib=$(realpath "${CARGO_TARGET_DIR:-target}/release/libtig_host.a")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export LEAN_PATH="$work:$original" LEAN_NUM_THREADS=1
+# Corrupt the actual descriptor at the primitive boundary. A proof
+# about just the abstract transfer state would not notice this.
+lean -DwarningAsError=true Transport.lean
+sed 's/let r ← once op fd (m.request s)/let r ← once op (fd + 1) (m.request s)/' \
+    Transport.lean > "$work/BadDrive.lean"
+grep -Fq 'let r ← once op (fd + 1) (m.request s)' "$work/BadDrive.lean"
+if (cd "$work" && lean BadDrive.lean > drive.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/drive.log"
+grep -Fq 'once op (fd + 1) (m.request s) w' "$work/drive.log"
+grep -Fq 'Direct.next returned' "$work/drive.log"
+echo 'caught a shifted descriptor inside the interpreter transfer loop'
+
 # Keep main and the entire interpreter unchanged, but give its
 # continuation a made-up successful reply in the proposed factorization.
 lean -DwarningAsError=true Calls.lean

@@ -182,6 +182,12 @@ import Submission
 #print axioms Tig.Script.At.prefix
 #print axioms Tig.Script.At.finished
 #print axioms Tig.Script.At.unique
+#print axioms Tig.Script.issued
+#print axioms Tig.Script.single_issued
+#print axioms Tig.Script.At.issued
+#print axioms Tig.Script.Issued.read_bytes
+#print axioms Tig.Script.Issued.written
+#print axioms Tig.main_calls
 #print axioms Tig.Script.returned
 #print axioms Tig.Script.failed
 #print axioms Tig.main_error

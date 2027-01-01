@@ -77,7 +77,19 @@ assuming any subsequent reply. Every normal exit has an `Exited`
 witness for that same trace. An IO exception is equivalent to failure
 of a reachable request with the same exception and final world.
 This is separate from errno, an ordinary reply. The result stops at
-whole requests and does not assume that the host eventually responds.
+whole requests on an exception. It does not assume eventual response.
+
+For a normal return, `main_calls` gives a list of primitive invocations
+per request in the same trace. `Script.At.issued` also covers completed
+requests before an interruption or exception. [Transport](Transport.lean)
+uses Lean's `partial_fixpoint` induction on the actual loop. For each
+completed read or write, `Direct` threads the IO world through each
+`once` on the same operation, descriptor and requested bytes.
+`Issued.read_bytes` and `Issued.written` concern exactly these replies.
+An empty write uses no adapter calls. This does not account for calls
+inside a still-blocked or throwing transfer, or prove the external
+implementation of `tig_call`. A mutation shifts the descriptor in
+the executable loop and breaks the proof.
 
 The witnesses are existential and erased. They cannot attest to an
 observed Linux execution. A seventh [negative control](negative-root.sh)
@@ -447,8 +459,8 @@ delivered all of it.
 The table covers all 62 reference module names. It is not a mechanically
 checked correspondence between every AnTT statement and a Lean theorem.
 The implementation uses strings in place of Rattle's session-local
-indexes. The outer trace groups a transfer into one request with
-a separate finite sequence of replies for short I/O and interrupts.
+indexes. The outer trace groups a transfer into one request. Completed requests
+are related to their individual primitive calls, including interrupts.
 The dictionary covers recovered rows and reachable object IDs.
 The numbered shape and link proofs apply to those recovered objects.
 The numeric projection across publications and crashes concerns the

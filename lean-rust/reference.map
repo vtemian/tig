@@ -2,7 +2,7 @@
 Access | Probe.decoded Probe.Decoded.success Probe.target first_bad failed_attach load_failure | Stable file map, no numeric index
 Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
 Assembly | rebuilt_slots rebuilt_last assembled | Repeated internal keys
-Attach | access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
+Attach | Script.issued Script.single_issued Script.At.issued access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
 Authorize | Numbered.Permit.checked Numbered.Permit.planner Numbered.Permit.wrong_root Numbered.Permit.allowed Numbered.Permit.rows Numbered.Permit.passed Prepared.certified Ready.admitted | Numeric acceptance, root mismatch and publication from an opened or blank view
 Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
 Batch | Probe.refused Probe.failed_blob Numbered.Trial.Series.batch Numbered.Trial.patch Numbered.Trial.Series.all Numbered.Trial.staged staged_values patch_ready | Patch preparation
@@ -22,11 +22,11 @@ Failures | Probe.Decoded.failure Probe.Children.first_failure Script.failed main
 Files | Fresh.grows keep_old Renames.installed_objects Numbered.Storage.occupied Numbered.Storage.stopped | Exact bytes of existing objects and interrupted renames
 Flatten | listing_shape listing_closed | Unique sorted output and authenticated contents
 Graph | Probe.real_audit_iff audit_all Numbered.Dictionary.published_iff Numbered.Dictionary.Root.valid Numbered.Storage.root_row | Recovered graph and numeric shape and link checks
-Guarantee | Script.returned Script.At.finished Script.At.prefix main_exit main_prefix main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
+Guarantee | main_calls Script.returned Script.At.finished Script.At.prefix main_exit main_prefix main_wiring main_checked main_executing argv_cut entry program_codes program_cut | No compiler-level UB or panic theorem
 Hash | Packed.print_exact Packed.block_exact Packed.cached_exact Packed.rootAddress_exact Packed.digest_exact Packed.address_exact | Relative to Lean compression and constants
 Immutability | keep_old reopened_noABA | Existing files and superseded IDs
 InFlight | Ready.in_flight Prepared.cut FileSessions.writer | Prefixes at request boundaries
-InputIo | Transfer.Runs.terminal Transfer.consumed Probe.read_object Probe.Probed.absent Probe.leaf Probe.inserted Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
+InputIo | Script.Issued.read_bytes Transfer.Runs.terminal Transfer.consumed Probe.read_object Probe.Probed.absent Probe.leaf Probe.inserted Exited.input_progress Transfer.Between.buffered compiled_unpack Transfer.received Script.read_stream | Initialized prefix and errno supplied by Linux
 Invariants | Patch.Spec.member_duplicate Patch.Spec.repeated_iff Patch.Spec.duplicate_iff Packed.matched Packed.compiled_open | Different loops, termination and cursor proofs
 Journal | Ready.row_valid Ready.admitted wrong_guard_refused | Replay, CAS, required result
 Layers | listing_closed edit_closed Numbered.Dictionary.Source.read Numbered.Dictionary.Branch.valid Numbered.Dictionary.Leaf.valid | Stable numeric reads and per-layer link checks
@@ -34,7 +34,7 @@ Lib | Patch.Spec.invalid_plan Patch.Spec.invalid_trace Patch.Spec.invalid_delive
 Links | Probe.check_blobs Probe.check_buckets Probe.Children.slots Probe.edit_calls edit_origin merge_origin | Authenticated links and proposed parents
 LogCodec | decoded_rows encode_valid Packed.logAt_exact | Sealed log framing and exact fallback
 Namespace | utf8_injective names_consistent Numbered.Dictionary.initial_seeded Numbered.Dictionary.bounded Numbered.Dictionary.assigned Numbered.Dictionary.index Numbered.Dictionary.opened Numbered.Dictionary.Named.assigned | Covered symbols at successful open and recovery
-OutputIo | Transfer.failed_write Transfer.gives_up Delivered.transfer Exited.output_progress Transfer.Between.remaining compiled_pack Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
+OutputIo | Script.Issued.written Transfer.failed_write Transfer.gives_up Delivered.transfer Exited.output_progress Transfer.Between.remaining compiled_pack Transfer.sent Script.write_stream Renames.receipt_objects | Accepted counts and request order
 Parents | decoded_parents parents_earlier | Published parent order
 PathEffects | EditCommand.every_path patch_readback | Every path after an edit
 Payloads | staged_values patch_query | Actual bytes of staged blobs

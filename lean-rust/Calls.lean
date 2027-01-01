@@ -43,6 +43,51 @@ inductive At {α} : Script α → IO.RealWorld → Trace → Script α → IO.Re
       single q w = EStateM.Result.ok r u → At (k r) u t p v →
       At (.ask q k) w ((q,r)::t) p v
 
+theorem single_issued {q w r v} (h : single q w = EStateM.Result.ok r v) :
+    ∃ t, Issued q w t r v := by
+  change EStateM.bind (execute (.ask q .done)) (fun x => EStateM.pure x.val) w =
+    EStateM.Result.ok r v at h
+  unfold EStateM.bind EStateM.pure at h
+  split at h
+  · next result _ ret => cases h; exact issued ret
+  · contradiction
+
+-- One inner list for each completed outer request. Both levels thread
+-- the same IO world. Empty writes contribute an empty inner list.
+inductive Issuances :
+    IO.RealWorld → Trace → List Transfer.Calls → IO.RealWorld → Prop where
+  | nil (w) : Issuances w [] [] w
+  | next {q w calls r mid tail later v} :
+      Issued q w calls r mid → Issuances mid tail later v →
+      Issuances w ((q,r)::tail) (calls::later) v
+
+theorem At.issued {α} {p rest : Script α} {w t v} (h : At p w t rest v) :
+    ∃ calls, Issuances w t calls v := by
+  induction h with
+  | here => exact ⟨_,.nil _⟩
+  | next ret _ ih =>
+    obtain ⟨_,first⟩ := single_issued ret
+    obtain ⟨_,later⟩ := ih
+    exact ⟨_,.next first later⟩
+
+theorem Issued.read_bytes {q w calls r v} (h : Issued q w calls r v)
+    (read : q.op = .read) (ok : r.errno = 0) : r.bytes = Transfer.bytesIn calls := by
+  cases h with
+  | read _ _ run => exact Transfer.received run ok
+  | empty wrong _ | write wrong _ _ _ => rw [read] at wrong; contradiction
+  | other => contradiction
+
+theorem Issued.written {q w calls r v} (h : Issued q w calls r v)
+    (write : q.op = .write) :
+    Transfer.bytesOut calls <+: q.bytes ∧ (r.errno = 0 → Transfer.bytesOut calls = q.bytes) := by
+  cases h with
+  | read wrong _ _ => rw [write] at wrong; contradiction
+  | empty _ nil =>
+    have eq : q.bytes = [] := List.length_eq_zero_iff.mp ((Packed.length q.raw).trans nil)
+    exact ⟨List.nil_prefix,fun _ => eq.symm⟩
+  | write _ _ _ run => exact Transfer.sent run
+  | other => contradiction
+
 theorem At.resume {α} {p rest : Script α} {w t v} (h : At p w t rest v) :
     action p w = action rest v := by
   induction h with
@@ -138,6 +183,12 @@ theorem main_exit {w a v} : main w = EStateM.Result.ok a v ↔
       argv_outcome fit args run⟩
   · rintro ⟨_,atEnd,_⟩
     exact atEnd.resume
+
+theorem main_calls {w a v} (h : main w = EStateM.Result.ok a v) :
+    ∃ t calls, Script.At program w t (.done a) v ∧ Exited t a ∧ Script.Issuances w t calls v := by
+  obtain ⟨t,here,exit⟩ := main_exit.mp h
+  obtain ⟨calls,actual⟩ := here.issued
+  exact ⟨t,calls,here,exit,actual⟩
 
 theorem main_prefix {w t p u} (here : Script.At program w t p u) :
     (∀ pair ∈ t, Script.Realized pair.1 pair.2) ∧
