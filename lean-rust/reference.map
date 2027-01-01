@@ -53,7 +53,7 @@ Reservation | Numbered.Trial.proposed Numbered.Trial.decision_exact Probe.reserv
 Restart | restart_recovery post_crash | Both crash selections
 Retention | patch_retains patch_readback | Untouched paths in changed buckets
 RoundTrip | decoded_fits ordered_pairs decoded_utf8 | Unicode and canonical framing
-Seals | decoded_rows Packed.compiled_seal | Seal bytes and replay
+Seals | Numbered.Dictionary.spelling Numbered.Dictionary.optional Numbered.Dictionary.sealed_row Numbered.Dictionary.rows_sealed Numbered.Dictionary.digests Numbered.Dictionary.published_seals decoded_rows Packed.compiled_seal | Seal bytes and replay
 Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byte and checked slot placement
 Storage | Numbered.Graph.bucket Numbered.Graph.tree Numbered.Graph.accepted Numbered.Graph.other flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads

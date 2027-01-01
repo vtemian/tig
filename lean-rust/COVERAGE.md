@@ -550,6 +550,14 @@ the first publication of every logical snapshot. Both nonzero parent
 IDs must already have been published before that row. The persistence
 of these logical transitions on a physical device is a separate premise.
 
+[Seals](Seals.lean) recomputes that field from numbers. `sealOf`
+looks up the four original byte strings, frames them and hashes the
+tagged event. `rows_sealed` proves that this gives the calculated token
+of every row. `digests` applies it to the actual reopened history.
+`published_seals` covers the new publication and the old rows after
+a successful admitted proposal. Extending the dictionary preserves
+the calculation even at the original numeric indices.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

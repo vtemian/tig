@@ -23,3 +23,14 @@ if (cd "$work" && lean BadDisk.lean > disk.log 2>&1); then exit 1; fi
 grep -Fq 'error: Application type mismatch' "$work/disk.log"
 grep -Fq 'cursor (durable d new e).rows = (durable d new e).marker' "$work/disk.log"
 echo 'caught a commit retaining the previous seal'
+
+# A row's next ID cannot come before its expected ID in the seal.
+lean -DwarningAsError=true Seals.lean
+sed 's/field (a.bytesOf expected) ++ field (a.bytesOf next)/field (a.bytesOf next) ++ field (a.bytesOf expected)/' \
+  Seals.lean > "$work/BadSeal.lean"
+grep -Fq 'field (a.bytesOf next) ++ field (a.bytesOf expected)' "$work/BadSeal.lean"
+if (cd "$work" && lean BadSeal.lean > seal.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/seal.log"
+grep -Fq 'field (utf8 b.fst.next) ++ field (utf8 b.fst.expected)' "$work/seal.log"
+grep -Fq 'b.fst.seal (lastSeal' "$work/seal.log"
+echo 'caught exchanged IDs in the seal calculation'
