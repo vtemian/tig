@@ -1577,6 +1577,12 @@ particular path before the image is supplied. Under stable reads its
 base, left and right values are pairwise distinct, with a readback proof
 for each. The negative control reads both sides from the left parent.
 
+[EditRejection.lean](EditRejection.lean) rules out a second CAS
+or guard conflict after both checks passed. A conflict at this step
+therefore identifies the nonempty, mismatched guard and the exact computed
+snapshot. For both numeric acceptance and refusal, the same numbered
+bucket and snapshot trials extend the supplied permitted prefix.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

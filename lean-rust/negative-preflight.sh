@@ -33,3 +33,12 @@ grep -Fq 'error: Application type mismatch' "$work/file.log"
 grep -Fxq '  Tx.Readback f y q z' "$work/file.log"
 grep -Fxq '  Tx.Readback f x q z' "$work/file.log"
 echo 'caught a conflict evaluated against the same parent twice'
+
+lean -DwarningAsError=true EditRejection.lean
+sed 's/required ≠ key/required = key/' EditRejection.lean > "$work/BadGuard.lean"
+grep -Fq 'required = key' "$work/BadGuard.lean"
+if (cd "$work" && lean BadGuard.lean > guard.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/guard.log"
+grep -Fxq '  required ≠ key' "$work/guard.log"
+grep -Fxq '  required = key' "$work/guard.log"
+echo 'caught a conflict claim on the exact requested target'
