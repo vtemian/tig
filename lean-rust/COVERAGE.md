@@ -1020,6 +1020,13 @@ absence. Root lookup covers every published target, including those
 no longer at a tip. Successful branch authorization implies both a
 free name and a previously published target under dictionary growth.
 
+[WireCache.lean](WireCache.lean) separates reuse from actual target
+reads. Its numeric cache tracks only first reads in execution order.
+Each cached value has a specific subtrace between two walks. Stable
+reads on that trace give authenticated parents and width. Successful
+replay with the same miss IDs implies that independent replay for
+each name agrees with the byte map even on absent dictionary keys.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

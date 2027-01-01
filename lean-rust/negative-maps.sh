@@ -16,3 +16,13 @@ grep -Fq 'WireEvent.expected events.reverse)[q]?.getD initial = lastID q initial
 grep -Fxq '  some (utf8 b.fst.expected)' "$work/refs.log"
 grep -Fxq '  Option.map utf8 (some b.fst.next)' "$work/refs.log"
 echo 'caught CAS inputs substituted for current reference values'
+
+# The distinct miss vector is built from target IDs.
+lean -DwarningAsError=true WireCache.lean
+sed 's/ids ++ \[r.next\]/ids ++ [r.expected]/' WireCache.lean > "$work/BadMiss.lean"
+grep -Fq 'ids ++ [r.expected]' "$work/BadMiss.lean"
+if (cd "$work" && lean BadMiss.lean > miss.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/miss.log"
+grep -Fq '⊢ r.next ∈ ids' "$work/miss.log"
+grep -Fq '∨ r.next = r.expected' "$work/miss.log"
+echo 'caught miss IDs taken from the wrong field'
