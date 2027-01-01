@@ -34,3 +34,13 @@ grep -Fq 'error: Type mismatch' "$work/seal.log"
 grep -Fq 'field (utf8 b.fst.next) ++ field (utf8 b.fst.expected)' "$work/seal.log"
 grep -Fq 'b.fst.seal (lastSeal' "$work/seal.log"
 echo 'caught exchanged IDs in the seal calculation'
+
+# Look up a different footer than the stamp in the packed view.
+lean -DwarningAsError=true Rebuilt.lean
+sed 's/utf8 v.image.stamp/utf8 (v.image.stamp ++ "0")/' Rebuilt.lean > "$work/BadMarker.lean"
+grep -Fq 'utf8 (v.image.stamp ++ "0")' "$work/BadMarker.lean"
+if (cd "$work" && lean BadMarker.lean > marker.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/marker.log"
+grep -Fq '⊢ (cursor (entries (a.index seed) v.rows.reverse)).snd =' "$work/marker.log"
+grep -Fq 'lastSeal "" (List.map Prod.fst v.rows) ++ "0"' "$work/marker.log"
+echo 'caught a changed footer lookup at recovery'

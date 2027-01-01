@@ -558,6 +558,18 @@ of every row. `digests` applies it to the actual reopened history.
 a successful admitted proposal. Extending the dictionary preserves
 the calculation even at the original numeric indices.
 
+[Rebuilt](Rebuilt.lean) connects the disk checks to a successful
+`recover` command. `cli_recover` identifies the actual directory open,
+lock, read-only segment, close and stdout exchange on exit zero. For
+each stable file image matching that segment, the output is the JSON
+of the reopened refs. `observations` verifies every row's target kind,
+both parents and width from the object at its numeric key. The distinct
+IDs enumerated by the audit match the snapshot entries in the logical
+index. The marker uses the decoded row count and the packed journal's
+stamp. `rebuilt` proves both `Disk.Passes` and `Disk.Ready` using this
+marker and the reconstructed digest function. This works even when
+the decoder uses a later image extending the original immutable files.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
