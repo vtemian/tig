@@ -44,3 +44,13 @@ if (cd "$work" && lean BadUTF8.lean > utf8.log 2>&1); then exit 1; fi
 grep -Fq 'error:' "$work/utf8.log"
 grep -Fq 'utf8 s = xs ++ [0]' "$work/utf8.log"
 echo 'caught a fabricated trailing NUL in decoded UTF-8'
+
+lean -DwarningAsError=true EscapeScalar.lean
+sed 's/return (65536 + (hi - 55296)/return (65537 + (hi - 55296)/' \
+  EscapeScalar.lean > "$work/BadScalar.lean"
+grep -Fq 'return (65537 + (hi - 55296)' "$work/BadScalar.lean"
+if (cd "$work" && lean BadScalar.lean > scalar.log 2>&1); then exit 1; fi
+grep -Fq 'error: omega could not prove the goal' "$work/scalar.log"
+grep -Fq 'hi - 55296' "$work/scalar.log"
+grep -Fq 'lo - 56320' "$work/scalar.log"
+echo 'caught a surrogate pair mapping past the Unicode limit'

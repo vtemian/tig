@@ -1380,6 +1380,14 @@ success and failure on all byte lists. A fabricated trailing NUL fails
 the proof. The linked implementation of the Lean primitives remains
 trusted.
 
+[EscapeScalar.lean](EscapeScalar.lean) names the private constants in
+the actual patch parser via Lean elaboration. The kernel checks their
+equations and proves agreement with a numeric decoder. Success consumes
+four or ten bytes after the escape introducer, never invokes the invalid
+scalar fallback and emits the same UTF-8. A failed escape at the start
+of a member key returns the JSON diagnostic. Increasing the supplementary
+plane offset by one breaks the scalar bound.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
