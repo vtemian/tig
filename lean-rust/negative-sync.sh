@@ -15,3 +15,15 @@ grep -Fq 'error: unsolved goals' "$work/sync.log"
 grep -Fxq 'failed : (r.errno == 0) = false' "$work/sync.log"
 grep -Fxq '⊢ r.errno = 0' "$work/sync.log"
 echo 'caught a receipt for a failed directory sync'
+
+# The persistence failure must not be reported as a CAS conflict.
+lean -DwarningAsError=true WriterCLI.lean
+sed 's/answer = .error e → code = 1/answer = .error e → code = 3/' \
+  WriterCLI.lean > "$work/BadStatus.lean"
+grep -Fq 'answer = .error e → code = 3' "$work/BadStatus.lean"
+if (cd "$work" && lean BadStatus.lean > status.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/status.log"
+grep -Fxq '  Finished.persisted result sent' "$work/status.log"
+grep -Fq 'code = 1 ∧ ∃ r' "$work/status.log"
+grep -Fq 'code = 3 ∧ ∃ r' "$work/status.log"
+echo 'caught a persistence failure classified as a conflict'

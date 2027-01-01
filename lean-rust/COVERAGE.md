@@ -742,6 +742,15 @@ status one even when writing stderr fails. Lean checks object names
 before installation. For a partial last step, `last_sync` inspects
 the exchange without waiting for a return to the caller.
 
+[WriterCLI](WriterCLI.lean) starts at `choose` for every writer and
+every returned status. `cli_write` separates failed input or attachment
+from a locked execution, and separates planner refusal from installation.
+Even without stable file replies, the successful plan includes the prior
+open or blank view, requested ref, expected ID and exact merge guard.
+Branch creation preserves the requested target and has an empty batch.
+The locked case retains delivery and the exact installation outcome.
+It includes the numeric preparation theorem under its file hypotheses.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
