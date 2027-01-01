@@ -179,8 +179,7 @@ the batch passed between calls and each resulting key or deletion.
 second copy of a value just staged. `Trial.tagged` preserves the
 ordered keys under every later extension and proves the numeric
 stage results using the candidate tokens in `Proposed`. This step
-covers addresses and reuse. It does not check the edges or the
-final authorization of a complete candidate list.
+covers addresses and reuse.
 
 [TreeTrials](TreeTrials.lean) derives the ordered staging calls for
 each successful writer. Patches contribute blobs first. Edits and
@@ -191,6 +190,17 @@ form an ordered sublist. `Inside.numbered` derives the address numbers
 of the actual bytes under every subsequent dictionary extension.
 Filtering out precisely the reused objects and reversing the remaining
 pairs recovers the additions to the batch before sorting.
+
+[Permit](Permit.lean) projects those attempts onto the numeric
+`row`, `permitted` and `authorize` rules. `rebuilt_slots` derives
+the slot of every path in every rebuilt bucket. The bucket edges
+use path digests and the root edges use the ordered snapshot tags.
+`Permit.patch`, `merge`, `genesis` and `branch` give acceptance of
+the entire list with the proposal's own journal, guard and seal under
+every subsequent dictionary extension. `wrong_root` rejects any list
+containing a snapshot with the wrong key. The proof uses the total
+index for journal fields and finite lookups for the candidate keys.
+It does not reconstruct the individual child reads or failures.
 
 [Installations](Installations.lean) reserves a number for every key in
 a proposal, preserving the earlier dictionary. `projected` folds the

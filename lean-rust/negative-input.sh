@@ -47,3 +47,14 @@ grep -Fq 'error: unsolved goals' "$work/tree.log"
 grep -Fq 'empty : items = []' "$work/tree.log"
 grep -Fq 'more [bucket items]' "$work/tree.log"
 echo 'caught inversion of empty bucket staging'
+
+# A candidate snapshot must equal the proposed new head.
+lean -DwarningAsError=true Permit.lean
+sed 's/x.key != next/x.key == next/' Permit.lean > "$work/BadPermit.lean"
+grep -Fq 'x.key == next' "$work/BadPermit.lean"
+if (cd "$work" && lean BadPermit.lean > permit.log 2>&1); then exit 1; fi
+grep -Fq 'error: unsolved goals' "$work/permit.log"
+grep -Fq 'wrong : x.key ≠ e.next' "$work/permit.log"
+grep -Fq '⊢ row x = 0' "$work/permit.log"
+grep -Fq 'ran : Trial.Ran dir x' "$work/permit.log"
+echo 'caught inversion of the root ID requirement in authorization'

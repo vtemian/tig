@@ -39,6 +39,58 @@ private theorem map_pairs {α β} {f : α → Result β} {xs ys}
       obtain ⟨a,h,e⟩ := back b inside
       exact ⟨a,List.mem_cons_of_mem _ h,e⟩
 
+-- Slot routing for every output of rebuild, including retained paths.
+-- This does not require the edits to have distinct keys.
+def Aligned (dirty : Dirty) :=
+  ∀ part ∈ dirty, ∀ item ∈ part.2, slot item.1 = part.1
+
+private theorem slot_edits {tag items edits out}
+    (prior : ∀ p ∈ (items : Entries), slot p.1 = tag)
+    (routed : ∀ e ∈ (edits : Changes), slot e.1 = tag)
+    (done : applyChanges items edits = .ok out) :
+    ∀ p ∈ out, slot p.1 = tag := by
+  induction edits generalizing items with
+  | nil => cases done; exact prior
+  | cons pair tail ih =>
+    rcases pair with ⟨path,value⟩
+    rw [applyChanges] at done
+    split at done
+    · contradiction
+    · apply ih _ (fun e mem => routed e (List.mem_cons_of_mem _ mem)) done
+      intro p mem
+      cases value with
+      | none => exact prior p (List.mem_filter.mp mem).1
+      | some id =>
+        rcases List.mem_cons.mp mem with rfl | rest
+        · exact routed (path,some id) (.head _)
+        · exact prior p (List.mem_filter.mp rest).1
+
+theorem rebuilt_slots {tree inputs changes dirty}
+    (ok : rebuild tree inputs changes = .ok dirty) : Aligned dirty := by
+  unfold rebuild at ok
+  split at ok
+  · contradiction
+  · simp only [pure_bind] at ok
+    obtain ⟨_,read,done⟩ := result_step ok
+    intro part mem
+    obtain ⟨base,inside,applyOK⟩ := (map_pairs done).2 _ mem
+    obtain ⟨entries,applied,eq⟩ := result_step applyOK
+    cases eq
+    obtain ⟨tag,_,decode⟩ := (map_pairs read).2 _ inside
+    obtain ⟨items,loaded,eq⟩ := result_step decode
+    cases eq
+    have old : ∀ p ∈ items, slot p.1 = tag := by
+      unfold original at loaded
+      split at loaded
+      · split at loaded
+        · obtain ⟨_,_,parsed⟩ := result_step loaded
+          exact (bucket_inverse parsed).2.2.2
+        · contradiction
+      · cases loaded; simp
+    intro p hp
+    exact slot_edits old (fun e h => eq_of_beq (List.mem_filter.mp h).2)
+      applied p (List.mem_mergeSort.mp hp)
+
 theorem rebuilt_last {tree inputs changes dirty path id}
     (last : List.lookup path (List.reverse (changes : Changes)) = some id)
     (ok : rebuild tree inputs changes = .ok dirty) : Touches dirty path id := by

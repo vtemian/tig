@@ -1,9 +1,9 @@
 # Rattle module | Lean statements checked by name | scope of this link
 Access | first_bad failed_attach load_failure | Stable file map, no numeric index
 Ancestry | parents_earlier base_exact base_refused | Both parents, unique maximal base
-Assembly | rebuilt_last assembled | Repeated internal keys
+Assembly | rebuilt_slots rebuilt_last assembled | Repeated internal keys
 Attach | access Denied.reason Denied.safe Script.action_ask Script.single_realized Script.At.resume Script.At.unique | Script requests with trusted host
-Authorize | Prepared.certified Ready.admitted | Fresh batch and opened or blank starting view
+Authorize | Numbered.Permit.wrong_root Numbered.Permit.allowed Numbered.Permit.rows Numbered.Permit.passed Prepared.certified Ready.admitted | Numeric acceptance, root mismatch and publication from an opened or blank view
 Barriers | visible_image uncertain_visible no_lost_receipt | Modeled sync and rename
 Batch | Numbered.Trial.Series.batch Numbered.Trial.patch Numbered.Trial.Series.all Numbered.Trial.staged staged_values patch_ready | Patch preparation
 BatchKeys | Numbered.Trial.Inside.numbered Numbered.Trial.tagged rebuilt_last rebuilt_values | Last value for each path
@@ -58,6 +58,6 @@ Slots | slot_valid Packed.compiled_slot Packed.bucketAt_exact | First digest byt
 Storage | flush_snapshot bucket_equal snapshot_equal Numbered.Storage.injective Numbered.Storage.preserves Numbered.Storage.lookup Numbered.Storage.decision_exact Numbered.Storage.tracked Numbered.Storage.installed Numbered.Storage.projected Numbered.Storage.numbered | Exact numeric outcomes for stage and projected installation for named addresses
 ThreeWay | merge_queries merge_readback merge_compared | Successful and conflicting optional payloads
 Transactions | Probe.split_run Probe.then_run Script.Runs.exhausted Command.finished Prepared.certified | Real proposal and output trace
-TreeBatch | Numbered.Trial.edit Numbered.Trial.merge Numbered.Trial.genesis Numbered.Trial.branch edit_effect edit_closed | Rebuilt tree
+TreeBatch | Numbered.Permit.built Numbered.Permit.patch Numbered.Permit.merge Numbered.Permit.genesis Numbered.Permit.branch Numbered.Trial.edit Numbered.Trial.merge Numbered.Trial.genesis Numbered.Trial.branch edit_effect edit_closed | Rebuilt tree
 TreeOrigin | edit_origin assembled | Parent and rebuilt tree
 Visibility | visible_restart uncertain_visible | Visible version before final sync

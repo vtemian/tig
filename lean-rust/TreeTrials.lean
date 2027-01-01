@@ -1,4 +1,5 @@
 import Candidates
+import Assembly
 
 namespace Tig.Numbered.Trial
 
@@ -139,7 +140,7 @@ theorem Inside.numbered {dir before t after raw} (staged : Inside dir before t a
 theorem patch {dir v name id parse t p}
     (run : Script.Runs ((View.patch v name id parse).run dir) t (.ok p)) :
     ∃ (edits : Patch) (dirty : Dirty) (tree : Entries),
-      parse () = .ok edits ∧
+      parse () = .ok edits ∧ Aligned dirty ∧
       let raw := snapshot ⟨id,"",sortedByKey tree⟩
       p.row.next = address raw ∧
       Inside dir [] t p.batch (blobs edits ++ (buckets dirty ++ [raw])) := by
@@ -148,18 +149,18 @@ theorem patch {dir v name id parse t p}
   obtain ⟨edits,reading,_,rfl,parsed,tail⟩ := Probe.split_run tail
   obtain ⟨⟨changes,b⟩,prefixCalls,_,rfl,steps,tail⟩ := Probe.split_run tail
   obtain ⟨_,xs,series,keys,trace⟩ := staged steps
-  obtain ⟨_,_,dirty,tree,_,hash,more⟩ := edit tail
+  obtain ⟨_,_,dirty,tree,built,hash,more⟩ := edit tail
   have written : Inside dir [] prefixCalls b (blobs edits) :=
     ⟨xs,series,keys,trace.symm ▸ List.Sublist.refl _⟩
   have ok : parse () = .ok edits := by
     cases h : parse () <;> rw [h] at parsed <;> cases parsed
     rfl
-  refine ⟨edits,dirty,tree,ok,hash,?_⟩
+  refine ⟨edits,dirty,tree,ok,rebuilt_slots built,hash,?_⟩
   simpa [List.append_assoc] using (written.join more).grow (first ++ reading) []
 
 theorem merge {dir v name id incoming g t p}
     (run : Script.Runs ((View.mergeInto v name id incoming g).run dir) t (.ok p)) :
-    ∃ (dirty : Dirty) (tree : Entries),
+    ∃ (dirty : Dirty) (tree : Entries), Aligned dirty ∧
       let raw := snapshot ⟨id,incoming,sortedByKey tree⟩
       p.row.next = address raw ∧ Inside dir [] t p.batch (buckets dirty ++ [raw]) := by
   unfold View.mergeInto at run
@@ -172,8 +173,8 @@ theorem merge {dir v name id incoming g t p}
     obtain ⟨_,e,_,rfl,_,tail⟩ := Probe.split_run tail
     obtain ⟨_,f,_,rfl,_,tail⟩ := Probe.split_run tail
     obtain ⟨_,h,_,rfl,_,tail⟩ := Probe.split_run tail
-    obtain ⟨_,_,dirty,tree,_,hash,more⟩ := edit tail
-    refine ⟨dirty,tree,hash,?_⟩
+    obtain ⟨_,_,dirty,tree,built,hash,more⟩ := edit tail
+    refine ⟨dirty,tree,rebuilt_slots built,hash,?_⟩
     simpa [List.append_assoc] using more.grow (a ++ b ++ c ++ d ++ e ++ f ++ h) []
 
 theorem genesis {dir t p} (run : Script.Runs (Tig.init.run dir) t (.ok p)) :
