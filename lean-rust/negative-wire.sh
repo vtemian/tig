@@ -55,3 +55,13 @@ grep -Fq 'error: Application type mismatch' "$work/parent.log"
 grep -Fxq '  utf8 s.first = (event row stamp).expected' "$work/parent.log"
 grep -Fxq '  utf8 s.second = utf8 row.expected' "$work/parent.log"
 echo 'caught second parent substituted for the replaced tip'
+
+lean -DwarningAsError=true WireSeals.lean
+sed 's/field prev ++/field e.next ++/' WireSeals.lean > "$work/BadChain.lean"
+grep -Fq 'field e.next ++' "$work/BadChain.lean"
+if (cd "$work" && lean BadChain.lean > chain.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/chain.log"
+grep -Fq 'checksum (utf8 (lastSeal' "$work/chain.log"
+grep -Fq 'error: Type mismatch' "$work/chain.log"
+grep -Fq 'field last ++' "$work/chain.log"
+echo 'caught a snapshot ID substituted for the previous seal'

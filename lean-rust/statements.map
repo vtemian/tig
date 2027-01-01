@@ -54,8 +54,8 @@ Storage | preserves | analogue | Numbered.Storage.preserves | Same numeric stagi
 Storage | other | analogue | Numbered.Graph.other | Same numeric staging rule and occupied key behavior
 Crash | keep | analogue | Numbered.Disk.keep | Atomic persistence outcomes, lost replies and a fixed object codec
 Crash | survived | analogue | Numbered.Disk.survived | Atomic persistence outcomes, lost replies and a fixed object codec
-Seals | rows-sealed | partial | Numbered.Dictionary.rows_sealed | All numbered rows have the correct digest, without a residual wire suffix judgment
-Seals | digests published | partial | Numbered.Dictionary.digests Numbered.Dictionary.published_seals | Actual open and admitted proposals with finite dictionary extension
+Seals | rows-sealed | analogue | Numbered.WireSeals.rows_sealed | Preserve the exact suffix seal chain while recomputing every consumed numeric row in reverse order
+Seals | digests published | analogue | Numbered.WireSeals.recognized Numbered.WireSeals.digests Numbered.WireSeals.published | Replay after decoding and the extended writer dictionary agree on the four-field digest for all rows
 Guarantee | checked | partial | root_contract main_wiring | Source IO clauses only, missing the compiler-generated panic guarantee
 Lib | reconstructed-index cli-recover | partial | Numbered.Dictionary.rebuilt Numbered.Dictionary.cli_recover | Logical disk and exact replies under stable reads, no full cache trace yet
 Hash | slot-index-agrees | analogue | Numbered.Slots.slot_index_agrees Numbered.Slots.compiled | Arbitrary byte paths using the Lean digest, compiled selector for strings

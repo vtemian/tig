@@ -1110,6 +1110,14 @@ relation, which `Payloads.edited` derives from authenticated roots and
 the assembled change relation. It does not infer a successful install
 from a successful plan. The negative control drops an incoming-only edit.
 
+[WireSeals.lean](WireSeals.lean) checks the unread suffix as well as
+the numeric rows consumed by any `RowFields` cursor. It starts with
+independent bytes for the stored and calculated seals. The chain for
+a successful decoder is tied to the exact input and footer. Both replay
+and writer extension imply `Disk.Digests` in the resulting dictionary,
+including every old row. Substituting the new snapshot ID for the
+previous seal breaks both the event and the numeric-row proof.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
