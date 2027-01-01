@@ -26,3 +26,12 @@ grep -Fq 'error: Application type mismatch' "$work/edge.log"
 grep -Fq 'congrArg some (Numbered.Trial.proposed ran).left' "$work/edge.log"
 grep -Eq 'address \(bucket .+\) \+\+ address \(bucket .+\)' "$work/edge.log"
 echo 'caught a different ID for a retained bucket'
+
+# Authentication of a bucket also fixes the order of its entries.
+lean -DwarningAsError=true EarlierLinks.lean
+sed 's/items = entries ∧/items = entries.reverse ∧/' EarlierLinks.lean > "$work/BadOrder.lean"
+grep -Fq 'items = entries.reverse ∧' "$work/BadOrder.lean"
+if (cd "$work" && lean BadOrder.lean > order.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/order.log"
+grep -Fxq '  items = items.reverse' "$work/order.log"
+echo 'caught a reversed bucket in a later image'

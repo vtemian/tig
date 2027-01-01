@@ -666,6 +666,15 @@ updates and sorting, even for multiple changes in the same slot.
 `Saved.assembled` lifts an arbitrary edge property from the old tree
 and all emitted buckets to the final tree, including deletions.
 
+[EarlierLinks](EarlierLinks.lean) checks all seven link lemmas.
+Prefetched bytes survive later file additions. Reading a cached value
+alone does not authenticate it. Successful child checks authenticate
+the selected bytes in the overlay at the time of each call.
+`Saved.outputs` preserves the order and contents of bucket entries in
+any later bounded image where those buckets validate. It also recovers
+every linked blob. Both the child and output results allow a suffix
+whose properties were proved separately.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

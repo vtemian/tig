@@ -91,3 +91,7 @@ TreeOrigin | inserted | analogue | Probe.inserted_edge | Insertion preserves arb
 TreeOrigin | split | analogue | Probe.Outputs.split | Split off any nonempty generated output with its actual encoded address
 TreeOrigin | assembled | analogue | Probe.Saved.assembled | Lift old and emitted edge predicates to every successful tree fold
 Retention | retained | analogue | Probe.retained Probe.dirty_tags | Every nonempty output of a successful rebuild and save remains at its slot and in the sorted tree
+Links | inputs | analogue | Probe.Prefetched.inputs | Every cached file is present in any later image, with no premature digest assumption
+Links | inherited combine | analogue | Probe.inherited Probe.combine | Bucket closure from its validation and a separate assertion about all linked blobs
+Links | blob-links bucket-links | analogue | Probe.blob_links Probe.bucket_links Probe.Children.links | Extend successful child checks to a supplied suffix under any immutable extension
+Links | linked outputs | analogue | Probe.linked Probe.Saved.outputs | Exact output entries and their backed blobs after any staged prefix with a bounded later image
