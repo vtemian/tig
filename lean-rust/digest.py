@@ -17,7 +17,8 @@ def main():
     for length in lengths:
         message = rng.randbytes(length)
         expected = hashlib.sha256(message).hexdigest().encode() + b"\n"
-        run = subprocess.run([binary, "sha256"], input=message, capture_output=True, check=True)
+        run = subprocess.run([binary, "sha256"], input=message, capture_output=True,
+                             check=True, timeout=30)
         if run.stdout != expected or run.stderr:
             raise SystemExit(f"sha256 mismatch at length {length}")
     print(f"sha256 checked {len(lengths)} messages")

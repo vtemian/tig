@@ -8,7 +8,7 @@ work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 export LEAN_PATH="$work:$original"
 export LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-1}
-lib=${CARGO_TARGET_DIR:-"$PWD/target"}/release/libtig_host.a
+lib=$(realpath "${CARGO_TARGET_DIR:-"$PWD/target"}/release/libtig_host.a")
 
 # Model a CLI which silently loses a correctly parsed --require argument.
 sed -e 's/"--require",guardID/"--require",_guardID/' \
