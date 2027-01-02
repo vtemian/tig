@@ -1671,6 +1671,12 @@ exact overlay without requiring closure or an object size bound.
 The bounded-image conclusion adds graph closure, path effects, disk
 projection and retention with their respective replay premises.
 
+[PatchReceipt.lean](PatchReceipt.lean) specializes a single
+successful command proof to snapshot input, put input and removal
+without stdin. The edits parsed from the actual input determine the
+ordered blob trials and each path's later contents. The same receipt
+contains the storage and retention conclusions for this publication.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

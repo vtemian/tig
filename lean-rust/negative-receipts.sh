@@ -23,3 +23,12 @@ grep -Fq 'error: Application type mismatch' "$work/BadSubmission.log"
 grep -Fq '(Probe.submitted stage target done).right' "$work/BadSubmission.log"
 grep -Fq 'snapshot p.target = List.reverse raw' "$work/BadSubmission.log"
 echo 'caught reversed bytes in the submitted snapshot'
+
+lean -DwarningAsError=true PatchReceipt.lean
+sed 's/path name id t true parsePatch/path name id t false parsePatch/' PatchReceipt.lean > "$work/BadInput.lean"
+grep -Fq 'path name id t false parsePatch' "$work/BadInput.lean"
+if (cd "$work" && lean BadInput.lean > BadInput.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/BadInput.log"
+grep -Fq '(Command.edit EditCommand.snapshot name id).consumes' "$work/BadInput.log"
+grep -Fq 'PatchReceipt EditCommand.snapshot path name id t false parsePatch' "$work/BadInput.log"
+echo 'caught a snapshot receipt omitting stdin'
