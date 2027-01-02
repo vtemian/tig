@@ -52,3 +52,12 @@ grep -Fxq '  (Planning.failed_blob fail).right.right' "$work/patch.log"
 grep -Fxq '  status e = 1' "$work/patch.log"
 grep -Fxq '  status e = 3' "$work/patch.log"
 echo 'caught a conflict claim on malformed input and failed blob staging'
+
+lean -DwarningAsError=true MergeStage.lean
+sed 's/Mismatch dir v id other g/Mismatch dir v id other none/' MergeStage.lean > "$work/BadMerge.lean"
+grep -Fq 'Mismatch dir v id other none' "$work/BadMerge.lean"
+if (cd "$work" && lean BadMerge.lean > merge.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/merge.log"
+grep -Fxq '  Mismatch dir v id other g [] changes tail' "$work/merge.log"
+grep -Fxq '  Mismatch dir v id other none [] changes tail' "$work/merge.log"
+echo 'caught a mismatched guard with the request erased'

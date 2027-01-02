@@ -1589,6 +1589,12 @@ errors and keeps the failed blob or the subsequent edit trace. All
 these rejections return one. Accepted proposals retain the recording
 trace even if the answer or its delivery failed.
 
+[MergeStage.lean](MergeStage.lean) distinguishes an invalid guard,
+missing or ambiguous ancestry, a failed manifest read, a concrete path
+conflict, a wrong expected output, an ordinary edit failure and an
+approved recording. All alternatives use the original replay table.
+Closed, readable images exclude the manifest failure alternative.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
