@@ -22,3 +22,12 @@ grep -Fq 'error: Application type mismatch' "$work/reason.log"
 grep -Fq 'Runs work (Except.error "conflict")' "$work/reason.log"
 grep -Fq 'Runs work (Except.error "usage")' "$work/reason.log"
 echo 'caught a conflict attributed to a usage diagnostic'
+
+lean -DwarningAsError=true CliOutcome.lean
+sed 's/bytesOut pre ++ unpack last.left = payload/bytesOut pre = payload/' CliOutcome.lean > "$work/BadWrite.lean"
+grep -Fq 'bytesOut pre = payload' "$work/BadWrite.lean"
+if (cd "$work" && lean BadWrite.lean > write.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/write.log"
+grep -Eq 'bytesOut .* \+\+ unpack .*\.left = payload' "$work/write.log"
+grep -Eq '^  bytesOut [^ ]+ = payload' "$work/write.log"
+echo 'caught a failed stdout write counted as a complete reply'

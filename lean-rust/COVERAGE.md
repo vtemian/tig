@@ -1615,6 +1615,15 @@ one must have opened an existing repository, replayed it and dispatched
 a conflict before closing it. The diagnostic remains status three even
 on a failed write. No hypothesis about readable files is required.
 
+[CliOutcome.lean](CliOutcome.lean) classifies all four statuses
+from the actual interpreter trace. Only the codec succeeds silently.
+Errors include SHA input failure, ordinary stderr reports and failed
+stdout. A failed write always identifies the prefix before its terminal
+call and the pending suffix. Accounting through the terminal call assumes
+the host never reports more bytes than requested. Unrecognized syntax
+is separate from a recognized conflict, which retains the same replay,
+cause, no-install prefix and diagnostic even if stderr fails.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
