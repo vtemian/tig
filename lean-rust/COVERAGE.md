@@ -1609,6 +1609,12 @@ It distinguishes an occupied branch with numeric decision two, a stale
 tip or one of the three merge causes. It also excludes all recording
 failures, including an uncertain final sync, from this classification.
 
+[CliConflict.lean](CliConflict.lean) lifts the cause to the
+entire command. A recognized form returning anything besides zero or
+one must have opened an existing repository, replayed it and dispatched
+a conflict before closing it. The diagnostic remains status three even
+on a failed write. No hypothesis about readable files is required.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

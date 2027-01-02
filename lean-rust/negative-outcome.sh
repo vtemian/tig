@@ -13,3 +13,12 @@ grep -Fq 'error: Application type mismatch' "$work/busy.log"
 grep -Fxq '  BranchDecision.Reviewed dir v name id work 2' "$work/busy.log"
 grep -Fxq '  BranchDecision.Reviewed dir v name id work 0' "$work/busy.log"
 echo 'caught a branch conflict attributed to a generic refusal'
+
+lean -DwarningAsError=true CliConflict.lean
+sed 's/)) work (.error "conflict")/)) work (.error "usage")/' CliConflict.lean > "$work/BadReason.lean"
+grep -Fq ')) work (.error "usage")' "$work/BadReason.lean"
+if (cd "$work" && lean BadReason.lean > reason.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/reason.log"
+grep -Fq 'Runs work (Except.error "conflict")' "$work/reason.log"
+grep -Fq 'Runs work (Except.error "usage")' "$work/reason.log"
+echo 'caught a conflict attributed to a usage diagnostic'
