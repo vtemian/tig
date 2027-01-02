@@ -108,6 +108,8 @@ Entry proofs      5c91600b72a3be27f1b409f37e01cc3465b65258
 Entry tree        b3d9b914b1ad5d34d547cb9f6bebd5b644687fa9
 Index proofs      9f2f3b67b3aada1e7ed00c6ff2db386fe858398f
 Index tree        b7fd089f16a8c8242d49d0ddadba9eb7f40c6ee3
+Review controls   7e48b82b6645700d217cdcc532009439c9f00449
+Review tree       d6513290aa82d3444d0fbbc4a4ce2eec55e72005
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -790,6 +792,29 @@ index checked for 62 reference modules and 1387 linked statements
 axiom lists checked for 1522 Lean declarations
 direct signatures 431 (analogue 431, partial 0, open 0)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark final660, clean target on tree 61b7c50fe30b8d3f208c7b5c9ce692f3991d971b,
+exit 0. The strict comparison confirmed the inventory above. All 40
+negative-*.sh scripts, CLI and sync fault tests, 58 digest vectors,
+argument and transfer checks, and 10 tests of the earlier Rust CLI passed.
+The x86-64 ELF matched the timed x42 binary byte for byte. bridge661
+also passed the pair of ARM64 CLIs through 36 differential cases and
+100 competing writers, then caught the bypassed CAS check.
+0b258096f5f55df75976c5639b3d2fa510ee5c7be89b6210ff1cb7420e8aaf59  final660.proof
+23888987edc72d335dc73511e28f5605c222c1d3e2996455cd398290141b2c74  final660.out
+b8dac710092d9fba0a99bd29db3f87f7e5ee83d41f3c1bd317b47f1f384840a5  bridge661.out
+208b40f6953c9cbb33d28019aa729afad5a64a84773a9079b28365ee286189cf  final660-arm64
+
+Review follow-up on Spark, 2027-01-02 UTC. Runtime Lean modules and
+Linux host unchanged. The source manifest now includes the updated
+controls. Use the Window driver commit above for the timed trials.
+pin662 rejected a different Lean release before generating the kernel.
+dir664 passed all 11 Rust tests and both ARM64 CLIs agreed again.
+diag665 exercised a timed-out digest and a relative Cargo target.
+bench667 checked the Make environment. ir669 checked the shared binding
+list in the graph and kernel and caught incorrect symbols, a panic,
+a forged callback, an invalid capture and incorrect exit clauses.
+max670 rejected maximum-length truncated fields with empty, one-byte
+and 256 KiB bodies, preserving the journal in each case.
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -802,7 +827,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-a71fdfa9b25f56d0330d50158ef3c3665bfe7b79f155e82cca720155618f8ee5  journal-source.sha256
+306391a78a11ad3e1436f1bcac42359669d76c18736e883371fc534e0c26788f  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
