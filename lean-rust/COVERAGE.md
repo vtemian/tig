@@ -1631,6 +1631,13 @@ host arguments and fewer than 2³² words. Failed decoding of any word,
 including the executable name, results in status two and argument probes
 only. A successful decode drops the first word exactly once.
 
+[FixedApproval.lean](FixedApproval.lean) takes the ordered trials as
+input and fixes their approval dictionary, numbered batch, target review
+and extended journal together. In particular, dictionary extension keeps
+every candidate field including the prior token. The trials in
+`Grant.staged_slots` and `Grant.edit` now precede the choice of disk
+image, so they can be used as these inputs.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
