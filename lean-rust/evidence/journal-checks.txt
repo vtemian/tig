@@ -96,6 +96,8 @@ Preflight proofs  bdbdaa6f25a56dd64c56f81e20fe7c498842ff82
 Preflight tree    3ef78f0eea5a548b9e61f0187a006708fc34907f
 Outcome proofs    a8f481f71ac19e0c248792d3fe3dca1398f52c0b
 Outcome tree      8c9007b7a6c0a12106b28645d9cdd9cd1e3d018c
+Trials proofs     e6edae66e7b2aefce046b6da4088a80fcca37901
+Trials tree       f73f22709e874c99fa5200a51a3a545bb55a226f
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -693,6 +695,15 @@ index checked for 62 reference modules and 1338 linked statements
 axiom lists checked for 1473 Lean declarations
 direct signatures 431 (analogue 424, partial 2, open 5)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark fixed609 rechecked all 55 affected modules including SlotPrefix,
+TreePrefix and EditsApplied with warnings as errors, then regenerated
+the entire dependency report. The chosen sequence is now fixed before
+storage is quantified. The five negative-batch.sh controls failed at
+the expected blob, bucket ID, order, child type and tag assertions.
+index checked for 62 reference modules and 1338 linked statements
+axiom lists checked for 1473 Lean declarations
+direct signatures 431 (analogue 424, partial 2, open 5)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -705,7 +716,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-5ce12238ff8364ec8522c99ae349dc2239a27c1d594c2e8b3779b468e556110a  journal-source.sha256
+2edacffa14a80ca323097e4f622fb8c25af435bf24290ba713a869ffc9343a87  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
