@@ -1663,6 +1663,14 @@ misses, writer, object segment, first directory sync, journal replacement,
 second directory sync, close and complete receipt. Its replay table
 also supplies the merge source and the interpretation of earlier reads.
 
+[EditReceipt.lean](EditReceipt.lean) keeps the same dirty
+buckets and tree as the reservation and authorization. The decoded
+target must contain exactly the proposed bytes under stable reads,
+including when a file already existed. Honored replacements give the
+exact overlay without requiring closure or an object size bound.
+The bounded-image conclusion adds graph closure, path effects, disk
+projection and retention with their respective replay premises.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
