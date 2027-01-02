@@ -6,6 +6,12 @@ export LEAN_PATH="$(realpath "${TIG_LEAN_OUT:-target/native}")"
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 lean -DwarningAsError=true CompilerCheck.lean
+sed 's/"lean_array_push"/"wrong_array_push"/' CompilerCheck.lean > "$work/BadPrimitive.lean"
+grep -Fq '("Array.push","wrong_array_push")' "$work/BadPrimitive.lean"
+if (cd "$work" && lean BadPrimitive.lean > binding.log 2>&1); then exit 1; fi
+grep -Fq 'disallowed or missing IR at Array.push' "$work/binding.log"
+echo 'caught a mismatched primitive symbol in the graph audit'
+
 sed 's/  return (← Tig.Script.execute Tig.program).val/  let r ← Tig.Script.execute Tig.program\n  return if r.val == 42 then panic! "unexpected status" else r.val/' \
   Main.lean > "$work/Main.lean"
 grep -Fq 'panic! "unexpected status"' "$work/Main.lean"

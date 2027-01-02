@@ -1296,10 +1296,12 @@ compiler's imported intermediate representation. It visits all static
 full and partial applications in every branch and join point. It rejects
 unresolved references, names containing `panic` (case insensitive),
 `unreachable`, reported sorry dependencies and external declarations
-outside the listed Lean primitives and exact `tig_call` binding.
+outside the same 74 declaration and symbol pairs used by the kernel
+check. Each pair requires a single standard binding for all backends.
 The kernel checks that a successful graph check excludes those names
 on every reachable path. A metaprogram runs that check on the current
-IR. The negative control injects a conditional `panic!` into `main`.
+IR. Separate controls change the symbol for `Array.push` and introduce
+a conditional `panic!` in `main`.
 
 Trust the compiler to provide the IR, the extractor and the metaprogram
 evaluation. Indirect applications are covered only through the closure

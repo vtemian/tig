@@ -15,7 +15,8 @@ grep -Fq 'ih.right.right' "$work/ForgedCallback.log"
 echo 'caught an indirect call to an unregistered closure'
 
 lean -DwarningAsError=true EntryIR.lean
-sed -e 's/"tig_call"/"tig_wrong"/' -e 's/1019 compiled = true/1019 compiled = false/' \
+sed -e 's/CompilerCheck.bindings$/CompilerCheck.bindings.map fun p => if p.2 == "tig_call" then (p.1,"tig_wrong") else p/' \
+  -e 's/1019 compiled = true/1019 compiled = false/' \
   -e '/^theorem main_safe/,$d' EntryIR.lean > "$work/BadSymbol.lean"
 echo 'end Tig.IRSafety' >> "$work/BadSymbol.lean"
 grep -Fq '"tig_wrong"' "$work/BadSymbol.lean"
