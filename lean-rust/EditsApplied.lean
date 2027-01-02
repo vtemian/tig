@@ -61,7 +61,7 @@ theorem applied_edit {dir xs b id other changes t f p}
   obtain ⟨sc,h⟩ := all c keep
   obtain ⟨_,first⟩ := files blobs (registered seed blobs.all (more.trans keep))
     encoded before grow h.initial
-  obtain ⟨dirty,tree,ys,aligned,hash,series,calls,same,applyEdit⟩ := edit built
+  obtain ⟨dirty,tree,ys,aligned,hash,_,series,calls,same,applyEdit⟩ := edit built
   obtain ⟨_,new,made,hit⟩ :=
     applyEdit (h.prior.seen seen) h.target after (Extends.refl _) limit first
   have alignedRaw : xs.map Trial.raw = (xs.map (blob ∘ Trial.raw)).map Permit.Layout.raw := by

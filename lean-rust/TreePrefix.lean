@@ -60,6 +60,21 @@ theorem combine {xs : List Trial} {ms : List Permit.Layout}
     | cons m ms =>
       simp only [List.cons_append,List.zipWith_cons_cons,ih (List.cons.inj same).2]
 
+-- Retain the dirty buckets and the actual sorted snapshot together.
+-- The byte equation uses only the reads in this edit, with no bound
+-- on the final image and no assumption about digest injectivity.
+def Material (dir : UInt32) (id other : String) (b : Batch) (changes : Changes)
+    (t : Trace) (p : Proposal) (dirty : Dirty) (tree : Entries) :=
+  ∃ root loaded cache inputs staged more checks calls final,
+    t = loaded ++ (inputs ++ (staged ++ (checks ++ (calls ++ final)))) ∧
+    Probe.Decoded dir [] id readSnapshot loaded (.ok root) ∧
+    Probe.Prefetched dir b root.tree [] changes inputs cache ∧
+    rebuild root.tree cache changes = .ok dirty ∧
+    Probe.Saved dir root.tree b dirty staged tree more ∧
+    Probe.Children dir more Probe.buckets (sortedByKey tree) checks none ∧
+    Trial.Ran dir ⟨more,snapshot ⟨id,other,sortedByKey tree⟩,p.row.next,calls,p.batch⟩ ∧
+    Probe.Decoded dir p.batch p.row.next readSnapshot final (.ok p.target)
+
 -- The graph at the entry to the edit may already include staged blobs.
 -- Resolve every child against that prefix or a subsequent bucket write
 -- before adding the snapshot itself.
@@ -69,6 +84,7 @@ theorem edit {dir v id other b changes t p}
       let target : Snapshot := ⟨id,other,sortedByKey tree⟩
       let layouts := Permit.slots dirty ++ [tip target]
       address (snapshot target) = p.row.next ∧
+      Material dir id other b changes t p dirty tree ∧
       Trial.Series dir b xs p.batch ∧ (xs.flatMap Trial.calls).Sublist t ∧
       xs.map Trial.raw = layouts.map Permit.Layout.raw ∧
       ∀ {a : Dictionary} {f g rs prior db}, a.Root f id → a.Root g p.row.next →
@@ -78,13 +94,15 @@ theorem edit {dir v id other b changes t p}
           Prefix a f g (Layers.index (a.available f) (a.codec g) rs) p.batch
             (prior ++ List.zipWith (Permit.ofTrial a) xs layouts) new ∧
           Present a new p.row.next := by
-  obtain ⟨root,l,_,i,dirty,s,tree,more,c,x,r,_,rfl,loaded,inputs,rebuilt,saved,checks,ran,last⟩ := built
+  obtain ⟨root,l,cache,i,dirty,s,tree,more,c,x,r,_,rfl,loaded,inputs,rebuilt,saved,checks,ran,last⟩ := built
   let target : Snapshot := ⟨id,other,sortedByKey tree⟩
   let row : Trial := ⟨more,snapshot target,p.row.next,x,p.batch⟩
   have attempt : Trial.Ran dir row := ran
   have hash : p.row.next = address (snapshot target) := (Trial.proposed ran).1
   obtain ⟨xs,steps,sub,raws,applySlots⟩ := staged_slots saved
-  refine ⟨dirty,tree,xs ++ [row],rebuilt_slots rebuilt,hash.symm,steps.join (.cons ran (.nil _)),?_,?_,?_⟩
+  refine ⟨dirty,tree,xs ++ [row],rebuilt_slots rebuilt,hash.symm,
+    ⟨root,l,cache,i,s,more,c,x,r,rfl,loaded,inputs,rebuilt,saved,checks,ran,last⟩,
+    steps.join (.cons ran (.nil _)),?_,?_,?_⟩
   · have right : x.Sublist (c ++ (x ++ r)) :=
       (List.sublist_append_left _ _).trans (List.sublist_append_right _ _)
     simp only [List.flatMap_append,List.flatMap_singleton,row]

@@ -30,12 +30,13 @@ theorem edit_trials {id other b changes}
     ∃ dirty tree ys, Aligned dirty ∧
       let target : Snapshot := ⟨id,other,sortedByKey tree⟩
       address (snapshot target) = p.row.next ∧
+      Grant.Material dir id other b changes t p dirty tree ∧
       OrderedTrials dir (xs.flatMap Trial.calls ++ t) p (xs ++ ys)
         (xs.map (Grant.blob ∘ Trial.raw) ++ (Permit.slots dirty ++ [Grant.tip target])) := by
-  obtain ⟨dirty,tree,ys,aligned,hash,series,calls,same,applyEdit⟩ := Grant.edit built
+  obtain ⟨dirty,tree,ys,aligned,hash,material,series,calls,same,applyEdit⟩ := Grant.edit built
   have raw : xs.map Trial.raw = (xs.map (Grant.blob ∘ Trial.raw)).map Permit.Layout.raw := by
     simp [Function.comp_def,Grant.blob]
-  refine ⟨dirty,tree,ys,aligned,hash,blobs.join series,?_,?_,Grant.layouts aligned hash xs,?_⟩
+  refine ⟨dirty,tree,ys,aligned,hash,material,blobs.join series,?_,?_,Grant.layouts aligned hash xs,?_⟩
   · rw [List.flatMap_append]
     exact (List.Sublist.refl _).append calls
   · rw [List.map_append,List.map_append,← raw,same]
