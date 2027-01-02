@@ -1,4 +1,9 @@
-use std::{fs, io, os::unix::fs::DirBuilderExt, path::PathBuf};
+use std::{
+    fs, io,
+    os::unix::fs::DirBuilderExt,
+    path::PathBuf,
+    sync::atomic::{AtomicU64, Ordering},
+};
 
 // Store::open with create=true requires a path that does not exist yet.
 // Reserve a private parent atomically, even after an interrupted test run.
@@ -6,7 +11,11 @@ pub(crate) struct TestDir(PathBuf);
 
 impl TestDir {
     pub(crate) fn new() -> Self {
-        for attempt in 0u64.. {
+        // A parallel test must not reclaim a path while its previous owner
+        // is checking cleanup. mkdir still handles stale paths from other runs.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        loop {
+            let attempt = NEXT.fetch_add(1, Ordering::Relaxed);
             let name = format!("tig-test-{}-{attempt}", std::process::id());
             let parent = std::env::temp_dir().join(name);
             match fs::DirBuilder::new().mode(0o700).create(&parent) {
@@ -15,7 +24,6 @@ impl TestDir {
                 Err(e) => panic!("cannot reserve a test directory: {e}"),
             }
         }
-        unreachable!()
     }
 
     pub(crate) fn repo(&self) -> PathBuf {
@@ -30,7 +38,7 @@ impl Drop for TestDir {
 }
 
 #[test]
-fn skips_existing_parent_and_cleans_only_its_own_files() {
+fn cleans_only_its_own_files_and_does_not_recycle_paths() {
     let first = TestDir::new();
     fs::write(first.repo(), b"keep").unwrap();
     let second = TestDir::new();
@@ -38,6 +46,8 @@ fn skips_existing_parent_and_cleans_only_its_own_files() {
     let path = second.repo();
     fs::create_dir(&path).unwrap();
     drop(second);
+    let third = TestDir::new();
+    assert_ne!(third.repo(), path);
     assert!(!path.exists());
     assert_eq!(fs::read(first.repo()).unwrap(), b"keep");
 }
