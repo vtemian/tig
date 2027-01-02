@@ -1603,6 +1603,12 @@ For recovery the same audit either witnesses damage on failure or returns
 the wire reference map on every closed, readable interpretation. The
 separate `invalid_command` theorem handles unrecognized forms before open.
 
+[ConflictCause.lean](ConflictCause.lean) shows that after replay,
+a recognized operation returning neither zero nor one must be a conflict.
+It distinguishes an occupied branch with numeric decision two, a stale
+tip or one of the three merge causes. It also excludes all recording
+failures, including an uncertain final sync, from this classification.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
