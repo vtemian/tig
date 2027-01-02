@@ -49,3 +49,12 @@ if (cd "$work" && lean BadShared.lean > BadShared.log 2>&1); then exit 1; fi
 grep -Fq 'could not unify the conclusion of `Fixed.apply_at fixed keep auth' "$work/BadShared.log"
 grep -Fq '(entries (a.index seed) p.prior.rows.reverse) Layers.empty' "$work/BadShared.log"
 echo 'caught a branch replacing the recovered index with an empty one'
+
+lean -DwarningAsError=true InitReceipt.lean
+sed 's/let db := Graph.write c Layers.empty i i/let db := Graph.write c Layers.empty i 0/' InitReceipt.lean > "$work/BadGenesis.lean"
+grep -Fq 'let db := Graph.write c Layers.empty i 0' "$work/BadGenesis.lean"
+if (cd "$work" && lean BadGenesis.lean > BadGenesis.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/BadGenesis.log"
+grep -Fq '(Grant.next b (image (pre ++ ops)) Layers.empty (genesisTrial before p).key)' "$work/BadGenesis.log"
+grep -Fq 'Layers.empty (b.code (address raw)) 0)' "$work/BadGenesis.log"
+echo 'caught a genesis write of zero instead of the assigned token'

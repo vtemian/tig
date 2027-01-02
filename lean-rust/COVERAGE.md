@@ -1689,6 +1689,13 @@ new objects, including in the numeric projection. The very database
 recovered with the original cache misses appears on both sides of
 the transaction. Closure does not require bounded objects.
 
+[InitReceipt.lean](InitReceipt.lean) uses the parent sync,
+the exact genesis trial, singleton authorization, installed bytes,
+journal and delivered ID from a successful init. The projection starts
+from an empty database even in the presence of files left by earlier
+attempts. Both creation and reuse lead to the same single model write.
+There is no size or prior graph assumption.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
