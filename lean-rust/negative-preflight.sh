@@ -42,3 +42,13 @@ grep -Fq 'error: Application type mismatch' "$work/guard.log"
 grep -Fxq '  required ≠ key' "$work/guard.log"
 grep -Fxq '  required = key' "$work/guard.log"
 echo 'caught a conflict claim on the exact requested target'
+
+lean -DwarningAsError=true PatchStage.lean
+sed 's/Rejected answer out exit e 1/Rejected answer out exit e 3/' PatchStage.lean > "$work/BadPatch.lean"
+grep -Fq 'Rejected answer out exit e 3' "$work/BadPatch.lean"
+if (cd "$work" && lean BadPatch.lean > patch.log 2>&1); then exit 1; fi
+grep -Fxq '  Ordinary.parse op data e bad' "$work/patch.log"
+grep -Fxq '  (Planning.failed_blob fail).right.right' "$work/patch.log"
+grep -Fxq '  status e = 1' "$work/patch.log"
+grep -Fxq '  status e = 3' "$work/patch.log"
+echo 'caught a conflict claim on malformed input and failed blob staging'

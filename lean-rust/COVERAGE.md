@@ -1583,6 +1583,12 @@ therefore identifies the nonempty, mismatched guard and the exact computed
 snapshot. For both numeric acceptance and refusal, the same numbered
 bucket and snapshot trials extend the supplied permitted prefix.
 
+[PatchStage.lean](PatchStage.lean) follows a matching tip through
+snapshot, put and rm. It distinguishes duplicate keys from other syntax
+errors and keeps the failed blob or the subsequent edit trace. All
+these rejections return one. Accepted proposals retain the recording
+trace even if the answer or its delivery failed.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
