@@ -23,3 +23,12 @@ grep -Fq 'error: Type mismatch' "$work/seals.log"
 grep -Fxq '  e.calculated = Disk.digest b.sealOf e' "$work/seals.log"
 grep -Fxq '  e.calculated = Disk.digest space.sealOf e' "$work/seals.log"
 echo 'caught a change of seal function after approval'
+
+lean -DwarningAsError=true OrderedTrials.lean
+sed 's/(xs ++ ys)/(ys ++ xs)/' OrderedTrials.lean > "$work/BadTrials.lean"
+grep -Fq '(ys ++ xs)' "$work/BadTrials.lean"
+if (cd "$work" && lean BadTrials.lean > trials.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/trials.log"
+grep -Fxq '  Trial.Series dir [] (xs ++ ys) p.batch' "$work/trials.log"
+grep -Fxq '  Trial.Series dir [] (ys ++ xs) p.batch' "$work/trials.log"
+echo 'caught a snapshot trial before the blob prefix'

@@ -1644,6 +1644,12 @@ fixed approval. From backing, preparation and target presence it proves
 the durable disk transition with those very rows, guard and candidates.
 It allows additional names in the projection used to decode stored files.
 
+[OrderedTrials.lean](OrderedTrials.lean) joins the actual blob trials
+to the fixed bucket and snapshot trials. Under stable reads, a bounded
+final image extending the overlay, and coverage of the old graph and new
+root, the same ordered sequence gives a prepared index and a live target.
+A merge uses an empty blob prefix.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
