@@ -104,6 +104,8 @@ Writer proofs     39f5ce761b85cc6aee5f6f55d6e77489e473539f
 Writer tree       226c10c44329521c504d331b8218b155a07d73bd
 Receipt proofs    393d594e3583396c2b09c2087744db0ac6021b8d
 Receipt tree      6e075083769cfc3aa80f33fd4ef1043c32c52662
+Entry proofs      5c91600b72a3be27f1b409f37e01cc3465b65258
+Entry tree        b3d9b914b1ad5d34d547cb9f6bebd5b644687fa9
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -757,6 +759,23 @@ index checked for 62 reference modules and 1368 linked statements
 axiom lists checked for 1503 Lean declarations
 direct signatures 431 (analogue 430, partial 1, open 0)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  safe642     d9dfe5772a8932c283984d317adee2e1d3e7237f
+  entry646    ffe93c00acb09ad6f76314f366d582f01ff6cc67
+  claim649    9505a956f877cd5614155ae304a2bc906010093f
+  root654     b3d9b914b1ad5d34d547cb9f6bebd5b644687fa9
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. root654 regenerated
+the full dependency report. The others extended init638 incrementally.
+Lean checked the closed certificate for 1019 functions and 17248 sites
+with decide +kernel and 74 pinned external bindings. The negative-entry.sh
+controls reject a forged callback, incorrect symbol, out-of-range closure,
+lost exit code and changed panic flag. The analogue covers source IO
+and the extracted control flow under the documented trust assumptions.
+index checked for 62 reference modules and 1384 linked statements
+axiom lists checked for 1519 Lean declarations
+direct signatures 431 (analogue 431, partial 0, open 0)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -769,7 +788,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-67342bbf71436c55afd877d8e8ed083625f62c97b1f08d2178145748464d4601  journal-source.sha256
+cab806ba1d18f725304a832d6387cddc46474f39358bf43bb16e0591248d9771  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
