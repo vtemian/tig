@@ -41,3 +41,6 @@ pub mod journal;
 mod merge;
 pub mod store;
 pub mod tree;
+
+#[cfg(test)]
+mod test_dir;

@@ -208,7 +208,8 @@ impl Store {
 #[test]
 fn branch_shares_objects_and_rejection_leaves_journal_untouched() {
     use std::fs;
-    let repo = std::env::temp_dir().join(format!("tig-store-{}", std::process::id()));
+    let tmp = crate::test_dir::TestDir::new();
+    let repo = tmp.repo();
     let path = repo.to_str().unwrap();
     let id = Store::open(path, true).unwrap().init().unwrap();
     let open = || Store::open(path, false).unwrap();
@@ -223,5 +224,4 @@ fn branch_shares_objects_and_rejection_leaves_journal_untouched() {
         Store::open(path, false).err(),
         Some("object digest mismatch")
     );
-    fs::remove_dir_all(repo).unwrap();
 }

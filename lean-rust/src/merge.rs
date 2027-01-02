@@ -96,7 +96,8 @@ mod tests {
 
     #[test]
     fn guarded_merge_and_criss_cross() {
-        let repo = std::env::temp_dir().join(format!("tig-merge-{}", std::process::id()));
+        let tmp = crate::test_dir::TestDir::new();
+        let repo = tmp.repo();
         let path = repo.to_str().unwrap();
         let open = || Store::open(path, false).unwrap();
         let base = Store::open(path, true).unwrap().init().unwrap();
@@ -130,6 +131,5 @@ mod tests {
             Err("conflict")
         );
         assert_eq!(open().recover().unwrap()["main"], approved);
-        std::fs::remove_dir_all(repo).unwrap();
     }
 }

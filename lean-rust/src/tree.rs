@@ -165,7 +165,8 @@ impl Store {
 #[test]
 fn edits_are_atomic_and_recovery_checks_superseded_data() {
     use std::fs;
-    let repo = std::env::temp_dir().join(format!("tig-tree-{}", std::process::id()));
+    let tmp = crate::test_dir::TestDir::new();
+    let repo = tmp.repo();
     let path = repo.to_str().unwrap();
     let open = || Store::open(path, false).unwrap();
     let root = Store::open(path, true).unwrap().init().unwrap();
@@ -194,5 +195,4 @@ fn edits_are_atomic_and_recovery_checks_superseded_data() {
     fs::remove_file(repo.join(id)).unwrap();
     assert_eq!(open().entries(&new).unwrap().len(), 1);
     assert_eq!(open().recover(), Err("missing object"));
-    fs::remove_dir_all(repo).unwrap();
 }
