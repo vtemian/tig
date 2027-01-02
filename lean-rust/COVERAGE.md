@@ -1683,6 +1683,12 @@ The guard names the delivered ID. Readback follows for all four
 snapshots under stable reads of the full plan. The proof of disk
 projection and retention only needs replay and the edit suffix.
 
+[BranchReceipt.lean](BranchReceipt.lean) proves that a successful
+branch attaches an unused name to a published snapshot. It needs no
+new objects, including in the numeric projection. The very database
+recovered with the original cache misses appears on both sides of
+the transaction. Closure does not require bounded objects.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

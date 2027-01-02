@@ -41,3 +41,11 @@ grep -Fq 'error: Application type mismatch' "$work/BadGuard.log"
 grep -Fq 'g = none ∨ g = some p.row.next' "$work/BadGuard.log"
 grep -Fq 'g = none ∨ g = some id' "$work/BadGuard.log"
 echo 'caught a merge guard naming the old tip'
+
+lean -DwarningAsError=true BranchReceipt.lean
+sed 's/AppliedAt (space.codec g) b.sealOf db rs db/AppliedAt (space.codec g) b.sealOf db rs Layers.empty/' BranchReceipt.lean > "$work/BadShared.lean"
+grep -Fq 'b.sealOf db rs Layers.empty' "$work/BadShared.lean"
+if (cd "$work" && lean BadShared.lean > BadShared.log 2>&1); then exit 1; fi
+grep -Fq 'could not unify the conclusion of `Fixed.apply_at fixed keep auth' "$work/BadShared.log"
+grep -Fq '(entries (a.index seed) p.prior.rows.reverse) Layers.empty' "$work/BadShared.log"
+echo 'caught a branch replacing the recovered index with an empty one'
