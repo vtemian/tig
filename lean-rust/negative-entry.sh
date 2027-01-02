@@ -30,3 +30,13 @@ grep -Fq 'error: Tactic `decide` proved that the proposition' "$work/BadClosure.
 grep -Fq 'check bindings 1019 compiled = true' "$work/BadClosure.log"
 grep -Fq 'is false' "$work/BadClosure.log"
 echo 'caught a captured target outside the table'
+
+lean -DwarningAsError=true ClaimIO.lean
+sed 's/| .returned code v => Ends given w code v/| .returned _ v => Ends given w 0 v/' ClaimIO.lean > "$work/LostResult.lean"
+grep -Fq '| .returned _ v => Ends given w 0 v' "$work/LostResult.lean"
+if (cd "$work" && lean LostResult.lean > LostResult.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/LostResult.log"
+grep -Fq 'program.Runs t code' "$work/LostResult.log"
+grep -Fq 'program.Runs t 0' "$work/LostResult.log"
+grep -Fq 'Exited t 0' "$work/LostResult.log"
+echo 'caught an exit clause discarding the status'

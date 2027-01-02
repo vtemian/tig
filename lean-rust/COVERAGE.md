@@ -1715,6 +1715,14 @@ target provenance and the semantics of approved externals remain
 trusted. Resource failures and backend code generation are outside
 this table.
 
+[ClaimIO.lean](ClaimIO.lean) checks the observation
+clauses in both directions. The specification separates the pure
+request order from a host reply relation over actual IO worlds. Cuts
+include pending requests, even when they never finish. A returned
+status fits in a byte and has the classified behavior for those raw
+arguments, with all earlier prefixes. An IO error belongs to a request
+at a reachable prefix.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
