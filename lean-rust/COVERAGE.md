@@ -1638,6 +1638,12 @@ every candidate field including the prior token. The trials in
 `Grant.staged_slots` and `Grant.edit` now precede the choice of disk
 image, so they can be used as these inputs.
 
+[FixedDisk.lean](FixedDisk.lean) recovers the initial index
+using the actual cache and old files, under the seal function of the
+fixed approval. From backing, preparation and target presence it proves
+the durable disk transition with those very rows, guard and candidates.
+It allows additional names in the projection used to decode stored files.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

@@ -14,3 +14,12 @@ grep -Fq 'error: unsolved goals' "$work/prior.log"
 grep -Fxq '⊢ Permit.ofTrial b x m ::' "$work/prior.log"
 grep -Fq 'prior := 0' "$work/prior.log"
 echo 'caught a candidate losing its prior token under extension'
+
+lean -DwarningAsError=true FixedDisk.lean
+sed 's/) ids b.sealOf := by/) ids space.sealOf := by/' FixedDisk.lean > "$work/BadSeals.lean"
+grep -Fq ') ids space.sealOf := by' "$work/BadSeals.lean"
+if (cd "$work" && lean BadSeals.lean > seals.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/seals.log"
+grep -Fxq '  e.calculated = Disk.digest b.sealOf e' "$work/seals.log"
+grep -Fxq '  e.calculated = Disk.digest space.sealOf e' "$work/seals.log"
+echo 'caught a change of seal function after approval'
