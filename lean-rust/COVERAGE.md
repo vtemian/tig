@@ -42,6 +42,11 @@ inventory excludes definitions, data declarations, module declarations,
 re-exports and private lemmas. The Rattle code and specifications are
 pinned as well as the proofs.
 
+All 431 direct and 193 generated public statements now have an analogue.
+This is a count of individually mapped public signatures under this model.
+It excludes private lemmas and does not measure source-level or machine-code
+equivalence.
+
 * **Analogue** means a manual comparison found the corresponding
   statement under the stated model. The two proof systems do not exchange
   proof terms. This classification does not prove a translation.
@@ -1166,8 +1171,8 @@ the edit, patch and merge probes. A pending patch edit requires the
 actual staged blobs. A pending merge requires a matching preflight,
 valid guard syntax and a selected base. Its current phase is one of
 the three ordered reads or an edit after the exact successful plan.
-The two edit continuations are still partial for the later publication
-script. A negative control permits a malformed required ID at a request.
+The later publication script is covered separately in the writer and
+receipt proofs. A negative control permits a malformed required ID at a request.
 
 [`ReplayCursor.lean`](ReplayCursor.lean) generalizes the replay invariant
 to arbitrary prior rows and seal. Only newly read targets populate the
@@ -1300,8 +1305,9 @@ Trust the compiler to provide the IR, the extractor and the metaprogram
 evaluation. Indirect applications are covered only through the closure
 references that create them. The check says nothing about internal
 failures of the external primitives or subsequent code generation.
-There is no translation of Rattle's `detaches` or `limit` metadata.
-Neither implementation promises termination of a blocking request.
+The entry claim below handles the partial-correctness metadata and
+adds a kernel check of the table and closure targets. Neither
+implementation promises termination of a blocking request.
 
 [Existing.lean](Existing.lean) splits every successful command on an
 existing repository after its actual journal read and cached replay.
@@ -1723,6 +1729,26 @@ status fits in a byte and has the classified behavior for those raw
 arguments, with all earlier prefixes. An IO error belongs to a request
 at a reachable prefix.
 
+[EntryClaim.lean](EntryClaim.lean) combines these checks
+for the actual entry point. Under the fixed host argument contract and
+the representable argument count, `checked` proves equality of the
+constructed claim and the requested one. The exit clause checks the
+supplied trace, status and classified command. The panic bit is computed
+from the IR certificate. It is false, so no report is hidden. Following
+the [reference policy](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/logic/guarantees/src/Guarantee.antt),
+the partial-correctness settings are explicit parameters of the model.
+There is no termination promise (`total = none`), hence no thread-return
+obligation (`detaches = true`), and no builtin limit (`limit = none`).
+These settings are fixed by the model, not inferred from the IR.
+
+`starts` gives the initial observation. `keeps` proves that every
+modeled observation satisfies the requested claim. Source IO errors
+are distinct from user panic. The model permits resource exhaustion.
+The control-flow analysis checks the full extracted graph independently
+of IO paths. Applying it to a native failure requires that the failure
+is reflected by the model. In particular, a failure internal to an
+approved external implementation is beyond this proof.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
@@ -1734,12 +1760,12 @@ The dictionary covers recovered rows and reachable object IDs.
 The numbered shape and link proofs apply to those recovered objects.
 The numeric projection across publications and crashes concerns the
 object stores. It does not derive a matching sequence of every generated
-Rattle call. Those obligations remain open. In particular, Rattle's
-`Guarantee.checked` identifies the compiler-generated root claim,
-including its panic clause. `main_checked` is a source theorem about
-successful returns of the IO action, including nonzero CLI statuses.
-`main_error` locates error values in the IO model. Neither result
-proves that the linked machine code never panics.
+Rattle call. Rattle's `Guarantee.checked` identifies its compiler's
+root claim. Lean's `EntryClaim.checked` compares a claim constructed
+here from Lean IO and extracted IR with the required contract. The two
+languages have different compilers and execution models. The theorem
+does not state that the Rattle compiler produced this Lean claim,
+or prove that the linked machine code never panics.
 
 The proofs use the actual Lean parser and planner. They do not establish
 independent JSON grammar conformance or compare every nested diagnostic

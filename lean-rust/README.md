@@ -8,7 +8,7 @@ small C adapter. Both the Rattle product and the earlier Rust CLI remain
 available independently.
 
 The [coverage map](COVERAGE.md) connects the Lean theorems to the Rattle
-contracts and records open obligations. The unchanged Rattle launcher at
+contracts and records the assumptions for each comparison. The unchanged Rattle launcher at
 the repository root still runs Rattle. Use a disposable repository under
 the [same storage assumptions](../DESIGN.md).
 
@@ -102,6 +102,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
 ./lean-rust/negative-ir.sh
+./lean-rust/negative-entry.sh
 ./lean-rust/negative-input.sh
 ./lean-rust/negative-stages.sh
 ./lean-rust/negative-duplicate.sh
@@ -231,6 +232,11 @@ Treating a visible rename as durable too early must fail the crash proof.
 reverses the accepted and pending parts of a write. The proof of the
 original byte order at every intermediate call must fail. It also checks
 input counts, output destinations, staging order and exit classification.
+[negative-entry.sh](negative-entry.sh) tests the fault model, foreign
+binding names, captured targets, exit status and panic clause of the
+entry claim. The claim combines source IO with control flow extracted
+from the actual Lean compiler IR. It assumes faithful extraction and
+lowering and correct runtime and host primitives.
 [negative-ir.sh](negative-ir.sh) introduces a conditional panic at the
 executable entry point and requires the compiler IR check to reject it.
 [negative-input.sh](negative-input.sh) replaces ENOENT with EACCES in

@@ -40,3 +40,12 @@ grep -Fq 'program.Runs t code' "$work/LostResult.log"
 grep -Fq 'program.Runs t 0' "$work/LostResult.log"
 grep -Fq 'Exited t 0' "$work/LostResult.log"
 echo 'caught an exit clause discarding the status'
+
+lean -DwarningAsError=true EntryClaim.lean
+sed 's/mayPanic := false/mayPanic := true/' EntryClaim.lean > "$work/PermitPanic.lean"
+grep -Fq 'mayPanic := true' "$work/PermitPanic.lean"
+if (cd "$work" && lean PermitPanic.lean > PermitPanic.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/PermitPanic.log"
+grep -Fq '(mainGuarantee w).mayPanic = false' "$work/PermitPanic.log"
+grep -Fq '(mainGuarantee w).mayPanic = (tig args w).mayPanic' "$work/PermitPanic.log"
+echo 'caught an entry contract allowing user panic'
