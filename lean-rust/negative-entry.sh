@@ -13,3 +13,20 @@ grep -Fq 'error: Application type mismatch' "$work/ForgedCallback.log"
 grep -Fq '∈ n✝ :: saved✝' "$work/ForgedCallback.log"
 grep -Fq 'ih.right.right' "$work/ForgedCallback.log"
 echo 'caught an indirect call to an unregistered closure'
+
+lean -DwarningAsError=true EntryIR.lean
+sed -e 's/"tig_call"/"tig_wrong"/' -e 's/1019 compiled = true/1019 compiled = false/' \
+  -e '/^theorem main_safe/,$d' EntryIR.lean > "$work/BadSymbol.lean"
+echo 'end Tig.IRSafety' >> "$work/BadSymbol.lean"
+grep -Fq '"tig_wrong"' "$work/BadSymbol.lean"
+grep -Fq 'check bindings 1019 compiled = false' "$work/BadSymbol.lean"
+(cd "$work" && lean -DwarningAsError=true BadSymbol.lean)
+echo 'checked rejection of an incorrect external symbol'
+
+sed 's/| .partialApp n => .capture (resolve n)/| .partialApp _ => .capture rows.size/' EntryIR.lean > "$work/BadClosure.lean"
+grep -Fq '| .partialApp _ => .capture rows.size' "$work/BadClosure.lean"
+if (cd "$work" && lean BadClosure.lean > BadClosure.log 2>&1); then exit 1; fi
+grep -Fq 'error: Tactic `decide` proved that the proposition' "$work/BadClosure.log"
+grep -Fq 'check bindings 1019 compiled = true' "$work/BadClosure.log"
+grep -Fq 'is false' "$work/BadClosure.log"
+echo 'caught a captured target outside the table'

@@ -1703,6 +1703,18 @@ order. A missing declaration, a trap or an unapproved external binding
 is an explicit failure. A passing table check rules them out by
 induction, including for all saved closures and return addresses.
 
+[EntryIR.lean](EntryIR.lean) extracts the table from
+the compiler IR of this executable's `main`. The current table has
+1,019 rows and 17,248 sites. The checked term contains operation tags,
+target numbers and binding names. The kernel evaluates the closed check
+with `decide +kernel`. It admits the 74 listed pairs of Lean declaration
+names and external symbols, including the private host bound to
+`tig_call`. `main_safe` rules out every modeled failure on this table.
+The extractor, the mapping of declarations to numbers, indirect
+target provenance and the semantics of approved externals remain
+trusted. Resource failures and backend code generation are outside
+this table.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
