@@ -100,6 +100,8 @@ Trials proofs     e6edae66e7b2aefce046b6da4088a80fcca37901
 Trials tree       f73f22709e874c99fa5200a51a3a545bb55a226f
 Projection proofs c68040ba268b944d0eedc9c4100ff720a2076f42
 Projection tree   6d119106e406590f0651307cd8ba8bec95aa066a
+Writer proofs     39f5ce761b85cc6aee5f6f55d6e77489e473539f
+Writer tree       226c10c44329521c504d331b8218b155a07d73bd
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -720,6 +722,18 @@ index checked for 62 reference modules and 1349 linked statements
 axiom lists checked for 1484 Lean declarations
 direct signatures 431 (analogue 425, partial 1, open 5)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark checked the writer receipt, including a rejected substitution of
+the receipt for journal bytes, then retained the actual dirty buckets
+and staged tree in the trial proof. Verified Git trees
+  receipt621   ae80bc4401e76e747a59732a83ad639bf53c324b
+  material623  226c10c44329521c504d331b8218b155a07d73bd
+The second job rebuilt 59 modules, checked all other module sources
+against earlier checked trees, ran the five negative-batch.sh controls
+and regenerated the full dependency report with warnings as errors.
+index checked for 62 reference modules and 1353 linked statements
+axiom lists checked for 1488 Lean declarations
+direct signatures 431 (analogue 425, partial 1, open 5)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -732,7 +746,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-12e83fd653ba3840cfc9bab85830b04cdf1420b1b059cfe7bd9ef30418ae7414  journal-source.sha256
+b7ebbf34a215e889ff7490b5c4a95d3edba034db893b6329a8b8f771651de43a  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
