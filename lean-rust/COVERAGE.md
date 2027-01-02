@@ -1677,6 +1677,12 @@ without stdin. The edits parsed from the actual input determine the
 ordered blob trials and each path's later contents. The same receipt
 contains the storage and retention conclusions for this publication.
 
+[MergeReceipt.lean](MergeReceipt.lean) identifies the exact base
+from the replay table and the three manifests used for planning.
+The guard names the delivered ID. Readback follows for all four
+snapshots under stable reads of the full plan. The proof of disk
+projection and retention only needs replay and the edit suffix.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

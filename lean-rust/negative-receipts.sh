@@ -32,3 +32,12 @@ grep -Fq 'error: Type mismatch' "$work/BadInput.log"
 grep -Fq '(Command.edit EditCommand.snapshot name id).consumes' "$work/BadInput.log"
 grep -Fq 'PatchReceipt EditCommand.snapshot path name id t false parsePatch' "$work/BadInput.log"
 echo 'caught a snapshot receipt omitting stdin'
+
+lean -DwarningAsError=true MergeReceipt.lean
+sed 's/(g = none ∨ g = some p.row.next)/(g = none ∨ g = some id)/' MergeReceipt.lean > "$work/BadGuard.lean"
+grep -Fq '(g = none ∨ g = some id)' "$work/BadGuard.lean"
+if (cd "$work" && lean BadGuard.lean > BadGuard.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/BadGuard.log"
+grep -Fq 'g = none ∨ g = some p.row.next' "$work/BadGuard.log"
+grep -Fq 'g = none ∨ g = some id' "$work/BadGuard.log"
+echo 'caught a merge guard naming the old tip'
