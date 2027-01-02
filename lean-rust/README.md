@@ -86,6 +86,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-sync.sh
 ./lean-rust/negative-power.sh
 ./lean-rust/negative-preflight.sh
+./lean-rust/negative-outcome.sh
 ./lean-rust/negative-history.sh
 ./lean-rust/negative-keys.sh
 ./lean-rust/negative-count.sh
@@ -187,7 +188,12 @@ Returning the old ID must also break the durable receipt proof.
 [negative-power.sh](negative-power.sh) keeps the old journal live after
 rename. This must break the proof of the transition under lock.
 [negative-preflight.sh](negative-preflight.sh) changes a stale retry to
-request the winner's new ID. The conflict proof must fail.
+request the winner's new ID. It also checks numeric review, conflicting
+paths, parse errors and exact recovery output.
+[negative-outcome.sh](negative-outcome.sh) changes the branch decision,
+substitutes usage for conflict, counts an incomplete write as a complete
+reply and keeps the executable name in the decoded command. Each mutation
+must break its respective theorem.
 [negative-footer.sh](negative-footer.sh) assumes the old seal can be used
 after appending a row. This must break the proof for the next suffix.
 [negative-scan.sh](negative-scan.sh) changes the object required by a

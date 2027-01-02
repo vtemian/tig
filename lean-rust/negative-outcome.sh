@@ -31,3 +31,12 @@ grep -Fq 'error: Type mismatch' "$work/write.log"
 grep -Eq 'bytesOut .* \+\+ unpack .*\.left = payload' "$work/write.log"
 grep -Eq '^  bytesOut [^ ]+ = payload' "$work/write.log"
 echo 'caught a failed stdout write counted as a complete reply'
+
+lean -DwarningAsError=true ArgvResult.lean
+sed 's/Classified words.tail mid v body exit/Classified words mid v body exit/' ArgvResult.lean > "$work/BadArgv.lean"
+grep -Fq 'Classified words mid v body exit' "$work/BadArgv.lean"
+if (cd "$work" && lean BadArgv.lean > argv.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/argv.log"
+grep -Fq '(choose words.tail).At mid body' "$work/argv.log"
+grep -Fq '(choose words).At mid body' "$work/argv.log"
+echo 'caught a command retaining the executable name'

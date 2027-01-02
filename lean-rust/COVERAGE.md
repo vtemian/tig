@@ -1624,6 +1624,13 @@ the host never reports more bytes than requested. Unrecognized syntax
 is separate from a recognized conflict, which retains the same replay,
 cause, no-install prefix and diagnostic even if stderr fails.
 
+[ArgvResult.lean](ArgvResult.lean) connects those four outcomes
+to the actual return of `main`, keeping its terminal IO world, the
+trace of primitive calls and all execution prefixes. It assumes fixed
+host arguments and fewer than 2³² words. Failed decoding of any word,
+including the executable name, results in status two and argument probes
+only. A successful decode drops the first word exactly once.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
