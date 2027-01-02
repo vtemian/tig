@@ -106,6 +106,8 @@ Receipt proofs    393d594e3583396c2b09c2087744db0ac6021b8d
 Receipt tree      6e075083769cfc3aa80f33fd4ef1043c32c52662
 Entry proofs      5c91600b72a3be27f1b409f37e01cc3465b65258
 Entry tree        b3d9b914b1ad5d34d547cb9f6bebd5b644687fa9
+Index proofs      9f2f3b67b3aada1e7ed00c6ff2db386fe858398f
+Index tree        b7fd089f16a8c8242d49d0ddadba9eb7f40c6ee3
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -776,6 +778,18 @@ index checked for 62 reference modules and 1384 linked statements
 axiom lists checked for 1519 Lean declarations
 direct signatures 431 (analogue 431, partial 0, open 0)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified the exact receipt and optional branch lookup at
+  extra657    cc80ec953bcfd8dffbf89bae9797190404cea61b
+The job checked reused sources and extended root654. All seven receipt
+controls passed, including the distinction between an absent branch
+and a present empty value. Spark then tested the strict comparison at
+  index659    b7fd089f16a8c8242d49d0ddadba9eb7f40c6ee3
+All five tests passed. The strict comparison rejected both a missing
+and a partial Guarantee.checked and accepted the unmodified index.
+index checked for 62 reference modules and 1387 linked statements
+axiom lists checked for 1522 Lean declarations
+direct signatures 431 (analogue 431, partial 0, open 0)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -788,7 +802,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-cab806ba1d18f725304a832d6387cddc46474f39358bf43bb16e0591248d9771  journal-source.sha256
+a71fdfa9b25f56d0330d50158ef3c3665bfe7b79f155e82cca720155618f8ee5  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
