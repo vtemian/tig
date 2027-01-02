@@ -275,7 +275,9 @@ The index checks names and dependencies against the pinned Rattle
 sources. The second invocation lists every open or partial signature
 from the [individual comparisons](statements.map) and fails if any remain.
 The [coverage map](COVERAGE.md) details the statement boundaries. The [earlier verification record](evidence/lean-checks.txt)
-and its manifests belong to the historical implementation.
+and its [19-file C manifest](evidence/lean-c.sha256) belong to the original
+build at `a60d813`. Use the [28-file C manifest](evidence/journal-c.sha256)
+for the current native build.
 
 ### Cross-link from Linux ARM64
 
@@ -407,7 +409,9 @@ after timing.
 The [original pair](evidence/lean-native-refs.txt) and
 [reverse pair](evidence/lean-native-reverse.txt) took 29.51–33.00 s
 for Rattle and 63.16–63.40 s for the original Lean binary. Those pairs
-ran in separate windows. The first log also shows the start of an
+ran in separate windows. For the reverse pair use the [original driver](https://github.com/vtemian/tig/blob/ea44028a06f5008edb6323cca38c6c1dfcac4be4/lean-rust/compare-lean.sh)
+and the [recorded refs8 command](evidence/lean-checks.txt#L147-L161).
+The first log also shows the start of an
 interrupted trial, excluded from the comparison.
 
 ### Journal publication diagnostics on ARM64
@@ -445,7 +449,9 @@ rebuild with other tooling may produce a different hash, in which case
 the pinned comparison refuses to run.
 
 From the checkout root, provide absolute executable paths in `RATTLE`
-and `LEAN_TIG`. Use the same resource limits for each invocation.
+and `LEAN_TIG`. Set the cgroup limits described above before each invocation.
+The driver reports inherited affinity. The example pins CPUs 4 and 5
+with `taskset`. Use the same available CPUs for both engines.
 Use the driver from main for the reference fault tests. The default pair
 uses `journal`. To reproduce an older row, set `TIG_PAIR` to
 `original`, `packed`, `release`, `lto` or `direct` and supply the matching ELF pinned
@@ -456,14 +462,15 @@ set -eu
 work=$(mktemp -d)
 mkdir "$work/bin" "$work/scratch"
 git archive 30bfc7067be2d1b6d45ea345d2cfe26ef1548252 Makefile bench.mk | tar xf - -C "$work"
-git archive eb7a922d81fe9b3b4e1a525749ee3383f2222c3e lean-rust/compare-lean.sh \
+git archive 26e6fefa62b06d2d205e642cc255810d194aff51 lean-rust/compare-lean.sh \
   lean-rust/arguments.py lean-rust/digest.py lean-rust/parity.py | tar xf - -C "$work"
 install -m 500 "${RATTLE:?}" "$work/bin/rattle"
 install -m 500 "${LEAN_TIG:?}" "$work/bin/lean"
 export TMPDIR="$work/scratch"
-"$work/lean-rust/compare-lean.sh" checks
-"$work/lean-rust/compare-lean.sh" burst
-"$work/lean-rust/compare-lean.sh" refs
+unset GNUMAKEFLAGS MAKEFLAGS MFLAGS MAKEFILES PYTHONOPTIMIZE
+for phase in checks burst refs; do
+    taskset -c 4,5 "$work/lean-rust/compare-lean.sh" "$phase"
+done
 ```
 
 On a shared host, `compare-lean.sh burst 1` runs the first trial only.

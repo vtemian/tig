@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Run both engines with the unchanged Tig 1 process driver, in both orders.
 set -euo pipefail
+unset GNUMAKEFLAGS MAKEFLAGS MFLAGS MAKEFILES PYTHONOPTIMIZE
 export LC_ALL=C GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
 rattle=$(realpath "${1:?Rattle executable}")
@@ -23,7 +24,7 @@ trial() {
     echo run "$engine" "$work" "$n"
     date -u
     cat /proc/loadavg /proc/pressure/cpu
-    make --no-print-directory TIG_KERNEL="$binary" TIG_RUNNER= ENGINES=tig \
+    make -j1 --no-print-directory TIG_KERNEL="$binary" TIG_RUNNER= ENGINES=tig \
         FILES=1024 BYTES=4096 WORKERS="$n" REFS=1000 PROFILE=0 "$work" | tee "$log"
     # Check all fixture IDs, worker IDs, object counts, and journal lengths.
     awk '/^fixture/ {print} /^worker/ {print $4,$10} /^burst/ {print $3,$8}

@@ -5,7 +5,7 @@ export LC_ALL=C LEAN_NUM_THREADS=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYST
 export GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0=core.preloadIndex GIT_CONFIG_VALUE_0=false
 export GIT_AUTHOR_DATE=2026-01-01T00:00:00Z GIT_COMMITTER_DATE=2026-01-01T00:00:00Z
-unset MAKEFLAGS MFLAGS MAKEFILES PYTHONOPTIMIZE
+unset GNUMAKEFLAGS MAKEFLAGS MFLAGS MAKEFILES PYTHONOPTIMIZE
 cd "$(dirname "$0")/.."
 test "$(uname -sm)" = "Linux x86_64"
 test -d "${TMPDIR:?use a private directory on local disk}"
@@ -29,6 +29,7 @@ sha256sum bin/{rattle,lean} Makefile bench.mk lean-rust/{arguments.py,digest.py,
 for file in bin/{rattle,lean}; do
     readelf -h "$file" | grep 'Machine:.*X86-64'
 done
+# The caller sets affinity and cgroup limits before launching each window.
 taskset -pc $$
 d=$(mktemp -d)
 trap 'rm -rf -- "$d"' EXIT
