@@ -92,6 +92,8 @@ Durability proof  a79054af10cf6da89b6ba82305a6b11f45970f6e
 Durability tree   f8ddcf9ba9012730e2256bd2247520118144b952
 Reopen and init   bff636184259d0be4796cac862429eaf2b87321a
 Reopen tree       933f0e1919275ef86c1a6be96ffdc7a97e4fa359
+Preflight proofs  bdbdaa6f25a56dd64c56f81e20fe7c498842ff82
+Preflight tree    3ef78f0eea5a548b9e61f0187a006708fc34907f
 
 Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
 from a clean output directory. 28 runtime modules, 71 proof modules,
@@ -656,6 +658,24 @@ index checked for 62 reference modules and 1306 linked statements
 axiom lists checked for 1441 Lean declarations
 direct signatures 431 (analogue 421, partial 2, open 8)
 generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  apart585    d2591bb33a3829dd263bbffcf7af4fda58f945b0
+  reject587   da57fc9f652820abccd0d812edf3d8d16d092b12
+  patch590    500566752712e6a9a36162e0ec9078817aac5fe5
+  merge593    b6ff90029c5c5fdae7937d2982d574653bfb38af
+  cli596      3ef78f0eea5a548b9e61f0187a006708fc34907f
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. cli596 regenerated
+the full dependency report. The others extended init582 incrementally.
+negative-preflight.sh caught both merge lookups reading the left
+parent, treating equal guard and target IDs as a conflict, returning
+three on malformed patches or failed blob staging, dropping the guard
+from a mismatch, and returning empty bytes on successful recovery.
+The existing retry and genesis controls passed too.
+index checked for 62 reference modules and 1321 linked statements
+axiom lists checked for 1456 Lean declarations
+direct signatures 431 (analogue 422, partial 2, open 7)
+generated signatures 193 (analogue 193, partial 0, open 0)
 The index checks names and dependencies. See COVERAGE.md for scope.
 
 x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
@@ -668,7 +688,7 @@ e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
 159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
 99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
 20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
-7a1d17b4eedc81f42ad753562c3b5dc8a4d80242dba2aeccbcdedc04da5b7dc3  journal-source.sha256
+deb89981b46eaa38d19ff37c5fb9b0a8254cd8f861a6e00608e9251b7cad5f30  journal-source.sha256
 1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
 d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
 6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
