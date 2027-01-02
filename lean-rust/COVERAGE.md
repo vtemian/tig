@@ -57,8 +57,8 @@ equivalence.
 
 The checker rejects duplicate or unknown source names and links to
 Lean declarations missing from the checked axiom inventory. A deleted
-mapping reappears as open. Review the unresolved list as well as the
-exit status. A successful index check can have unresolved statements.
+mapping reappears as open. Use `--require-complete` to fail on any
+open or partial row. The default report also supports work in progress.
 
 | Reference modules | Checked Lean statements and limits |
 | --- | --- |

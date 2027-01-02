@@ -2,7 +2,7 @@
 
 import unittest
 
-from reference import SIGNATURE, compare, dependencies
+from reference import SIGNATURE, compare, dependencies, require_complete
 
 
 class IndexTests(unittest.TestCase):
@@ -20,6 +20,14 @@ pub checked {𝓁} : (inputs : Inputs) → main-guarantee inputs ≡ tig inputs.
         rows = compare("A | x | analogue | T | scope", {"A.x", "B.x"}, {"T"})
         self.assertEqual(rows["A.x"][0], "analogue")
         self.assertEqual(rows["B.x"][0], "open")
+
+    def test_complete_comparison(self):
+        full = "A | x y | analogue | T | scope"
+        sources = {"A.x", "A.y"}
+        require_complete(compare(full, sources, {"T"}))
+        for line in (full.replace("x y", "x"), full.replace("analogue", "partial")):
+            with self.subTest(line=line), self.assertRaisesRegex(ValueError, "A[.]y"):
+                require_complete(compare(line, sources, {"T"}))
 
     def test_invalid_claims(self):
         valid = "A | x | partial | T | scope"

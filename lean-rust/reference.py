@@ -120,11 +120,19 @@ def report(rows, sources, remaining):
                 print(" | ".join((key, sources[key], status, targets, scope)))
 
 
+def require_complete(rows):
+    missing = sorted(key for key, row in rows.items() if row[0] != "analogue")
+    if missing:
+        raise ValueError(f"Missing analogues ({len(missing)}) for {', '.join(missing)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("root", nargs="?", type=Path, default=HERE.parent)
     parser.add_argument("--remaining", action="store_true", help="list every partial and open signature")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="fail if any public signature is open or partial")
     args = parser.parse_args()
     modules = inventory(args.root)
     checked = dependencies(args.log.read_text())
@@ -134,6 +142,8 @@ def main():
     sources = statements(args.root, modules)
     rows = compare((HERE / "statements.map").read_text(), sources, checked)
     report(rows, sources, args.remaining)
+    if args.require_complete:
+        require_complete(rows)
 
 
 if __name__ == "__main__":

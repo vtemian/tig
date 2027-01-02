@@ -98,6 +98,8 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-query.sh
 ./lean-rust/negative-cat.sh
 ./lean-rust/negative-wire.sh
+./lean-rust/negative-maps.sh
+./lean-rust/negative-manifest.sh
 ./lean-rust/negative-footer.sh
 ./lean-rust/negative-journal.sh
 ./lean-rust/negative-transfers.sh
@@ -265,14 +267,14 @@ sha256sum -c evidence/journal-source.sha256
 (cd target/native && sha256sum -c ../../evidence/journal-c.sha256)
 bash proof.sh > target/checked.log
 python3 reference.py target/checked.log ..
-python3 reference.py target/checked.log .. --remaining
+python3 reference.py target/checked.log .. --remaining --require-complete
 python3 test_reference.py
 ```
 
 The index checks names and dependencies against the pinned Rattle
 sources. The second invocation lists every open or partial signature
-from the [individual comparisons](statements.map). The [coverage map](COVERAGE.md) details the statement
-boundaries. The [earlier verification record](evidence/lean-checks.txt)
+from the [individual comparisons](statements.map) and fails if any remain.
+The [coverage map](COVERAGE.md) details the statement boundaries. The [earlier verification record](evidence/lean-checks.txt)
 and its manifests belong to the historical implementation.
 
 ### Cross-link from Linux ARM64
