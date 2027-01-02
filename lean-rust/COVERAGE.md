@@ -1595,6 +1595,14 @@ conflict, a wrong expected output, an ordinary edit failure and an
 approved recording. All alternatives use the original replay table.
 Closed, readable images exclude the manifest failure alternative.
 
+[CliPreflight.lean](CliPreflight.lean) proves the preflight split
+for every recognized command on an existing store. The operation includes
+stdin, failed attachment or reconstruction, the actual lock and close,
+the selected replay table and dispatch, and its own output attempt.
+For recovery the same audit either witnesses damage on failure or returns
+the wire reference map on every closed, readable interpretation. The
+separate `invalid_command` theorem handles unrecognized forms before open.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

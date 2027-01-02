@@ -61,3 +61,12 @@ grep -Fq 'error: Application type mismatch' "$work/merge.log"
 grep -Fxq '  Mismatch dir v id other g [] changes tail' "$work/merge.log"
 grep -Fxq '  Mismatch dir v id other none [] changes tail' "$work/merge.log"
 echo 'caught a mismatched guard with the request erased'
+
+lean -DwarningAsError=true CliPreflight.lean
+sed 's/answer = .ok (Existing.reply v)/answer = .ok []/' CliPreflight.lean > "$work/BadAudit.lean"
+grep -Fq 'answer = .ok []' "$work/BadAudit.lean"
+if (cd "$work" && lean BadAudit.lean > audit.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/audit.log"
+grep -Fq 'answer = Except.ok (WireMaps.object' "$work/audit.log"
+grep -Fxq '  answer = Except.ok []' "$work/audit.log"
+echo 'caught a blank reply instead of the recovered reference map'
