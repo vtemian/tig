@@ -1,0 +1,876 @@
+Tig journal publication, SHA-256 throughout
+Job tig-lean-a81f-fast-1926, 2027-01-01 UTC
+
+Rattle main       30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+Runtime build     a9d74a55f17cc5e7b82b54509c3037b14abe2965
+Build tree        1ea51f4a0aa7b900d7e5d9c9da3c031d746053a2
+Window driver     26e6fefa62b06d2d205e642cc255810d194aff51
+Driver tree       d087990cbba3c1b14fe67d2293555f95544b41ae
+Edge proofs       e1a2d8f1ff9eb703e8ebc27d1d7cba72f3b08be6
+Proof tree        02a8d77323821554720fedc9f9a9cddb4015ebeb
+Storage proof     62189349a7616b7f35b57322261138476c116d38
+Storage tree      0bb57ae5bc5c3e240785c3799a252b5200d7c474
+Batch proof       76a8ce3710b05100f8fbd1830f2bf94a45a767c7
+Batch tree        63cf33fd93618b9545efaa8ab200b564481e6665
+Sessions proof    60013ef61f812c4b9780599c53a6a93f1d18d77f
+Sessions tree     b06b1f65165d3d147cf12eb477991acd02c3613b
+Calls proof       ef7a8df59e62eb515b63d4125fed86d32375e0d2
+Calls tree        4023aa0dc225fe6b3d75e263fbf7b08628a6d20b
+Transfer proofs   02cab0c37c7134bf4aeeebbcf8bcd0ed54ed2ad6
+Transfer tree     7b6a70c44615b5330938abdc0dd7d03cfe8b98eb
+Patch proofs      019eb87e7e2d1592c8f9ff9d08eb030490aa8163
+Patch tree        0238e1d7ecd2c3fd9e41c8935b2190e11a393307
+Candidate proofs  d6cb7fd8afe673412297bf09de5923686a27c3ab
+Candidate tree    cdb69e1da6ce546a95f299f77b48a6f2eed880b8
+Permit proofs     ba3d8f3cbb76d6630e4f200d859f1477589e98c9
+Permit tree       b05f8abb4907d164126d25b14556a52989ccb464
+Input proofs      5a7cfa7687857b5d476a1257d33dd1e08efb1f18
+Input tree        7f06dc3416967828afdccac1abdfc52f1bc5d1d0
+Stages proofs     e8c8a41faf43a8b2cf25ae4214aead7009a64a1a
+Stages tree       f8a50a8532d1faef8241c33abdd732267754cd96
+Transfer build    92b28e571323dabeedc03e9e29ebf99658c22eea
+Transfer tree     a16d7e28ae201e48b22c5203540bf5c995d5be16
+Invocation proofs 307f54467a0e32a7af167e751084a34fb1290353
+Invocation tree   79fa7c8af18e9589dd623f5089f415f5b3e5d5c5
+Graph proofs      7f646e65332c734b863e57fbf9a1c7c8c565cc7c
+Graph tree        81de5a013e18a2e2154496959b539f4461a94861
+Recovery proofs   427f787d847ed1bbb475b2de1070ebdf7c11826b
+Recovery tree     80dc6c7d925ced56b70fc397db49c6de19b828c2
+Receipt proofs    f94ba8a930bc8da4687033c3cb2c76c942de6f51
+Receipt tree      6ebc8e5803cb5c52f77cae8c681b4b8b7e2c7054
+Slot proofs       4cfb04c598a234dbc43f069bb3b1c53848be0eb0
+Slot tree         d7ad916a44486c112b93ea84628e49c0a415baa0
+Overlay proofs    e59917087cbbfddda7712b500c2fd2084dc59b06
+Overlay tree      53e3e424074d8bb7566ebae6b01da9d42d008daf
+Batch proofs      cc5ee70c2da6ae0681f732a45f39a68e87863062
+Batch tree        dcef4ad1169db29a2472f8edaf1bcabc8538c066
+Writer proofs     c48416e81385553a7635b967627e1c45fee7707e
+Writer tree       98ef44207d678f90c5de6bd02d6380b97cb5fa8e
+Sync proofs       ed131a3b251d169196570f8c0a4b6a1a3cdc1ca9
+Sync tree         a66245ef83dd3c8d69cbb025f83d6c1503e5d56c
+History proofs    21b859b87cef4b81fcb9373964ba09a125947366
+History tree      ec8f4d4870a4e86111dec0e64bdfac811a2c1e7f
+Codec proofs      82d5c1bd86bd2031d0d83e89cad8506a17bd8ccf
+Codec tree        517a96bc92c288ba6be440b30e899db54d5a8c40
+Scan proofs       d0206b8697745e228a336d0c02c19e6d3e862e42
+Scan tree         57f94eda9249968e4a6de57e8711cf447d4779f1
+Lookup proofs     77f8b245310c4cda7aeb0d9a3f18494d0db0c2eb
+Lookup tree       37e3b4cb411ea050525469a4cc7621be487a9921
+Replay proofs     e526e83536b930a0c733979afae0eeebc4af12b6
+Replay tree       ffd6570739ea81f16bbfc0fc5329b9d8c909446b
+Wire proofs       28002dfbb3a96be780f5eb982d4d3bedc8fa153a
+Wire tree         b3667952faba663ab97195a9088f0660ebe6c48e
+Attachment proofs ee1b8b583b5095328d1c90b5f4d7f114b9c9da3a
+Attachment tree   8344110ab7af45902686ff6322dc244300d647f1
+Answer proofs     edf82098bae2c29eb290bf3d9b6be29bb3e3d780
+Answer tree       a19706f9c813097ca17cb7ba92bbbc07984aba81
+Manifest proofs   c9af7326191b6dab528a594fd40726ac6f732779
+Manifest tree     6d6d32de8e567fc1583d38728b43c2c9f76da063
+Candidate proofs  45ab7013e1be1d489b8ddc455b6563882eafc3e2
+Candidate tree    99fc767c822ed2702c51b0ceb64c46d36c72cb29
+Request proofs    eee5cd00432658b4be762d9bacf043ae9565a0b3
+Request tree      d03707ac5ece6865410e97bdc9312866fdd54c42
+Merge planning    b37b2f971cb1e20a933de68e72142def298e976f
+Merge tree        be50f4bf1c31e3cc10c1e2e19bdb8af82faf389d
+Builder proofs    654c9b9036bf83cd34181339f9f4f6c41e9d8a80
+Builder tree      dde6d7c05a9bc5dbd47988e922493feb1e112327
+Transfer proofs   ec2b9b32e1a54b7ed28b3e92e4c3afd958998a5e
+Transfer tree     3b093de8a108e6fa2328b72537052e081237ae7d
+CLI proofs        505a90a058fd70308efece8a7f055a6f16de2a4d
+CLI tree          a75dd868cd0450fe1b6765b97dc260eeb703b60c
+Review proofs     64c76d766a1bb3c502381f294aa651601dee1bf9
+Review tree       9c116afbc396d2eda53f58aa45bc69c1fc254bfb
+Recovery proofs   14bdcd2babc039e4deb3415f8d7da5fe50d2a9b3
+Recovery tree     2793db4bfaa3ef01692f317ef6e8898d9221c4dc
+Digest and edits  276adb2e42b93881e71bbe14f18e1f2c792cc0ff
+Digest tree       1e7ab544758e6821e83193b746c96f4193c12834
+Installed effects ec003b4994e04b2354ea0528e5f1b866e1d954b7
+Installed tree    6ff9aac337ef23c3bbd51529094012b718a2f1a5
+Writer coverage   587f4355ef3e973c24ce7857d874bc6de55cfa11
+Writer tree       15ce1b0e6949eb7faf382879d334a649537ba51f
+Durability proof  a79054af10cf6da89b6ba82305a6b11f45970f6e
+Durability tree   f8ddcf9ba9012730e2256bd2247520118144b952
+Reopen and init   bff636184259d0be4796cac862429eaf2b87321a
+Reopen tree       933f0e1919275ef86c1a6be96ffdc7a97e4fa359
+Preflight proofs  bdbdaa6f25a56dd64c56f81e20fe7c498842ff82
+Preflight tree    3ef78f0eea5a548b9e61f0187a006708fc34907f
+Outcome proofs    a8f481f71ac19e0c248792d3fe3dca1398f52c0b
+Outcome tree      8c9007b7a6c0a12106b28645d9cdd9cd1e3d018c
+Trials proofs     e6edae66e7b2aefce046b6da4088a80fcca37901
+Trials tree       f73f22709e874c99fa5200a51a3a545bb55a226f
+Projection proofs c68040ba268b944d0eedc9c4100ff720a2076f42
+Projection tree   6d119106e406590f0651307cd8ba8bec95aa066a
+Writer proofs     39f5ce761b85cc6aee5f6f55d6e77489e473539f
+Writer tree       226c10c44329521c504d331b8218b155a07d73bd
+Receipt proofs    393d594e3583396c2b09c2087744db0ac6021b8d
+Receipt tree      6e075083769cfc3aa80f33fd4ef1043c32c52662
+Entry proofs      5c91600b72a3be27f1b409f37e01cc3465b65258
+Entry tree        b3d9b914b1ad5d34d547cb9f6bebd5b644687fa9
+Index proofs      9f2f3b67b3aada1e7ed00c6ff2db386fe858398f
+Index tree        b7fd089f16a8c8242d49d0ddadba9eb7f40c6ee3
+Review controls   7e48b82b6645700d217cdcc532009439c9f00449
+Review tree       d6513290aa82d3444d0fbbc4a4ce2eec55e72005
+
+Spark Linux ARM64, one idle-priority core. pack41 ran ./native.sh
+from a clean output directory. 28 runtime modules, 71 proof modules,
+285 declarations, 149 statements indexed against 62 Rattle modules.
+The reference Makefile test and test-sync-errors passed on the ARM64 CLI.
+transfers.sh checked short writes, EINTR, zero and error returns,
+lost stdout and a byte-exact retry after partial journal staging.
+negative-log.sh rejected an off-by-one footer and a false successful
+recovery. negative-numbered.sh rejected an inverted guard, a wrong
+insertion slot and an off-by-one reverse read.
+
+edge46 reused the checked modules after comparing all their source
+bytes. It compiled Edges, reran the negative numeric controls including
+an inverted child slot comparison and checked the full dependency report.
+index checked for 62 reference modules and 157 linked statements
+axiom lists checked for 293 Lean declarations
+The proof and driver updates changed Edges.lean, compare-lean.sh,
+modules.sh, negative-numbered.sh and reference.map in the source
+manifest. None changed the generated runtime inputs.
+store49 compiled Storage and caught false reuse of unequal object
+bytes. The first dependency log omitted the import of Storage. After
+adding that import, store50 checked the same proof and the full index.
+index checked for 62 reference modules and 164 linked statements
+axiom lists checked for 300 Lean declarations
+Storage.lean, modules.sh, reference.map and negative-numbered.sh
+changed since the edge proof. The emitted runtime is unchanged.
+batch53 rebuilt Renames, Visible and Installations with warnings as errors.
+The other imports matched the pack41, edge46 and store50 sources.
+All six numeric mutations were rejected, including a shifted calculated
+key in the fold over renamed objects.
+index checked for 62 reference modules and 169 linked statements
+axiom lists checked for 305 Lean declarations
+seq57 checked NumericSessions with warnings as errors, using the
+same verified imports as batch53. All seven negative numeric controls
+passed, including a reversed object sync condition in Changes.exact.
+index checked for 62 reference modules and 175 linked statements
+axiom lists checked for 311 Lean declarations
+calls64 checked Calls with warnings as errors against unchanged
+runtime sources. negative-root.sh rejected a fabricated reply in
+action_ask and caught the discarded exit code in both proof and CLI.
+index checked for 62 reference modules and 186 linked statements
+axiom lists checked for 322 Lean declarations
+input69 compiled Probed at b3b84ddfa471ec75d865c1bd85e84692cb31a201
+(tree 7ce938f66489d04b29fbfda19f12a3c77cdb3985). last74 compiled
+Terminal. Both used warnings as errors and compared all other module
+sources with the previously checked inputs. negative-input.sh rejected
+EACCES as proof of absence and success on a zero-progress write.
+index checked for 62 reference modules and 197 linked statements
+axiom lists checked for 333 Lean declarations
+dup77 compiled Duplicate at 978b114ad8919512849c7ed5c9efab0d3ac5b1dd
+(tree 58ed672503f4f50069a657decd04f4c07b136132). pre80 compiled
+Preflight. Both checked warnings as errors and compared their imports.
+negative-duplicate.sh rejected reversed membership and CAS priority.
+The ARM64 CLI returned the expected error and left all files unchanged
+for a duplicate followed by invalid bytes, an invalid earlier member and
+a stale expected ID.
+index checked for 62 reference modules and 205 linked statements
+axiom lists checked for 341 Lean declarations
+cand83 compiled Candidates at 358850263247a84b91935e17de43d840df45de87
+(tree c988a0529138de1b4a6bf8186e467898550f51c0). tree87 compiled
+TreeTrials. Both checked warnings as errors against unchanged imports.
+negative-input.sh caught the inverted reuse token and inverted rule
+for staging empty buckets, as well as both prior input controls.
+index checked for 62 reference modules and 220 linked statements
+axiom lists checked for 356 Lean declarations
+permit94 compiled Assembly, TreeTrials and Permit at
+6d312a74710869dc06e1bf3cc55c4262bb39f29e
+(tree 46c615b17d2b257dbf92622eef94da08a1486f4e).
+fields98 compiled Checked with those imports. Both jobs checked
+warnings as errors and compared unchanged proof and runtime sources.
+negative-input.sh caught the inverted root ID test and the skipped
+sequence number as well as the four earlier input controls.
+index checked for 62 reference modules and 236 linked statements
+axiom lists checked for 372 Lean declarations
+decode103 compiled Decoded at edadf37c4e36b15b2c6619fa7705c46edd16b0d9
+(tree 17bb116da89ffaee1ea92fe4716ba36c5092f851).
+prefix107 compiled Probed through Prefetch, rebuilding the dependent
+modules with warnings as errors and comparing unchanged sources.
+negative-input.sh caught the wrong digest diagnostic and literal path
+in place of a slot lookup, plus the six earlier input controls.
+index checked for 62 reference modules and 253 linked statements
+axiom lists checked for 389 Lean declarations
+save111 compiled Saved at d08802f60e64503e47af1987443a41179987c4a2
+(tree 6b8dac7b0846aa7655e40f1235cd58725f352f44).
+submit119 compiled Submission. Both compared imported module sources
+and used warnings as errors. negative-stages.sh detected a reservation
+before validation and an extra request after a failed guard.
+index checked for 62 reference modules and 264 linked statements
+axiom lists checked for 400 Lean declarations
+drive128 on Spark, 13:25:35 to 13:40:15 UTC. Clean native.sh and
+cross-linux.sh, one CPU, no cached Lean outputs. Same compiler hashes
+and emitted kernel as x42. Only Transport.c and its object changed.
+The ARM64 ELF changed. cmp confirmed byte identity of the linked
+x86-64 executable to x42. The existing x86-64 tests and measurements
+below are from that binary, not new timing samples.
+ead4b2cbb83e717a36456a8ebe9a5133bde46d9eccbb9a4a8eb0a35ff37c4f44  drive128.out
+2402e1901e676387f4a0b6f2607d4ecf2a7c6c72ea192acf6542c6d3612f8f11  drive128.proof
+f0453795dfab72d7079e24d2dddcdd7b603fdcf9cc4896e5a072b83717127809  drive128.inputs
+d042b971e7e433b318e309d62fcd77edf314a72cff37b9627216adbbf593e118  drive128.objects
+208b40f6953c9cbb33d28019aa729afad5a64a84773a9079b28365ee286189cf  drive128.arm64
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  drive128.x86_64
+
+drive128 covered all 28 executable modules and 88 proof modules.
+index checked for 62 reference modules and 270 linked statements
+axiom lists checked for 406 Lean declarations
+Short transfers, interrupted writes, terminal failures, lost receipts
+and retries passed. negative-root.sh rejected a shifted descriptor,
+a fabricated reply and a discarded exit status. The actual ARM64 CLI
+passed test, test-sync-errors, arguments.py (30000 words and bad UTF-8)
+and digest.py (58 messages).
+Spark partial131 (9c6cdf5a437e05e36e1132b301a1bbaa27f9a9f7,
+tree 1354dc6d3bcd562682edb19558e903c10a8eb768) and arg134 (Invocation
+tree above) each checked the added proof with warnings as errors, compared
+unchanged Lean sources with drive128 or partial131 and reused those modules.
+Both reran the inventory, History and the full dependency report.
+partial131 caught reordered accepted and pending buffers.
+arg134 caught a shifted argument index at the primitive boundary.
+index checked for 62 reference modules and 282 linked statements
+axiom lists checked for 418 Lean declarations
+Spark logical137 (daa38f4, tree c51e7c7fedd08093fe9a274f23a68fcb17280ef7)
+and layers141 (12d56f1, tree 973a5fa1e4607d8318d27c8884c69ad057a55854)
+checked the added modules and dependencies incrementally from arg134.
+bound145 (Graph tree above) checked Reconstructed with warnings as errors,
+compared every unchanged Lean source against its checked version and reused
+those modules. It reran History, the full dependency report and reference.py.
+negative-graph.sh rejected an absent blob treated as present, an unlisted
+snapshot made visible, and a wrong digest key when decoding the file image.
+index checked for 62 reference modules and 315 linked statements
+axiom lists checked for 451 Lean declarations
+Spark obs149 (cccccf9, tree b706b2b318f0338bd2754513106ea7405b5efb55),
+disk152 (4257325, tree 014ee5cb6630dbe027bb5efe06f9170e8c914faf) and
+seal155 (f83a662, tree d2dd82bbe0f0e107761c8b9b679e1298ef6bc9e7)
+checked the added modules and dependencies incrementally from arg134.
+ready161 (Recovery tree above) checked Rebuilt with warnings as errors,
+compared every unchanged Lean source against its checked version and reused
+those modules. It reran History, the full dependency report and reference.py.
+negative-journal.sh caught an unchecked footer seal, a commit with the old
+seal, reversed IDs in an event and an incorrect lookup of the packed stamp.
+index checked for 62 reference modules and 355 linked statements
+axiom lists checked for 491 Lean declarations
+Spark grant164 (85500b4, tree ed423e6555dbe98a2ed82bbd2f81fada45f682aa)
+checked Granted and dependencies incrementally from arg134.
+rec166 (Receipt tree above) checked Receipts with warnings as errors,
+compared every unchanged Lean source against its checked version and reused
+those modules. It reran History, the full dependency report and reference.py.
+negative-graph.sh detected reuse overriding an occupied slot and
+negative-journal.sh detected acknowledgement without publication.
+index checked for 62 reference modules and 366 linked statements
+axiom lists checked for 502 Lean declarations
+Spark map168 (6f70544, tree 3cee956ca1b7fc015e860cdfaf6584c63bc25ad4)
+compared all Lean sources and modules.sh to rec166 and ran the new
+statement index and four tests on the rec166 dependency report.
+slot171 checked Slots with warnings as errors, compared each unchanged
+Lean source against its checked version and reused those modules.
+It extended the dependency report incrementally from arg134.
+negative-graph.sh rejected empty bucket acceptance and the four earlier faults.
+index checked for 62 reference modules and 370 linked statements
+axiom lists checked for 506 Lean declarations
+direct signatures 431 (analogue 56, partial 6, open 369)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark reserve175 (b953c45, tree 39aab7d517bcfeb333d7f8c3c88c0b6167519615)
+checked Reserving and regenerated the complete dependency report.
+negative-graph.sh detected a discarded body token and five previous faults.
+walk179 (cc58478, tree 91b618227ad9ecea6ac5da8225f8035dbe38e295)
+and prod182 checked Walking and Production and extended the report
+incrementally from arg134. All three checked the new module with warnings
+as errors and compared every reused source to the previously checked tree.
+negative-walk.sh detected a changed close descriptor and extra snapshot byte.
+index checked for 62 reference modules and 404 linked statements
+axiom lists checked for 539 Lean declarations
+direct signatures 431 (analogue 83, partial 11, open 337)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark verified successive prefixes at these Git trees
+  prefix185 7422835 81932212f4c8466567b8bbebfac8027717a39950
+  origin188 6f821fe 3e06a498c131d67cb1374d59b2cf2ca6a94abe16
+  links191  7598dc0 072260ebadefe7c35970953b978e15ef3af4ce04
+  slots194  663800b 86faf5b39defbbb65fd974ba34c1d7ddabc17eaa
+  tree197   cc5ee70 dcef4ad1169db29a2472f8edaf1bcabc8538c066
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. prefix185 and
+slots194 regenerated the full dependency report. The others extended
+arg134 incrementally. negative-batch.sh in tree197 detected all five
+changes to the blob kind, bucket ID, entry order, child type and slot.
+index checked for 62 reference modules and 440 linked statements
+axiom lists checked for 575 Lean declarations
+direct signatures 431 (analogue 100, partial 11, open 320)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark verified successive modules at these Git trees
+  both200   ce138e5 0dcd9e153411ed8c8747be030b32df729aa8dfd5
+  apply204  b93e451 bf2581b33142e057b5bf5d9c792aa0a38ad9fd8a
+  wit208    e642fbc 73a702c19d6eae0a5131ced9efd65c4cb245bd7b
+  edit211   d3118aa b31f1a1c0ddc6565d1e6c56ca2edfa3a0a5c8735
+  writer214 c48416e 98ef44207d678f90c5de6bd02d6380b97cb5fa8e
+Each job checked its new module with warnings as errors and compared
+reused modules to previously checked sources. writer214 regenerated
+the complete dependency report. Its negative-images.sh caught a path
+in place of a blob ID, reversed parents, a shifted candidate key,
+missing staging calls and the wrong branch lookup field.
+index checked for 62 reference modules and 471 linked statements
+axiom lists checked for 606 Lean declarations
+direct signatures 431 (analogue 112, partial 14, open 305)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark verified successive modules at these Git trees
+  record217 1fbaffb d38506aa513bd135f642458b008b0292fa43b2ba
+  cli220    ce3e4a2 dc10ada9150abc844e961043f19dbe26ad275bca
+  ack223    ed131a3 a66245ef83dd3c8d69cbb025f83d6c1503e5d56c
+Each job checked its new module with warnings as errors and compared
+reused modules to previously checked sources. ack223 regenerated the
+complete dependency report. negative-sync.sh detected a receipt on
+failed sync, a persistence failure classified as a conflict and a
+successful CLI returning the superseded ID.
+index checked for 62 reference modules and 494 linked statements
+axiom lists checked for 629 Lean declarations
+direct signatures 431 (analogue 122, partial 20, open 289)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark verified successive modules at these Git trees
+  family226 1a62ba6 c8ec0e384c2190b484717d49a227ba891fd45bdf
+  path229   160d90b fdfe050cbfd2fc93816f0f2ba4058f1b1ca623e2
+  wire232   3098827 e36b7631b9dc7c4ce55675cb7527f73c551017a6
+  stored235 4444e88 1f63b70791a0a624228fe2f279259d7d7efd7305
+  hist238   21b859b ec8f4d4870a4e86111dec0e64bdfac811a2c1e7f
+Each job checked its new module with warnings as errors and compared
+reused modules to previously checked sources. stored235 regenerated
+the complete dependency report. hist238 extended arg134 and ran
+negative-history.sh. The controls caught the wrong second parent
+token, wrong parent for CAS, wrong recovered tip, missing target and
+premature promotion of a visible journal to durable.
+index checked for 62 reference modules and 536 linked statements
+axiom lists checked for 671 Lean declarations
+direct signatures 431 (analogue 133, partial 20, open 278)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark verified successive modules at these Git trees
+  keys241  15d5056ed802600df416f55f61171c805670187d
+  real244  13e692e82a724126dd79147a20068c6d5e632950
+  rt247    fd37ac9beb8a312a5078e2f0e806d99f8a3ca23c
+  log252   517a96bc92c288ba6be440b30e899db54d5a8c40
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. rt247 regenerated
+the full dependency report. The others extended arg134 incrementally.
+negative-keys.sh detected a shifted candidate key and incoming slot.
+negative-count.sh detected an omitted slot increment. negative-footer.sh
+detected a continuation starting at the previous seal.
+index checked for 62 reference modules and 583 linked statements
+axiom lists checked for 718 Lean declarations
+direct signatures 431 (analogue 173, partial 20, open 238)
+generated signatures 193 (analogue 0, partial 2, open 191)
+Spark verified successive modules at these Git trees
+  sum256    e268f3e9b617051dcbfce1a72e3505b04ee9943d
+  reach259  b9ff7e3c2136662c149beadc61b89fe0af9dae49
+  scan262   c363c11947413da19e937bca7bcdfaf47e7f44a5
+  paths265  57f94eda9249968e4a6de57e8711cf447d4779f1
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. paths265 regenerated
+the full dependency report. The others extended arg134 incrementally.
+negative-count.sh detected a nonzero starting count. negative-scan.sh
+detected a different snapshot ID and a path substituted for the blob ID.
+negative-paths.sh caught first-write lookup for deletion and reinsertion.
+index checked for 62 reference modules and 629 linked statements
+axiom lists checked for 764 Lean declarations
+direct signatures 431 (analogue 197, partial 20, open 214)
+generated signatures 193 (analogue 12, partial 2, open 179)
+Spark verified successive modules at these Git trees
+  query269    494126fce861c8db8ca50cbcdd7648faacb6239e
+  build272    d68219b14390509646be55870db07833bb6b61d2
+  avail275    56846458366cdb22610acb50b15722d3fa9f3f85
+  cat279      49e31d67371e2cd291d46420c3ee895a5d6965a4
+  content281  37e3b4cb411ea050525469a4cc7621be487a9921
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. cat279 regenerated
+the full dependency report. The others extended arg134 incrementally.
+negative-query.sh in build272 detected a failed query on an absent slot
+and stale data after deletion. negative-cat.sh in content281 detected
+loss of a present object, a bucket substituted for a leaf and both
+cases of a missing path returned as a successful zero-byte payload.
+index checked for 62 reference modules and 669 linked statements
+axiom lists checked for 804 Lean declarations
+direct signatures 431 (analogue 224, partial 16, open 191)
+generated signatures 193 (analogue 14, partial 2, open 177)
+Spark verified successive modules at these Git trees
+  payload285  6a51a19ae630a5e89c9f69fc9281e82563106c31
+  named287    382e7af42ca062750ee432b38dfb787ac2a6c764
+  rename290   fe6366e645e8de6d4aba2d993f0f0fbf9cb5a70f
+  corr293     ffd6570739ea81f16bbfc0fc5329b9d8c909446b
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. rename290 regenerated
+the full dependency report. The others extended arg134 incrementally.
+The negative controls in negative-query.sh, negative-cat.sh and
+negative-history.sh detected a discarded payload change, publication
+tested against token zero, a stored seal substituted for the computed
+digest and a different parent used by a reader of the same journal.
+index checked for 62 reference modules and 698 linked statements
+axiom lists checked for 833 Lean declarations
+direct signatures 431 (analogue 242, partial 15, open 174)
+generated signatures 193 (analogue 19, partial 2, open 172)
+Spark verified successive modules at these Git trees
+  choice297  75337341dd90e3c54c00b5477e441946e894e25f
+  ref300     213543c8ff4a90c2ba1bcc40a7e3f0bb181e380e
+  wire303    0ed9e4ee0e1d90f1423f0bb6de833f571e20a192
+  reply307   3d29d825645fdd54f5508edb9359907c45b16db8
+  pre310     b3667952faba663ab97195a9088f0660ebe6c48e
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. wire303 regenerated
+the full dependency report. The first two extended arg134 incrementally.
+The last two extended wire303 incrementally. negative-paths.sh caught
+an incoming change for identical files. negative-history.sh rejected
+advancing to the expected ID. negative-wire.sh caught use of the old
+tip after append, a newest-first log and inverted branch authorization.
+index checked for 62 reference modules and 762 linked statements
+axiom lists checked for 897 Lean declarations
+direct signatures 431 (analogue 287, partial 15, open 129)
+generated signatures 193 (analogue 19, partial 2, open 172)
+Spark verified successive modules at these Git trees
+  frame313   fdd859c956861249b9cdac0f142e74718742f743
+  ext317     42a8237b554cc82ecc73b2673605ee49db70856a
+  maps320    d44fa2415a2f73796d1fb429f531b8d0c0213656
+  cache323   955e4ea3ebfd745260d6e963d2c42ea8768a24b1
+  attach330  8344110ab7af45902686ff6322dc244300d647f1
+Each job checked its new module with warnings as errors and compared
+reused modules with previously checked sources. ext317 regenerated
+the complete dependency report. frame313 extended wire303, and the
+last three jobs extended ext317. negative-wire.sh detected all five
+changes at ext317. negative-maps.sh detected all three at attach330.
+index checked for 62 reference modules and 801 linked statements
+axiom lists checked for 936 Lean declarations
+direct signatures 431 (analogue 307, partial 15, open 109)
+generated signatures 193 (analogue 19, partial 2, open 172)
+Spark verified successive modules at these Git trees
+  open335    10de142f78851030e1cd283937439faa556466ed
+  prefix338  185ac31648f83a31ac61a9b04e1a435b657d9414
+  visits341  2675ef8704c2855380423e77bd6452db80f1cb56
+  audit345   1dd0f1de3a44b45084ec43b8e392cded815988d0
+  bytes349   a19706f9c813097ca17cb7ba92bbbc07984aba81
+All jobs checked new modules with warnings as errors and compared
+reused modules to previously checked sources. open335 and bytes349
+regenerated the complete dependency report. Other checks extended
+open335 incrementally. negative-maps.sh at open335 and negative-access.sh
+at bytes349 detected four intentional changes each.
+index checked for 62 reference modules and 846 linked statements
+axiom lists checked for 981 Lean declarations
+direct signatures 431 (analogue 313, partial 15, open 103)
+generated signatures 193 (analogue 53, partial 2, open 138)
+Spark verified successive modules at these Git trees
+  diag352   fa2e52bf1b226230263f5c319b17eefe656a0fad
+  list356   2888f2f7eb3f09654accec0c6bbf08556af71eb4
+  job359    5131b69e8850286e4f9b798074354ba7a13fadc8
+  flat364   6d6d32de8e567fc1583d38728b43c2c9f76da063
+Each job checked its new module with warnings as errors and compared
+reused modules to previously checked source. flat364 regenerated the
+full dependency report. The others extended bytes349 incrementally.
+negative-access.sh caught five mutations in diag352. negative-manifest.sh
+caught reversed group order, a slot lookup for a path and dropped prior
+values in flat364.
+index checked for 62 reference modules and 887 linked statements
+axiom lists checked for 1022 Lean declarations
+direct signatures 431 (analogue 328, partial 15, open 88)
+generated signatures 193 (analogue 59, partial 2, open 132)
+Spark verified successive modules at these Git trees
+  images367 93b89d5f1ea1db552cefadd3c0a18331ceb373c9
+  seal370   b69fc1bf1ae9c24f31206528f3721e7c4b7e8670
+  slots374  20f8b076ec63c76f6db7337403d6b6bd0bd11bce
+  prep377   0b57e793efc19b113b0db9530baccf0ec7565412
+  names381  99fc767c822ed2702c51b0ceb64c46d36c72cb29
+Each job checked its new module with warnings as errors and compared
+reused modules to previously checked source. names381 regenerated the
+full dependency report. The others extended flat364 incrementally.
+negative-manifest.sh rejected five mutations in slots374, negative-wire.sh
+rejected six in seal370, and negative-access.sh rejected seven in names381.
+index checked for 62 reference modules and 927 linked statements
+axiom lists checked for 1062 Lean declarations
+direct signatures 431 (analogue 339, partial 12, open 80)
+generated signatures 193 (analogue 79, partial 0, open 114)
+Spark verified successive modules at these Git trees
+  walk385    63833a498779fe39c3752e9a6c21af7bef6ad31d
+  point389   c1a86a9d18e6f10be1aa48c2e188fd634db73ebb
+  plan394    895acc20928420804deb8c9a3d80cec0c3ae75d0
+  replay397  d03707ac5ece6865410e97bdc9312866fdd54c42
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. replay397 regenerated
+the full dependency report. The others extended names381 incrementally.
+negative-walk.sh detected five changes including a pending merge with a
+malformed required ID. negative-access.sh detected eight changes including
+reversal of the order of target IDs during replay.
+index checked for 62 reference modules and 990 linked statements
+axiom lists checked for 1125 Lean declarations
+direct signatures 431 (analogue 340, partial 12, open 79)
+generated signatures 193 (analogue 105, partial 2, open 86)
+Spark verified successive modules at these Git trees
+  graph401   8ad7b5d19e67a1047993fcc9e44f822359943257
+  anc406     88e917979e126ef2d6939bdbb601463326f8fc64
+  base410    0c8b7f6179694a2e80a6c9db7904e8b3f47f67b2
+  bridge413  a6c94f82374b0885a283e7aed85e12d738388b21
+  source418  be50f4bf1c31e3cc10c1e2e19bdb8af82faf389d
+Each job checked its new module with warnings as errors and compared
+reused modules to the previously checked source. source418 regenerated
+the full dependency report. The others extended replay397 incrementally.
+negative-walk.sh detected nine changes including swapped installed parents,
+a missing merge parent, incorrect repeated-base rejection and a duplicate
+input tip. negative-merge.sh detected an incorrect left manifest.
+index checked for 62 reference modules and 1040 linked statements
+axiom lists checked for 1175 Lean declarations
+direct signatures 431 (analogue 351, partial 12, open 68)
+generated signatures 193 (analogue 115, partial 2, open 76)
+Spark verified successive modules at these Git trees
+  passes421   32d2f1c2b7ab54c963b71e2879a6d9229f5f9960
+  rev426      2ddbcf9053d3d94dcd2aaba0e466b312dc44f04a
+  build430    d8b717f0695741c360d8167fc00728619f66a52f
+  input435    dde6d7c05a9bc5dbd47988e922493feb1e112327
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. input435 regenerated
+the full dependency report. The others extended source418 incrementally.
+negative-merge.sh detected four changes including a wrong merge decision,
+a retained empty bucket and an incorrect blob tag. negative-input.sh also
+detected an incorrect errno and a reused object marked as newly staged.
+index checked for 62 reference modules and 1081 linked statements
+axiom lists checked for 1216 Lean declarations
+direct signatures 431 (analogue 356, partial 12, open 63)
+generated signatures 193 (analogue 141, partial 2, open 50)
+Spark verified successive modules at these Git trees
+  dir439      ef7bb881c13f7fc4910394e11948104e1f7756f4
+  read441     d7d7321e3763e321fadcfba75102f9ef4d96ccce
+  emit444     b291ad89e0443689d47fe9665cb9b72056e8eac0
+  replace446  db67bce05109c2e8e9538d15e9a57a3381a503da
+  order450    3b093de8a108e6fa2328b72537052e081237ae7d
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. order450 regenerated
+the full dependency report. The others extended input435 incrementally.
+negative-input.sh caught the wrong descriptor on parent sync failure.
+negative-transfers.sh caught an over-read, redirected checksum, file
+close before sync and incorrect journal destination.
+index checked for 62 reference modules and 1108 linked statements
+axiom lists checked for 1243 Lean declarations
+direct signatures 431 (analogue 363, partial 12, open 56)
+generated signatures 193 (analogue 158, partial 2, open 33)
+Spark verified successive modules at these Git trees
+  dispatch453 c8565575815e092485a7e22fd5707f1af956fbf9
+  claim455    3d547548b6d873e4b49963d4bdf30d4fe7d17cf7
+  ir461       e6ce0a88434ea5d3786604c265a024fe1ea2b667
+  existing464 890822ac87c85e550b3842f7f787a648534351ca
+  read468     a75dd868cd0450fe1b6765b97dc260eeb703b60c
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. read468 regenerated
+the full dependency report. The others extended order450 incrementally.
+negative-transfers.sh caught an output reordering and false exit claim.
+negative-ir.sh injected a conditional panic into main. The IR check
+visited 1019 declarations (74 external) on the unmodified program and
+rejected mkPanicMessageWithDecl on the mutant. negative-wire.sh caught
+a reversed history and successful read mistaken for an absent key.
+index checked for 62 reference modules and 1131 linked statements
+axiom lists checked for 1266 Lean declarations
+direct signatures 431 (analogue 371, partial 12, open 48)
+generated signatures 193 (analogue 163, partial 2, open 28)
+Spark verified successive modules at these Git trees
+  fields472   92ec45d3151853f17fd2628e311a765b9909211b
+  decide476   d9e9be0fb26df65677a49c643650b8e6f1788581
+  genesis480  a893ec0d9f2498526f6eb22fcc0a6eb99c44527f
+  branch484   b6b58b041e6a1f8ecf2c88e521d563bb7edc697a
+  replay487   9c116afbc396d2eda53f58aa45bc69c1fc254bfb
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. replay487 regenerated
+the full dependency report. The others extended read468 incrementally.
+negative-stages.sh detected a skipped sequence number in both raw and
+replayed entries, acceptance substituted for a rejected guard, a missing
+genesis ID, a status 1 branch conflict and success for the second
+creator. The earlier order and guard checks also passed.
+index checked for 62 reference modules and 1158 linked statements
+axiom lists checked for 1293 Lean declarations
+direct signatures 431 (analogue 377, partial 12, open 42)
+generated signatures 193 (analogue 173, partial 2, open 18)
+Spark verified successive modules at these Git trees
+  project491  b33253ca9a688612aaa63d7188beed5c6b01f074
+  rec494      d6a750dac782a193a04925268a1394a2bdbb3251
+  field499    e091ae892dc1cc58b5ba16efcf8e72c73d8df7dd
+  utf505      344d45a48cd145bdec9ee06a2b3ecc23f6e45d01
+  escape509   2793db4bfaa3ef01692f317ef6e8898d9221c4dc
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. escape509 regenerated
+the full dependency report. The others extended replay487 incrementally.
+negative-wire.sh rejected a fabricated zero ID in the replay cache
+and erased JSON refs. negative-count.sh rejected swapped reader
+diagnostics, a trailing NUL and a surrogate pair above the scalar limit.
+utf505 also checked Utf8Loop against the private library loops.
+index checked for 62 reference modules and 1178 linked statements
+axiom lists checked for 1313 Lean declarations
+direct signatures 431 (analogue 380, partial 10, open 41)
+generated signatures 193 (analogue 179, partial 2, open 12)
+Spark verified successive modules at these Git trees
+  block512    d0426292eb7dd5c414e7ac65845914df84b981f7
+  words515    1037a94ef98c3f42ee75b2ed99e59ca8f06435a8
+  round521    22a5ac68866ab24c1a29f90c6692a76b6960f23b
+  edit524     f3979b229e704101088d2fec03b121823d05aec8
+  patch527    1e7ab544758e6821e83193b746c96f4193c12834
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. patch527 regenerated
+the full dependency report. The others extended escape509 incrementally.
+negative-compress.sh detected a cursor skipping one byte, an earlier
+schedule lookup and a changed round constant. negative-stages.sh
+also rejected the old ID as a receipt and omitted patch blobs.
+index checked for 62 reference modules and 1210 linked statements
+axiom lists checked for 1345 Lean declarations
+direct signatures 431 (analogue 382, partial 10, open 39)
+generated signatures 193 (analogue 191, partial 1, open 1)
+Spark verified successive modules at these Git trees
+  merge530    3336fdd1718cee7f764d20df833c15450ba141ab
+  stop535     deb2ffb98147327a0579fc9366d85a98100ea66c
+  prep538     e96bb83b84660da5e4cceb4f4e0da00358332040
+  record542   cbd14a4be767d55c4232742b91daef3e63905bee
+  show545     6ff9aac337ef23c3bbd51529094012b718a2f1a5
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. show545 regenerated
+the full dependency report. The others extended patch527 incrementally.
+negative-stages.sh detected a merge guard bound to the previous ID.
+negative-sync.sh detected a lost visible rename on final sync failure,
+reversed parents, a rejected batch recorded as approved, and journal
+replacement despite an unsuccessful first barrier.
+index checked for 62 reference modules and 1238 linked statements
+axiom lists checked for 1373 Lean declarations
+direct signatures 431 (analogue 393, partial 8, open 30)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  writer549   63a490ed5c55a26114994c3adf850ca9d05ce81d
+  dispatch552 27d586fa15cc7f05e00a17f6404ebde7fc695e1c
+  ret554      1f92a470325ef5f336f2e72cf8dcb50aa8a02a17
+  cut556      15ce1b0e6949eb7faf382879d334a649537ba51f
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. cut556 regenerated
+the full dependency report. The others extended show545 incrementally.
+negative-sync.sh detected a discarded pending prefix, a wrong merge
+operand on readback, moving installation to the attachment trace and
+substituting journal replay for the pending dispatch.
+index checked for 62 reference modules and 1260 linked statements
+axiom lists checked for 1395 Lean declarations
+direct signatures 431 (analogue 407, partial 4, open 20)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  power559    f25486f6c052fff1e3747ab51309fac316f50977
+  step562     57b13e91b8b757c06726564d9e9b1cbb12d1f4fb
+  kept564     a176b366f68ffa4672c362a1e35ca7214537c8db
+  visible568  b51111ca28aeed6471af0e4c153931194e8639ae
+  stale571    f8ddcf9ba9012730e2256bd2247520118144b952
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. stale571 regenerated
+the full dependency report. The others extended cut556 incrementally.
+negative-power.sh detected a lost journal rename, using the durable
+slot for the live replay, a return to the superseded tip, dropping
+confirmation on an acknowledged sync and a retry returning status one.
+index checked for 62 reference modules and 1287 linked statements
+axiom lists checked for 1422 Lean declarations
+direct signatures 431 (analogue 413, partial 2, open 16)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  query573    7249830e50bf0af83b4a667d9e36752486c27943
+  read576     df4787d51c41514aebd6cfaf0c69dcdbfe232d34
+  decide579   b56bbf41c39e764a8b6539a164c8e03bb1eb39c3
+  init582     933f0e1919275ef86c1a6be96ffdc7a97e4fa359
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. init582 regenerated
+the full dependency report. The others extended stale571 incrementally.
+negative-power.sh detected a log reduced to one ID and an incorrect
+diagnostic for a missing key. negative-preflight.sh detected a stale
+conflict claimed for the new ID and a refusal used to record genesis.
+index checked for 62 reference modules and 1306 linked statements
+axiom lists checked for 1441 Lean declarations
+direct signatures 431 (analogue 421, partial 2, open 8)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  apart585    d2591bb33a3829dd263bbffcf7af4fda58f945b0
+  reject587   da57fc9f652820abccd0d812edf3d8d16d092b12
+  patch590    500566752712e6a9a36162e0ec9078817aac5fe5
+  merge593    b6ff90029c5c5fdae7937d2982d574653bfb38af
+  cli596      3ef78f0eea5a548b9e61f0187a006708fc34907f
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. cli596 regenerated
+the full dependency report. The others extended init582 incrementally.
+negative-preflight.sh caught both merge lookups reading the left
+parent, treating equal guard and target IDs as a conflict, returning
+three on malformed patches or failed blob staging, dropping the guard
+from a mismatch, and returning empty bytes on successful recovery.
+The existing retry and genesis controls passed too.
+index checked for 62 reference modules and 1321 linked statements
+axiom lists checked for 1456 Lean declarations
+direct signatures 431 (analogue 422, partial 2, open 7)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  cause599    1c1f0d193a366018c9a620d4850bf59051c8211f
+  conf602     42e7ef09c8ecfcf16ec7dff7c67aec0e4de7a31d
+  out605      4c39fb463696f1e1a262d03de19ef0e0497e1c40
+  argv607     8c9007b7a6c0a12106b28645d9cdd9cd1e3d018c
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. argv607 regenerated
+the full dependency report. The others extended cli596 incrementally.
+negative-outcome.sh caught a branch conflict with generic refusal,
+a conflict reported as usage, a short write counted as full stdout
+and keeping argv[0] in the decoded command.
+index checked for 62 reference modules and 1338 linked statements
+axiom lists checked for 1473 Lean declarations
+direct signatures 431 (analogue 424, partial 2, open 5)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark fixed609 rechecked all 55 affected modules including SlotPrefix,
+TreePrefix and EditsApplied with warnings as errors, then regenerated
+the entire dependency report. The chosen sequence is now fixed before
+storage is quantified. The five negative-batch.sh controls failed at
+the expected blob, bucket ID, order, child type and tag assertions.
+index checked for 62 reference modules and 1338 linked statements
+axiom lists checked for 1473 Lean declarations
+direct signatures 431 (analogue 424, partial 2, open 5)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  fixed612    0f4124b4ccc3ec7ce129fbc54fb32b4147492905
+  disk615     5262e52f192228a5f71b826371ca6c82667c4514
+  trials617   53cc20fa54d0c0644b2ceac32889e1460e8c7839
+  apply619    6d119106e406590f0651307cd8ba8bec95aa066a
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. apply619 regenerated
+the full dependency report. The others extended fixed609 incrementally.
+negative-projection.sh caught an erased reuse token, a change of seal
+function, a reversed trial sequence and replay using installed files.
+index checked for 62 reference modules and 1349 linked statements
+axiom lists checked for 1484 Lean declarations
+direct signatures 431 (analogue 425, partial 1, open 5)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark checked the writer receipt, including a rejected substitution of
+the receipt for journal bytes, then retained the actual dirty buckets
+and staged tree in the trial proof. Verified Git trees
+  receipt621   ae80bc4401e76e747a59732a83ad639bf53c324b
+  material623  226c10c44329521c504d331b8218b155a07d73bd
+The second job rebuilt 59 modules, checked all other module sources
+against earlier checked trees, ran the five negative-batch.sh controls
+and regenerated the full dependency report with warnings as errors.
+index checked for 62 reference modules and 1353 linked statements
+axiom lists checked for 1488 Lean declarations
+direct signatures 431 (analogue 425, partial 1, open 5)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  edit626     3be2c3441811174703420b7a1888627cf941fa6e
+  patch629    a9b232f198f071c49edfedd490187dc679d4772d
+  merge631    2984ebbff4bdd0c6821887a70785a656d1b9011f
+  branch633   4e47b95034411fed6e8adebda05ec1d308ea5a6d
+  init638     6e075083769cfc3aa80f33fd4ef1043c32c52662
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. The first four
+jobs extended material623 incrementally. The full report came from init637
+at 2505a6fa96bd9233c8a9383554423fea95c15e7b. The index rejected a
+missing namespace in statements.map. init638 checked that only this
+qualification changed, reran the new proof and controls, and checked
+the corrected index against that full report.
+negative-receipts.sh rejected replacement journal bytes, reversed
+submission bytes, missing stdin, a guard on the wrong ID, a discarded
+branch index and an incorrect initial write. Four index tests passed.
+Guarantee.checked remained partial.
+index checked for 62 reference modules and 1368 linked statements
+axiom lists checked for 1503 Lean declarations
+direct signatures 431 (analogue 430, partial 1, open 0)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified successive modules at these Git trees
+  safe642     d9dfe5772a8932c283984d317adee2e1d3e7237f
+  entry646    ffe93c00acb09ad6f76314f366d582f01ff6cc67
+  claim649    9505a956f877cd5614155ae304a2bc906010093f
+  root654     b3d9b914b1ad5d34d547cb9f6bebd5b644687fa9
+Each job checked its new module with warnings as errors and compared
+all reused modules to the previously checked source. root654 regenerated
+the full dependency report. The others extended init638 incrementally.
+Lean checked the closed certificate for 1019 functions and 17248 sites
+with decide +kernel and 74 pinned external bindings. The negative-entry.sh
+controls reject a forged callback, incorrect symbol, out-of-range closure,
+lost exit code and changed panic flag. The analogue covers source IO
+and the extracted control flow under the documented trust assumptions.
+index checked for 62 reference modules and 1384 linked statements
+axiom lists checked for 1519 Lean declarations
+direct signatures 431 (analogue 431, partial 0, open 0)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark verified the exact receipt and optional branch lookup at
+  extra657    cc80ec953bcfd8dffbf89bae9797190404cea61b
+The job checked reused sources and extended root654. All seven receipt
+controls passed, including the distinction between an absent branch
+and a present empty value. Spark then tested the strict comparison at
+  index659    b7fd089f16a8c8242d49d0ddadba9eb7f40c6ee3
+All five tests passed. The strict comparison rejected both a missing
+and a partial Guarantee.checked and accepted the unmodified index.
+index checked for 62 reference modules and 1387 linked statements
+axiom lists checked for 1522 Lean declarations
+direct signatures 431 (analogue 431, partial 0, open 0)
+generated signatures 193 (analogue 193, partial 0, open 0)
+Spark final660, clean target on tree 61b7c50fe30b8d3f208c7b5c9ce692f3991d971b,
+exit 0. The strict comparison confirmed the inventory above. All 40
+negative-*.sh scripts, CLI and sync fault tests, 58 digest vectors,
+argument and transfer checks, and 10 tests of the earlier Rust CLI passed.
+The x86-64 ELF matched the timed x42 binary byte for byte. bridge661
+also passed the pair of ARM64 CLIs through 36 differential cases and
+100 competing writers, then caught the bypassed CAS check.
+0b258096f5f55df75976c5639b3d2fa510ee5c7be89b6210ff1cb7420e8aaf59  final660.proof
+23888987edc72d335dc73511e28f5605c222c1d3e2996455cd398290141b2c74  final660.out
+b8dac710092d9fba0a99bd29db3f87f7e5ee83d41f3c1bd317b47f1f384840a5  bridge661.out
+208b40f6953c9cbb33d28019aa729afad5a64a84773a9079b28365ee286189cf  final660-arm64
+
+Review follow-up on Spark, 2027-01-02 UTC. Runtime Lean modules and
+Linux host unchanged. The source manifest now includes the updated
+controls. Use the Window driver commit above for the timed trials.
+pin662 rejected a different Lean release before generating the kernel.
+dir664 passed all 11 Rust tests and both ARM64 CLIs agreed again.
+diag665 exercised a timed-out digest and a relative Cargo target.
+bench667 checked the Make environment. ir669 checked the shared binding
+list in the graph and kernel and caught incorrect symbols, a panic,
+a forged callback, an invalid capture and incorrect exit clauses.
+max670 rejected maximum-length truncated fields with empty, one-byte
+and 256 KiB bodies, preserving the journal in each case.
+The index checks names and dependencies. See COVERAGE.md for scope.
+
+x42 emitted the legacy Rust kernel independently and ran cross-linux.sh
+from the ARM64 build. Lean 4.24.0 at 797c613eb9b6d4ec95db23e3e00af9ac6657f24b.
+Rust 1.96.0 at ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96.
+Cargo 1.96.0, GCC 13.3.0, clang and LLD 19.1.2.
+e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
+2425682b7dd432769e2600eb2b3ea5113a00d37f41a754598f2af2e56e4fa2fe  rustc
+7db170801729d4775347548ed5970b459844fc2f6b20798efb96f444b5b94fc3  cargo
+159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang
+99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld
+20bf2437af825c5fd68e61610bdc1d9427d9aea42f3bed0bd2a5b15db36052b5  kernel.rs
+306391a78a11ad3e1436f1bcac42359669d76c18736e883371fc534e0c26788f  journal-source.sha256
+1e283a64c7bde158754f2b85d58de80c96b50a2a011117e816392a698af64d2f  journal-c.sha256
+d2bc1465962c8288322c45694408d7c6e6b3e6dc3722cc9d889959df3e70bea8  x42.c
+6842c8692c30e47d434a3b4f2adc9a40874724cd862dbfec3640c9e42a6edb66  journal-profile.txt
+9eae497b436e7d82279a10ffd4187f6df7ff3a87d49fb44b67287842501657e0  inputs.sha256
+d52427dd0b13ae8ac4937c7dc4f7c827876dffa915fe230ab2ccc23500ea5756  objects.sha256
+4bea8734eae313eda4bbc6c15ff36a84d4a388d67e76c4d18b119b5a1486b5a8  tig-linux-arm64
+ce2e8a90f217a2745f283256385d44b2a9b226423c2d7bdcfd8d7db906bc32ce  tig-linux-x86_64
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  rattle-linux-x86_64
+
+Bastion x86-64, checks42, 2027-01-01 11:37:36 to 11:38:05 UTC
+AMD Ryzen 5 3600, Linux 6.8.0-60-generic, one CPU quota on CPUs 4 and 5,
+5 GiB RAM limit, no swap, nice 19 and idle I/O. Both pinned binaries ran
+the reference Makefile test and test-sync-errors. The window completed
+with exit 0. Selected lines from the diagnostic log follow.
+58dc5adb8a3e97648da40fda1d185e50f43dc9376386bb3e379967999ae00ab5  checks42.out
+checking rattle
+fsync-1 checked
+fsync-2 checked
+fsync-3 checked
+fsync-4 checked
+fsync-5 checked
+fsync-6 checked
+close-4 checked
+renameat-1 checked
+renameat-2 checked
+renameat-3 checked
+renameat-4 checked
+checking lean
+fsync-1 checked
+fsync-2 checked
+fsync-3 checked
+fsync-4 checked
+fsync-5 checked
+fsync-6 checked
+close-12 checked
+renameat-1 checked
+renameat-2 checked
+renameat-3 checked
+renameat-4 checked
+argv[0], 30000 words and invalid final UTF-8 checked
+sha256 checked 58 messages
+lost receipt, stale retry, guarded merge x42 -> rattle d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+lost receipt, stale retry, guarded merge rattle -> x42 d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+equal status, stdout, stderr and repository bytes 36 cases
+mixed CAS 100 writers, 1 receipt, 99 conflicts
+native checks passed

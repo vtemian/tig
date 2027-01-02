@@ -1,0 +1,161 @@
+Tig 1 executable Lean with Rust host
+Verified proof, test and runtime source e46487e826162cad31845602b0c56d6cc30d40e4
+Tree 85c21f9b3d285897d4fcd06fb5193d2cf8da2bfa
+Original runtime and cross build a60d813bbd073b657cbb99cfba1f2233e47bf25f
+Original tree ddd4051b1869cde78e8f5583c1042206e63aeaaf
+lean-source.sha256 is relative to lean-rust. lean-c.sha256 is relative to target/native.
+The C files are Lean compiler output, separate from the ELF and the Rust decision tables.
+
+Build job tig-lean-proof-a81f on Spark, Linux aarch64, LEAN_NUM_THREADS=1, CARGO_BUILD_JOBS=1
+Lean 4.24.0 commit 797c613eb9b6d4ec95db23e3e00af9ac6657f24b
+Rust 1.96.0, libc 0.2.192 (host/Cargo.lock)
+SHA-256
+e215cbe9eab0914b49761e9e486d388e2e701cf876d1079d1ba733c48edb2d7b  lean
+2425682b7dd432769e2600eb2b3ea5113a00d37f41a754598f2af2e56e4fa2fe  rustc
+7db170801729d4775347548ed5970b459844fc2f6b20798efb96f444b5b94fc3  cargo
+892f11520d04cdd64ce33f1e40fa56492d9df7135ae7480e22df4970dd236e8e  tig (Linux aarch64)
+cce9a669741a22e807681712712a11597e61d37695847c0229eeb7e133685600  tig (Linux x86_64 GNU)
+159bedac297fc8ebedc9c097ad44efe18d70c268b526cfc279d554c8065b174a  clang (cross)
+99746b0decdfff58fe68b6d80b1b074e4f59c684f48b7c00d03c88bb105dae6b  ld.lld (cross)
+b14f5e5159219dd1a1956c3b806813319f5e94ccd5bdfd56f54520609a5bb5ec  lean-4.24.0-linux.tar.zst
+c09c7c646248f14f473f5f7a029af15ee57c3a9f9bc93dfa72d9621938586b82  rust-std-1.96.0-x86_64-unknown-linux-gnu.tar.xz
+
+Reference main f72490202fd3436ee426148829b68b2c9b40cecf
+Rattle source revision from evidence/current 674f1bbb2ac09cfc598e86b26c9765afb62772ba
+32b2e8b2e292f8487a80457f6c130e73f690a5dd8247b2367c775e28d4fdce67  kernel
+99c6946c1804bc5a9e7dbef90b4a4f51b18c931254588afc4fa8ed3c0b84d939  qemu-x86_64-static
+
+Current proof check, job tig-lean-a81f-1021/seal2, Spark Linux aarch64
+2026-12-31 UTC. Exit 0. Single CPU at idle priority after capacity admission.
+bash proof.sh started from an empty output directory. The inventory includes 19 Lean runtime
+files, 57 proof modules and Kernel.lean. All passed with warnings as errors. Of 98 manifest
+inputs, the other 21 cover the host, toolchain pin, scripts, tests and profiling harness.
+StringLoop.lean alone uses -Dexperimental.module=true for imports from Init.Data.String.Extra.
+The 188 dependency reports mention only propext, Classical.choice and Quot.sound.
+Examples include program_conflict, program_cut, Command.usage, Ready.stale_commands,
+Prepared.certified, merge_readback, patch_readback, listing_shape, recover_latest and cli_codec.
+The runtime source, host and CLI test inputs matched the build below. The proof inventory
+and build-time proof check in modules.sh changed. All 19 generated C files, the ARM64
+ELF and its silent check-codec invocation were rechecked against that build.
+
+Native build and tests, job tig-lean-a81f-1021/final, Spark Linux aarch64
+Source dabca378d9a91ab9852070f8947a3000e2b6d422
+Tree d733038a9985af39182a50fc7a2de409c9b5c022
+2026-12-31 UTC. Exit 0. Fresh proof.sh and native.sh, offline Cargo, single CPU at idle priority.
+The C and ARM64 ELF hashes matched the original builds. The updated Patch.lean contains
+proof aliases for the private parser. It still generates the original Patch.c.
+arguments.py and make -j1 TIG_KERNEL=<absolute ELF> TIG_RUNNER= ENGINES=tig test test-sync-errors
+passed using the unmodified Makefile and bench.mk from 30bfc70 below. All five disposable
+negative controls passed. The first four test ELF hashes matched the previous run below.
+6dccf2f3ff4ac4aa8942ff5d0fbb507a32718bf26c8d385f7a3401612430e0eb  negative-retention.sh
+    Dropping the untouched f40 entry during a shared-slot f21 edit passes recovery.
+    The parent_lookup proof fails and the unchanged cat reader detects the missing sibling.
+The x86-64 ELF was not rebuilt for these proof additions. The pinned earlier build used
+the same generated C and host. See ../REPLAY.md for the native CPU investigation.
+
+Earlier recovery and patch proofs, job tig-lean-a81f-2301/recheck, Spark Linux aarch64
+Source 78b1585a4baa53b1c06ba8d129c8e1482f0b9350
+Tree f807f47ca70d39bfbc4505d921b39d7d92ba01bd
+2026-12-30 UTC. Exit 0. Single-thread Lean and Cargo, idle scheduling, no network for Cargo.
+Independent proof.sh and native.sh both passed with warnings as errors. The 59 recorded inputs
+include 19 runtime Lean modules, 24 proof modules, the separate Kernel.lean and build/test inputs.
+The dependency reports include EditCommand.readback, patch_after_restart, recoverable_cuts,
+restart_recovery and Probe.real_recover_iff. Only propext, Classical.choice and Quot.sound appeared.
+All 19 generated C files and the rebuilt ARM64 ELF matched the original hashes. The existing x86-64
+build used the same generated C. No proof module is used as a replacement implementation.
+Current test driver from main 30bfc7067be2d1b6d45ea345d2cfe26ef1548252
+74880d1796f0f26723f2bed1155f419976b27f58d709af8c9f5cfc29bfda3cda  Makefile
+f673ff051aac80bba9f9f5c8b360de93787f1b4bfbe070bec4633cce6c6ca64e  bench.mk
+The src, specs and proofs trees match 674f1bb. The ARM64 ELF passed arguments.py and
+make -j1 TIG_KERNEL=<absolute ELF> TIG_RUNNER= ENGINES=tig test test-sync-errors.
+The four disposable negative controls passed. SHA-256 of test-only ARM64 ELFs follows.
+af6b3fe80d14f1ec1956dcaa5826de68ce786e3803f11024ecb1dfa2abc59f60  negative-native.sh
+    Dropping the required merge ID breaks both the dispatch proof and the CLI assertion.
+294fe47313c420271383b933cb0981be6adeaf46aeb16f429cac560d91caa64c  negative-recovery.sh
+    Newest-only premises and traversal each fail verification. A missing historical blob
+    is falsely accepted by the mutant. The real CLI reports missing object.
+a712be16b74fbf0d1f3800cdae4befa2d8722714212d637ae54788f5f29a2f29  negative-readback.sh
+    Removing durable retention or allowing a partial batch after the first sync breaks proofs.
+    A cat using main's current tip returns the wrong historical binary bytes.
+c3e31feb217de0680da1e4a13acc4fe0d3b23d921f3ba5aa8258dffd26a2780c  negative-patch.sh
+    Prefixing every blob with NUL before hashing still passes structural recovery.
+    The staging proof and byte comparisons for put and snapshot detect the error.
+
+Original checks and reproducibility
+argv       cargo fmt --check and cargo clippy --locked --offline -- -D warnings for host/Cargo.toml
+           raw argv including invalid argv[0], 30000 words and invalid UTF-8 at the end
+candidate  ./native.sh including the complete proof suite with warnings as errors
+           entry, conflict_exit, no_lost_receipt, audit_all, merge_origin and the other
+           printed dependencies use only propext, Classical.choice and Quot.sound or subsets
+           Initial incremental link used alphabetical object order. The clean build's C and .o
+           files matched, but comparing the two ELF files failed. Re-linking those exact
+           objects in native.sh order reproduced the clean ELF byte for byte.
+verified   Retested the clean ELF above with the README example, closed stdin/stdout,
+           arguments.py and the negative test. The example used the harness variable
+           "root" for a snapshot ID. The harness failed at cd before starting Make.
+finaltests Exit 0 in a fresh job for the following checks on the clean ELF.
+           make -j1 TIG_KERNEL=<absolute ELF> TIG_RUNNER= ENGINES=tig test test-sync-errors
+           using the unmodified Makefile and bench.mk from main f724902
+           SIGKILL, lost receipt, close, diagnostic and final sync cases for init, branch,
+           put, rm, snapshot and merge. Checked injected fsync 1..6 and renameat 1..4.
+parity     python3 parity.py <Rattle via QEMU> <native ARM64 Lean>
+           both directions recovered the exact successor after stdout failed
+           lost receipt, stale retry, guarded merge d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+           equal status, stdout, stderr and repository bytes 36 cases
+           mixed CAS 100 writers, 1 receipt, 99 conflicts
+negative   ./negative-native.sh on the clean ELF
+           dropped --require broke dispatch_guard, control passed, mutant returned a receipt
+           instead of conflict and the same CLI assertion caught it
+af6b3fe80d14f1ec1956dcaa5826de68ce786e3803f11024ecb1dfa2abc59f60  broken (test only)
+scale      runtime 6e447ce72382e49c1564b288c03cd3473a242cef before the argv and self-test updates
+884f47a8333166cfe4f73a014c78835c78d2c30622f059fb0a03950d84eb5340  scale ELF (Linux aarch64)
+           native ARM64 only, make burst refs, FILES=1024 BYTES=4096 WORKERS=100 REFS=1000 PROFILE=0
+           fixture 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0
+           100 isolated writes read back, object count 1278 -> 1578
+           independent 1000-branch run, all names recovered, 1278 -> 1278 objects
+           journal 164371 bytes, directory allocation 9592832 -> 9756672 bytes
+crossx     x86-64 ELF linked on Spark using the same generated C, GNU Rust target, Clang and LLD
+           QEMU smoke with SDK glibc passed check-codec, sha256, init, binary put/cat, recover
+
+Native x86-64 pair, Bastion, job tig-lean-a81f-2301, 2026-12-30 UTC
+The prior Rust results in native.txt refer to another program and an earlier Rattle revision.
+Driver commit ea44028a06f5008edb6323cca38c6c1dfcac4be4
+Driver tree c00b7d0113a8f69f9681b81940b16952d52b1504
+Reference 30bfc7067be2d1b6d45ea345d2cfe26ef1548252 (Makefile and bench.mk as above).
+The ELF hashes, machine types, driver hashes, fixture and limits are in lean-native-burst.txt.
+Both ran directly on Linux x86-64 without a runner. No Git baseline was timed.
+checks     21:54:11 to 21:54:41 UTC, exit 0. Both passed make -j1 test test-sync-errors
+           with absolute TIG_KERNEL paths, TIG_RUNNER empty, ENGINES=tig.
+           Raw argv including invalid final UTF-8 passed on Lean.
+           Lost stdout, stale retry after equal content, guarded merge and exact readback passed
+           in both directions. Guarded result d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+           Equal status, stdout, stderr and repository bytes on 36 differential cases.
+           Mixed CAS with 100 writers returned 1 receipt and 99 conflicts.
+burst2     22:05:56 to 22:10:08 UTC, exit 0. A previous admission check stopped before any trial.
+           Release-relative worker times, setup and completion use microseconds.
+           Rattle, Lean, Lean, Rattle. All four canonical worker and fixture records matched.
+c023f0665f7e53d2d83d9610a2239a08ae4735246799b44e3f4f84815ce48a10  lean-native-burst.txt
+
+Native branch pair, same host, binaries, driver and limits, 2026-12-31 UTC
+refs6      00:14:22 to 00:16:36 UTC. Both forward trials ended after all recovery and ID checks.
+           The driver compared the canonical records before emitting the second end marker.
+           Times for refs are nanoseconds. Both trials added 163840 bytes with no object growth.
+           The job was stopped at 00:17:55 UTC during the third trial when a native worker started.
+           Overall exit 143. Use only the first two completed trials. Earlier interrupted attempts
+           are not included. No failed or partially timed trial contributes a completion time.
+29563f1d878c06b74d49ed4da7d0d1e1993f46c66bcfb8701e40bbbc0d5053c2  lean-native-refs.txt
+refs8      02:35:43 to 02:38:02 UTC, exit 0. Reverse pair in a later capacity window after
+           another attempt stopped before finishing a trial. Same host, files, cgroup limits
+           and CLI driver. The pinned script's preamble and trial function were used directly
+           to run only the remaining order, after verifying the compare-lean.sh SHA-256.
+
+           bash -euc '
+               source <(sed -n "/^case /q;p" "$0")
+               trial lean refs
+               trial rattle refs
+               echo "reverse pair matched"
+           ' ./lean-rust/compare-lean.sh
+
+           Both digests of the canonical result records matched both completed refs6 digests.
+           All 4 runs recovered 1000 names, 1278 objects unchanged, +163840 allocated bytes.
+22c25c9558f45e94c1feac564455c7d325bcbf4b0ca5c024cedfdab4ca13ec8c  lean-native-reverse.txt

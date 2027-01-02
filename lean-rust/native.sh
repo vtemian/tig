@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Build the Lean entry point and the Linux host in isolation from the Rust CLI.
+set -euo pipefail
+cd "$(dirname "$0")"
+test "$(uname -s)" = Linux
+version=$(cat lean-toolchain)
+lean --version | grep -F "version ${version##*:v},"
+export LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-1}
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-1}
+export CARGO_TARGET_DIR=${CARGO_TARGET_DIR:-"$PWD/target"}
+out=${TIG_LEAN_OUT:-"$PWD/target/native"}
+mkdir -p "$out"
+export LEAN_PATH="$(realpath "$out")"
+prefix=$(lean --print-prefix)
+cc=${CC:-cc}
+cargo build --manifest-path host/Cargo.toml --release --locked
+source ./modules.sh
+objects=()
+for m in "${runtime[@]}"; do
+  echo "checking $m"
+  lean -DwarningAsError=true -o "$out/$m.olean" -c "$out/$m.c" "$m.lean"
+  "$cc" -I"$prefix/include" "${generated_c_flags[@]}" -c "$out/$m.c" -o "$out/$m.o"
+  objects+=("$out/$m.o")
+done
+"$cc" -O2 -I"$prefix/include" -c host/bridge.c -o "$out/bridge.o"
+check_proofs "$out"
+leanc -Wl,--wrap=initialize_libuv "${objects[@]}" "$out/bridge.o" \
+  "$CARGO_TARGET_DIR/release/libtig_host.a" -o "$out/tig"
+"$out/tig" check-codec
+sha256sum "$out/tig"

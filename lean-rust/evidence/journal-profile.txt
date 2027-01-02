@@ -1,0 +1,48 @@
+Serial branch CPU diagnostics, Spark ARM64, 2027-01-01 UTC
+Exclusive process CPU nanoseconds and counts on five sampled invocations per run.
+Paths shortened. Separate idle-priority windows on different cores. Compare counts only.
+
+refs18, direct encoder and original full journal rewrite
+b587de9fadad02e5b8312a4873e350b96c8ba1d284d24a7fed72c6c26a8d491c  tig
+785390fb55906fa59ea1c1aa7d0544fae50221b19baaae030d3c01358ab2bbf8  profile
+a133bf78df5c82e005b408a333f1eecaf7f8c6133a1909f6270d3b95a94bf0d2  profile.c
+4beda8b845369525737f692fa5ee5e30fd5f07091639b40f1d001e7bdd0178c5  profile.mk
+336613baced931271aeba0538ac101688ce7bc36da07b50d7aeaa356b55f0690  profile.sh
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 c9a31503cd0fb5a70652984283d896a9029133f7 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+branch 1 cpu_ns 11277280 other=0/8941520 address=0/0 readLog=1/17184 encodeLog=1/23968 replay=1/12464 readSnapshot=0/0 readBucket=0/0 host=35/988016 Packed_addressOf=8/174608 Packed_addressList=1/12432 Packed_slotOf=0/0 Packed_decode=3/607824 Packed_bucketAt=0/0 pack=80/58640 unpack=2/8032 hexWord=1025/432592
+branch 250 cpu_ns 15654400 other=0/7399776 address=0/0 readLog=1/1127888 encodeLog=1/1022736 replay=1/123104 readSnapshot=0/0 readBucket=0/0 host=36/1292064 Packed_addressOf=506/1302688 Packed_addressList=1/22352 Packed_slotOf=0/0 Packed_decode=3/556864 Packed_bucketAt=0/0 pack=3566/1873616 unpack=2/245008 hexWord=1523/688304
+branch 500 cpu_ns 70818480 other=0/38388576 address=0/0 readLog=1/1919808 encodeLog=1/2473296 replay=1/546208 readSnapshot=0/0 readBucket=0/0 host=37/2005856 Packed_addressOf=1006/2468944 Packed_addressList=1/11040 Packed_slotOf=0/0 Packed_decode=3/572528 Packed_bucketAt=0/0 pack=7066/20760496 unpack=2/702320 hexWord=2023/969408
+branch 750 cpu_ns 31044560 other=0/8847600 address=0/0 readLog=1/3555104 encodeLog=1/3390992 replay=1/1218096 readSnapshot=0/0 readBucket=0/0 host=38/1529440 Packed_addressOf=1506/4692336 Packed_addressList=1/11312 Packed_slotOf=0/0 Packed_decode=3/594400 Packed_bucketAt=0/0 pack=10566/5043200 unpack=2/961872 hexWord=2523/1200208
+branch 1000 cpu_ns 37317152 other=0/9254608 address=0/0 readLog=1/4026432 encodeLog=1/4934256 replay=1/2138848 readSnapshot=0/0 readBucket=0/0 host=40/1806608 Packed_addressOf=2006/4692096 Packed_addressList=1/17584 Packed_slotOf=0/0 Packed_decode=3/576544 Packed_bucketAt=0/0 pack=14066/6481360 unpack=2/2053312 hexWord=3023/1335504
+31eee14ba9d10e6d60b05ae33f05ad145db8c5f76ac9cd300530702b45f7ff63  journal
+all 1000 branches verified
+
+image28, authenticated prefix and packed append
+1a1ac7c80d964709e8d82b92429b320fc19347069a8149bf2e1a95b266686092  tig
+a697df055b4e0ae334940b1d047e251a53b9ad3c63f287336ed2cb49a3e80062  profile
+1da154831b43ac917d4dd0cdfe2720ac948f0bd7ad3268d8b141e331a4e79173  profile.c
+4beda8b845369525737f692fa5ee5e30fd5f07091639b40f1d001e7bdd0178c5  profile.mk
+b13e66f622ace3c4a92bd4f4e37e45b87ff0c28fbdc2c47f29445435461182d6  profile.sh
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 aaa4530af43148dbe42803d11e9640266b9d8ae4 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+branch 1 cpu_ns 10823840 other=0/8021488 address=0/0 readLog=1/15888 encodeLog=1/9200 replay=1/2320 readSnapshot=0/0 readBucket=0/0 host=35/1508416 Packed_addressOf=6/162208 Packed_addressList=1/9632 Packed_slotOf=0/0 Packed_decode=3/615632 Packed_bucketAt=0/0 pack=63/56608 unpack=2/6448 hexWord=1025/416000
+branch 250 cpu_ns 11175248 other=0/6315680 address=0/0 readLog=1/947376 encodeLog=1/13760 replay=1/116384 readSnapshot=0/0 readBucket=0/0 host=36/824176 Packed_addressOf=255/714400 Packed_addressList=1/10608 Packed_slotOf=0/0 Packed_decode=3/560656 Packed_bucketAt=0/0 pack=1308/760192 unpack=2/204864 hexWord=1523/707152
+branch 500 cpu_ns 14860336 other=0/6389904 address=0/0 readLog=1/1975280 encodeLog=1/29840 replay=1/502928 readSnapshot=0/0 readBucket=0/0 host=37/999664 Packed_addressOf=505/1258256 Packed_addressList=1/11456 Packed_slotOf=0/0 Packed_decode=3/541776 Packed_bucketAt=0/0 pack=2558/1684848 unpack=2/497392 hexWord=2023/968992
+branch 750 cpu_ns 19206320 other=0/6979888 address=0/0 readLog=1/2852960 encodeLog=1/24800 replay=1/1235488 readSnapshot=0/0 readBucket=0/0 host=38/1112768 Packed_addressOf=755/2010192 Packed_addressList=1/27200 Packed_slotOf=0/0 Packed_decode=3/544880 Packed_bucketAt=0/0 pack=3808/2510896 unpack=2/741232 hexWord=2523/1166016
+branch 1000 cpu_ns 24981504 other=0/8366880 address=0/0 readLog=1/3924160 encodeLog=1/35184 replay=1/2181952 readSnapshot=0/0 readBucket=0/0 host=40/1408720 Packed_addressOf=1005/2457136 Packed_addressList=1/16720 Packed_slotOf=0/0 Packed_decode=3/571744 Packed_bucketAt=0/0 pack=5058/3704608 unpack=2/952816 hexWord=3023/1361584
+31eee14ba9d10e6d60b05ae33f05ad145db8c5f76ac9cd300530702b45f7ff63  journal
+all 1000 branches verified
+
+pack41, packed through the host boundary
+4bea8734eae313eda4bbc6c15ff36a84d4a388d67e76c4d18b119b5a1486b5a8  tig
+5c4df52c22bdc5567d36357df4a1db1942e08c5fa30b043903dacd4415955cd5  profile
+1da154831b43ac917d4dd0cdfe2720ac948f0bd7ad3268d8b141e331a4e79173  profile.c
+4beda8b845369525737f692fa5ee5e30fd5f07091639b40f1d001e7bdd0178c5  profile.mk
+b13e66f622ace3c4a92bd4f4e37e45b87ff0c28fbdc2c47f29445435461182d6  profile.sh
+fixture 1024 4096 66453a97ef8af9dafa6b444e900daf698c0a168c7bf3ebf0d38b013f72e07df0 a9f8be2ed2a4281f5f2d820da9d8de85590673d3 a4a1d99847e4d12ed8675d350394c59b3607d07c1e0542e67e2b02ab15446087
+branch 1 cpu_ns 9284304 other=0/7711632 address=0/0 readLog=1/23744 encodeLog=1/7424 replay=1/2064 readSnapshot=0/0 readBucket=0/0 host=35/646768 Packed_addressOf=6/112320 Packed_addressList=1/7808 Packed_slotOf=0/0 Packed_decode=3/430832 Packed_bucketAt=0/0 pack=37/11872 unpack=1/496 hexWord=1025/329344
+branch 250 cpu_ns 4624304 other=0/1847168 address=0/0 readLog=1/645056 encodeLog=1/10384 replay=1/69184 readSnapshot=0/0 readBucket=0/0 host=36/318208 Packed_addressOf=255/487152 Packed_addressList=1/8096 Packed_slotOf=0/0 Packed_decode=3/386688 Packed_bucketAt=0/0 pack=1282/365392 unpack=1/528 hexWord=1523/486448
+branch 500 cpu_ns 6329616 other=0/1998640 address=0/0 readLog=1/1264864 encodeLog=1/8560 replay=1/267600 readSnapshot=0/0 readBucket=0/0 host=37/229200 Packed_addressOf=505/869968 Packed_addressList=1/5840 Packed_slotOf=0/0 Packed_decode=3/354496 Packed_bucketAt=0/0 pack=2532/688384 unpack=1/464 hexWord=2023/641600
+branch 750 cpu_ns 11434384 other=0/4876656 address=0/0 readLog=1/1922928 encodeLog=1/10368 replay=1/640976 readSnapshot=0/0 readBucket=0/0 host=38/671968 Packed_addressOf=755/1146512 Packed_addressList=1/7360 Packed_slotOf=0/0 Packed_decode=3/357280 Packed_bucketAt=0/0 pack=3782/1015728 unpack=1/496 hexWord=2523/784112
+branch 1000 cpu_ns 12899024 other=0/3282816 address=0/0 readLog=1/2670592 encodeLog=1/193632 replay=1/1429200 readSnapshot=0/0 readBucket=0/0 host=40/712928 Packed_addressOf=1005/1756320 Packed_addressList=1/32880 Packed_slotOf=0/0 Packed_decode=3/378448 Packed_bucketAt=0/0 pack=5032/1437344 unpack=1/1648 hexWord=3023/1003216
+31eee14ba9d10e6d60b05ae33f05ad145db8c5f76ac9cd300530702b45f7ff63  journal
+all 1000 branches verified

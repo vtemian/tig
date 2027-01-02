@@ -1,0 +1,11 @@
+[package]
+name = "tig_host"
+version = "1.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+libc = "0.2"

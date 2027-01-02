@@ -1,0 +1,99 @@
+make test test-sync-errors
+TEST tig
+stale retries after content restoration and merge checked
+init sync checked
+init diagnostic checked
+init receipt checked
+init close checked
+init kill checked
+branch sync checked
+branch diagnostic checked
+branch receipt checked
+branch close checked
+branch kill checked
+put sync checked
+put diagnostic checked
+put receipt checked
+put close checked
+put kill checked
+rm sync checked
+rm diagnostic checked
+rm receipt checked
+rm close checked
+rm kill checked
+snapshot sync checked
+snapshot diagnostic checked
+snapshot receipt checked
+snapshot close checked
+snapshot kill checked
+merge sync checked
+merge diagnostic checked
+merge receipt checked
+merge close checked
+merge kill checked
+fsync-1 checked
+fsync-2 checked
+fsync-3 checked
+fsync-4 checked
+fsync-5 checked
+fsync-6 checked
+close-4 checked
+renameat-1 checked
+renameat-2 checked
+renameat-3 checked
+renameat-4 checked
+TEST rattle
+stale retries after content restoration and merge checked
+init sync checked
+init diagnostic checked
+init receipt checked
+init close checked
+init kill checked
+branch sync checked
+branch diagnostic checked
+branch receipt checked
+branch close checked
+branch kill checked
+put sync checked
+put diagnostic checked
+put receipt checked
+put close checked
+put kill checked
+rm sync checked
+rm diagnostic checked
+rm receipt checked
+rm close checked
+rm kill checked
+snapshot sync checked
+snapshot diagnostic checked
+snapshot receipt checked
+snapshot close checked
+snapshot kill checked
+merge sync checked
+merge diagnostic checked
+merge receipt checked
+merge close checked
+merge kill checked
+fsync-1 checked
+fsync-2 checked
+fsync-3 checked
+fsync-4 checked
+fsync-5 checked
+fsync-6 checked
+close-4 checked
+renameat-1 checked
+renameat-2 checked
+renameat-3 checked
+renameat-4 checked
+exit=0
+
+parity.py rattle tig
+lost receipt, stale retry, guarded merge tig -> rattle d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+lost receipt, stale retry, guarded merge rattle -> tig d9d6ca5acc80b0c9208731983fcf8bc5b7089e82dbc65eb3869a3bc19b447688
+equal status, stdout, stderr and repository bytes 36 cases
+mixed CAS 100 writers, 1 receipt, 99 conflicts
+exit=0
+
+parity.py rattle mutant
+AssertionError: ('expected conflict', ('put', 'main', '78a66e73978fe7adc96ccb0cdf617e8bedc674863f2048c0becc65c0ae930a4c', 'k'), (0, b'22f6d27fdbc7c7908e192ff11dd87e764b09da5b96375dfaa98b9c3e0bc93f64\n', b''))
+exit=1
