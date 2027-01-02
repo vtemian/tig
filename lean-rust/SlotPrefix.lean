@@ -73,27 +73,42 @@ theorem matches_part {a : Dictionary} {dir f g b t tag items db}
 
 def Present (a : Dictionary) (db : Db) (id : String) := db (a.code id) = a.code id
 
-theorem staged_slots {a : Dictionary} {dir tree b dirty t final last f g base prior db}
-    (saved : Probe.Saved dir tree b dirty t final last) (stable : Probe.Stable dir f t)
-    (grow : Extends (overlay f last) g) (limit : BoundedObjects g)
-    (complete : Probe.Outputs (fun tag _ id => a.Branch g (tag,id)) dirty)
-    (old : Prefix a f g base b prior db) :
-    ∃ xs new, Trial.Series dir b xs last ∧ (xs.flatMap Trial.calls).Sublist t ∧
+-- The trace fixes the sequence of trials, including reuse. Only the
+-- projected database may depend on the interpretation of storage.
+theorem staged_slots {dir tree b dirty t final last}
+    (saved : Probe.Saved dir tree b dirty t final last) :
+    ∃ xs, Trial.Series dir b xs last ∧ (xs.flatMap Trial.calls).Sublist t ∧
       xs.map Trial.raw = (Permit.slots dirty).map Permit.Layout.raw ∧
-      Prefix a f g base last
-        (prior ++ List.zipWith (Permit.ofTrial a) xs (Permit.slots dirty)) new ∧
-      Grows db new ∧ Probe.Outputs (fun _ _ id => Present a new id) dirty := by
-  induction saved generalizing prior db with
+      ∀ {a : Dictionary} {f g base prior db}, Probe.Stable dir f t →
+        Extends (overlay f last) g → BoundedObjects g →
+        Probe.Outputs (fun tag _ id => a.Branch g (tag,id)) dirty →
+        Prefix a f g base b prior db →
+        ∃ new, Prefix a f g base last
+          (prior ++ List.zipWith (Permit.ofTrial a) xs (Permit.slots dirty)) new ∧
+          Grows db new ∧ Probe.Outputs (fun _ _ id => Present a new id) dirty := by
+  induction saved with
   | nil =>
-    exact ⟨[],db,.nil _,List.nil_sublist _,rfl,by simpa using old,
-      fun _ _ => rfl,by simp [Probe.Outputs]⟩
+    refine ⟨[],.nil _,List.nil_sublist _,rfl,?_⟩
+    intro a f g base prior db _ _ _ _ old
+    exact ⟨db,by simpa using old,fun _ _ => rfl,by simp [Probe.Outputs]⟩
   | erase _ ih =>
-    obtain ⟨xs,new,steps,calls,same,made,ext,seen⟩ := ih stable grow (Probe.Outputs.erase.mp complete) old
-    exact ⟨xs,new,steps,calls,same,made,ext,Probe.Outputs.erase.mpr seen⟩
+    obtain ⟨xs,steps,calls,same,applySlots⟩ := ih
+    refine ⟨xs,steps,calls,same,?_⟩
+    intro a f g base prior db stable grow limit complete old
+    obtain ⟨new,made,ext,seen⟩ := applySlots stable grow limit (Probe.Outputs.erase.mp complete) old
+    exact ⟨new,made,ext,Probe.Outputs.erase.mpr seen⟩
   | @put tree b tag items rest checks calls tail key after final last ne checked ran more ih =>
     have hash : key = address (bucket items) := (Trial.proposed ran).1
     subst key
     let x : Trial := ⟨b,bucket items,address (bucket items),calls,after⟩
+    obtain ⟨xs,steps,sub,same,applySlots⟩ := ih
+    have slots : Permit.slots ((tag,items)::rest) = part tag items :: Permit.slots rest := by
+      simp [Permit.slots,part,ne]
+    rw [slots]
+    refine ⟨x::xs,.cons ran steps,?_,?_,?_⟩
+    · exact ((List.Sublist.refl calls).append sub).trans (List.sublist_append_right _ _)
+    · rw [List.map_cons,List.map_cons,same]; rfl
+    intro a f g base prior db stable grow limit complete old
     obtain ⟨first,later⟩ := stable.split checked.walk ((Probe.walk ran).join more.stage.1)
     obtain ⟨now,later⟩ := later.split (Probe.walk ran) more.stage.1
     obtain ⟨fresh,keep,hit⟩ := now.reserve old.fresh ran
@@ -103,13 +118,8 @@ theorem staged_slots {a : Dictionary} {dir tree b dirty t final last f g base pr
       branch (finish _ _ (address_valid _) hit)
     obtain ⟨_,obj,_⟩ := branch
     obtain ⟨bound,step⟩ := advance (x := x) ran obj.1 now finish old rfl layout
-    obtain ⟨xs,new,steps,sub,same,made,ext,seen⟩ := ih later grow others step
-    have slots : Permit.slots ((tag,items)::rest) = part tag items :: Permit.slots rest := by
-      simp [Permit.slots,part,ne]
-    rw [slots]
-    refine ⟨x::xs,new,.cons ran steps,?_,?_,?_,?_,(Probe.Outputs.cons ne).mpr ⟨?_,seen⟩⟩
-    · exact ((List.Sublist.refl calls).append sub).trans (List.sublist_append_right _ _)
-    · rw [List.map_cons,List.map_cons,same]; rfl
+    obtain ⟨new,made,ext,seen⟩ := applySlots later grow limit others step
+    refine ⟨new,?_,?_,(Probe.Outputs.cons ne).mpr ⟨?_,seen⟩⟩
     · simpa only [List.append_assoc,List.singleton_append,List.zipWith_cons_cons] using made
     · intro i nz
       have priorHit : next a g db x.key i = db i := Graph.extend _ _ _ _ _ nz

@@ -63,24 +63,35 @@ theorem combine {xs : List Trial} {ms : List Permit.Layout}
 -- The graph at the entry to the edit may already include staged blobs.
 -- Resolve every child against that prefix or a subsequent bucket write
 -- before adding the snapshot itself.
-theorem edit {a : Dictionary} {dir v id other b changes t p f g rs prior db}
-    (built : Probe.Built dir v id other b changes t p)
-    (before : a.Root f id) (after : a.Root g p.row.next)
-    (stable : Probe.Stable dir f t) (grow : Extends (overlay f p.batch) g)
-    (limit : BoundedObjects g)
-    (old : Prefix a f g (Layers.index (a.available f) (a.codec g) rs) b prior db) :
-    ∃ dirty xs new, Aligned dirty ∧
-      let layouts := Permit.slots dirty ++ [tip p.target]
+theorem edit {dir v id other b changes t p}
+    (built : Probe.Built dir v id other b changes t p) :
+    ∃ dirty tree xs, Aligned dirty ∧
+      let target : Snapshot := ⟨id,other,sortedByKey tree⟩
+      let layouts := Permit.slots dirty ++ [tip target]
+      address (snapshot target) = p.row.next ∧
       Trial.Series dir b xs p.batch ∧ (xs.flatMap Trial.calls).Sublist t ∧
       xs.map Trial.raw = layouts.map Permit.Layout.raw ∧
-      Prefix a f g (Layers.index (a.available f) (a.codec g) rs) p.batch
-        (prior ++ List.zipWith (Permit.ofTrial a) xs layouts) new ∧
-      Present a new p.row.next ∧ address (snapshot p.target) = p.row.next := by
+      ∀ {a : Dictionary} {f g rs prior db}, a.Root f id → a.Root g p.row.next →
+        Probe.Stable dir f t → Extends (overlay f p.batch) g → BoundedObjects g →
+        Prefix a f g (Layers.index (a.available f) (a.codec g) rs) b prior db →
+        target = p.target ∧ ∃ new,
+          Prefix a f g (Layers.index (a.available f) (a.codec g) rs) p.batch
+            (prior ++ List.zipWith (Permit.ofTrial a) xs layouts) new ∧
+          Present a new p.row.next := by
   obtain ⟨root,l,_,i,dirty,s,tree,more,c,x,r,_,rfl,loaded,inputs,rebuilt,saved,checks,ran,last⟩ := built
   let target : Snapshot := ⟨id,other,sortedByKey tree⟩
   let row : Trial := ⟨more,snapshot target,p.row.next,x,p.batch⟩
   have attempt : Trial.Ran dir row := ran
   have hash : p.row.next = address (snapshot target) := (Trial.proposed ran).1
+  obtain ⟨xs,steps,sub,raws,applySlots⟩ := staged_slots saved
+  refine ⟨dirty,tree,xs ++ [row],rebuilt_slots rebuilt,hash.symm,steps.join (.cons ran (.nil _)),?_,?_,?_⟩
+  · have right : x.Sublist (c ++ (x ++ r)) :=
+      (List.sublist_append_left _ _).trans (List.sublist_append_right _ _)
+    simp only [List.flatMap_append,List.flatMap_singleton,row]
+    exact ((sub.append right).trans (List.sublist_append_right _ _)).trans
+      (List.sublist_append_right _ _)
+  · rw [List.map_append,List.map_append,raws]; rfl
+  intro a f g rs prior db before after stable grow limit old
   have ending := (Probe.walk ran).join last.walk
   have scanning := checks.walk.join ending
   have storing := saved.stage.1.join scanning
@@ -102,23 +113,15 @@ theorem edit {a : Dictionary} {dir v id other b changes t p f g rs prior db}
     exact Except.ok.inj (parsed.symm.trans ok)
   have outputs : Probe.Outputs (fun tag _ id => a.Branch g (tag,id)) dirty :=
     fun tag m h ne => complete _ ((Probe.retained rebuilt saved).2 tag m h ne)
-  obtain ⟨xs,nextDB,steps,sub,raws,written,_,present⟩ :=
-    staged_slots saved staged finish limit outputs old
+  obtain ⟨nextDB,written,_,present⟩ := applySlots staged finish limit outputs old
   have original (e) (mem : e ∈ root.tree) := inherited (initial e mem) whole written.grows
   have all := saved.assembled (P := fun e => Present a nextDB e.2) present original
   have layout := matches_tip (db := nextDB) parsed complete
     (fun e h => all e ((List.mergeSort_perm _ _).mem_iff.mp h))
   obtain ⟨_,src,_⟩ := after
   obtain ⟨bound,done⟩ := advance attempt src.1 now grow written rfl layout
-  refine ⟨dirty,xs ++ [row],_,rebuilt_slots rebuilt,steps.join (.cons ran (.nil _)),?_,?_,?_,bound,?_⟩
-  · have right : x.Sublist (c ++ (x ++ r)) :=
-      (List.sublist_append_left _ _).trans (List.sublist_append_right _ _)
-    simp only [List.flatMap_append,List.flatMap_singleton,row]
-    exact ((sub.append right).trans (List.sublist_append_right _ _)).trans
-      (List.sublist_append_right _ _)
-  · rw [← same,List.map_append,List.map_append,raws]; rfl
-  · rw [← same,combine raws,← List.append_assoc]
-    exact done
-  · rw [← same]; exact hash.symm
+  refine ⟨same,_,?_,bound⟩
+  rw [combine raws,← List.append_assoc]
+  exact done
 
 end Tig.Numbered.Grant

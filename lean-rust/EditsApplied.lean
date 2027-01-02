@@ -17,9 +17,9 @@ theorem Certified.within {dir t u f p} (h : Certified dir t f p) (sub : t.Sublis
   obtain ⟨good,w⟩ := all c keep
   exact ⟨good,w.within sub⟩
 
-theorem layouts {p : Proposal} {dirty : Dirty} (aligned : Aligned dirty)
-    (hash : address (snapshot p.target) = p.row.next) (xs : List Trial) :
-    ∀ m ∈ xs.map (blob ∘ Trial.raw) ++ (Permit.slots dirty ++ [tip p.target]), m.Valid p.row.next := by
+theorem layouts {target : Snapshot} {next : String} {dirty : Dirty} (aligned : Aligned dirty)
+    (hash : address (snapshot target) = next) (xs : List Trial) :
+    ∀ m ∈ xs.map (blob ∘ Trial.raw) ++ (Permit.slots dirty ++ [tip target]), m.Valid next := by
   intro m mem
   simp only [List.mem_append,List.mem_map,List.mem_singleton] at mem
   rcases mem with ⟨x,_,rfl⟩ | middle | rfl
@@ -61,8 +61,9 @@ theorem applied_edit {dir xs b id other changes t f p}
   obtain ⟨sc,h⟩ := all c keep
   obtain ⟨_,first⟩ := files blobs (registered seed blobs.all (more.trans keep))
     encoded before grow h.initial
-  obtain ⟨dirty,ys,new,aligned,series,calls,same,made,hit,hash⟩ :=
-    edit built (h.prior.seen seen) h.target after (Extends.refl _) limit first
+  obtain ⟨dirty,tree,ys,aligned,hash,series,calls,same,applyEdit⟩ := edit built
+  obtain ⟨_,new,made,hit⟩ :=
+    applyEdit (h.prior.seen seen) h.target after (Extends.refl _) limit first
   have alignedRaw : xs.map Trial.raw = (xs.map (blob ∘ Trial.raw)).map Permit.Layout.raw := by
     simp [Function.comp_def,blob]
   refine ⟨sc,witness (new := new) h (blobs.join series) ?_ ?_ (layouts aligned hash xs) ?_ hit⟩
