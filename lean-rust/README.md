@@ -141,7 +141,15 @@ the new ID. The old ID still returns the sibling's bytes.
 
 [negative-log.sh](negative-log.sh) breaks the packed reader's fallback.
 It checks the proof failure and a false successful recovery when the
-footer is truncated. [negative-root.sh](negative-root.sh) drops the
+footer is truncated. It also checks a maximum 64-bit length with zero,
+one and 262,144 available bytes under a 512 MiB virtual memory limit.
+The packed parser checks bounds before slicing. Its list fallback in
+[Fields.lean](Fields.lean) grows a buffer one available byte at a time
+and can copy a truncated field before rejecting it. This keeps the
+allocation proportional to the bytes present. Computing the remaining
+list length at every field would repeatedly traverse the entire suffix.
+
+[negative-root.sh](negative-root.sh) drops the
 interpreter's result in `main`. Both the root proof and a malformed CLI
 invocation detect the substituted success status. A separate mutation
 substitutes a fabricated successful reply for the one returned by the

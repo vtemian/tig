@@ -53,3 +53,18 @@ test ! -s "$work/err"
 printf '{}\n' | cmp - "$work/out"
 cmp "$work/truncated" "$repo/journal"
 echo 'caught false empty recovery in the packed-reader proof and executable'
+
+# The maximum wire length must fail even with a nonempty partial field.
+# Limit address space so an allocation based on the header cannot succeed.
+for n in 0 1 262144; do
+    { printf 'Tig 1\n'; printf '\377%.0s' {1..8}; head -c "$n" /dev/zero; } > "$repo/journal"
+    cp "$repo/journal" "$work/truncated"
+    status=0
+    (ulimit -v 524288; exec timeout 30 "$original/tig" -d "$repo" recover) \
+        > "$work/out" 2> "$work/err" || status=$?
+    test "$status" = 1
+    test ! -s "$work/out"
+    printf 'truncated field\n' | cmp - "$work/err"
+    cmp "$work/truncated" "$repo/journal"
+done
+echo 'rejected maximal field lengths without changing the journal'
