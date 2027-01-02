@@ -1685,7 +1685,7 @@ contains the storage and retention conclusions for this publication.
 
 [MergeReceipt.lean](MergeReceipt.lean) identifies the exact base
 from the replay table and the three manifests used for planning.
-The guard names the delivered ID. Readback follows for all four
+The guard, when supplied, names the delivered ID. Readback follows for all four
 snapshots under stable reads of the full plan. The proof of disk
 projection and retention only needs replay and the edit suffix.
 
@@ -1734,7 +1734,8 @@ for the actual entry point. Under the fixed host argument contract and
 the representable argument count, `checked` proves equality of the
 constructed claim and the requested one. The exit clause checks the
 supplied trace, status and classified command. The panic bit is computed
-from the IR certificate. It is false, so no report is hidden. Following
+from the IR certificate. The model excludes panic faults without
+filtering reports. Following
 the [reference policy](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/logic/guarantees/src/Guarantee.antt),
 the partial-correctness settings are explicit parameters of the model.
 There is no termination promise (`total = none`), hence no thread-return
@@ -1748,6 +1749,14 @@ The control-flow analysis checks the full extracted graph independently
 of IO paths. Applying it to a native failure requires that the failure
 is reflected by the model. In particular, a failure internal to an
 approved external implementation is beyond this proof.
+
+[ReceiptIO.lean](ReceiptIO.lean) derives absence of the
+new name in the optional wire and CLI lookups. A default value alone
+would not rule out a present empty value. For all five successful
+writer results, the logical receipt describes the last request.
+Given the actual `Script.Issuances` from the entry execution,
+`Receipt.output` identifies that transfer and its world boundary and
+proves exactly which bytes it appended to stdout.
 
 ## Limits of the comparison
 

@@ -58,3 +58,11 @@ grep -Fq 'error: Application type mismatch' "$work/BadGenesis.log"
 grep -Fq '(Grant.next b (image (pre ++ ops)) Layers.empty (genesisTrial before p).key)' "$work/BadGenesis.log"
 grep -Fq 'Layers.empty (b.code (address raw)) 0)' "$work/BadGenesis.log"
 echo 'caught a genesis write of zero instead of the assigned token'
+
+lean -DwarningAsError=true ReceiptIO.lean
+sed 's/p.prior.refs.lookup name = none/p.prior.refs.lookup name = some ""/' ReceiptIO.lean > "$work/EmptyName.lean"
+grep -Fq 'p.prior.refs.lookup name = some ""' "$work/EmptyName.lean"
+if (cd "$work" && lean EmptyName.lean > EmptyName.log 2>&1); then exit 1; fi
+grep -Fq 'error: Type mismatch' "$work/EmptyName.log"
+grep -Fq 'List.lookup name p.prior.refs = some ""' "$work/EmptyName.log"
+echo 'caught a present empty value substituted for an absent branch'

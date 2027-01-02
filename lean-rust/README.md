@@ -200,8 +200,8 @@ must break its respective theorem.
 [negative-projection.sh](negative-projection.sh) changes the prior
 token, seal function, trial order and the image used for replay.
 [negative-receipts.sh](negative-receipts.sh) changes the journal bytes,
-submitted tree, stdin requirement, merge guard, shared branch index and
-initial database. Each case must fail at the changed requirement.
+submitted tree, stdin requirement, merge guard, shared branch index,
+initial database and absence of the new branch name. Each case must fail at the changed requirement.
 [negative-footer.sh](negative-footer.sh) assumes the old seal can be used
 after appending a row. This must break the proof for the next suffix.
 [negative-scan.sh](negative-scan.sh) changes the object required by a
