@@ -1650,6 +1650,13 @@ final image extending the overlay, and coverage of the old graph and new
 root, the same ordered sequence gives a prepared index and a live target.
 A merge uses an empty blob prefix.
 
+[AppliedEdit.lean](AppliedEdit.lean) combines the projection
+with the actual object segment. For every history honoring replacements,
+with stable reads, a closed prior graph and bounded final objects, it
+recovers the initial database and proves the prepared, proposed and ready
+disk results. Only the decoding space and resulting database are selected
+after the image. Replay uses old files and the actual cache IDs.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically

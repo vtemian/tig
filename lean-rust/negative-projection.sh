@@ -32,3 +32,13 @@ grep -Fq 'error: Application type mismatch' "$work/trials.log"
 grep -Fxq '  Trial.Series dir [] (xs ++ ys) p.batch' "$work/trials.log"
 grep -Fxq '  Trial.Series dir [] (ys ++ xs) p.batch' "$work/trials.log"
 echo 'caught a snapshot trial before the blob prefix'
+
+lean -DwarningAsError=true AppliedEdit.lean
+sed 's/Projected b (image pre) (image (pre ++ ops))/Projected b (image (pre ++ ops)) (image (pre ++ ops))/' \
+  AppliedEdit.lean > "$work/BadReplay.lean"
+grep -Fq 'Projected b (image (pre ++ ops))' "$work/BadReplay.lean"
+if (cd "$work" && lean BadReplay.lean > replay.log 2>&1); then exit 1; fi
+grep -Fq 'error: Application type mismatch' "$work/replay.log"
+grep -Fxq '  Probe.Stable dir (image pre) load' "$work/replay.log"
+grep -Fxq '  Probe.Stable dir (image (pre ++ ops)) load' "$work/replay.log"
+echo 'caught the installed files substituted for the old image'

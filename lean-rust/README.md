@@ -87,6 +87,7 @@ python3 lean-rust/parity.py "${RATTLE:?set RATTLE}" "$bin"
 ./lean-rust/negative-power.sh
 ./lean-rust/negative-preflight.sh
 ./lean-rust/negative-outcome.sh
+./lean-rust/negative-projection.sh
 ./lean-rust/negative-history.sh
 ./lean-rust/negative-keys.sh
 ./lean-rust/negative-count.sh
@@ -194,6 +195,8 @@ paths, parse errors and exact recovery output.
 substitutes usage for conflict, counts an incomplete write as a complete
 reply and keeps the executable name in the decoded command. Each mutation
 must break its respective theorem.
+[negative-projection.sh](negative-projection.sh) changes the prior
+token, seal function, trial order and the image used for replay.
 [negative-footer.sh](negative-footer.sh) assumes the old seal can be used
 after appending a row. This must break the proof for the next suffix.
 [negative-scan.sh](negative-scan.sh) changes the object required by a

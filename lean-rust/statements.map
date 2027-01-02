@@ -106,7 +106,7 @@ Projection | restricted | analogue | Numbered.Grant.restricted | Exact root occu
 Projection | observed | analogue | Numbered.Grant.observed | Checked snapshot and preserved object source determine both parents, kind and width
 Lib | applied | analogue | Numbered.Grant.applied | For admitted proposals, derive the numeric disk transition from prepared rows, target binding and authorization
 Preparation | projected combine | analogue | Numbered.Grant.Tracks.project Numbered.Grant.Tracks.combine Numbered.Grant.projected | Prefix and suffix of ordered keys preserved in every extending dictionary, including the actual prepared list
-Lib | applied-edit | partial | Numbered.Grant.applied_edit Numbered.Grant.patch Numbered.Grant.merge | Exact checked disk transition for admitted successful edits under stable reads and bounds, without the complete installed call trace
+Lib | applied-edit | analogue | Tx.applied_edit Tx.Fixed.project Tx.Fixed.recover Tx.Fixed.apply Tx.fixed_approval Tx.edit_trials Tx.candidates_kept Tx.installed_overlay | Fixed cache misses, approval, ordered trials and install trace for every stable bounded image honoring the actual replacements with a closed prior graph
 Transactions | branching | analogue | Tx.Prepared.shows Tx.branching Tx.from_open | Any approval for the branch target in the replayed journal preserves closed history with no new objects for every compatible image
 Transactions | creating | analogue | Tx.Prepared.shows Tx.creating | Any authorized genesis installation stores the exact empty snapshot with absent parents in each image honoring the actual rename
 Record | persisted | analogue | Step.persisted Finished.persisted | Every installation error reports status one and the exact diagnostic line even if stderr fails
