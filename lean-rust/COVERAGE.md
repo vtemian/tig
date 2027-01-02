@@ -1657,6 +1657,12 @@ recovers the initial database and proves the prepared, proposed and ready
 disk results. Only the decoding space and resulting database are selected
 after the image. Replay uses old files and the actual cache IDs.
 
+[WriterReceipt.lean](WriterReceipt.lean) keeps one trace from
+successful command selection through the exact journal input, cache
+misses, writer, object segment, first directory sync, journal replacement,
+second directory sync, close and complete receipt. Its replay table
+also supplies the merge source and the interpretation of earlier reads.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
