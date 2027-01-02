@@ -1696,6 +1696,13 @@ from an empty database even in the presence of files left by earlier
 attempts. Both creation and reuse lead to the same single model write.
 There is no size or prior graph assumption.
 
+[IRSafety.lean](IRSafety.lean) checks finite control flow
+over a table of functions. It tracks call frames, all created closures,
+indirect applications and callbacks. Branches may be taken in any
+order. A missing declaration, a trap or an unapproved external binding
+is an explicit failure. A passing table check rules them out by
+induction, including for all saved closures and return addresses.
+
 ## Limits of the comparison
 
 The table covers all 62 reference module names. It is not a mechanically
