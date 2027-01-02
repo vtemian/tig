@@ -247,8 +247,8 @@ binding names, captured targets, exit status and panic clause of the
 entry claim. The claim combines source IO with control flow extracted
 from the actual Lean compiler IR. It assumes faithful extraction and
 lowering and correct runtime and host primitives.
-[negative-ir.sh](negative-ir.sh) introduces a conditional panic at the
-executable entry point and requires the compiler IR check to reject it.
+[negative-ir.sh](negative-ir.sh) checks both a mismatched `Array.push`
+symbol and a conditional panic introduced at the executable entry point.
 [negative-input.sh](negative-input.sh) replaces ENOENT with EACCES in
 the rule for proving an object absent. It also checks a failed write,
 object reuse, empty buckets, root IDs, sequence numbers, digest errors
@@ -496,7 +496,8 @@ It produces `target/release/tig`. All timings in the following sections
 describe that earlier Rust executable. The native Lean executable has a
 separate proof boundary and requires its own measurements.
 
-[build.rs](build.rs) checks [Core.lean](Core.lean) and runs the
+[build.rs](build.rs) requires the version in [lean-toolchain](lean-toolchain),
+checks [Core.lean](Core.lean) and runs the
 [emitter](Kernel.lean) with warnings treated as errors.
 Lean checks the definitions and proofs, evaluates every Boolean
 input and prints four exhaustive Rust matches into Cargo's output directory.
@@ -585,8 +586,9 @@ readers recovered the winning ID and exact payload. The parent suite's
 `test-visible` includes final-sync failure and SIGKILL for all six write
 commands. `test-stale` covers content restoration and lost merge replies.
 
-[negative.sh](negative.sh) builds a **deliberately incorrect test binary**
-in a temporary source copy. It forces the CAS input to true in the Lean
+[negative.sh](negative.sh) first checks that Cargo rejects a mismatched
+Lean version. It then builds a **deliberately incorrect test binary** in a
+temporary source copy. It forces the CAS input to true in the Lean
 emitter while leaving the proved functions intact. The same parity test
 must fail specifically at the stale put. The [check excerpts](evidence/checks.txt)
 show the mutant returning 0 with a receipt. Never use it on a real store.
